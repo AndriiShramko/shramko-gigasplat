@@ -45,13 +45,16 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
   - [x] 1 kd chunks; `test_chunks` 5 passed, bound checked per level in `check_identities`; NEG OK (old `chunks.py`:
     4 failed)
   - [x] 2 recon.quality refined | draft | auto; `tests/test_quality.py` 3 passed; NEG OK (old `pipeline.py`: 2 failed)
-- [ ] S5a client + mock
+- [x] S5a client + mock — b08f824 (lead: no double eye height), f2854b8 (code) + this commit:
   - [x] lead: no double eye height (first commit of S5a): presets carry `viewer.eye_height_m` (boat-ride, walkthrough 0;
     others 1.6); `test_viewer` 5 passed, `test_presets` 15 passed; NEG OK (old `presets.py` + `boat-ride.yaml`: 1 failed).
     canal-ride snapshots refreshed: x < 40 m hidden 6,745 → 6,906 of 11,063, anchored ≥ 141,740 → ≥ 135,060 credits;
     full canal 1,902 cameras, 164 requests, 100 chunks, 73.9 M splats, ≥ 598,540 credits (was 1,938 / 168 / 103 /
-    74.9 M / ≥ 615,420), hidden 34,008 of 55,019.
-  - [ ] client + mock (models, convert, assets, client, mock; 4 test files)
+    74.9 M / ≥ 615,420), auto ≥ 526,540; hidden 34,008 of 55,019.
+  - [x] `gigasplat/api/{models,convert,assets,client,mock}.py`; 4 test files (openapi_names, convert, client, mock)
+    66 passed / 66 in 3.9 s; NEG OK openapi_names (rename extrinsics to pose: 10 failed), convert (wxyz order: 4
+    failed), client (drop the Idempotency-Key header: 5 failed), mock (skip validation: 1 failed)
+    (`scripts/mutants/S5a.json`). Default run 295 passed, 1 skipped (live), 6 deselected in 39.9 s.
 - [ ] S5b strategies
 - [ ] S6 Blender
 - [ ] S7 merge, master, driver
@@ -248,6 +251,28 @@ Where the spec was silent; the simplest deterministic option.
   the presets whose zones lie on the ground, water or object. A scene `viewer.eye_height_m` still overrides it.
   `test_viewer`: the canal-ride probes sit at the path height (y = 1 m).
 
+- S5a models: request models and every schema with `additionalProperties: false` forbid extra keys; response-only
+  schemas that allow extras ignore unknown keys (a live answer with fields we do not read still parses). Shared models
+  carry every schema property that can come back (`TaskAsset` assetId/url/base64, `maskAsset`). Defaults sent:
+  `enhancePrompt` false, `returnDepth` true (generate, chisel), `refine` true, `canonicalizeToFirstFrame`/`refinePoses`
+  false; bodies are dumped in JSON mode without `None` (`models.body`). `models.TASKS` maps task → (request, response).
+- S5a client errors: 401 and 403 stop the run like 402 (`RunStopped`, line `failed`); other 4xx → failed, no retry.
+  429: 5 tries in all (`Retry-After` seconds or HTTP date, else 10 s); 5xx/timeout/transport: 6 tries (backoff 2…32 s).
+  Exhausted → `TransientError`, the journal stays `submitting` (POST) or `submitted` (wait), so a resume repeats the same
+  key. The policy covers every call, free ones too. `wait` has no client sleep (the server long-polls), optional
+  `max_polls`. One task in flight per profile = a process lock per profile name (not tested across processes).
+  `client.asset_hashes` (assetId → sha256 of uploaded and downloaded bytes) feeds `TaskRequest.asset_hashes`; the
+  asset cache path is the caller's (S7: `work/<project>/assets.jsonl`).
+- S5a mock: routes and schemas from the OpenAPI `paths`; API routes need the key header (401), file URLs refuse it
+  (400); order per task POST: count → validate (422) → injected error → unknown or not-READY assetId (422) → same key →
+  new operation. Frames render at 1/8 of the size, repeated up (`render_downscale`; the full-size numpy render took 12 s
+  for 5.7 k splats). Compose captions `{"frame": i}`; an injected operation error ends with code 13;
+  posedImages2Splats draws `splats_per_run` with replacement when the ROI holds fewer (seed = body sha), key
+  `"<splats_per_run>"` (0 when the ROI is empty). With `check_responses` (default) every 2xx JSON answer of the mock
+  is validated against the route's response schema.
+- S5a finding (no spec change): `CreateAssetRequest`/`AssetCreate` have no `additionalProperties: false`, so a typo there
+  is not a 422; the §5.1 "additionalProperties: false catches typos" holds for every task body.
+
 ## Cost notes
 
 - S1 (about 20 replies): most turns went to writing six modules and six tests; one collection error (a module loaded by
@@ -270,3 +295,4 @@ Where the spec was silent; the simplest deterministic option.
   control and lane edits (5 tool calls per decision), and to two test expectations corrected after a first run (tomb
   corner cell, a non-zone point that caps G everywhere); doing the test-time commit first kept every refresh at ~12 s.
   Batching edit + snapshot + neg control + commit into one command per decision would save about 10 replies.
+- S5a (about 32 replies, lead's eye-height commit included): most turns went to reading the OpenAPI schemas and the S1–S4 signatures (journal, camera, render, exr) and to four first-run test fixes (an addl-false caption model, journal asset hashes, a schema without addl false, float32 depth); one compact schema dump (props, required, addl) into the lane file at S1 would have saved ~3 turns, and the numpy render cost (12 s at 1280×720) should be in the S2 notes.

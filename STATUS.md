@@ -26,7 +26,7 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
 
 ## In progress
 
-- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S4c done, next S5a client + mock.
+- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S5a done, next S5b strategies.
 - [x] 2026-12-20 S1 skeleton: package, CLI stubs, `units.py`, `tools/build_api_data.py` → `gigasplat/data/worldlabs_api.json`
       (29 table rows; U1–U16 flagged in its `unverified`), profiles, write-ahead journal, budget, test guards. Python pin
       3.13.3. 70 passed, 1 skipped (live) / 71. NEG OK units, NEG OK build_api_data, NEG OK profiles, NEG OK journal,
@@ -64,6 +64,12 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
       quality. `estimate` (anchored-batches, refined | auto): hero-boat 324 cameras, 15 chunks, 11.7 M splats,
       ≥ 88,860 | ≥ 79,860 credits; canal-ride 1,938 / 103 / 74.9 M / ≥ 615,420 | ≥ 538,920; drone 821 / 38 / 28.8 M /
       ≥ 230,780 | ≥ 217,280.
+- [x] 2026-12-20 S5a client + mock: `gigasplat/api/{models,convert,assets,client,mock}.py`. Models named as the
+      OpenAPI schemas (fields checked against properties and `required`); pose IO rub ↔ CoordinateFrame xyzw (rdf read
+      back); client upload flow, Idempotency-Key = journal key, wait loop, 402/401/403 stop, 429 same key, 422 no retry,
+      5xx backoff; in-process mock validating every body against `atlas-openapi.json`. 66 passed / 66; default run 295
+      passed, 1 skipped, 6 deselected in 39.9 s. NEG OK openapi_names, convert, client, mock. Lead: no double eye height
+      (boat-ride, walkthrough presets `viewer.eye_height_m: 0`; canal-ride ≥ 598,540 | ≥ 526,540 credits, was ≥ 615,420).
 
 ## Next
 
