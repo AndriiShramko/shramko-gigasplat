@@ -268,32 +268,46 @@ def step_panels(a, res):
     res["panels"] = record_panels()
 
 
-def step_picture(a, res):
-    """Oblique EEVEE picture of what the panel built (world points, detail objects, plan) for docs/studio.md."""
-    sc = bpy.context.scene
-    from gigasplat.blender import bl
+def _hide(name, hidden):
+    coll = bpy.data.collections.get(name)
+    if coll is not None:
+        coll.hide_render = hidden
 
+
+def step_picture(a, res):
+    """EEVEE pictures of what the panel built (world points, detail objects, plan) for docs/studio.md; each entry of
+    ``a["pictures"]``: name, eye, target (Blender frame), lens_mm, hide (collection names)."""
+    import mathutils
+
+    from gigasplat.blender import bl
     from gigasplat.geometry.camera import look_at
 
-    cd = bpy.data.cameras.new("docs view")
-    cd.lens, cd.clip_end = a.get("lens_mm", 28.0), 10000.0
-    cam = bpy.data.objects.new("docs view", cd)
-    sc.collection.objects.link(cam)
-    cam.matrix_world = __import__("mathutils").Matrix(look_at(a["eye"], a["target"], up=(0.0, 0.0, 1.0)).tolist())
-    sc.camera = cam
-    for o in bpy.data.collections[addon.DETAIL_COLL].objects:  # empties do not render: a marker sphere per point
+    sc = bpy.context.scene
+    for o in list(bpy.data.collections[addon.DETAIL_COLL].objects):  # empties do not render: a marker per point
         if o.get("gigasplat_kind") == "point":
-            me = bl.octahedra(f"{o.name} marker", np.array([[0.0, 0.0, 0.0]]), a.get("marker_r", 1.5), (1.0, 0.2, 0.2))
+            me = bl.octahedra(f"{o.name} marker", np.array([[0.0, 0.0, 0.0]]), a.get("marker_r", 1.0), (1.0, 0.1, 0.1))
             mk = bl.add_object(me.name, me, bpy.data.collections[addon.DETAIL_COLL], o.matrix_world)
             mk.data.materials.append(bl.emission_material(f"{o.name} marker colour"))
     sc.render.engine = "BLENDER_EEVEE"
-    sc.render.resolution_x, sc.render.resolution_y = a.get("size", (1280, 720))
     sc.render.resolution_percentage = 100
     sc.view_settings.view_transform = "Standard"
     bl.black_world(sc)
-    sc.render.filepath = str(Path(a["out_dir"]) / a.get("picture", "studio_scene.png"))
-    bpy.ops.render.render(write_still=True)
-    res["picture"] = sc.render.filepath
+    res["pictures"] = []
+    for p in a["pictures"]:
+        cd = bpy.data.cameras.new(p["name"])
+        cd.lens, cd.clip_end = p.get("lens_mm", 28.0), 10000.0
+        cam = bpy.data.objects.new(p["name"], cd)
+        sc.collection.objects.link(cam)
+        cam.matrix_world = mathutils.Matrix(look_at(p["eye"], p["target"], up=(0.0, 0.0, 1.0)).tolist())
+        sc.camera = cam
+        sc.render.resolution_x, sc.render.resolution_y = p.get("size", (1280, 720))
+        for name in p.get("hide", []):
+            _hide(name, True)
+        sc.render.filepath = str(Path(a["out_dir"]) / f"{p['name']}.png")
+        bpy.ops.render.render(write_still=True)
+        for name in p.get("hide", []):
+            _hide(name, False)
+        res["pictures"].append(sc.render.filepath)
 
 
 STEPS = {"register": step_register, "open": step_open, "focus": step_focus, "world": step_world, "atlas": step_atlas,
