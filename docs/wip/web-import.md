@@ -28,7 +28,18 @@ blender-panel venv was used).
 - [x] 3. Analysis `scripts/web_import/analyze.py` (numpy, under a 2 GB guard, peak 1.29 GB, 90 s) ->
       `work/web/analysis_np/triage.json`: keep 28, remove 35, regenerate 2, new views 20; cost >= 2,000 credits
       batched (>= 25,520 web-app style) + 5,000 for a new refined splats run.
-- [ ] 4. Pictures in `work/web/show/`, window left on the "web" overview.
+- [x] 4. Pictures `scripts/web_import/blender_show.py` (bridge exec in the Studio window started with
+      `gigasplat studio --blend work/web/web_light.blend`, alone, 6 GB guard; uses
+      `C:/dev/gigasplat-wt/view-planning-v2/scripts/proto/vp2_cam_draw.py`, not on main yet): `work/web/show/`
+      01_import_splats_path (frame clouds + path; the splats seen from outside cover every camera and viewport clip
+      planes do not cut splats, so they are shown in 05-06), 02_keep, 03_remove, 04_regenerate_new (labels 001, 060,
+      N1-N20), 05_camera_027 and 06_camera_010 (splats through the camera above, the generated frame below; no
+      caption). Window left on the "web" overview, Solid with colours, file saved. Window peak commit 3.78 GB
+      (working set 1.25 GB).
+- Freeze of 2026-12-20 23:52, corrected facts: the first import (`work/web/web.blend`) already cut the clouds to every
+  3rd pixel, 6.7 M points (not 60 M), plus the 2 M splat object, inside the shared window with three other scenes;
+  the freeze came while `analyze.py` (about 1.3 GB, no guard) ran next to it (its log is empty at 23:52).
+- Left for the lead: decide whether 05-06 need a caption; the sky above 45 deg (61 % unseen) is left to the splats.
 
 ## Facts
 
@@ -58,3 +69,6 @@ blender-panel venv was used).
   `work/web/atlas_store_light` (and `atlas_store` of the heavy import), inside gitignored work/.
 
 ## Cost notes
+- 2026-12-21, web import: most turns went to the coverage model (splat-centre grid full of floaters, frames only
+  roughly consistent: 6 diagnostic runs) and to the freeze recovery. Cheaper: measure self-consistency (own depth vs
+  the world grid) before the first full analysis, and run every heavy step under `gigasplat.memguard` from the start.
