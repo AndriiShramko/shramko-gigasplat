@@ -128,6 +128,8 @@ class LevelPlan:
     result: CoverResult
     cameras: list = field(default_factory=list)  # Camera L{l}-nnnnn of the chosen candidates, by candidate id
     achieved_m: np.ndarray | None = None  # median g_c of the chosen cameras that see each level sample (NaN: none)
+    seen_cam: np.ndarray | None = None  # visible pairs of the chosen cameras: row in ``cameras``
+    seen_sample: np.ndarray | None = None  # … and level-sample index
 
     @property
     def uncovered_ids(self) -> np.ndarray:
@@ -156,4 +158,5 @@ def plan_cover(params: PlanParams, proxy, occ_near, idx, g_l_m, level: int, prim
     rows = np.sort(res.chosen)
     chosen = np.isin(ci, rows)
     achieved = group_median(si[chosen], g_c[chosen], len(idx))
-    return LevelPlan(level, idx, g_l_m, cands, res, cands.cameras(rows, level, params), achieved)
+    return LevelPlan(level, idx, g_l_m, cands, res, cands.cameras(rows, level, params), achieved,
+                     np.searchsorted(rows, ci[chosen]), si[chosen])

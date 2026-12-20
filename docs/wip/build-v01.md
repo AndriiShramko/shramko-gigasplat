@@ -21,7 +21,8 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
   centres kept) (`scripts/mutants/S4a.json`). hero-boat canal (density 20, v 0.1 m, s 0.5 m, 55,019 samples): `plan_l0`
   keeps 13/39 (10 rotations + 3 dolly, 1 batch), D 19.41 m, 0.3 s; L0 visibility (40 cameras, 4 centres) 3.1 s,
   8,278 samples seen, n_levels 4. S4b entry per level: `plan.cover.plan_cover`.
-- [ ] S4b slots, chunks, estimate
+- [ ] S4b slots, chunks, estimate — in progress: b7f1eb1 (lead: dilated visibility, NEG OK); slots, batching, chunks,
+  relax, pipeline, estimate + CLI `estimate`/`plan` and 4 test files committed; left: test_estimate + snapshots, NEG x5.
 - [ ] S5a client + mock
 - [ ] S5b strategies
 - [ ] S6 Blender

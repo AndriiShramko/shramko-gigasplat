@@ -20,6 +20,16 @@ def _not_built(command: str, stage: str) -> None:
     raise typer.Exit(code=2)
 
 
+def _load(scene: Path, command: str):
+    from gigasplat.scene import load_scene
+
+    try:
+        return load_scene(scene)
+    except (ValueError, OSError) as e:  # pydantic ValidationError is a ValueError
+        typer.echo(f"gigasplat {command}: {scene}: {e}", err=True)
+        raise typer.Exit(code=1)
+
+
 @app.command()
 def estimate(
     scene: Path = typer.Argument(..., help="Scene YAML."),
@@ -28,18 +38,23 @@ def estimate(
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
 ) -> None:
     """Free estimate: table per level (cameras, requests, slots, chunks, splats, credits, USD)."""
-    if not field_only:
-        _not_built("estimate", "S4b (S3 has --field-only)")
     import json
 
     from gigasplat.detail.field import field_only_estimate, format_field_only
     from gigasplat.scene import load_l0_splats, load_scene
 
-    try:
-        spec = load_scene(scene)
-    except (ValueError, OSError) as e:  # pydantic ValidationError is a ValueError
-        typer.echo(f"gigasplat estimate: {scene}: {e}", err=True)
-        raise typer.Exit(code=1)
+    spec = _load(scene, "estimate")
+    if not field_only:
+        from gigasplat.plan.estimate import estimate_scene, format_estimate
+        try:
+            est = estimate_scene(spec, strategy)
+        except ValueError as e:
+            typer.echo(f"gigasplat estimate: {e}", err=True)
+            raise typer.Exit(code=1)
+        typer.echo(json.dumps(est, indent=2, default=str) if as_json else format_estimate(est))
+        if est["refused"]:
+            raise typer.Exit(code=1)
+        return
     splats = load_l0_splats(spec)
     if splats is None:
         typer.echo("gigasplat estimate --field-only: no L0 splats yet (l0.source generate needs the API first; "
@@ -53,9 +68,39 @@ def estimate(
 def plan(
     scene: Path = typer.Argument(..., help="Scene YAML."),
     level: Optional[int] = typer.Option(None, help="Plan one level only."),
+    work: Path = typer.Option(Path("work"), help="Work root."),
 ) -> None:
     """Write plan/level_<l>.json (cameras, batches, chunks)."""
-    _not_built("plan", "S4b")
+    import json
+
+    from gigasplat.plan import pipeline
+    from gigasplat.plan.estimate import l0_json, level_json, plan_with_caps
+    from gigasplat.plan.relax import CapsRefused
+
+    spec = _load(scene, "plan")
+    prep = pipeline.prepare(spec)
+    if not prep.has_l0:
+        typer.echo("gigasplat plan: levels need L0 (l0.source generate needs the API first)", err=True)
+        raise typer.Exit(code=1)
+    strategy = "chisel-depth" if spec.mode == "restyle" else spec.strategy
+    l0reqs = pipeline.l0_requests(prep)
+    try:
+        levels, rounds, binding = plan_with_caps(prep, strategy, l0reqs)
+    except CapsRefused as e:
+        typer.echo(f"gigasplat plan: refused: {e.reason}", err=True)
+        raise typer.Exit(code=1)
+    out = work / spec.project / spec.name / "plan"
+    out.mkdir(parents=True, exist_ok=True)
+    docs = {0: l0_json(prep, l0reqs)} | {lr.level: level_json(lr, strategy) for lr in levels}
+    if level is not None and level not in docs:
+        typer.echo(f"gigasplat plan: level {level} not planned (levels 0…{max(docs)})", err=True)
+        raise typer.Exit(code=1)
+    for lv, doc in docs.items():
+        if level is None or lv == level:
+            doc["relaxations"], doc["binding_cap"] = rounds, binding
+            path = out / f"level_{lv}.json"
+            path.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+            typer.echo(f"{path}: {len(doc.get('cameras', []))} cameras, {len(doc['requests'])} requests")
 
 
 @app.command()

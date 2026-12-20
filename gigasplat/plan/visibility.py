@@ -23,6 +23,7 @@ START_OFFSET = 1.5  # × v along the normal
 DENSE_MAX = 1 << 27  # cells of the dense bool occupancy grid (128 MB); larger scenes use the sorted keys
 STEP_BLOCK = 64  # march steps evaluated per round (rays that hit leave early)
 RAY_CHUNK = 1 << 14
+DIST_CAP = 8  # Chebyshev distance field cap (voxels) for the empty-space skip of the march
 
 
 def _dilate_axis(g: np.ndarray, ax: int) -> np.ndarray:
@@ -94,6 +95,38 @@ class Occupancy:
         """March start distance along the normal in voxels: 1.5 outside the (dilated) surface layer."""
         return START_OFFSET + self.dilate
 
+    def distance_field(self) -> np.ndarray | None:
+        """Chebyshev distance (voxels, capped at ``DIST_CAP``) of every grid cell to the nearest occupied cell;
+        0 = occupied. Dense grids only, built on first use."""
+        if self.grid is None:
+            return None
+        if getattr(self, "_dist", None) is None:
+            dist = np.full(self.grid.shape, DIST_CAP, np.uint8)
+            cur = self.grid
+            dist[cur] = 0
+            for r in range(1, DIST_CAP):
+                nxt = cur
+                for ax in range(3):
+                    nxt = _dilate_axis(nxt, ax)
+                dist[nxt & ~cur] = r
+                cur = nxt
+                if cur.all():
+                    break
+            self._dist = dist
+        return self._dist
+
+    def distance_at(self, points) -> np.ndarray:
+        """Lower bound of the Chebyshev voxel distance of each point's cell to the nearest occupied cell (0 = occupied);
+        outside the grid box the distance to the box."""
+        p = np.asarray(points, np.float64).reshape(-1, 3)
+        ijk = cell_index(p, self.origin, self.v)
+        out_d = np.maximum(np.maximum(self.lo - ijk, ijk - self.hi), 0).max(1)
+        inside = out_d == 0
+        d = out_d.astype(np.int64)
+        r = ijk[inside] - self.lo
+        d[inside] = self.distance_field()[r[:, 0], r[:, 1], r[:, 2]]
+        return d
+
     @property
     def bounds(self):
         """World AABB (min, max) of the occupied (dilated) voxels."""
@@ -137,6 +170,8 @@ def first_hit(occ: Occupancy, start, direction, n_steps, step: float) -> np.ndar
     first = np.full(len(start), -1, np.int64)
     if occ.empty:
         return first
+    if occ.grid is not None:
+        return _first_hit_skip(occ, start, direction, n_steps, step, first)
     for c0 in range(0, len(start), RAY_CHUNK):
         idx = np.arange(c0, min(c0 + RAY_CHUNK, len(start)))
         idx = idx[n_steps[idx] > 0]
@@ -149,6 +184,27 @@ def first_hit(occ: Occupancy, start, direction, n_steps, step: float) -> np.ndar
             first[idx[got]] = k0 + np.argmax(hit[got], axis=1)
             idx = idx[~got & (n_steps[idx] > k0 + STEP_BLOCK)]
             k0 += STEP_BLOCK
+    return first
+
+
+def _first_hit_skip(occ: Occupancy, start, direction, n_steps, step: float, first) -> np.ndarray:
+    """Same points as the plain march, but points that lie within ``(D − 1)·v`` (L∞) of an evaluated point whose cell
+    is D voxels (Chebyshev) from the nearest occupied cell are skipped: they cannot be occupied."""
+    occ.distance_field()
+    linf = np.max(np.abs(direction), axis=1)
+    for c0 in range(0, len(start), RAY_CHUNK):
+        idx = np.arange(c0, min(c0 + RAY_CHUNK, len(start)))
+        idx = idx[n_steps[idx] > 0]
+        k = np.zeros(len(idx), np.int64)
+        while idx.size:
+            pts = start[idx] + (k * step)[:, None] * direction[idx]
+            d = occ.distance_at(pts)
+            hit = d == 0
+            first[idx[hit]] = k[hit]
+            skip = np.ceil((d - 1) * occ.v / (step * linf[idx]) - 1e-6).astype(np.int64)
+            k = k + np.maximum(skip, 1)
+            go = ~hit & (k < n_steps[idx])
+            idx, k = idx[go], k[go]
     return first
 
 
