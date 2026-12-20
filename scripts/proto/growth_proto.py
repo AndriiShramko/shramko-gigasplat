@@ -407,6 +407,9 @@ def stage_grow(web, out, presets):
     z = np.load(out / "world.npz")
     G = Grid(z["lo"], z["shape"], float(z["vox"]))
     T = np.unpackbits(z["T"])[:G.n].astype(bool)
+    # Hybrid stand-in: where his frames looked, their own fused surfaces (splat centres there sit in front of the
+    # frames' depth, world.json "standin"); where no frame looked, the splat voxels; a floor as closure.
+    T = (z["seen"] & (z["L"] > 0)) | (T & ~z["seen"])
     T.reshape(tuple(G.shape))[:, :, int(z["iz_floor"])] = True
     D_med = float(z["med_depth"])
     tP, tR, tfx = z["trunk_P"], z["trunk_R"], z["trunk_fx"]
@@ -438,6 +441,13 @@ def stage_grow(web, out, presets):
         sky_used, stop = 0, "max_rounds"
         for rnd in range(1, S["max_rounds"] + 1):
             cands = candidates(plan, K, D_med, sky_used < pre["sky"])
+            if cands:
+                kk = np.array([c["k"] for c in cands])
+                gg = np.array([float(np.mean(c["gainvox"] >= 0)) for c in cands])
+                inw = (kk >= S["k_lo"]) & (kk <= S["k_hi"])
+                log(f"[{name}] r{rnd} candidates {len(cands)}: k p10/50/90 {np.percentile(kk, [10, 50, 90]).round(2).tolist()}, "
+                    f"gain p50/90 {np.percentile(gg, [50, 90]).round(2).tolist()}, in window {int(inw.sum())}, "
+                    f"in window with gain {int((inw & (gg >= S['min_gain'])).sum())}")
             picks = select(cands, cams, pre, sky_used)
             if not picks:
                 stop = "no valid candidate inside reach"
@@ -524,7 +534,7 @@ def candidates(plan, K, D_med, allow_sky):
             yaw = math.degrees(math.atan2(fw[1], fw[0]))
         else:
             yaw = math.degrees(math.atan2(n[1], n[0]))
-        pitch = float(np.clip(math.degrees(math.asin(n[2])), -30, 30))
+        pitch = float(np.clip(math.degrees(math.asin(n[2])), -60, 30))
         for s in (0.25 * D_med, 0.5 * D_med):
             P = fc - n * s
             _, good = plan.at(P[None])
