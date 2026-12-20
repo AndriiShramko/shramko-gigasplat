@@ -1,0 +1,246 @@
+// Every page: error catching, counters, language cookie, feedback; the home page adds the request form
+// and the copy button of the agent prompt. No third-party code, no cookies besides the language.
+
+const $ = (id) => document.getElementById(id);
+const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
+const page = document.documentElement.dataset.page;
+const MIN_MS = 3000;
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
+const shown = Date.now();
+
+// ---------- errors: kept for an optional bug report; the plaque only for our own scripts ----------
+const errors = [];
+const keep = (s) => { errors.push(`${new Date().toISOString().slice(11, 19)} ${String(s).replace(/(https?:\/\/[^\s?#'")]+)[?#][^\s'")]*/g, '$1').slice(0, 400)}`); if (errors.length > 20) errors.shift(); };
+const ours = (file) => { try { const u = new URL(file, location.href); return u.origin === location.origin && u.pathname.startsWith('/assets/'); } catch { return false; } };
+function plaque() {
+    const p = $('err-plaque');
+    if (p) p.hidden = false;
+}
+addEventListener('error', (e) => {
+    if (!e.message) return;                 // a broken image or font: not a script error
+    keep(`error: ${e.message} @ ${e.filename || '-'}:${e.lineno || 0}`);
+    if (ours(e.filename)) plaque();
+});
+addEventListener('unhandledrejection', (e) => keep(`rejection: ${e.reason && e.reason.message ? e.reason.message : e.reason}`));
+
+let data = { lang: 'en', feedback: {}, request: {}, copy: {} };
+try { data = JSON.parse($('gs-data').textContent); } catch (e) { keep(`data: ${e.message}`); }
+
+// ---------- counters: daily totals only, no cookie, no id ----------
+function track(e, p) {
+    try {
+        const body = { e };
+        if (p !== undefined) body.p = p;
+        fetch('/api/e', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true, credentials: 'omit' }).catch(() => {});
+    } catch { /* never breaks the page */ }
+}
+track('page_view', data.lang);
+
+document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-track]');
+    if (t) track(t.dataset.track, t.dataset.where);
+    const l = e.target.closest('a[data-lang]');
+    if (l) {
+        document.cookie = `gigasplat_lang=${l.dataset.lang}; path=/; max-age=31536000; SameSite=Lax; Secure`;
+        if (l.dataset.lang !== data.lang) track('lang_switch', l.dataset.lang);
+    }
+});
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function post(path, body) {
+    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'omit' });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) { const err = new Error(`HTTP ${r.status}`); err.status = r.status; throw err; }
+    return out;
+}
+async function release() {
+    try { const r = await fetch('/release.json', { cache: 'no-store' }); if (r.ok) return (await r.json()).sha || 'dev'; } catch { /* dev */ }
+    return 'dev';
+}
+// a button that says "Sending…" and ignores clicks meanwhile; it never turns grey
+function busy(btn, on, text) {
+    if (on) { btn.dataset.label = btn.textContent; btn.textContent = text; btn.setAttribute('aria-busy', 'true'); }
+    else { btn.textContent = btn.dataset.label || btn.textContent; btn.removeAttribute('aria-busy'); }
+}
+function fieldError(id, text) {
+    const p = $(`${id}-err`);
+    if (!p) return;
+    p.textContent = text || '';
+    p.hidden = !text;
+}
+
+// ---------- copy the agent prompt ----------
+async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* fall back */ }
+    try {
+        const t = document.createElement('textarea');
+        t.value = text; t.setAttribute('readonly', ''); t.className = 'hp';
+        document.body.append(t); t.select();
+        const ok = document.execCommand('copy');
+        t.remove();
+        return ok;
+    } catch { return false; }
+}
+const copyBtn = $('copy-prompt');
+if (copyBtn) copyBtn.addEventListener('click', async () => {
+    const ok = await copyText($('agent-prompt').textContent);
+    track('prompt_copy', 'build');
+    const old = copyBtn.dataset.label || copyBtn.textContent;
+    copyBtn.dataset.label = old;
+    copyBtn.textContent = ok ? data.copy.copied : data.copy.copyFail;
+    if (!ok) { const r = document.createRange(); r.selectNodeContents($('agent-prompt')); getSelection().removeAllRanges(); getSelection().addRange(r); }
+    setTimeout(() => { copyBtn.textContent = old; }, 2000);
+});
+
+// ---------- the request form ----------
+(function requestForm() {
+    const form = $('rq');
+    if (!form) return;
+    const T = data.request;
+    const btn = $('rq-send'), status = $('rq-status');
+    const KEY = 'gs.request';
+    const email = $('rq-email'), name = $('rq-name'), message = $('rq-message'), consent = $('rq-consent');
+    const radio = (n) => form.querySelector(`input[name=${n}]:checked`);
+
+    // a reload keeps what was typed (session storage of this tab only)
+    const save = () => {
+        try { sessionStorage.setItem(KEY, JSON.stringify({ role: radio('role')?.value, input: radio('input')?.value, email: email.value, name: name.value, message: message.value })); } catch { /* off */ }
+    };
+    try {
+        const s = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+        if (s) {
+            for (const n of ['role', 'input']) if (s[n]) { const r = form.querySelector(`input[name=${n}][value="${CSS.escape(s[n])}"]`); if (r) r.checked = true; }
+            email.value = s.email || ''; name.value = s.name || ''; message.value = s.message || '';
+        }
+    } catch { /* off */ }
+    form.addEventListener('input', save);
+    form.addEventListener('change', (e) => {
+        save();
+        if (e.target.name === 'role') { fieldError('rq-role', ''); form.querySelectorAll('input[name=role]').forEach((r) => r.removeAttribute('aria-invalid')); }
+        if (e.target === consent && consent.checked) { fieldError('rq-consent', ''); consent.removeAttribute('aria-invalid'); }
+    });
+    email.addEventListener('input', () => { if (EMAIL.test(email.value.trim())) { fieldError('rq-email', ''); email.removeAttribute('aria-invalid'); } });
+
+    // "Request for this" on a card picks the role
+    document.querySelectorAll('a[data-role]').forEach((a) => a.addEventListener('click', () => {
+        const r = form.querySelector(`input[name=role][value="${a.dataset.role}"]`);
+        if (r) { r.checked = true; fieldError('rq-role', ''); save(); }
+    }));
+
+    let sending = false;
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (sending) return;
+        status.textContent = '';
+        const role = radio('role')?.value || '';
+        const mail = email.value.trim();
+        const problems = [];
+        if (!role) problems.push(['rq-role', T.needRole, form.querySelector('input[name=role]')]);
+        if (!EMAIL.test(mail)) problems.push(['rq-email', T.needEmail, email]);
+        if (!consent.checked) problems.push(['rq-consent', T.needConsent, consent]);
+        fieldError('rq-role', ''); fieldError('rq-email', ''); fieldError('rq-consent', '');
+        form.querySelectorAll('[aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid'));
+        if (problems.length) {
+            for (const [id, text, el] of problems) {
+                fieldError(id, text);
+                if (id === 'rq-role') form.querySelectorAll('input[name=role]').forEach((r) => r.setAttribute('aria-invalid', 'true'));
+                else el.setAttribute('aria-invalid', 'true');
+            }
+            problems[0][2].focus();
+            return;
+        }
+        sending = true;
+        busy(btn, true, T.sending);
+        const w = MIN_MS - (Date.now() - shown);
+        if (w > 0) await wait(w);
+        try {
+            const r = await post('/api/lead', {
+                role, input: radio('input')?.value || '', email: mail, name: name.value.trim(), message: message.value.trim(),
+                consent: true, lang: data.lang, page, website: form.querySelector('input[name=website]').value, t: Date.now() - shown
+            });
+            status.textContent = fill(T.ok, { id: r.id || '-' });
+            status.className = 'form-status ok';
+            track('lead_submit', role);
+            form.reset();
+            try { sessionStorage.removeItem(KEY); } catch { /* off */ }
+        } catch (err) {
+            status.textContent = err.status === 429 ? T.limited : T.fail;
+            status.className = 'form-status bad';
+        } finally {
+            sending = false;
+            busy(btn, false);
+        }
+    });
+})();
+
+// ---------- feedback: Bug · Idea · Cooperation ----------
+(function feedback() {
+    const F = data.feedback;
+    const dlg = $('fb');
+    if (!dlg) return;
+    const form = dlg.querySelector('form');
+    const status = form.querySelector('.form-status');
+    const msg = $('fb-message'), contact = $('fb-contact');
+    const diag = form.querySelector('input[name=diag]'), hp = form.querySelector('input[name=website]');
+    const send = $('fb-send');
+    let openedAt = 0, sending = false;
+    const kind = () => form.querySelector('input[name=kind]:checked').value;
+    const sync = () => {
+        const k = kind();
+        form.querySelector('.fb-msg').hidden = k === 'coop';
+        form.querySelector('.fb-coop').hidden = k !== 'coop';
+        form.querySelector('.fb-diag').hidden = k !== 'bug';
+        status.textContent = '';
+        fieldError('fb-message', '');
+    };
+    form.addEventListener('change', (e) => { if (e.target.name === 'kind') sync(); });
+    const open = (k, withDiag) => {
+        form.querySelector(`input[name=kind][value="${k}"]`).checked = true;
+        openedAt = Date.now();
+        sync();
+        if (withDiag) diag.checked = true;
+        dlg.showModal();
+        track('feedback_open');
+        (k === 'coop' ? $('fb-coop-go') : msg).focus();
+    };
+    document.querySelectorAll('[data-fb]').forEach((b) => b.addEventListener('click', () => open(b.dataset.fb, false)));
+    const errReport = $('err-report');
+    if (errReport) errReport.addEventListener('click', () => { $('err-plaque').hidden = true; open('bug', true); });
+    const errClose = $('err-close');
+    if (errClose) errClose.addEventListener('click', () => { $('err-plaque').hidden = true; });
+    $('fb-close').addEventListener('click', () => dlg.close());
+    $('fb-coop-go').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    form.addEventListener('submit', (e) => e.preventDefault());
+    msg.addEventListener('input', () => { if (msg.value.trim()) { fieldError('fb-message', ''); msg.removeAttribute('aria-invalid'); } });
+
+    send.addEventListener('click', async () => {
+        if (sending) return;
+        const k = kind();
+        const text = msg.value.trim();
+        if (!text) { fieldError('fb-message', F.empty); msg.setAttribute('aria-invalid', 'true'); msg.focus(); return; }
+        sending = true;
+        busy(send, true, F.sending);
+        status.textContent = '';
+        const w = MIN_MS - (Date.now() - openedAt);
+        if (w > 0) await wait(w);
+        const withDiag = k === 'bug' && diag.checked;
+        try {
+            const rel = await release();
+            const r = await post('/api/report', {
+                kind: k, message: text, contact: contact.value.trim() || undefined, lang: data.lang, page, release: rel,
+                diagnosticsConsent: withDiag,
+                diagnostics: withDiag ? { release: rel, userAgent: navigator.userAgent, language: navigator.language, platform: navigator.platform, screen: `${screen.width}x${screen.height}@${devicePixelRatio}`, errors: errors.slice() } : undefined,
+                website: hp.value, t: Date.now() - openedAt
+            });
+            status.textContent = fill(F.ok, { id: r.id || '-' });
+            msg.value = '';
+            diag.checked = false;
+        } catch (err) {
+            status.textContent = err.status === 429 ? F.limited : F.fail;
+        } finally {
+            sending = false;
+            busy(send, false);
+        }
+    });
+})();

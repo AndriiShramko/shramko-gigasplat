@@ -1,0 +1,19 @@
+# dependencies and builds
+node_modules/
+dist/
+*.tgz
+
+# never in git: hub address/user/key/paths, server secrets, neighbour snapshots, visitor reports
+deploy/hub.env
+deploy/snapshots/
+config.env
+*.env
+!*.env.example
+tools/reports/inbox/
+
+# caches
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+*.log

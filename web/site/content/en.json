@@ -1,0 +1,465 @@
+{
+  "meta": {
+    "siteName": "Shramko Gigasplat",
+    "homeTitle": "Shramko Gigasplat: big Gaussian splat worlds, detail where people look",
+    "homeDescription": "Open-source (MIT) orchestrator that turns one image, a few photos or a 3DGS scan into a 50-million-splat world with detail you control. Early: design done, prototype being built.",
+    "privacyTitle": "Privacy: Shramko Gigasplat",
+    "privacyDescription": "What this site stores, what it counts, who gets your request and how to have it deleted.",
+    "notFoundTitle": "Page not found: Shramko Gigasplat",
+    "skip": "Skip to the content",
+    "menu": "Sections",
+    "untranslated": "This page is not translated yet, so you see the English text."
+  },
+  "nav": {
+    "detail": "Detail control",
+    "who": "Who it is for",
+    "build": "Build it with us",
+    "faq": "Questions",
+    "request": "Request a world",
+    "language": "Language",
+    "home": "Home"
+  },
+  "hero": {
+    "kicker": "Open source · MIT · Gaussian splatting",
+    "title": "Detail where people look",
+    "sub": "Shramko Gigasplat turns one image, a few photos or an existing 3D Gaussian splat scan into a very large splat world, and puts the detail where viewers will actually look: 50 million splats as the first target, 200–500 million later.",
+    "status": "Early, December 2026: design done, prototype being built. Nothing here is a working feature yet.",
+    "cta": "Request a world",
+    "repo": "See the code on GitHub",
+    "by": "Andrii Shramko, author",
+    "photoAlt": "Andrii Shramko",
+    "proof": "From the author of the scan “Poland”: 106 million splats, the largest scene in [the Spark 2.0 post](@spark2) on the World Labs blog.",
+    "diagramAlt": "Diagram: a canal seen from above with a boat. Dots are dense and bright around the boat and along both banks, sparse and dim far away.",
+    "diagramCaption": "Diagram, not a render. Dot density stands for splat density: brightest at the boat (2 mm per pixel), still dense along both banks, dim far away (5–10 cm)."
+  },
+  "problem": {
+    "title": "A generated world spends its splats evenly",
+    "body": [
+      "One World Labs reconstruction returns about **2 million splats** (their documented example and a real run). That budget is spread over the whole world, so the one place people walk up to, a boat, a doorway, a statue, is never sharp enough.",
+      "Gigasplat splits the scene into chunks, plans the cameras for each, reconstructs every chunk with its own region of interest in one shared frame and merges them: **25 chunks of 2 million give 50 million**. Where the extra splats go is your decision, written as numbers."
+    ],
+    "evenAlt": "Diagram: the same canal and boat, with the same few dim dots everywhere.",
+    "evenCaption": "One generation: the same detail everywhere.",
+    "aimedCaption": "Gigasplat plan: the same scene, detail aimed."
+  },
+  "detail": {
+    "title": "Three ways to say where detail matters",
+    "intro": "Detail is measured as surface per image pixel (GSD). 2 mm per pixel is enough to read letters about 2 cm tall; 10 cm per pixel is a calm background. You pick a shape and a few numbers; the planner turns them into camera distances, view counts, splat counts and credits before anything is paid.",
+    "unit": "mm per pixel",
+    "items": [
+      {
+        "id": "focus",
+        "name": "Focus point",
+        "text": "One object is the reason the scene exists. Sharpest at the centre, then a smooth radial falloff across the room.",
+        "numbers": "2 mm at the boat → 5 cm across the hall",
+        "preset": "hero-object",
+        "alt": "Diagram: a boat in the middle, dots densest around it and fading out in a circle."
+      },
+      {
+        "id": "path",
+        "name": "Path with both banks",
+        "text": "The viewer rides along a line. The corridor stays sharp on both sides for its whole length, the water and far fields stay light.",
+        "numbers": "path 1 m above the water; 2 mm on the banks → 10 cm away",
+        "preset": "boat-ride",
+        "alt": "Diagram: a winding river with a dashed route line; dots dense on both banks along the whole river."
+      },
+      {
+        "id": "drone",
+        "name": "Even drone flight",
+        "text": "A pilot can fly anywhere in a volume, so nothing may be blurry and nothing needs to be extreme. One even level everywhere.",
+        "numbers": "flight volume 5–60 m; 1 cm → 20 cm",
+        "preset": "drone-flight",
+        "alt": "Diagram: an even field of dots with a dashed flight route and two drone icons."
+      }
+    ],
+    "more": "Other presets in the design: walkthrough (2 mm → 10 cm), city overview (10–50 cm), restyle a room (5 mm–2 cm).",
+    "presetsLink": "All presets with their numbers",
+    "note": "Generated close-ups are invented by the model. They are not a record of a real object: do not use them for measurement, survey or evidence."
+  },
+  "how": {
+    "title": "How it will work",
+    "steps": [
+      {
+        "t": "Detail field",
+        "d": "A focus point, a path or a uniform level, as a few numbers in YAML."
+      },
+      {
+        "t": "Draft, then a pyramid",
+        "d": "A light draft world first. Each next level halves the detail size only where the field asks for it."
+      },
+      {
+        "t": "Cameras and batches",
+        "d": "Cameras at the distance the target detail needs, with side angles for depth. Each batch carries accepted neighbouring views so batches agree."
+      },
+      {
+        "t": "Chunks and merge",
+        "d": "Chunks are reconstructed in one coordinate frame and merged with a feathered seam into a tiled PLY master."
+      },
+      {
+        "t": "Formats you can stream",
+        "d": "SPZ for exchange, streamed SOG and RAD with levels of detail for the web and headsets."
+      }
+    ],
+    "money": "**Money safety.** Planning and the cost estimate are free and offline. Every paid call goes through a journal with an idempotency key and a hard budget cap, so a crash or a retry never pays twice."
+  },
+  "status": {
+    "title": "What exists today",
+    "intro": "An honest table, kept the same as the repository. “Built” here means documents, not software.",
+    "caption": "State of the parts, 20 December 2026",
+    "cols": [
+      "Part",
+      "State"
+    ],
+    "rows": [
+      [
+        "Architecture, 17 dated decisions, detail presets, build spec",
+        "built (documents)"
+      ],
+      [
+        "World Labs Atlas API facts, checked against the official docs",
+        "built (research)"
+      ],
+      [
+        "Blender 5.3.1 reads a 2,000,000-splat PLY headless in 0.2 s",
+        "measured"
+      ],
+      [
+        "Detail field, presets, free cost estimate",
+        "being built"
+      ],
+      [
+        "Camera planner, batching, chunking, job journal, budget cap",
+        "being built"
+      ],
+      [
+        "First live runs on paid credits, each with a hard cap",
+        "next"
+      ],
+      [
+        "Web page with a splat viewer; local trainer for 200–500 million splats",
+        "later"
+      ]
+    ],
+    "link": "Where the work stands now: STATUS.md",
+    "kinds": [
+      "done",
+      "done",
+      "done",
+      "now",
+      "now",
+      "next",
+      "later"
+    ]
+  },
+  "who": {
+    "title": "Who it is for",
+    "intro": "If one of these is you, tell me what you would build. Requests decide what we test first.",
+    "items": [
+      {
+        "id": "production",
+        "t": "LED-wall and virtual production",
+        "d": "A background world that holds up where the camera goes: sharp in the shooting zone, light behind it."
+      },
+      {
+        "id": "studio",
+        "t": "Studios and VFX",
+        "d": "Large splat sets from concept art or a few photos, with detail aimed at the shot and files you can stream."
+      },
+      {
+        "id": "archviz",
+        "t": "Architecture, real estate, set design",
+        "d": "Walkthroughs and restyles of a space: the route sharp on both sides, the rest light enough for a browser."
+      },
+      {
+        "id": "museum",
+        "t": "VR, museums and heritage",
+        "d": "Explorable worlds for headsets where the object on show is sharp enough to read, and the room around it loads fast."
+      },
+      {
+        "id": "restyle",
+        "t": "Scan owners who want a restyle",
+        "d": "Keep the layout of your existing 3DGS scan (XGRIDS, SLAM, phone) and ask for a new style. Designed, first experiment planned."
+      }
+    ],
+    "button": "Request for this"
+  },
+  "request": {
+    "title": "Request a world",
+    "intro": "Tell me what you want to build. I read every request myself and reply by e-mail. Sending this form costs nothing and commits you to nothing.",
+    "roleLabel": "What describes you best?",
+    "roles": {
+      "production": "LED-wall / virtual production",
+      "studio": "Studio / VFX",
+      "archviz": "Archviz / real estate / set design",
+      "museum": "VR / museum / heritage",
+      "restyle": "I have a scan to restyle",
+      "developer": "Developer / researcher",
+      "other": "Other"
+    },
+    "inputLabel": "What would you start from?",
+    "inputs": {
+      "image": "One image",
+      "photos": "A few photos",
+      "scan": "An existing 3DGS scan",
+      "unsure": "Not sure yet"
+    },
+    "optional": "(optional)",
+    "email": "Your e-mail",
+    "name": "Your name or studio",
+    "message": "What should be sharp, and where will people view it?",
+    "messagePh": "For example: a canal ride for a VR headset, the boats sharp, both banks readable.",
+    "consent": "I agree that Andrii Shramko stores this request and my e-mail to reply to me. Details in the [privacy note](@privacy).",
+    "send": "Send request",
+    "sending": "Sending…",
+    "ok": "Thank you. Your request {id} is with me; I will reply to your e-mail personally.",
+    "fail": "Sending did not work this time. Your text is still here; please try again in a moment or write to zmei116@gmail.com.",
+    "limited": "Too many requests from this connection in the last hour. Please try again later or write to zmei116@gmail.com.",
+    "needRole": "Pick what describes you best.",
+    "needEmail": "Enter an e-mail address so I can reply, for example name@studio.com.",
+    "needConsent": "Tick the box so I may store your request and reply.",
+    "nextTitle": "What happens next",
+    "next": [
+      "I reply by e-mail and ask what I need to estimate your world.",
+      "When the prototype runs, early requests are the first test scenes.",
+      "No prices on this page: scope first, then a written offer."
+    ]
+  },
+  "build": {
+    "title": "Build it with us",
+    "lead": "The goal is 100 people who write code for this project. You do not have to be a programmer: if you pay for an AI coding agent, it can do the technical part with you.",
+    "start": "Start here",
+    "startText": "the issue with the first steps and the tasks that are open now.",
+    "agentTitle": "No programming, with an AI agent",
+    "agentText": "Claude Code, Codex, Cursor, Copilot, Gemini or a plain chat. Copy this prompt into your agent; it reads the project and walks you through one task.",
+    "promptNote": "The prompt is in English on purpose: your agent will answer in your language.",
+    "copy": "Copy the prompt",
+    "copied": "Copied",
+    "copyFail": "Copy did not work: select the text below",
+    "showPrompt": "Show the prompt",
+    "proTitle": "Programmers",
+    "proText": "Read the architecture and the decisions (they are not reopened silently: propose a change in an issue). Pick an issue by level, say “I'm taking it”, fork, and open a pull request with a DCO sign-off.",
+    "levelsCaption": "Issue labels by level",
+    "levelsCols": [
+      "Label",
+      "For whom",
+      "Typical task"
+    ],
+    "levels": [
+      [
+        "level: 20$-chat",
+        "any AI chat, no coding",
+        "research with sources, a preset proposal, docs, a translation"
+      ],
+      [
+        "level: agent-100",
+        "a coding agent on a mid plan",
+        "a small tool, a test, a format note with a check"
+      ],
+      [
+        "level: agent-200",
+        "a strong coding agent",
+        "a viewer page, an adapter, a feature with tests"
+      ],
+      [
+        "level: pro",
+        "you know 3DGS, rendering or formats deeply",
+        "format design, seam metrics, reconstruction"
+      ]
+    ],
+    "forAgents": "For your AI agent",
+    "credit": "Every accepted contribution is credited in CONTRIBUTORS.md. A star on GitHub helps other people find the project.",
+    "repo": "Open the repository",
+    "star": "Star on GitHub"
+  },
+  "why": {
+    "title": "Why this way",
+    "intro": "Three ways to get a big splat world. Facts are dated; what nobody has measured yet says “unknown”.",
+    "caption": "Comparison, checked 20 December 2026",
+    "cols": [
+      "",
+      "One World Labs generation",
+      "Capture and train yourself",
+      "Shramko Gigasplat (planned)"
+    ],
+    "rows": [
+      [
+        "Splats in one world",
+        "about 2 million",
+        "as many as your photos and GPU allow",
+        "50 million first, 200–500 million later"
+      ],
+      [
+        "Where detail goes",
+        "evenly",
+        "where you took photos",
+        "where you ask: point, path, even"
+      ],
+      [
+        "What you start from",
+        "text, an image or a few images",
+        "hundreds to thousands of photos",
+        "an image, a few photos or an existing 3DGS scan"
+      ],
+      [
+        "Real example",
+        "about 2 million splats per world (World Labs docs and a real run)",
+        "about 20,000 photos, about 40 h on one RTX 4090, 106 million splats",
+        "none yet"
+      ],
+      [
+        "Cost known before you pay",
+        "credits per generation",
+        "your time and hardware",
+        "free estimate; World Labs per-view price unknown (not public yet)"
+      ],
+      [
+        "Works today",
+        "yes",
+        "yes",
+        "no: design done, prototype being built"
+      ]
+    ],
+    "note": "The 20,000-photo example is Andrii's own scan of an area of about 4 × 2 km."
+  },
+  "risks": {
+    "title": "Risks and limits, read before you plan",
+    "items": [
+      "World Labs is a paid third-party service. Each user brings their own key and account; there is no shared key and no key pooling.",
+      "World Labs terms forbid getting around usage quotas, and outputs made on free credits are for personal, non-commercial use only.",
+      "Generated close-ups are invented by a model: never measurement, survey or evidence.",
+      "Prices of the World Labs API per view are not public yet, so the real cost of a 50-million world is unknown until measured.",
+      "Shramko Gigasplat is independent and not affiliated with or endorsed by World Labs."
+    ],
+    "warnings": "All warnings (docs/warnings.md)",
+    "security": "Report a security problem (SECURITY.md)"
+  },
+  "faq": {
+    "title": "Questions",
+    "items": [
+      {
+        "q": "Can I use it today?",
+        "a": "Not yet. The design is done and public; the first offline prototype (detail field, free estimate, camera planner, mock pipeline, merge) is being written now. No paid API call has been made by this project yet."
+      },
+      {
+        "q": "Is it free?",
+        "a": "The code is free and open source under the MIT licence. Generation runs on World Labs, a paid service, with your own account and key, so running it will cost World Labs credits."
+      },
+      {
+        "q": "How do I get more than about 2 million splats from a World Labs world?",
+        "a": "Split the scene into chunks, reconstruct each chunk from planned views with its own region of interest in one shared frame, and merge: 25 chunks of 2 million give 50 million. This is the core of the design, being built now."
+      },
+      {
+        "q": "Can I order a finished world instead of running it myself?",
+        "a": "Yes, use the request form. I reply personally. There are no prices on the site: we agree on the scope first, then you get a written offer."
+      },
+      {
+        "q": "Can I restyle my existing 3DGS scan?",
+        "a": "That is the restyle mode in the design: depth from your scan at planned cameras, new views in the new style, reconstruction. Whether the old colours help or drag the old look back is the first experiment, not a guess."
+      },
+      {
+        "q": "I am not a programmer. How can I help?",
+        "a": "Copy the prompt from “Build it with us” into your AI agent. Look for issues labelled “level: 20$-chat”: research with sources, presets, docs and translations need no code."
+      },
+      {
+        "q": "Is this a World Labs product?",
+        "a": "No. Shramko Gigasplat is an independent open-source project, not affiliated with or endorsed by World Labs. It uses their public API like any other customer."
+      }
+    ]
+  },
+  "people": {
+    "kicker": "Who makes it",
+    "title": "Andrii Shramko",
+    "body": [
+      "I scan cities and buildings as 3D and 4D Gaussian splats with drones and 360° cameras, and build open tools around them. My largest public scene is the old town of Lublin: [259 million splats with 13 levels of detail](@lublin).",
+      "I started Gigasplat because a generated world spends its 2 million splats evenly, and the one place people walk up to is never sharp enough."
+    ],
+    "phrase": "Open to interesting people and ready to help teams build ambitious projects: splat pipelines, world models, VR, partnerships, licensing or funding.",
+    "call": "Book a call",
+    "linkedin": "LinkedIn",
+    "github": "GitHub",
+    "related": "Related: [Shramko SOG LOD Converter](@sog), a free browser tool for giant PLY files, and [ShramkoGSFPV](@gsfpv), an FPV drone simulator in scanned splat cities."
+  },
+  "footer": {
+    "by": "Shramko Gigasplat, an open-source project by Andrii Shramko, 2026.",
+    "licence": "Code: MIT. Fonts: Unbounded and IBM Plex Sans, SIL Open Font License.",
+    "notAffiliated": "Not affiliated with or endorsed by World Labs.",
+    "repo": "Code on GitHub",
+    "privacy": "Privacy",
+    "feedback": "Feedback",
+    "languages": "Languages"
+  },
+  "feedback": {
+    "button": "Feedback",
+    "title": "Feedback",
+    "close": "Close",
+    "kindLabel": "What is it about?",
+    "bug": "Bug",
+    "idea": "Idea",
+    "coop": "Cooperation",
+    "message": "What happened, or what would you like?",
+    "contact": "Contact",
+    "contactPh": "E-mail, Telegram… only if you want an answer",
+    "diag": "Attach technical details to help fix it",
+    "diagList": "Sent: page version, which page, browser, screen size, language and the last errors on this page. Nothing else: no cookies, no text you typed elsewhere.",
+    "send": "Send",
+    "empty": "Write a few words first.",
+    "sending": "Sending…",
+    "ok": "Thank you! Your report number: {id}. Mention it if you write again.",
+    "fail": "Sending did not work this time. Your text is still here, please try again in a moment.",
+    "limited": "Too many messages from this connection in the last hour. Please try again later.",
+    "coopText": "Working together, a world for your project, licensing or funding: the request form takes all of it, and I reply personally.",
+    "coopGo": "Open the request form",
+    "errorPlaque": "Something on this page broke. Sending a short report helps me fix it.",
+    "errorReport": "Report it",
+    "errorClose": "Hide"
+  },
+  "privacy": {
+    "title": "Privacy",
+    "back": "Back to the home page",
+    "lead": "Short version: no tracking cookies, no Google Analytics, no tracking across sites. What you send on purpose is kept until you ask me to delete it.",
+    "sections": [
+      {
+        "t": "Who is responsible",
+        "p": "Andrii Shramko, Bydgoszcz, Poland: zmei116@gmail.com."
+      },
+      {
+        "t": "The only cookie",
+        "p": "If you pick a language, the cookie gigasplat_lang remembers it for one year, so the address without a language opens in your language. It holds only the language code. No other cookies are set, so there is no consent banner."
+      },
+      {
+        "t": "What our server counts",
+        "p": "Daily totals of a few page events: page views per language, clicks on the request buttons and GitHub links, copies of the agent prompt, opening the feedback window, sent requests by type and language switches. No cookies, no IP addresses, no user id, no line per visitor: only one number per event and day."
+      },
+      {
+        "t": "What stays in your browser",
+        "p": "While you fill in the request form, what you typed is kept in this tab's session storage, so a reload does not erase it. It never leaves your browser until you press Send, and it is cleared when you close the tab or after the request is sent."
+      },
+      {
+        "t": "What you send on purpose",
+        "p": "The request form (what describes you, what you start from, your e-mail, your name if you give it, your message) and feedback (a bug, an idea, a contact if you give one). Technical details are added to a bug report only if you tick the box; the list of what is sent is shown next to it, and those details are deleted automatically after 180 days. Legal basis: your consent for requests (Art. 6(1)(a) GDPR) and my legitimate interest in answering and fixing the site for feedback (Art. 6(1)(f))."
+      },
+      {
+        "t": "Where it goes",
+        "p": "The original is stored on our server in the European Union (Hetzner). A copy of the request or feedback text with your contact is sent to me through a private Telegram bot so I see it quickly. Telegram (Telegram FZ-LLC, Dubai) is outside the European Economic Area; no other service receives your data."
+      },
+      {
+        "t": "How long",
+        "p": "Requests, messages and the contacts you give are kept without a fixed term, until you ask for deletion, object or withdraw your consent, so that I can get back to you later. They are used only to reply to you and to improve the project. Like any web server, ours keeps technical access logs (time, address requested, IP address, browser) for a few weeks at most, for security and fault-finding."
+      },
+      {
+        "t": "Outside sites",
+        "p": "Links to GitHub, LinkedIn, Google Calendar, SuperSplat, World Labs and others open in a new tab; what those sites do is under their own privacy rules."
+      },
+      {
+        "t": "Your rights",
+        "p": "You can ask for a copy, a correction or the deletion of your data, restrict or object to its use, and withdraw your consent at any time: write to zmei116@gmail.com, and I will act within one month. You may also complain to the Polish data protection authority (UODO, uodo.gov.pl)."
+      }
+    ],
+    "updated": "Last updated 20 December 2026."
+  },
+  "notFound": {
+    "title": "This page is not here",
+    "text": "The address may be old or mistyped.",
+    "home": "Go to the home page"
+  }
+}
