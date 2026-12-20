@@ -26,7 +26,11 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
 
 ## In progress
 
-- [~] Phase 1 build (branch build-v01).
+- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1 done, next S2 geometry.
+- [x] 2026-12-20 S1 skeleton: package, CLI stubs, `units.py`, `tools/build_api_data.py` → `gigasplat/data/worldlabs_api.json`
+      (29 table rows; U1–U16 flagged in its `unverified`), profiles, write-ahead journal, budget, test guards. Python pin
+      3.13.3. 70 passed, 1 skipped (live) / 71. NEG OK units, NEG OK build_api_data, NEG OK profiles, NEG OK journal,
+      NEG OK budget, NEG OK guards.
 
 ## Next
 

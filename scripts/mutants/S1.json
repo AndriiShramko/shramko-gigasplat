@@ -1,0 +1,20 @@
+[
+  {"file": "gigasplat/units.py", "test": "tests/test_units.py", "kind": "drop the factor",
+   "old": "    return mm / MM_PER_M / _check_factor(factor)",
+   "new": "    return mm / MM_PER_M"},
+  {"file": "tools/build_api_data.py", "test": "tests/test_build_api_data.py", "kind": "parse \"40 + 8\" as 48",
+   "old": "    return {\"credits_first\": int(m.group(1)), \"credits_each_next\": int(m.group(2))}",
+   "new": "    return {\"credits_first\": int(m.group(1)) + int(m.group(2)), \"credits_each_next\": int(m.group(2))}"},
+  {"file": "gigasplat/jobs/profiles.py", "test": "tests/test_profiles.py", "kind": "raw key in repr",
+   "old": "        return \"SecretKey('***')\"",
+   "new": "        return f\"SecretKey({self._value!r})\""},
+  {"file": "gigasplat/jobs/journal.py", "test": "tests/test_journal.py", "kind": "new key on resume",
+   "old": "        if action in (Action.RETRY,):",
+   "new": "        if action in (Action.RETRY, Action.REPOST):"},
+  {"file": "gigasplat/jobs/prices.py", "test": "tests/test_budget.py", "kind": "unknown priced 0",
+   "old": "    credits = api_data()[\"unknown_price_rule\"][\"credits_per_slot\"] * slots",
+   "new": "    credits = 0"},
+  {"file": "tests/conftest.py", "test": "tests/test_guards.py", "kind": "conftest without the socket patch",
+   "old": "    _patch_sockets(monkeypatch)\n    yield\n",
+   "new": "    yield\n"}
+]

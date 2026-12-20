@@ -4,7 +4,9 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
 
 ## Status
 
-- [~] S1 skeleton — code and tests in; negative controls pending.
+- [x] S1 skeleton — 9a7fca3 + this commit; 6 test files 70 passed, 1 skipped (live marker) / 71; `-m gigasplat --help`
+  lists the 10 commands, each stub exits 2 "built in Sx"; NEG OK units, build_api_data, profiles, journal, budget,
+  guards (`scripts/mutants/S1.json`).
 - [ ] S2 geometry
 - [ ] S3 detail + scene
 - [ ] S4a planner core
@@ -22,6 +24,9 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
 Tests run from the worktree root with `.venv/Scripts/python.exe -X utf8 -m pytest -q <files>` (`pythonpath = ["."]` in
 `pyproject.toml`, no editable install needed). Rebuild the API data with `python -X utf8 tools/build_api_data.py`
 (`--check` tells whether the committed file is stale).
+Negative controls: write `scripts/mutants/<stage>.json` (one mutant per file, with its test), run
+`python -X utf8 scripts/make_mutants.py . neg/<stage> scripts/mutants/<stage>.json`, then `scripts/neg_control.py` per
+mutant as its docstring shows (`--expect "[0-9]+ failed"`), then `git branch -D neg/<stage>`.
 
 ## Choices
 
@@ -48,6 +53,12 @@ Where the spec was silent; the simplest deterministic option.
 - S1 conftest: `socket.socketpair` stays allowed (asyncio's self-pipe; on Windows it is built from `socket.socket`; S8's
   MCP test needs an event loop). Live tests get real sockets and the real profiles file only with `GIGASPLAT_LIVE=1`
   and `--budget`. Guard tests target 127.0.0.1:9 so even the negative control sends nothing off the machine.
-- S1 negative controls: one local branch `neg/S1`, one mutant per file (six files), each control swaps only its file.
+- S1 negative controls: one local branch `neg/S1` built by `scripts/make_mutants.py` (git plumbing, no branch switch),
+  one mutant per file (six files), each control swaps only its file. The mutants are kept in `scripts/mutants/S1.json`
+  so the lead can re-run every control at the end.
 
 ## Cost notes
+
+- S1 (about 20 replies): most turns went to writing six modules and six tests; one collection error (a module loaded by
+  `spec_from_file_location` must be in `sys.modules` before a dataclass is defined) cost one turn. Six negative
+  controls took one command thanks to `scripts/make_mutants.py`; later stages should reuse it with a mutants file.
