@@ -39,7 +39,7 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
     `viewer.py`: 1 failed)
   - [x] 1 kd chunks; `test_chunks` 5 passed, bound checked per level in `check_identities`; NEG OK (old `chunks.py`:
     4 failed)
-  - [ ] 2 recon.quality refined | draft | auto
+  - [x] 2 recon.quality refined | draft | auto; `tests/test_quality.py` 3 passed; NEG OK (old `pipeline.py`: 2 failed)
 - [ ] S5a client + mock
 - [ ] S5b strategies
 - [ ] S6 Blender
@@ -225,6 +225,13 @@ Where the spec was silent; the simplest deterministic option.
   coordinates and is clamped to keep both cells ≥ 4·m; an uncuttable longest axis passes to the next. Cells tile the
   grown AABB as before (box = cell, core = box − m). Estimate rows carry `max_frames`. Chunks at x < 40 m: canal-ride
   72 → 24, drone 10 → 6, hero-boat 27 → 12.
+- lead (S4c 2): scene `recon.quality: refined | draft | auto` (default refined; the spec key `recon.chunk_quality` is an
+  accepted alias, `Recon.chunk_quality` a read-only property). "Not the finest of its region" = some sample of the
+  chunk is also in level l + 1 (the last level never drafts). Chunks split by the draft limit (32) only for `draft`;
+  `auto` splits by 512 and drafts chunks that already have ≤ 32 frames. Chunks carry `quality` and `draftable`; every
+  estimate block prints "Recon quality (scene: …): refined X | auto Y, n of N level chunks draft" with the draft vs
+  refined output quality UNVERIFIED (E2); the L0 recon keeps `l0.quality`. The spec text (§2 step, §8 table) still
+  says `chunk_quality` (not edited: lead owns the spec).
 
 ## Cost notes
 

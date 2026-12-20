@@ -20,7 +20,7 @@ from gigasplat.geometry.proxy import build_proxy, sample_spacing, voxel_size
 from gigasplat.jobs.prices import api_data
 from gigasplat.plan import batching
 from gigasplat.plan.batching import INPUT_FRAME, Request, make_requests, price_request
-from gigasplat.plan.chunks import make_chunks, margin_world, recon_frame_limit
+from gigasplat.plan.chunks import assign_quality, make_chunks, margin_world, recon_frame_limit
 from gigasplat.plan.cover import LevelPlan, plan_cover
 from gigasplat.plan.l0 import L0Plan, plan_l0
 from gigasplat.plan.orient import orient_normals
@@ -134,7 +134,8 @@ def plan_levels(prep: Prepared, g_mm, strategies=("anchored-batches",), backend:
     for st in strategies:
         batching.check_strategy(st, params.width, params.height)
     g_m = units.mm_to_m(np.asarray(g_mm, np.float64))
-    quality = scene.recon.chunk_quality
+    quality = scene.recon.quality
+    n_lv = level_count(prep, g_mm)
     margin = margin_world(proxy.v, params.factor)
     lo, hi = proxy.pos.min(0), proxy.pos.max(0)
     acc_ids = [c.id for c in prep.l0_cameras]
@@ -142,7 +143,7 @@ def plan_levels(prep: Prepared, g_mm, strategies=("anchored-batches",), backend:
     if not acc_ids:  # restyle / ply: no posed input
         acc_ids, acc_c = [], []
     out = []
-    for level in range(1, level_count(prep, g_mm) + 1):
+    for level in range(1, n_lv + 1):
         t = time.perf_counter()
         if prep.g_ach_l0_m is None:
             idx = np.arange(len(proxy))
@@ -158,9 +159,15 @@ def plan_levels(prep: Prepared, g_mm, strategies=("anchored-batches",), backend:
         centres = np.stack([c.centre for c in lp.cameras]) if lp.cameras else np.zeros((0, 3))
         chunks = make_chunks(level, proxy.pos[idx], expected, lp.seen_cam, lp.seen_sample, cam_ids, centres, margin,
                              recon_frame_limit(quality))
+        if prep.g_ach_l0_m is not None and level < n_lv:
+            nxt = in_level(g_m, prep.g_ach_l0_m, level + 1)
+            finer = [bool(nxt[idx[ch.samples]].any()) for ch in chunks]
+        else:
+            finer = [False] * len(chunks)
+        assign_quality(chunks, quality, finer)
         recon = [price_request(Request(f"L{level}-R{n:04d}", "posedImages2Splats", level,
                                        targets=[{"camera_id": i} for i in ch.frame_ids], chunk_id=ch.id),
-                               backend, refine=quality == "refined") for n, ch in enumerate(chunks)]
+                               backend, refine=ch.quality == "refined") for n, ch in enumerate(chunks)]
         out.append(LevelResult(level, lp, reqs, chunks, recon, expected, float(area.sum()), time.perf_counter() - t))
         acc_ids = acc_ids + cam_ids
         acc_c = acc_c + list(centres)

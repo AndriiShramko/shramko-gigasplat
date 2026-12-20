@@ -85,16 +85,29 @@ class Chunk:
     roi: dict
     samples: np.ndarray = field(repr=False, default=None)  # level-sample indices in the chunk
     over_limit: str = ""  # "splats" / "frames" when the minimum edge stopped the split
+    quality: str = "refined"  # recon quality used for this chunk (scene ``recon.quality``)
+    draftable: bool = False  # ``auto`` would draft it: ≤ draft frame limit and a finer level refines its region
 
     def to_json(self) -> dict:
         return {"id": self.id, "level": self.level, "box": self.box.to_json(), "core_box": self.core_box.to_json(),
                 "margin": self.margin, "frame_ids": self.frame_ids, "expected_splats": self.expected_splats,
-                "roi": self.roi, "samples": int(len(self.samples)), "over_limit": self.over_limit}
+                "roi": self.roi, "samples": int(len(self.samples)), "over_limit": self.over_limit,
+                "quality": self.quality, "draftable": self.draftable}
 
 
 def recon_frame_limit(quality: str) -> int:
+    """Frames per chunk: draft 32, refined (and ``auto``, which drafts only chunks that already fit 32) 512."""
     lim = api_data()["limits"]
-    return int(lim["recon_frames_refined" if quality == "refined" else "recon_frames_draft"][1])
+    return int(lim["recon_frames_draft" if quality == "draft" else "recon_frames_refined"][1])
+
+
+def assign_quality(chunks, quality: str, finer, draft_limit: int | None = None) -> None:
+    """Set ``draftable`` and ``quality`` per chunk (lead S4c 2). ``finer``: bool per chunk — some sample of the chunk
+    is also in the next level, i.e. its level is not the finest of its region."""
+    draft_limit = recon_frame_limit("draft") if draft_limit is None else draft_limit
+    for ch, f in zip(chunks, finer):
+        ch.draftable = bool(f) and len(ch.frame_ids) <= draft_limit
+        ch.quality = "draft" if quality == "draft" or (quality == "auto" and ch.draftable) else "refined"
 
 
 def split_threshold() -> float:

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Annotated, Literal, Optional, Union
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
 from gigasplat import units
 from gigasplat.detail.presets import DISPLAY_ALPHA, Display, PRESET_DIR, load_preset
@@ -193,7 +193,14 @@ class Viewer(_Strict):
 
 
 class Recon(_Strict):
-    chunk_quality: Literal["draft", "refined"] = "refined"
+    # lead S4c: auto = draft for a chunk with ≤ the draft frame limit whose region a finer level refines again
+    # (draft vs refined output quality UNVERIFIED until E2); the spec key ``chunk_quality`` is still accepted
+    quality: Literal["refined", "draft", "auto"] = Field("refined",
+                                                       validation_alias=AliasChoices("quality", "chunk_quality"))
+
+    @property
+    def chunk_quality(self) -> str:
+        return self.quality
 
 
 class Restyle(_Strict):

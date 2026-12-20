@@ -7,6 +7,7 @@ level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  ch
     1    9,148        288  2,287.0     12.10-20.73       87         7    120       4  2,686,813      8,000,000  ≥ 24,800  ≥ 24.80            -
     2    2,296         11    574.0     12.10-16.27       39         3     61       1    771,445      2,000,000   ≥ 7,440   ≥ 7.44            -
 total   11,063        299  2,765.8     12.10-20.73      139        14    197       6  5,618,220     12,000,000  ≥ 33,380  ≥ 33.38         none
+Recon quality (scene: refined): refined ≥ 33,380 credits (≥ 33.38 USD) | auto ≥ 33,380 credits (≥ 33.38 USD), 0 of 5 level chunks draft; draft vs refined quality UNVERIFIED (E2)
 Relaxations: none
 
 Strategy long-rollout
@@ -15,6 +16,7 @@ level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  ch
     1    9,148        288  2,287.0     12.10-20.73       87         5     96       4  2,686,813      8,000,000  ≥ 23,840  ≥ 23.84            -
     2    2,296         11    574.0     12.10-16.27       39         2     48       1    771,445      2,000,000   ≥ 6,920   ≥ 6.92            -
 total   11,063        299  2,765.8     12.10-20.73      139        11    160       6  5,618,220     12,000,000  ≥ 31,900  ≥ 31.90         none
+Recon quality (scene: refined): refined ≥ 31,900 credits (≥ 31.90 USD) | auto ≥ 31,900 credits (≥ 31.90 USD), 0 of 5 level chunks draft; draft vs refined quality UNVERIFIED (E2)
 Relaxations: none
 
 Strategy chisel-depth
@@ -23,6 +25,7 @@ level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  ch
     1    9,148        288  2,287.0     12.10-20.73       87         7    372       4  2,686,813      8,000,000  ≥ 34,880  ≥ 34.88            -
     2    2,296         11    574.0     12.10-16.27       39         3    172       1    771,445      2,000,000  ≥ 11,880  ≥ 11.88            -
 total   11,063        299  2,765.8     12.10-20.73      139        14    560       6  5,618,220     12,000,000  ≥ 47,900  ≥ 47.90         none
+Recon quality (scene: refined): refined ≥ 47,900 credits (≥ 47.90 USD) | auto ≥ 47,900 credits (≥ 47.90 USD), 0 of 5 level chunks draft; draft vs refined quality UNVERIFIED (E2)
 Relaxations: none
 ≥ = unknown price (U2): 40 credits per slot (atlasGenerate first frame, highest known generation price per view)
 UNVERIFIED used: U1 images2PosedRGBD output is metric (default scale_hint.factor 1.0); U2 API prices of atlasGenerate with depth, atlasChisel, images2PosedRGBD, atlasComposePrompt; enhancePrompt false bills nothing extra (default 40 x slots, printed >=); U3 atlasGenerate press price 40 + 8 (known, low-medium); U4 atlasGenerate slot formula targets + context; U5 roi_share 0.5 and whether ROI densifies the box; U6 k splats per px^2 = 0.25; U9 Refined output splat count ~2,000,000; U11 long-rollout automatic depth step beyond 32 targets; long_rollout_max_views 128

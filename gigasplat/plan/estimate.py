@@ -14,7 +14,7 @@ import numpy as np
 
 from gigasplat.jobs.prices import api_data
 from gigasplat.plan import pipeline
-from gigasplat.plan.batching import STRATEGIES
+from gigasplat.plan.batching import STRATEGIES, Request, price_request
 from gigasplat.plan.relax import CapsRefused, relax_caps
 
 COLUMNS = ("level", "samples", "uncovered", "area m2", "GSD mm min-max", "cameras", "requests", "slots", "chunks",
@@ -41,7 +41,21 @@ def level_row(lr, strategy: str) -> dict:
             "slots": slots, "chunks": len(lr.chunks), "splats": float(lr.expected.sum()),
             "max_frames": max((len(c.frame_ids) for c in lr.chunks), default=0),
             "cloud_ceiling": len(lr.chunks) * per_run, "credits": credits, "price_known": known, "usd": usd(credits),
-            "binding": "", "seconds": round(lr.seconds, 1)}
+            "binding": "", "seconds": round(lr.seconds, 1), **quality_credits(lr, gen)}
+
+
+def recon_price(refine: bool) -> float:
+    return price_request(Request("price", "posedImages2Splats", 1, targets=[{"camera_id": "price"}]),
+                         refine=refine).credits_est
+
+
+def quality_credits(lr, gen) -> dict:
+    """Credits of the level with every chunk refined and with ``recon.quality: auto`` (lead S4c 2)."""
+    g = float(sum(r.credits_est for r in gen))
+    p_ref, p_draft = recon_price(True), recon_price(False)
+    n_draft = sum(1 for c in lr.chunks if c.draftable)
+    return {"credits_refined": g + p_ref * len(lr.chunks),
+            "credits_auto": g + p_ref * (len(lr.chunks) - n_draft) + p_draft * n_draft, "draft_auto": n_draft}
 
 
 def l0_row(prep, reqs) -> dict:
@@ -50,7 +64,7 @@ def l0_row(prep, reqs) -> dict:
     row = {"level": 0, "samples": None, "uncovered": None, "area_m2": None, "gsd_mm_min": None, "gsd_mm_max": None,
            "cameras": 0, "requests": n_req, "slots": slots, "chunks": 1 if reqs else 0, "splats": None,
            "cloud_ceiling": per_run if reqs else 0, "credits": credits, "price_known": known, "usd": usd(credits),
-           "binding": ""}
+           "binding": "", "credits_refined": credits, "credits_auto": credits, "draft_auto": 0}
     gen = [r for r in reqs if r.task == "atlasGenerate"]
     row["cameras"] = len({t["camera_id"] for r in gen for t in r.targets})
     if prep.has_l0:
@@ -78,6 +92,9 @@ def total_row(rows, binding: str) -> dict:
     tot["gsd_mm_min"], tot["gsd_mm_max"] = (min(gmin), max(gmax)) if gmin else (None, None)
     tot["splats"] = float(sum(r["splats"] or 0.0 for r in rows))
     tot["credits"] = float(sum(r["credits"] for r in rows))
+    for k in ("credits_refined", "credits_auto"):
+        tot[k] = float(sum(r[k] for r in rows))
+    tot["draft_auto"] = int(sum(r["draft_auto"] for r in rows))
     tot["price_known"] = all(r["price_known"] for r in rows)
     tot["usd"] = usd(tot["credits"])
     return tot
@@ -150,7 +167,7 @@ def estimate_scene(scene, strategy: str | None = None, splats=None, prep=None) -
             "roi_share": data["calibration"]["roi_share"], "credits_per_usd": data["credits_per_usd"],
             "caps": {"max_splats": scene.caps.max_splats, "max_credits": scene.caps.max_credits},
             "levels_need_l0": not prep.has_l0, "unknown_price_rule": data["unknown_price_rule"],
-            "viewer": dict(prep.viewer), "base_gsd_mm": scene.detail.base_gsd_mm}
+            "viewer": dict(prep.viewer), "base_gsd_mm": scene.detail.base_gsd_mm, "recon_quality": scene.recon.quality}
     blocks, refused = [], None
     if not prep.has_l0:
         blocks = [_block(prep, st, [], l0reqs, [], "none") for st in strategies]
@@ -206,6 +223,13 @@ def format_estimate(est: dict, timings: bool = False) -> str:
             lines.append("  ".join(c.rjust(w) for c, w in zip(r, width)).rstrip())
         if est["levels_need_l0"]:
             lines.append("levels need L0 (run the L0 step first; L0 block = upper bound, every L0 camera kept)")
+        if b["total"] and not est["levels_need_l0"]:
+            t, ge = b["total"], "" if b["total"]["price_known"] else "≥ "
+            lines.append(f"Recon quality (scene: {est['recon_quality']}): refined {ge}{t['credits_refined']:,.0f} credits "
+                         f"({ge}{usd(t['credits_refined']):,.2f} USD) | auto {ge}{t['credits_auto']:,.0f} credits "
+                         f"({ge}{usd(t['credits_auto']):,.2f} USD), {t['draft_auto']} of "
+                         f"{sum(r['chunks'] for r in b['rows'] if r['level'] != 0)} level chunks draft; "
+                         f"draft vs refined quality UNVERIFIED (E2)")
         if b["relaxations"]:
             lines.append("Relaxations (round: tier, samples, binding cap, splats, credits before):")
             for rd in b["relaxations"]:
