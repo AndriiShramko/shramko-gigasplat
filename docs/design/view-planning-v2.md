@@ -1,9 +1,18 @@
 # View planning v2: cameras from published capture methods and pair reconstructability
 
-Status: **design, not implemented** (2026-12-20). Replaces spec §4.4 (candidates and cover), the L0 rig of spec §2
-step 3 and the batch order of spec §2 "Strategies" once accepted as decision D27. Numbers in §1 and §3 come from the
-prototype `scripts/proto/vp2_proto.py` run on the three synthetic Egypt scenes; the prototype is for estimates only
-and is not the planner. No World Labs call was made.
+Status: **design, not implemented** (2026-12-20, revised the same day as **v2b: no holes**, §2.12–2.14). Replaces
+spec §4.4 (candidates and cover), the L0 rig of spec §2 step 3 and the batch order of spec §2 "Strategies" once
+accepted as decision D27. Numbers in §1 and §3 come from the prototypes `scripts/proto/vp2_proto.py` and
+`scripts/proto/vp2b_proto.py` run on the three synthetic Egypt scenes and on the maintainer's World Labs world
+`splats-1.ply` (2 M splats, §3.1); the prototypes are for estimates only and are not the planner. No World Labs call
+was made.
+
+v2b why: the maintainer looked at the v2 cameras in Blender: «Ты сделал камеры, направил только на стены, на пол, а на
+потолок, на небо вообще ничего нету… Если на объекты ни на какие ничего не направлено, они не сняты, то там будет
+просто дырка. Зачем нам дырки?» Measured, he is right: from the viewing positions 41–?? % of the view sphere (all of
+the sky and what the input photo does not show) was covered by no planned view (§3.1). v2b makes "every direction a
+viewer can see is covered" a hard constraint (§2.12), adds azimuth diversity along walls (§2.5), makes the L0 rig
+check its own rules (§2.8) and decides how the draft world serves as proxy (§2.13).
 
 Why: the maintainer rejected the current camera plan: «Почему у камер только в одном направлении они смотрят?
 Почему ты не проанализировал и не используешь те методики, которые уже продуманы пользователем, как правильно
@@ -67,6 +76,18 @@ L0 of all three scenes (same synthetic input): 13 targets, 10 of them at the inp
    centre distance, not shared visibility; requests hold 32 targets even at the edge of known content, where Atlas
    advises 6–12 new cameras per request and a next frame "about half filled with known points"
    (`build-a-scene.md`, `scene.md`).
+6. **(v2b) Only proxy surface samples are targets.** The sky has no samples (the synthetic proxy has none; Atlas
+   returns no depth for sky, `depth-guided-generation.md`), so no camera is ever chosen for it; F3 stations reach at
+   most +15° + vfov/2 ≈ +32°, so nothing above is even a candidate. What the input photo does not show has no samples
+   either, so it is never planned.
+7. **(v2b) Spec §4.3 hides holes.** "A sample no L0 camera sees uses the nearest L0 camera centre without visibility"
+   makes an unseen near sample look achieved, so it enters no level and stays a hole.
+8. **(v2b) v2 §2.8 rounds 2…N covered only the primitives' samples**: "the world beyond the primitives stays as the
+   input shows it", i.e. only the input's sector exists.
+9. **(v2b) Two v2 defects found by the show agent.** On hero-boat 57–74 % of the oblique cameras per level face one
+   pair of opposite headings (across the canal), with one orbit camera in all levels (§3.1). The v2 L0 rig broke its
+   own rules on the E1 depth model: targets 8–9 reused the strafe centres (7 distinct centres, not 9), the orbit chord
+   was 10.1 m > D/3 = 9.8 m, targets 8–9 knew 27 % < 50 % (`work/show/data/l0_rigs.json`).
 
 ## 2. Method
 
@@ -81,7 +102,10 @@ L0 of all three scenes (same synthetic input): 13 targets, 10 of them at the inp
 4. **Order = waves from what is known**: next request starts at the camera whose view is most known (≥ 50 %),
    6–12 targets at the edge, ≤ 32 inside known geometry, targets ordered as a trajectory, context by shared visibility.
 5. **L0 from one photo = translation rig** (strafe, orbit arc, dolly, rise, each its own centre) plus outward rounds,
-   instead of 36 rotations about one point.
+   instead of 36 rotations about one point; the rig checks its own rules and shrinks until they hold (§2.8).
+6. **(v2b) No holes**: the coverage target is everything a viewer can see, the full sphere from every test viewpoint,
+   straight up and the sky included; a set-cover pass adds sphere-rig and lattice views until no direction is left
+   uncovered. Coverage is a hard constraint, detail is what the budget trades (§2.12).
 
 ### 2.2 Inputs (unchanged sources)
 Level samples `x` with normal `n`, area, target `G_l(x)` (spec §4.2–4.3); plain and dilated occupancy; water plane,
@@ -126,10 +150,19 @@ Per sample s and view v with direction `u = (c − x)/|c − x|`:
   will look from are sampled directly. What the viewer must see (inscriptions from the boat, both banks, flight
   everywhere) is the brief's requirement, not a capture method. Ours: the 30–80° band and the 10 m probe grid of the
   volume case (E1 calibrates).
-- **Objective** `F(S) = Σ_s [w_q·min(1, Q(s)/2) + w_r·min(R(s), R*)/R* + w_v·V(s)]`, `Q = Σ q` (single-view coverage,
-  the saturating form of Hepp et al. 2018 and Roberts et al. 2017). Weights (ours, test 5 checks what they yield)
-  `0.5 / 0.5 / 0` for samples without a viewer direction, `0.4 / 0.4 / 0.2` with one. One weight per sample (thinned
-  samples have similar density per level; area weighting is an option, not needed for the tests).
+- **(v2b) Azimuth term** `A(s) = min(m(s), 2)/2`, m = number of azimuth quadrants of the sample's tangent plane
+  holding a chosen counting view 30–75° from the normal. Quadrants are centred on t0 (up the slope; on a wall, up),
+  90°, 180° and 270° of the tangent frame of spec §4.4. On a canal wall, views from the opposite bank lie within 30°
+  of the normal and do not count; a 45° view from above fills the "up" quadrant; A = 1 needs a second quadrant, i.e.
+  a view from along the wall or from below. That is the along-wall parallax the v2 plan lacked (cause 9). Method:
+  Roberts et al. 2017 (ICCV, "Submodular trajectory optimization for aerial 3D scanning") reward a view by the part of
+  each surface point's hemisphere it covers, as discs on the hemisphere, which is submodular; four quadrant cells
+  are our coarse version (Roberts' disc radius is not published in the paper or its supplement).
+- **Objective** `F(S) = Σ_s [w_q·min(1, Q(s)/2) + w_r·min(R(s), R*)/R* + w_v·V(s) + w_a·A(s)]`, `Q = Σ q`
+  (single-view coverage, the saturating form of Hepp et al. 2018 and Roberts et al. 2017). Weights (ours, tests 3
+  and 5 check what they yield) `0.35 / 0.35 / 0 / 0.3` for samples without a viewer direction, `0.3 / 0.3 / 0.2 / 0.2`
+  with one (v2 was `0.5 / 0.5 / 0` and `0.4 / 0.4 / 0.2` without A). One weight per sample (thinned samples have
+  similar density per level; area weighting is an option, not needed for the tests).
 
 ### 2.6 Selection
 - Lazy greedy (Minoux 1978): heap of stale gains; the popped candidate's gain is recomputed and it is taken only if it
@@ -148,7 +181,9 @@ Per sample s and view v with direction `u = (c − x)/|c − x|`:
 
 ### 2.7 Ordering into requests (all strategies; size limits per strategy as now)
 - **Known**: a sample is known when an accepted frame sees it (input and frames of succeeded operations).
-  `k(v)` = share of the samples camera v sees that are known.
+  `k(v)` = share of the samples camera v sees that are known. (v2b) Sky counts: a sky direction in v's frame is known
+  when it lies in an accepted frame's frustum and that frame saw sky there; for a finished draft world (`l0.source:
+  ply`) everything is known, because context frames render from the draft at any pose.
 - **Seed**: the remaining camera with the highest `k`. If the best `k < 0.5`, build F5 bridge views from the
   accepted frame sharing the most samples with it until a view reaches `k ≥ 0.5` (Atlas `scene.md`: "A frame about
   half filled with known points is a good step"); never generate a target with `k < 0.25` (the current L0 keep rule,
@@ -161,10 +196,16 @@ Per sample s and view v with direction `u = (c − x)/|c − x|`:
   seen or a turn above ½ hfov inserts an in-between target or cuts the request there. A continuous path (orbit arc,
   station run) is not split across requests (`atlas-generate.md`; `how-to-use-atlas.md` "submit the full ordered path").
 - **Centres**: ≥ 2 per request (returnDepth rule; F3 stations and F4 nodes give several directions per centre).
-- **Context**: COLMAP's multi-view-stereo source-image rule (`src/colmap/mvs/patch_match.cc`, `__auto__` branch;
-  BSD-3), with proxy samples in place of sparse points: keep accepted frames whose 75th-percentile triangulation angle
-  to the request's targets over shared samples is ≥ 1° (`min_triangulation_angle`), rank them by shared samples, take
-  ≤ 10, plus the posed input if it shares ≥ 1; ≤ 11 total (spec limit). Replaces "nearest the batch centroid".
+- **Context** (v2b: no 11-frame cap): every accepted depth frame that shares samples with the request's targets,
+  up to `128 − targets` views per request. Source: the official World Labs Blender extension "Atlas" 0.1.4
+  (Apache-2.0) rejects only "context plus target views" above 128 (`cameras.py` `validate_generation`) and sends
+  every visible depth-ready frame as context (`frames.py` `context_frames`); the World Labs web app, measured on
+  49 `atlasGenerate` steps (`GET /operations`, `:trace`), sent 16–63 context frames per request, one more each step
+  (all previous frames). Above 128, COLMAP's multi-view-stereo source-image rule ranks them
+  (`src/colmap/mvs/patch_match.cc`, `__auto__` branch; BSD-3), with proxy samples in place of sparse points: keep
+  frames whose 75th-percentile triangulation angle to the targets over shared samples is ≥ 1°
+  (`min_triangulation_angle`), by shared samples, the posed input always. More context per request means fewer,
+  more consistent batches; its price is open (§6). Replaces "nearest the batch centroid" and the v2 "≤ 11 total".
 - **Loop closure**: a request whose targets touch accepted frames at both ends (ring or path closing) takes half of
   its context from each end.
 - **Acceptance gate** (runtime, `gen/anchored.py`): a returned frame becomes "accepted" only if its depth agrees with
@@ -174,20 +215,36 @@ Per sample s and view v with direction `u = (c − x)/|c − x|`:
   passes when ≥ 50 % of its known pixels do (ours; Atlas gives no number). A failed frame is not used as context; its
   targets return to the queue with half the step. E1 calibrates both numbers.
 
-### 2.8 L0 rig from one photo (replaces spec §2 step 3)
-D = median input depth, P = centroid of the input depth points (`centroidWorld`), r = |P − c0|.
-- **Round 1**, one request, 9 targets, each its own centre, each within ⅓·D and ½ hfov of the input (Atlas step rule):
-  1–2 strafe ±D/6 along the input's right vector, looking at P; 3–4 orbit ±15° about the vertical through P at radius
-  r, looking at P (chord 0.26·r); 5–6 dolly +D/6 and +D/3 along the flattened forward, same orientation; 7 rise +D/6
-  (if `camera_y_range_m` allows), looking at P; 8–9 at the two strafe positions, yaw ½ hfov outward. Context: the
-  posed input. A rejected target (water, occupancy, keep_out) is dropped, never replaced by a rotation.
-- **Rounds 2…N** (default N = 3, one request of ≤ 12 targets each): the v2 selection on the L0 proxy (input depth +
-  accepted L0 depth) for the samples of the detail primitives only, candidates restricted to `k ≥ 0.5` and to one
-  Atlas step from an accepted frame, ordered as a trajectory. Stop when every primitive's samples are seen by an
-  accepted frame or after N rounds. Method: Atlas' rounds outward from what is known (`build-a-scene.md`); it also
-  meets the brief's R5 «Черновой мир → план камер по нему». The world beyond the primitives stays as the input shows
-  it. Round-1 shifts and turns are ours, bounded by Atlas' step rule (≤ ⅓ depth, ≤ ½ hfov).
-- Reconstruction as now (draft, ≤ 32 frames).
+### 2.8 L0 rig from one photo (replaces spec §2 step 3; revised in v2b)
+D = median input depth, P = centroid of the input depth points (`centroidWorld`), c0 = input centre, `r_h` = the
+horizontal distance from c0 to the vertical through P.
+- **Rules every round-1 target must pass** (checked by the planner, not assumed): shift `|c − c0| ≤ D/3`, turn
+  ≤ hfov/2 (Atlas `build-a-scene.md`: "move about a third of typical depth", "turn about half FOV"); known fraction
+  `k ≥ 0.5` against the input depth (`scene.md`: "about half filled with known points"), with sky counted as in §2.7;
+  centre not in a solid, water or `keep_out`; centre ≥ D/20 from c0 and from every other target (ours: distinct
+  centres, the returnDepth rule needs ≥ 2 and parallax needs all).
+- **Round 1**, one request, 9 targets at magnitude s = 1: 1–2 strafe ±s·D/6 along the input's right vector, looking at
+  P; 3–4 orbit ±s·φmax about the vertical through P, `φmax = 2·asin(D/(6·r_h))` so the chord is exactly D/3 (v2 used
+  a fixed 15°, chord 10.1 m > D/3 on E1); 5–6 dolly s·D/6 and s·D/3 along the flattened forward; 7 rise s·D/6 (if
+  `camera_y_range_m` allows), looking at P; 8–9 their own centres, dolly D/6 plus strafe ±D/6 (shift 0.236·D), yaw
+  outward by y·hfov/2 with y bisected 1, ¾, ½, ¼, 0 until `k ≥ 0.5` (v2 put them at the strafe centres with the full
+  half-FOV yaw).
+- **Adapt**: a target that fails a rule is retried at s = 0.75, 0.5, 0.35, 0.25; one that still fails is replaced from
+  a fallback list (rise + strafe left, rise + strafe right, dolly D/6 + rise D/12, dolly D/4), never by a rotation
+  about c0. A validator asserts all rules on the final rig (test 6).
+- **E1 depth model** (`scripts/proto/vp2b_l0.py` on `live-e1/work/e1`, D = 29.48 m): 9 distinct centres (v2: 7),
+  smallest gap 4.91 m ≥ D/20 = 1.47 m, largest shift 9.83 m = D/3 (v2: 10.09 m), largest turn 16.1° ≤ 32.5°, smallest
+  k 0.60 (v2: 0.27). Targets 8–9 pass at yaw ½ of half-FOV (16.3°): at the full 32.5° they know 40 %, at ¾ 49 %. All
+  other targets pass at s = 1: strafe k 0.81, orbit 0.64 (φmax 14.6°), dolly 0.99, rise 0.88.
+- **Context**: the posed input (and, from round 2, every accepted depth frame, §2.7).
+- **Rounds 2…N, coverage rounds** (v2b, replaces "the primitives only"): the coverage pass of §2.12 on the L0 proxy
+  (input depth + accepted L0 depth) until no test viewpoint has a hole above the bar, candidates restricted to
+  `k ≥ 0.5` and one Atlas step from an accepted frame, ordered as a trajectory, ≤ 12 targets per request at the edge of
+  the known content. Method: Atlas' rounds outward from what is known (`build-a-scene.md`; `scene.md`: a room takes
+  3–4 rounds and 12–16 views, a hole means "put a view on it"); Marble's pano-first world (a 2:1 equirect start,
+  `pano-prompt.md`) and Text2Room's completion stage (arXiv 2303.11989 §3.4) do the same outward closing. Then the
+  levels add detail. N is not fixed: the stop is "no holes", and the round count goes to the report.
+- Reconstruction as now (draft, ≤ 32 frames per chunk).
 
 ### 2.9 Parameters and presets
 New `plan` fields (scene and preset): `method: v1|v2` (default v1 until stage S6 passes), `families`, `lattice_tilts_deg
