@@ -7,6 +7,7 @@ Blender's Z-up axes (``blender/axes.py``); higher SH bands would need an SH rota
 """
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -22,12 +23,20 @@ class ExportToolMissing(RuntimeError):
 
 
 def find_tool(name: str) -> str | None:
-    """``node_modules/.bin/<name>`` of the repo (needs Node.js), else ``<name>`` on PATH."""
+    """``GIGASPLAT_<NAME>`` (e.g. ``GIGASPLAT_BUILD_LOD``) if it names a file, else ``node_modules/.bin/<name>`` of the
+    repo (needs Node.js), else the local build ``work/tools/bin/<name>[.exe]``, else ``<name>`` on PATH."""
+    env = os.environ.get("GIGASPLAT_" + name.upper().replace("-", "_"))
+    if env and Path(env).is_file():
+        return env
     if shutil.which("node"):
         for n in (f"{name}.cmd", name):
             p = ROOT / "node_modules" / ".bin" / n
             if p.exists():
                 return str(p)
+    for n in (f"{name}.exe", name):
+        p = ROOT / "work" / "tools" / "bin" / n
+        if p.is_file():
+            return str(p)
     return shutil.which(name)
 
 

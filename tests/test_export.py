@@ -69,11 +69,21 @@ def test_sog_with_splat_transform(workdir):
     assert out.is_file() and out.stat().st_size > 1000
 
 
-def test_rad_skips_without_build_lod(workdir):
-    if find_tool("build-lod") is not None:
-        r = CliRunner().invoke(app, ["export", str(workdir), "--to", "rad"])
-        assert r.exit_code == 0, r.output
-        return
+def test_rad_with_build_lod(workdir):
+    """Lead (S7b 4): Spark v2.4.0 build-lod (tools/spark-build-lod.pin.json) writes a RAD with the master's splats."""
+    from gigasplat.export.rad import read_rad_meta
+
+    if find_tool("build-lod") is None:
+        pytest.skip("Spark build-lod not built: tools/spark-build-lod.pin.json, then work/tools/bin/build-lod")
+    r = CliRunner().invoke(app, ["export", str(workdir), "--to", "rad"])
+    assert r.exit_code == 0, r.output
+    out = workdir / "export" / "s.rad"
+    meta = read_rad_meta(out)
+    assert out.stat().st_size > 1000 and not list(out.parent.glob("*-lod.rad"))
+    assert meta["count"] >= N, meta  # every master splat, plus the LoD parents
+
+
+def test_rad_skips_without_build_lod(workdir, monkeypatch):
+    monkeypatch.setattr("gigasplat.export.rad.find_tool", lambda name: None)
     r = CliRunner().invoke(app, ["export", str(workdir), "--to", "rad"])
     assert r.exit_code == 3 and "skipped" in r.output and "never installed automatically" in r.output
-    pytest.skip("Spark build-lod not installed (RAD export skipped with a message)")

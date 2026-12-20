@@ -103,7 +103,11 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
   - [x] 3 default test time: `pytest -q -m "not slow"` 78.0 s at 5272acf (335 passed, 2 skipped, 10 deselected),
     80.1 s with the two S7b tests, 41.1 s after (322 passed, 2 skipped, 27 deselected), CPU at 2.3 GHz. No negative
     control (test layout only).
-  - [ ] 4 RAD export through Spark build-lod
+  - [x] 4 RAD export: Spark v2.4.0 `build-lod` built from the official source with a worktree-local Rust 1.92.0
+    (86 s), pin `tools/spark-build-lod.pin.json` (source sha256 1d9371ce…, rustup-init sha256 0dc87b51…);
+    `export --to rad` runs `build-lod --rad <scene>.ply` and renames `<scene>-lod.rad` to `export/<scene>.rad`;
+    `test_rad_with_build_lod` (RAD0 magic, metadata count ≥ the 1,500 master splats, 0.12 s) and the missing-tool
+    path (monkeypatched) 5 passed in `test_export.py`, 0 skipped; NEG OK (merged PLY passed off as the RAD: 1 failed).
 - [ ] S8 MCP + docs
 - [ ] S9 live check
 
@@ -119,6 +123,8 @@ mutant as its docstring shows (`--expect "[0-9]+ failed"`), then `git branch -D 
 absolute interpreter `C:/dev/gigasplat-wt/build-v01/.venv/Scripts/python.exe`: the relative `.venv/...` path is not
 found by `CreateProcess` and the control then prints a traceback instead of NEG OK/BAD.
 Node tools: `npm ci` in the worktree root installs `@playcanvas/splat-transform` (locked) into `node_modules/` (ignored).
+Spark build-lod: follow `tools/spark-build-lod.pin.json` (Rust toolchain and build under `work/tools/`, binary in
+`work/tools/bin/`, all ignored); without it the RAD test skips and `export --to rad` exits 3.
 
 ## Choices
 
@@ -426,6 +432,11 @@ Where the spec was silent; the simplest deterministic option.
   canal (2), `test_canal` seeded colour, `test_strategies` limits and anchored context, `test_visibility` dense vs
   sparse, `test_blender` depth command RGB and preview thumbs. The Blender depth test (tilted plane), the lead tests
   (dilated wall, L0 key, resume) and the x40 mock run stay in the default run.
+- lead (S7b 4): npm has no build-lod (the `@sparkjsdev/spark` package ships the renderer only, no bin; GitHub
+  releases carry no binaries), so "npm into a local folder" became the repo's own route `cargo build` of
+  `rust/build-lod` from the v2.4.0 tag tarball, with rustup and cargo homes in `work/tools/rust/` (no PATH change, no
+  admin, nothing global) and `--no-default-features` (no wgpu). `find_tool` order: `GIGASPLAT_<NAME>`, `node_modules/.bin`,
+  `work/tools/bin/`, PATH. Only the pin file is committed.
 
 ## Cost notes
 
