@@ -119,7 +119,11 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
   requests, 88,900 = the estimate), second run 0.8 s, `export` spz 1.5 MB / sog 0.7 MB, `preview` with master 4.8 s,
   stdio MCP client lists 8 tools in 1.2 s; fresh clone of the pushed branch: venv 8 s, `pip install -e .[dev]` 61 s,
   `npm ci` 10 s, `--help` and two test files green. U16 still UNVERIFIED (no web access; `docs/blender.md` lists the checks).
-- [ ] S9 live check
+- [x] S9 live check — c6006e7 (code) + this commit; `gigasplat/doctor.py` (GET-only transport, health, E0 read),
+  command `doctor`; `tests/test_doctor.py` 8 passed / 8 in 0.4 s; NEG OK doctor (client allows POST: 1 failed,
+  `scripts/mutants/S9.json`). Live run 2026-12-20 18:52 UTC, no key on the laptop: `GET /health` 200 in 0.6 s, auth
+  skipped (no profile), outcome "no key, endpoints reachable", exit 3; next step printed (one paid key in
+  `~/.gigasplat/profiles.toml`, then `doctor --profile main` = E0). Quickstart section "Connection and key check".
 
 ## Setup (for every stage)
 
@@ -463,6 +467,14 @@ Where the spec was silent; the simplest deterministic option.
 - S8 docs: Blender MCP facts only from `docs/research/02-*.ru.md` (no web access in this build); U16 stays UNVERIFIED
   with the list of checks in `docs/blender.md`. Quickstart numbers are today's runs: mock master 913,438 splats,
   51.2 MB, 82.2 s (S7's 909,428 / 50.9 MB / 98 s predate S7b's L0 rig: 311 → 312 cameras).
+- S9 doctor client: plain `httpx.Client` on `GetOnlyTransport` (refuses any non-GET before it is sent), not
+  `AtlasClient` (its retry backoff waits up to 62 s; a doctor answers in one try, timeout 15 s). Health goes without
+  the key; the key is sent only on `GET /operations?pageSize=1` (the E0 read); response text is scrubbed of the key
+  and only the upper-case error code (`REGION_NOT_DECLARED`) or 120 chars are shown.
+- S9 exit codes: 0 ok, 3 no key (auth skipped, like `export` with a missing tool), 1 everything else (no network,
+  health ≠ 200, 401, 403, profile error). Every outcome prints exactly one `next step:`; without a profile it is one
+  paid key in `~/.gigasplat/profiles.toml` (`key_env`, the key itself in the environment) and the E0 command
+  `python -X utf8 -m gigasplat doctor --profile main`. Paths under the home folder print as `~/…` (no user name).
 
 ## Cost notes
 

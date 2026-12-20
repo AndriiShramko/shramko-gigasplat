@@ -250,6 +250,29 @@ run atlas is_error=True: Error executing tool run: MCP refuses backend 'atlas': 
 Each tool runs the CLI command of the same name in-process and returns its text; a non-zero exit comes back as an
 error result starting with `exit <code>`. Tools run one at a time. `doctor` and `mcp` are CLI only.
 
+### Connection and key check (free)
+
+`gigasplat doctor` sends GET requests only (its client refuses any other method, so it cannot start a paid task):
+`GET /health` without a key, then, if you have a profile, one free authenticated read `GET /operations?pageSize=1`
+(experiment E0). The key is never printed. Run on the laptop without a key, 2026-12-20 (exit 3 = auth skipped):
+
+```
+gigasplat doctor: https://api.atlas.worldlabs.ai/api/v2 (GET only, free)
+health: GET /health -> 200 (0.6 s)
+auth: skipped: no profile in ~/.gigasplat/profiles.toml
+outcome: no key, endpoints reachable
+next step: put ONE paid World Labs key in your own profile file ~/.gigasplat/profiles.toml (outside any repo):
+    [profiles.main]
+    key_env = "WLT_API_KEY"      # the key itself stays in your environment, not in the file
+    access_tier = "paid"
+    default = true
+  set WLT_API_KEY in your shell to that key, then run E0 (free: GET only, no credits):
+    python -X utf8 -m gigasplat doctor --profile main
+```
+
+Other outcomes print their own single next step: `ok` (exit 0), `no network`, `401` (key refused),
+`403 REGION_NOT_DECLARED` (an account admin picks the data region in the World Labs web app), exit 1 each.
+
 ### Tests
 
 ```

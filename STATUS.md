@@ -102,6 +102,13 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
       quickstart command run once: mock hero-boat master 913,438 splats, 15 tiles, 51.2 MB, 83 s (mock numbers); fresh
       clone install 61 s. Not verified: U16 Blender Lab MCP URL and version (no web access; checks listed in
       `docs/blender.md`), Linux and macOS, how agent apps prompt for a project `.mcp.json`.
+- [x] 2026-12-20 S9 live check: `gigasplat doctor` (GET only: its transport refuses any other method before sending;
+      `GET /health` without a key, then with a profile one free `GET /operations?pageSize=1` = E0; the key is never
+      printed, error text scrubbed). `test_doctor` 8 passed / 8; NEG OK doctor (POST allowed). Live outcome, run once on
+      the laptop 18:52 UTC: **no key, endpoints reachable** (health 200 in 0.6 s, auth skipped: no profile, exit 3).
+      The output names the single next step: one paid World Labs key in `~/.gigasplat/profiles.toml`, then
+      `python -X utf8 -m gigasplat doctor --profile main`. Not verified: 401 / 403 REGION_NOT_DECLARED / ok against the
+      live API (no key here; covered by the mock tests only), U13 (GET reads free) needs a balance check with a key.
 
 ## Next
 
