@@ -297,6 +297,28 @@ def test_m5_expired_operation_stops_the_run_and_is_never_resent(tmp_path):
     assert j.last_by_key()[b.key]["state"] == "expired"
 
 
+# ---------------------------------------------------------------- m6: error texts carry no key
+
+def test_m6_client_errors_are_scrubbed_of_the_key_and_its_format():
+    import httpx
+
+    from gigasplat.api.client import AtlasError, TransientError
+
+    key, other = "wlt_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6", "wlt_" + "Z" * 32  # other: same format, not ours
+
+    def echo(request):  # a proxy or server that echoes request headers into the error body
+        status = 500 if request.url.path.endswith(":wait") else 400
+        return httpx.Response(status, text=f"bad header WLT-Api-Key: {request.headers.get('WLT-Api-Key')} or {other}")
+
+    client = AtlasClient(SecretKey(key), profile="main", transport=httpx.MockTransport(echo), sleep=lambda s: None)
+    with pytest.raises(AtlasError) as e400:
+        client.get_operation("op-1")
+    with pytest.raises(TransientError) as e500:
+        client.wait("op-1")
+    for exc in (e400.value, e500.value):
+        assert key not in str(exc) and other not in str(exc) and "<key>" in str(exc)
+
+
 # ---------------------------------------------------------------- m4: one lock file per project
 
 def test_m4_one_process_per_project_and_stale_locks_are_taken_over(tmp_path):

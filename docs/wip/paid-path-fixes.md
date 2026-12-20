@@ -16,7 +16,7 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
 - [x] m3 4xx on a re-POST: `needs_check`, never resent (new test, NEG OK)
 - [x] m4 one lock file per project (new test: live pid refused, dead pid taken over; NEG OK)
 - [x] m5 expired operation: `expired`, charge unknown, run stops (new test, step wait and resume poll; NEG OK)
-- [ ] m6 client error text scrubbed of the key
+- [x] m6 client error text scrubbed of the key (new test: 400 and 5xx echoes; NEG OK)
 - [ ] whole suite (default and `-m slow`), STATUS.md line, push
 
 ## Choices
@@ -61,5 +61,9 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
   raises `RunStopped` with "expired, charge unknown … never resent; check the World Labs dashboard". Choice: later
   runs hold the step (no output, message printed) and go on; no flag resends it. `Operation` has no expiry field in
   our models, so only the server's 404/410 is used.
+- lead: m6 every client error text (`_call` 4xx, `_send` 5xx/timeout detail, upload) goes through `scrub`: the key
+  itself and any token of the key's format become `<key>`. Format = the key's letter prefix up to `_`/`-` (first 9
+  characters) + at least min(16, rest) characters of its alphabet; a key without such a prefix: any run of its
+  alphabet at least as long as the key.
 
 ## Cost notes

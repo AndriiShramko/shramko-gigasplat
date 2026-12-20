@@ -14,6 +14,7 @@ and leave the journal at ``submitting`` (a POST) or ``submitted`` (a wait), so a
 from __future__ import annotations
 
 import base64
+import re
 import threading
 import time
 from dataclasses import dataclass
@@ -61,6 +62,27 @@ class RunStopped(AtlasError):
 
 
 GONE_CODES = frozenset({404, 410})  # a wait on an expired or unknown operation (review m5)
+
+
+def key_pattern(secret: str) -> re.Pattern | None:
+    """Tokens shaped like the key (review m6): its prefix (letters up to a ``_``/``-`` in the first 9 characters)
+    followed by at least min(16, rest) characters of its alphabet; without a prefix, a run of that alphabet at least
+    as long as the key."""
+    if not secret:
+        return None
+    alphabet = "A-Za-z0-9" + "".join(re.escape(c) for c in sorted(set(secret) & set("_-.")))
+    m = re.match(r"[A-Za-z]{1,8}[_-]", secret)
+    if m:
+        rest = len(secret) - m.end()
+        return re.compile(re.escape(m.group(0)) + f"[{alphabet}]{{{max(3, min(16, rest))},}}")
+    return re.compile(f"(?<![{alphabet}])[{alphabet}]{{{max(16, len(secret))},}}(?![{alphabet}])")
+
+
+def scrub(text: str, secret: str | None, pattern: re.Pattern | None = None) -> str:
+    """``text`` without the key and without anything matching the key's format."""
+    if secret:
+        text = text.replace(secret, "<key>")
+    return pattern.sub("<key>", text) if pattern is not None else text
 
 
 def profile_lock(profile: str) -> threading.Lock:
@@ -117,6 +139,7 @@ class AtlasClient:
         timeout = httpx.Timeout(60.0, read=self.wait_timeout_s + 30.0)
         self._api = httpx.Client(base_url=self.base_url, headers={self._key_header: api_key.reveal()},
                                  transport=transport, timeout=timeout)
+        self._scrub_key = (api_key.reveal(), key_pattern(api_key.reveal()))  # error texts only (review m6)
         self._raw = httpx.Client(transport=transport, timeout=timeout)  # upload / read URLs: never the key
 
     @classmethod
@@ -154,7 +177,8 @@ class AtlasClient:
                     return r
                 status, detail = r.status_code, r.text[:200]
             if tries_5xx >= len(BACKOFF_S):
-                raise TransientError(f"{method} {_short(url)}: {status} after {tries_5xx + 1} tries ({detail})", status)
+                raise TransientError(self._clean(f"{method} {_short(url)}: {status} after {tries_5xx + 1} tries "
+                                                 f"({detail})"), status)
             self.sleep(BACKOFF_S[tries_5xx])
             tries_5xx += 1
 
@@ -166,8 +190,11 @@ class AtlasClient:
         method, path = self._route(name, **params)
         r = self._send(self._api, method, path, json=body)
         if r.status_code >= 400:
-            raise AtlasError(f"{method} {path}: {r.status_code} {r.text[:300]}", r.status_code)
+            raise AtlasError(self._clean(f"{method} {path}: {r.status_code} {r.text[:300]}"), r.status_code)
         return r.json() if r.content else {}
+
+    def _clean(self, text: str) -> str:
+        return scrub(text, *self._scrub_key)
 
     # ---- free calls ----
 
@@ -205,7 +232,7 @@ class AtlasClient:
         headers = {k: v for k, v in up.headers.items() if k.lower() != self._key_header.lower()}
         r = self._send(self._raw, up.method.upper(), up.uploadUrl, content=data, headers=headers)
         if r.status_code >= 300:
-            raise AtlasError(f"upload of {asset.path.name}: {r.status_code} {r.text[:200]}", r.status_code)
+            raise AtlasError(self._clean(f"upload of {asset.path.name}: {r.status_code} {r.text[:200]}"), r.status_code)
         size = asset.image_size()
         done = M.Asset.model_validate(self._call(
             "assets.completeUpload", M.body(M.CompleteUploadRequest(width=size[0] if size else None,
