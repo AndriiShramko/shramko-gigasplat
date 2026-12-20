@@ -17,7 +17,9 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
 - [x] m4 one lock file per project (new test: live pid refused, dead pid taken over; NEG OK)
 - [x] m5 expired operation: `expired`, charge unknown, run stops (new test, step wait and resume poll; NEG OK)
 - [x] m6 client error text scrubbed of the key (new test: 400 and 5xx echoes; NEG OK)
-- [ ] whole suite (default and `-m slow`), STATUS.md line, push. First default run: 348 passed, 2 skipped in 53.2 s
+- [x] whole suite: default 346 passed, 2 skipped in 36.25 s; `-m slow` 34 passed in 240.20 s; STATUS.md line; branch
+  pushed. Not verified: Atlas behaviour itself (409 on a re-POST, 404/410 on expiry, real prices), no network or key
+  by instruction. First default run: 348 passed, 2 skipped in 53.2 s
   (> 45 s: the review's whole-run tests cost ~17 s), so the 7 tests that run whole mock scenes are `slow` and
   `tests/review/test_paid_path_units.py` checks B1, M1, M2, M3, m4 at unit level by default (NEG OK vs 5258835).
 
@@ -69,3 +71,9 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
   alphabet at least as long as the key.
 
 ## Cost notes
+
+- 2026-12-20 S10: most turns went to negative controls that had to be redone (the script's `python` resolved to the
+  system Python without the venv's packages; one test passed on old code because two scenes had the same bodies)
+  and to the default-suite time (the review's whole-run tests pushed it to 53 s). Passing the venv python's full path
+  in the test command from the start, and writing each finding's unit-level test first (whole-run tests `slow` from
+  the start), would have saved about 6 turns.

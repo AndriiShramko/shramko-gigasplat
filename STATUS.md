@@ -115,6 +115,9 @@ the paid path, then live experiment E0 with one paid key (see Next).
       The output names the single next step: one paid World Labs key in `~/.gigasplat/profiles.toml`, then
       `python -X utf8 -m gigasplat doctor --profile main`. Not verified: 401 / 403 REGION_NOT_DECLARED / ok against the
       live API (no key here; covered by the mock tests only), U13 (GET reads free) needs a balance check with a key.
+- [x] 2026-12-20 S10 paid-path fixes done (branch `review-paid-path`, lane `docs/wip/paid-path-fixes.md`): all review
+      findings closed (B1, M1–M4, six minors), each with a test and NEG OK; default suite 346 passed, 2 skipped in
+      36.3 s, `-m slow` 34 passed in 240.2 s.
 
 ## Phase 1 build report (spec §12, 2026-12-20, branch `build-v01`)
 
