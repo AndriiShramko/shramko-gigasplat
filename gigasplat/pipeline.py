@@ -321,7 +321,7 @@ def run_scene(scene, *, work=Path("work"), backend: str | None = None, profile: 
     instead of ``load_l0_splats(scene)`` (tests use the reduced canal)."""
     from gigasplat.api.client import RunStopped
     from gigasplat.gen import STRATEGY_CLASSES, LimitError, PreflightError, Session, for_scene
-    from gigasplat.jobs.budget import BudgetGuard, BudgetRefused
+    from gigasplat.jobs.budget import BudgetGuard, BudgetRefused, spent_by
     from gigasplat.jobs.journal import Journal
     from gigasplat.merge.manifest import build_manifest, write_manifest
     from gigasplat.merge.master import L0_CHUNK, ChunkInput, merge_master, scene_region
@@ -381,7 +381,12 @@ def run_scene(scene, *, work=Path("work"), backend: str | None = None, profile: 
         state["levels"].setdefault(str(lr.level), "planned")
     write_json(wd / "state.json", state)
     journal = Journal(project_dir / "journal.jsonl")
-    guard = BudgetGuard.for_backend(backend, budget, scene.caps.max_credits)
+    guard = BudgetGuard.for_backend(backend, budget, scene.caps.max_credits, profile=prof_name)
+    state["budget"] = guard.budget
+    write_json(wd / "state.json", state)
+    if guard.budget is not None:
+        log(f"credits: spent {spent_by(journal.last_by_key().values(), backend, prof_name):,.0f} of --budget "
+            f"{guard.budget:,.0f} (project {scene.project}, profile {prof_name}, every run counts)")
     session = Session(client, journal, guard, scene.project, scene.name, wd, seed=scene.seed, prompt=scene.prompt,
                       render_downscale=mock.render_downscale if mock is not None else 1, retry_failed=retry_failed)
     strat = for_scene(scene) if strategy == scene.strategy or scene.mode == "restyle" else STRATEGY_CLASSES[strategy]()
@@ -559,6 +564,13 @@ def status_text(workdir) -> str:
     levels = ", ".join(f"L{k} {v}" for k, v in sorted(state["levels"].items(), key=lambda x: int(x[0])))
     out = [f"{wd}: backend {state['backend']}, profile {state['profile']}, strategy {state.get('strategy')}",
            f"scene_hash {state['scene_hash']}, l0_hash {state.get('l0_hash') or '-'}", f"levels: {levels or '-'}"]
+    from gigasplat.jobs.budget import spent_by
+    from gigasplat.jobs.journal import Journal
+
+    spent = spent_by(Journal(wd.parent / "journal.jsonl").last_by_key().values(), state["backend"], state["profile"])
+    budget = state.get("budget")
+    out.append(f"credits: spent {spent:,.0f} / budget {'-' if budget is None else format(budget, ',.0f')} "
+               f"(project {wd.parent.name}, profile {state['profile']}, every run counts)")
     if stats:
         n_tiles = sum(1 for s in stats if s.file)
         size = sum((wd / "master" / s.file).stat().st_size for s in stats if s.file and (wd / "master" / s.file).is_file())

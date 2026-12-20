@@ -11,7 +11,8 @@ MOCK_DEFAULT_BUDGET = 1_000_000_000  # mock credits (D20)
 class BudgetRefused(Exception):
     def __init__(self, cap: str, est: float, spent: float, limit: float):
         self.cap, self.est, self.spent, self.limit = cap, est, spent, limit
-        super().__init__(f"refused by {cap}: spent {spent:g} + estimate {est:g} > {limit:g} credits")
+        what = "budget (project and profile, all runs)" if cap == "budget" else cap
+        super().__init__(f"refused by {what}: spent {spent:g} + estimate {est:g} > {limit:g} credits")
 
 
 def default_budget(backend: str, budget: float | None) -> float | None:
@@ -41,24 +42,39 @@ def spent_credits(last_lines: Iterable[dict], *, scene: str | None = None, keys:
     return total
 
 
+def spent_by(last_lines: Iterable[dict], backend: str | None, profile: str | None) -> float:
+    """Credits the journal counts as spent by one backend and profile (None = any)."""
+    return spent_credits(line for line in last_lines
+                         if (backend is None or line.get("backend") == backend)
+                         and (profile is None or line.get("profile") == profile))
+
+
 @dataclass
 class BudgetGuard:
-    """``budget`` caps this run, ``max_credits`` (caps.max_credits) caps the scene across runs."""
+    """``budget`` (``--budget``) caps the project's spend of this backend and profile across runs: spent (journal) +
+    next estimate <= budget (review M2); ``max_credits`` (caps.max_credits) caps the scene across runs."""
 
     budget: float | None
     max_credits: float | None = None
+    backend: str | None = None  # None: every line of the journal counts
+    profile: str | None = None
     run_keys: set = field(default_factory=set)
 
     @classmethod
-    def for_backend(cls, backend: str, budget: float | None, max_credits: float | None = None) -> "BudgetGuard":
-        return cls(default_budget(backend, budget), max_credits)
+    def for_backend(cls, backend: str, budget: float | None, max_credits: float | None = None,
+                    profile: str | None = None) -> "BudgetGuard":
+        return cls(default_budget(backend, budget), max_credits, backend, profile)
+
+    def _mine(self, lines) -> list[dict]:
+        return [line for line in lines if (self.backend is None or line.get("backend") == self.backend)
+                and (self.profile is None or line.get("profile") == self.profile)]
 
     def check(self, last_by_key: dict, *, scene: str, idem_key: str, est: float) -> None:
-        others = [line for key, line in last_by_key.items() if key != idem_key]
+        others = self._mine(line for key, line in last_by_key.items() if key != idem_key)
         if self.budget is not None:
-            spent_run = spent_credits(others, keys=self.run_keys)
-            if spent_run + est > self.budget:
-                raise BudgetRefused("run budget", est, spent_run, self.budget)
+            spent = spent_credits(others)
+            if spent + est > self.budget:
+                raise BudgetRefused("budget", est, spent, self.budget)
         if self.max_credits is not None:
             spent_scene = spent_credits(others, scene=scene)
             if spent_scene + est > self.max_credits:

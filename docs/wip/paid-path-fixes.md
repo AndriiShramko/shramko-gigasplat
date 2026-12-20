@@ -7,7 +7,7 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
 
 - [x] B1 backend and profile in the L0 key, cache keys and journal keys (R2 + R2b pass, NEG OK)
 - [x] M1 frozen logical steps (`--retry-failed` resends only failed steps) (R1a, R1b, new M1 unit test pass, NEG OK)
-- [ ] M2 `--budget` cumulative per project and profile, `status` shows spent / budget
+- [x] M2 `--budget` cumulative per project and profile, `status` shows spent / budget (R6 passes: 2 runs, NEG OK)
 - [ ] M3 unknown prices need `--accept-unknown-prices`
 - [ ] M4 test guards installed in `pytest_configure`
 - [ ] m1 poll submitted operations before any budget check; refused re-POST keeps its credits
@@ -29,5 +29,8 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
   scene never reuses old outputs), matched with backend and profile. Choice: a `submitting` step whose body changed is
   not POSTed at all (the first body is not stored, so its key cannot be resent safely); it gives no output.
   A refused retry of a failed step stays failed without `--retry-failed`.
+- lead: M2 `--budget` caps spent (last journal line per key in a spending state, this backend and profile, every
+  scene of the project) + next estimate. Choice: the run prints `credits: spent X of --budget Y` at start; `state.json`
+  keeps the last budget so `status` shows `credits: spent X / budget Y`; the cap is named `budget` (was `run budget`).
 
 ## Cost notes

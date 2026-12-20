@@ -114,7 +114,8 @@ def run(
     scene: Path = typer.Argument(..., help="Scene YAML."),
     backend: Optional[str] = typer.Option(None, help="mock | local | atlas (atlas needs --profile and --budget)."),
     profile: Optional[str] = typer.Option(None, help="Profile name in ~/.gigasplat/profiles.toml (atlas only)."),
-    budget: Optional[float] = typer.Option(None, help="Hard credit cap for this run."),
+    budget: Optional[float] = typer.Option(None, help="Hard credit cap of the project and profile, over every run "
+                                                       "(spent in the journal + next estimate)."),
     strategy: Optional[str] = typer.Option(None, help="Generation strategy override."),
     until: Optional[str] = typer.Option(None, help="Stop after L0 or L<n>."),
     retry_failed: bool = typer.Option(False, "--retry-failed", help="Retry failed requests with a new key and budget check."),

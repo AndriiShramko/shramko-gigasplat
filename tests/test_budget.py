@@ -60,7 +60,7 @@ def test_crossing_request_refused(tmp_path):
     J.execute(jr, req(1, 60), post=rec.post, wait=lambda op: None, guard=guard)
     with pytest.raises(BudgetRefused) as exc:
         J.execute(jr, req(2, 60), post=rec.post, wait=lambda op: None, guard=guard)
-    assert exc.value.cap == "run budget"
+    assert exc.value.cap == "budget"
     assert len(rec.posts) == 1
     assert jr.lines()[-1]["state"] == "refused"
     J.execute(jr, req(3, 40), post=rec.post, wait=lambda op: None, guard=guard)  # 60 + 40 = 100, allowed

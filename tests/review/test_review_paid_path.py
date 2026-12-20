@@ -240,15 +240,14 @@ def test_r5_module_fixtures_run_inside_the_guards(module_env):
 
 # ---------------------------------------------------------------- R6: the budget is granted again on every run
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="R6: --budget caps one run; re-running with the same --budget spends it again (spec §6 "
-                          "says 'this run', caps.max_credits is optional)")
 def test_r6_rerun_with_same_budget_does_not_spend_more_than_it(tmp_path):
     splats, budget = reduced_canal(40.0, 2.0), 1200.0
     mock = new_mock(splats)
     a = run_scene(hero(), work=tmp_path, mock=mock, splats=splats, budget=budget)
-    if not (a.stopped and "run budget" in a.stopped):
-        pytest.fail(f"precondition: run 1 stops at the run budget, got {a.stopped!r}")
+    if not (a.stopped and "budget" in a.stopped):
+        pytest.fail(f"precondition: run 1 stops at the budget, got {a.stopped!r}")
     run_scene(hero(), work=tmp_path, mock=mock, splats=splats, budget=budget)
     spent = spent_credits(Journal(tmp_path / "egypt-canal" / "journal.jsonl").last_by_key().values())
     assert spent <= budget, f"two runs with --budget {budget:g} spent {spent:g}"
+    # `gigasplat status` shows the project's spend of this profile against the budget
+    assert f"credits: spent {spent:,.0f} / budget 1,200" in pipeline.status_text(a.workdir)

@@ -252,8 +252,9 @@ chunks are known only as a list of boxes. Stats per chunk: input, kept, removed,
 
 YAML `backend: atlas` is a validation error; MCP `run` refuses `atlas` [B1, F1, F2].
 
-- **Budget** [B5, C9]: before every task POST, `credits_est`; refuse (journal `refused`) if `spent_run + est > budget`
-  or `spent_scene + est > caps.max_credits`. Free: health, assets, operations (data `free`). Known: posedImages2Splats
+- **Budget** [B5, C9]: before every task POST, `credits_est`; refuse (journal `refused`) if `spent + est > budget`
+  (S10, review M2: `--budget` caps the project's journal spend of this backend and profile over every run; `status`
+  shows spent / budget) or `spent_scene + est > caps.max_credits`. Free: health, assets, operations (data `free`). Known: posedImages2Splats
   refined 5,000 / draft 500; atlasGenerate without depth `40 + 8·(targets − 1)` (low-medium). Unknown (atlasGenerate
   with `returnDepth`, atlasChisel, images2PosedRGBD, atlasComposePrompt): `40 × slots`, 40 = highest known generation
   price per view; printed `≥`. Slots: atlasChisel per docs (4 per target with depth or image, 1 camera-only, 1 per
