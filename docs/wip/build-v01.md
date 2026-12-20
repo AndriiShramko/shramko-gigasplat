@@ -62,7 +62,9 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
   (`scripts/mutants/S5b.json`). API for S7: `gen.Session(client, journal, guard, project, scene, work, seed, prompt,
   previous, render_downscale)` with `pose_input(path)`, `compose(asset, prompt)`, `recon(id, level, frame_ids, roi,
   refine)`, `frames` (FrameStore), `renders`; `gen.for_scene(scene).run_level(session, requests, cameras)`.
-- [ ] S6 Blender
+- [ ] S6 Blender — in progress: `gigasplat/blender/{run,axes,bl,render_depth,build_preview}.py`, `gigasplat/workdir.py`,
+  commands `preview`, `depth`; `tests/test_{axes,blender}.py` 12 passed / 12 in 7.0 s (Blender 5.3.1, not skipped). Left:
+  hero-boat preview, depth timing, negative controls.
 - [ ] S7 merge, master, driver
 - [ ] S8 MCP + docs
 - [ ] S9 live check
