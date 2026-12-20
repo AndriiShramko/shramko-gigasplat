@@ -1,7 +1,7 @@
-"""Review of the paid path (docs/wip/review-paid-path.md): each test shows one finding on the current code and is
-marked ``xfail(strict=True, raises=AssertionError)`` with the finding id, so the suite stays green and a fix turns it
-into an XPASS (strict: the suite then fails until the mark is removed). Preconditions use ``pytest.fail`` (not
-``assert``), so a broken setup is reported as a failure, never hidden as an expected one.
+"""Review of the paid path (docs/wip/review-paid-path.md): one test per finding (B1, M1-M4, six minors). They were
+written as ``xfail(strict=True)`` against main 5258835; S10 (docs/wip/paid-path-fixes.md) fixed each finding and
+removed the mark, and every test fails on the code before its fix (negative control). Preconditions use
+``pytest.fail`` (not ``assert``), so a broken setup is reported as a failure, never hidden.
 
 Everything runs on the in-process mock; R2 stands the mock in for the Atlas server by replacing ``make_client``.
 """
