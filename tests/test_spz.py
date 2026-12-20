@@ -1,4 +1,5 @@
-"""S2 SPZ: v2 round trip within quantisation, v3 reader, header checks, splat-transform cross-check (skips without)."""
+"""S2 SPZ: v2 round trip within quantisation, v3 and v4 (zstd) readers, header checks, splat-transform cross-check
+(skips without the tool)."""
 import gzip
 import shutil
 import struct
@@ -64,13 +65,33 @@ def test_v3_reader_smallest_three():
     assert_within_quantisation(s, back, rot_tol=1e-4)
 
 
+@pytest.mark.parametrize("degree", [0, 2])
+def test_v4_reader_zstd_streams(degree):
+    s = _cloud(n=3000, degree=degree)
+    data = spz.encode(s, version=4)
+    assert data[:4] == b"NGSP" and data[4:8] == struct.pack("<I", 4)  # plaintext header, not gzip
+    streams, toc = data[15], struct.unpack_from("<I", data, 16)[0]
+    assert streams == (6 if degree else 5) and toc == 32
+    sizes = [struct.unpack_from("<QQ", data, toc + 16 * i)[1] for i in range(streams)]
+    assert sizes[:5] == [len(s) * 9, len(s), len(s) * 3, len(s) * 3, len(s) * 4]
+    assert data[toc + 16 * streams:toc + 16 * streams + 4] == b"\x28\xb5\x2f\xfd"  # zstd frame magic
+    assert_within_quantisation(s, spz.decode(data), rot_tol=1e-4)
+    with pytest.raises(ValueError, match="stream"):
+        spz.decode(data[:-10])
+
+
 def test_refuses_other_versions_and_bad_magic():
     s = _cloud(n=3, degree=0)
     raw = bytearray(gzip.decompress(spz.encode(s)))
-    for version in (1, 4):
+    for version in (1, 4, 5):  # v4 is never gzip-wrapped
         struct.pack_into("<I", raw, 4, version)
         with pytest.raises(ValueError, match="not supported"):
             spz.decode(gzip.compress(bytes(raw)))
+    plain = bytearray(spz.encode(s, version=4))
+    for version in (3, 5):
+        struct.pack_into("<I", plain, 4, version)
+        with pytest.raises(ValueError, match="not supported"):
+            spz.decode(bytes(plain))
     struct.pack_into("<I", raw, 0, 0x12345678)
     with pytest.raises(ValueError, match="magic"):
         spz.decode(gzip.compress(bytes(raw)))
@@ -117,8 +138,5 @@ def test_splat_transform_writes_a_version_we_read(tmp_path):
     back = tmp_path / "theirs.spz"
     subprocess.run([tool, "-q", "-w", str(src), str(back)], check=True, capture_output=True, timeout=120)
     version = spz.header_version(back.read_bytes())
-    if version not in spz.READ_VERSIONS:
-        with pytest.raises(ValueError, match="not supported"):
-            spz.read_spz(back)
-        pytest.skip(f"splat-transform writes SPZ version {version}; we read {spz.READ_VERSIONS}")
+    assert version in spz.READ_VERSIONS  # 3.13.1 writes v4 (zstd)
     assert_within_quantisation(s, spz.read_spz(back), rot_tol=0.01)

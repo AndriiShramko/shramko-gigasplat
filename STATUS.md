@@ -36,6 +36,8 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
       fixture). 26 passed, 1 skipped / 27 (whole suite 96 passed, 2 skipped). NEG OK ply, NEG OK spz, NEG OK canal,
       NEG OK normals, NEG OK proxy, NEG OK render. Canal at 100 splats/m², s = 0.25 m: sample area 13,904 m² (−0.83 %).
       splat-transform 3.13.1 reads our SPZ v2 identically; it writes SPZ v4 (zstd), which D22's reader (v2, v3) refuses.
+- [x] 2026-12-20 lead addition: SPZ reader extended to v4 (zstd streams, `zstandard` wheel); writer stays v2.
+      `tests/test_spz.py` 8 passed / 8 (cross-check with splat-transform v4 output no longer skips). NEG OK spz-v4.
 
 ## Next
 

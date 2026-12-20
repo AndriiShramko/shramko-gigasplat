@@ -22,7 +22,7 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
 
 ## Setup (for every stage)
 
-`py -3.13 -m venv .venv` then `.venv/Scripts/python.exe -m pip install numpy "pydantic>=2" pyyaml httpx typer mcp Pillow OpenEXR pytest jsonschema`.
+`py -3.13 -m venv .venv` then `.venv/Scripts/python.exe -m pip install numpy "pydantic>=2" pyyaml httpx typer mcp Pillow OpenEXR zstandard pytest jsonschema`.
 Tests run from the worktree root with `.venv/Scripts/python.exe -X utf8 -m pytest -q <files>` (`pythonpath = ["."]` in
 `pyproject.toml`, no editable install needed). Rebuild the API data with `python -X utf8 tools/build_api_data.py`
 (`--check` tells whether the committed file is stale).
@@ -78,6 +78,10 @@ Where the spec was silent; the simplest deterministic option.
   private smallest-three encoder exists for the v3 test. `header_version()` also reads ungzipped v4 headers so a v4
   file is refused with "version 4 not supported", not a gzip error.
 - S2 extra file: `gigasplat/examples/tilted_plane.py` (fixture + analytic depth) so S6 reuses the same plane.
+- D22 extended to v4 by lead: `geometry/spz.py` reads SPZ v4 (32-byte plain header, TOC, one zstd frame per attribute,
+  extensions skipped via the TOC offset) with the `zstandard` wheel (0.26.0, new runtime dependency); v2/v3 must be
+  gzip, v4 must not; the writer stays on v2 (`encode(version=4)` exists for tests only). splat-transform 3.13.1 v4
+  output now reads within quantisation (cross-check no longer skips); NEG OK spz-v4 against 6bc98d4 (4 failed).
 - S2 PLY writer order = the World Labs file order (x y z, scale, rot, opacity, f_dc, f_rest); reader matches by name.
 
 ## Cost notes

@@ -21,6 +21,7 @@ dependencies = [
     "mcp",
     "Pillow",
     "OpenEXR",
+    "zstandard",  # SPZ v4 streams (D22 extended to v4 by the lead)
 ]
 
 [project.optional-dependencies]
