@@ -26,11 +26,16 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
 
 ## In progress
 
-- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1 done, next S2 geometry.
+- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1, S2 done, next S3 detail + scene.
 - [x] 2026-12-20 S1 skeleton: package, CLI stubs, `units.py`, `tools/build_api_data.py` → `gigasplat/data/worldlabs_api.json`
       (29 table rows; U1–U16 flagged in its `unverified`), profiles, write-ahead journal, budget, test guards. Python pin
       3.13.3. 70 passed, 1 skipped (live) / 71. NEG OK units, NEG OK build_api_data, NEG OK profiles, NEG OK journal,
       NEG OK budget, NEG OK guards.
+- [x] 2026-12-20 S2 geometry: `Splats`, streamed INRIA PLY, SPZ codec (read v2/v3, write v2), `Camera`, normals, proxy
+      (occupancy + samples), numpy render oracle + `RenderedFrame`, EXR depth IO, synthetic canal (+ tilted-plane
+      fixture). 26 passed, 1 skipped / 27 (whole suite 96 passed, 2 skipped). NEG OK ply, NEG OK spz, NEG OK canal,
+      NEG OK normals, NEG OK proxy, NEG OK render. Canal at 100 splats/m², s = 0.25 m: sample area 13,904 m² (−0.83 %).
+      splat-transform 3.13.1 reads our SPZ v2 identically; it writes SPZ v4 (zstd), which D22's reader (v2, v3) refuses.
 
 ## Next
 

@@ -7,7 +7,7 @@ Each "old" must occur exactly once in the file at HEAD; one mutant per file. A t
 the index and the worktree stay as they are. Then, per mutant:
 
     python -X utf8 scripts/neg_control.py --repo . --ref <branch> --files <file> --expect "[0-9]+ failed" \
-        -- .venv/Scripts/python.exe -X utf8 -m pytest -q <test>
+        -- <absolute repo path>/.venv/Scripts/python.exe -X utf8 -m pytest -q <test>
 
 must print NEG OK. Delete the branch afterwards (`git branch -D <branch>`); it is never pushed.
 """

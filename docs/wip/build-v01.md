@@ -7,7 +7,9 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
 - [x] S1 skeleton — 9a7fca3 + this commit; 6 test files 70 passed, 1 skipped (live marker) / 71; `-m gigasplat --help`
   lists the 10 commands, each stub exits 2 "built in Sx"; NEG OK units, build_api_data, profiles, journal, budget,
   guards (`scripts/mutants/S1.json`).
-- [ ] S2 geometry
+- [x] S2 geometry — 75cefe3 + this commit; 6 test files 26 passed, 1 skipped (splat-transform writes SPZ v4) / 27;
+  NEG OK ply, spz, canal, normals, proxy, render (`scripts/mutants/S2.json`). Canal proxy area −0.83 % at 100/m²,
+  s = 0.25; tilted-plane z error −0.18 % at pixel (100, 100).
 - [ ] S3 detail + scene
 - [ ] S4a planner core
 - [ ] S4b slots, chunks, estimate
@@ -26,7 +28,10 @@ Tests run from the worktree root with `.venv/Scripts/python.exe -X utf8 -m pytes
 (`--check` tells whether the committed file is stale).
 Negative controls: write `scripts/mutants/<stage>.json` (one mutant per file, with its test), run
 `python -X utf8 scripts/make_mutants.py . neg/<stage> scripts/mutants/<stage>.json`, then `scripts/neg_control.py` per
-mutant as its docstring shows (`--expect "[0-9]+ failed"`), then `git branch -D neg/<stage>`.
+mutant as its docstring shows (`--expect "[0-9]+ failed"`), then `git branch -D neg/<stage>`. Give the test command the
+absolute interpreter `C:/dev/gigasplat-wt/build-v01/.venv/Scripts/python.exe`: the relative `.venv/...` path is not
+found by `CreateProcess` and the control then prints a traceback instead of NEG OK/BAD.
+Node tools: `npm ci` in the worktree root installs `@playcanvas/splat-transform` (locked) into `node_modules/` (ignored).
 
 ## Choices
 
@@ -56,9 +61,30 @@ Where the spec was silent; the simplest deterministic option.
 - S1 negative controls: one local branch `neg/S1` built by `scripts/make_mutants.py` (git plumbing, no branch switch),
   one mutant per file (six files), each control swaps only its file. The mutants are kept in `scripts/mutants/S1.json`
   so the lead can re-run every control at the end.
+- S2 proxy: lengths in position units (world); `voxel_size`/`sample_spacing` take metres, callers convert via `units`.
+  Both grids start at `origin` = world origin (canal faces lie on cell boundaries). Samples use the same opacity
+  filter as occupancy (≥ 0.1). Splat normals are flipped towards the cell's nearest camera before averaging; with no
+  camera, towards +Y. A cell with isotropic splats but < 3 centres takes the direction to its camera as normal.
+  Keys pack 21 bits per axis (±2^20 cells).
+- S2 proxy area test: one sample per occupied s-cell undercounts where two faces share a cell (concave edges, ~0.55 %
+  at s = 0.25) and where random positions leave a cell empty (e^(−density·s²)). So `test_proxy` uses density 100 and
+  s = 0.25 (measured −0.83 %); at density 2 or s = 0.5 the ±1 % cannot hold.
+- S2 canal: i.i.d. uniform positions per face from one `default_rng(seed)` in a fixed face order; holes (boat and tomb
+  footprints) are rejected after drawing round(full_area·density) points. Water, banks and box tops face +Y, walls face
+  the canal, boxes face outwards; local frame columns (u, n×u, n).
+- S2 render oracle: pixel centres at i + 0.5; a disc also always covers the pixel holding its centre; all splats are
+  drawn regardless of opacity; background RGB 0, depth NaN; radius capped at 64 px.
+- S2 SPZ: decoded alpha bytes 0/255 are clamped to 0.5/255 and 254.5/255 (no infinite logits). v3 is read only; a
+  private smallest-three encoder exists for the v3 test. `header_version()` also reads ungzipped v4 headers so a v4
+  file is refused with "version 4 not supported", not a gzip error.
+- S2 extra file: `gigasplat/examples/tilted_plane.py` (fixture + analytic depth) so S6 reuses the same plane.
+- S2 PLY writer order = the World Labs file order (x y z, scale, rot, opacity, f_dc, f_rest); reader matches by name.
 
 ## Cost notes
 
 - S1 (about 20 replies): most turns went to writing six modules and six tests; one collection error (a module loaded by
   `spec_from_file_location` must be in `sys.modules` before a dataclass is defined) cost one turn. Six negative
   controls took one command thanks to `scripts/make_mutants.py`; later stages should reuse it with a mutants file.
+- S2 (about 25 replies): most turns went to test tolerances (SPZ v2 rotation and SH two-step rounding, proxy area at
+  canal edges) and to one negative-control run lost to the relative interpreter path; computing the quantisation
+  bounds before writing the asserts and using the absolute venv path from the start would have saved about 4 turns.
