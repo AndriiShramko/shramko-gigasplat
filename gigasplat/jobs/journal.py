@@ -24,7 +24,7 @@ from typing import Any, Callable
 
 from gigasplat.jobs.budget import BudgetGuard, BudgetRefused
 
-STATES = ("planned", "submitting", "submitted", "succeeded", "failed", "refused", "needs_check")
+STATES = ("planned", "submitting", "submitted", "succeeded", "failed", "refused", "needs_check", "expired")
 FIELDS = ("ts", "project", "scene", "level", "request_id", "step", "idem_key", "task", "request_sha256", "state",
           "op_id", "credits_est", "price_known", "credits_actual", "profile", "backend", "error_code")
 FROZEN_MESSAGE = "frozen: body changed, not resent"
@@ -131,7 +131,7 @@ def resume_action(last: dict | None, retry_failed: bool = False) -> Action:
         return Action.REUSE
     if state == "failed":
         return Action.RETRY if retry_failed else Action.SKIP_FAILED
-    if state == "needs_check":
+    if state in ("needs_check", "expired"):
         return Action.HOLD
     raise ValueError(f"bad journal state {state!r}")
 
@@ -143,6 +143,28 @@ def current_attempt(last_by_key: dict[str, dict], base_key: str) -> tuple[str, i
         attempt += 1
         key = retry_key(base_key, attempt)
     return key, attempt, last_by_key.get(key)
+
+
+class OperationGone(Exception):
+    """A wait on a submitted operation got 404/410: it expired or is unknown; whether it was charged is unknown."""
+
+    def __init__(self, error_code: str):
+        self.error_code = error_code
+        super().__init__(error_code)
+
+
+class OperationExpired(Exception):
+    """Raised by ``execute`` after journaling ``expired`` (review m5): the run must stop, nothing is resent."""
+
+    def __init__(self, line: dict):
+        self.line = line
+        super().__init__(expired_message(line))
+
+
+def expired_message(line: dict) -> str:
+    return (f"{line.get('task')} {line.get('request_id')}: operation {line.get('op_id')} is gone "
+            f"({line.get('error_code')}): expired, charge unknown; journal state expired (counted as spent), never "
+            "resent; check the World Labs dashboard for it")
 
 
 class PostRejected(Exception):
@@ -227,7 +249,7 @@ def execute(journal: Journal, req: TaskRequest, *, post: Callable[[str], str],
         if action is Action.REPOST:
             return line  # the first body is not stored: its key is never sent with another body
     if action is Action.HOLD:
-        notice(f"{req.request_id}: needs check (charge unknown, op {line.get('op_id') or '-'}), not resent")
+        notice(f"{req.request_id}: {line['state']} (charge unknown, op {line.get('op_id') or '-'}), not resent")
         return line
     if action in (Action.REUSE, Action.SKIP_FAILED):
         return line
@@ -260,6 +282,9 @@ def execute(journal: Journal, req: TaskRequest, *, post: Callable[[str], str],
                 return journal.append(state="needs_check", op_id=op, error_code=exc.error_code, **fields)
             return journal.append(state="failed", error_code=exc.error_code, **fields)
         journal.append(state="submitted", op_id=op_id, **fields)
-    error_code = wait(op_id)
+    try:
+        error_code = wait(op_id)
+    except OperationGone as exc:  # review m5
+        raise OperationExpired(journal.append(state="expired", op_id=op_id, error_code=exc.error_code, **fields))
     state = "succeeded" if error_code is None else "failed"
     return journal.append(state=state, op_id=op_id, error_code=error_code, **fields)

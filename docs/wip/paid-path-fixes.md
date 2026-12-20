@@ -15,7 +15,7 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
 - [x] m2 `--budget` finite and > 0 (R4 passes, CLI exit 2 for nan/inf/0/-5; NEG OK)
 - [x] m3 4xx on a re-POST: `needs_check`, never resent (new test, NEG OK)
 - [x] m4 one lock file per project (new test: live pid refused, dead pid taken over; NEG OK)
-- [ ] m5 expired operation: `expired`, charge unknown, run stops
+- [x] m5 expired operation: `expired`, charge unknown, run stops (new test, step wait and resume poll; NEG OK)
 - [ ] m6 client error text scrubbed of the key
 - [ ] whole suite (default and `-m slow`), STATUS.md line, push
 
@@ -57,5 +57,9 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
   state and releases it in `finally`. Stale = same host and the pid is not alive (Windows: OpenProcess +
   GetExitCodeProcess, never `os.kill`), or an unreadable lock older than 30 s; a lock of another host is never
   taken over (the message names the file to delete).
+- lead: m5 a wait (in the step or in the resume poll) answered 404 or 410 writes `expired` (counted as spent) and
+  raises `RunStopped` with "expired, charge unknown … never resent; check the World Labs dashboard". Choice: later
+  runs hold the step (no output, message printed) and go on; no flag resends it. `Operation` has no expiry field in
+  our models, so only the server's 404/410 is used.
 
 ## Cost notes

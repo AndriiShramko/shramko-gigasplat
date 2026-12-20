@@ -54,10 +54,13 @@ class TransientError(AtlasError):
 class RunStopped(AtlasError):
     """A task POST got 401, 402 or 403: the run must stop (journal line ``failed``)."""
 
-    def __init__(self, line: dict):
+    def __init__(self, line: dict, message: str | None = None):
         self.line = line
-        super().__init__(f"run stopped: {line.get('task')} {line.get('request_id')} answered {line.get('error_code')}",
-                         line.get("error_code"))
+        super().__init__(message or f"run stopped: {line.get('task')} {line.get('request_id')} answered "
+                                    f"{line.get('error_code')}", line.get("error_code"))
+
+
+GONE_CODES = frozenset({404, 410})  # a wait on an expired or unknown operation (review m5)
 
 
 def profile_lock(profile: str) -> threading.Lock:
@@ -256,9 +259,15 @@ class AtlasClient:
             if line["state"] != "submitted" or (line.get("backend"), line.get("profile")) != (self.backend,
                                                                                            self.profile):
                 continue
-            op = self.wait(line["op_id"])
-            err = None if op.error is None else (str(op.error.code) if op.error.code is not None else "operation_error")
             keep = {k: line.get(k) for k in J.FIELDS if k not in ("ts", "state", "op_id", "error_code")}
+            try:
+                op = self.wait(line["op_id"])
+            except AtlasError as exc:
+                if exc.status not in GONE_CODES:
+                    raise
+                gone = journal.append(state="expired", op_id=line["op_id"], error_code=str(exc.status), **keep)
+                raise RunStopped(gone, "run stopped: " + J.expired_message(gone)) from None
+            err = None if op.error is None else (str(op.error.code) if op.error.code is not None else "operation_error")
             out.append(journal.append(state="succeeded" if err is None else "failed", op_id=line["op_id"],
                                       error_code=err, **keep))
         return out
@@ -272,13 +281,21 @@ class AtlasClient:
             return self.submit(req.task, req.body, key)
 
         def wait(op_id: str) -> str | None:
-            op = ops[op_id] = self.wait(op_id)
+            try:
+                op = ops[op_id] = self.wait(op_id)
+            except AtlasError as exc:
+                if exc.status in GONE_CODES:
+                    raise J.OperationGone(str(exc.status)) from None
+                raise
             if op.error is None:
                 return None
             return str(op.error.code) if op.error.code is not None else "operation_error"
 
         with profile_lock(self.profile):
-            line = J.execute(journal, req, post=post, wait=wait, guard=guard, retry_failed=retry_failed)
+            try:
+                line = J.execute(journal, req, post=post, wait=wait, guard=guard, retry_failed=retry_failed)
+            except J.OperationExpired as exc:
+                raise RunStopped(exc.line, f"run stopped: {exc}") from None
         if line["state"] in ("failed", "needs_check") and line.get("error_code") in STOP_CODES:
             raise RunStopped(line)
         op = ops.get(line.get("op_id") or "")

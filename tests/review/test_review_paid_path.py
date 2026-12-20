@@ -271,6 +271,32 @@ def test_m1_resume_polls_submitted_operations_before_any_budget_check(tmp_path, 
     assert j.last_by_key()[pending[0]]["state"] == "succeeded"
 
 
+# ---------------------------------------------------------------- m5: an operation that is gone
+
+def test_m5_expired_operation_stops_the_run_and_is_never_resent(tmp_path):
+    mock = new_mock(reduced_canal(40.0, 2.0))
+    client = AtlasClient.for_mock(mock, sleep=lambda s: None)
+    j = Journal(tmp_path / "journal.jsonl")
+    guard = BudgetGuard.for_backend("mock", None)
+
+    def req(rid):
+        return TaskRequest(project="p", scene="s", level=1, request_id=rid, task="atlasGenerate", body={"r": rid},
+                           credits_est=100.0, price_known=False, profile="mock", backend="mock")
+
+    a = req("L1-G0000")
+    j.append(state="submitted", op_id="op-gone", **a.line_fields(a.key))  # its operation expired on the server
+    with pytest.raises(RunStopped, match="expired, charge unknown"):
+        client.run_task(j, a, guard)
+    assert j.last_by_key()[a.key]["state"] == "expired" and spent_credits(j.last_by_key().values()) == 100.0
+    res = client.run_task(j, a, guard, retry_failed=True)  # later runs: held, no POST, no new key
+    assert res.line["state"] == "expired" and sum(mock.posts_by_task.values()) == 0
+    b = req("L1-G0001")
+    j.append(state="submitted", op_id="op-gone-2", **b.line_fields(b.key))
+    with pytest.raises(RunStopped, match="expired, charge unknown"):  # the resume poll (m1) finds it too
+        client.settle_submitted(j)
+    assert j.last_by_key()[b.key]["state"] == "expired"
+
+
 # ---------------------------------------------------------------- m4: one lock file per project
 
 def test_m4_one_process_per_project_and_stale_locks_are_taken_over(tmp_path):

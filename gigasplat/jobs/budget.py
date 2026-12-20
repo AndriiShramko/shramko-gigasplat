@@ -5,7 +5,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Iterable
 
-SPENDING_STATES = frozenset({"submitting", "submitted", "succeeded", "failed", "needs_check"})
+SPENDING_STATES = frozenset({"submitting", "submitted", "succeeded", "failed", "needs_check", "expired"})
 MOCK_DEFAULT_BUDGET = 1_000_000_000  # mock credits (D20)
 
 
