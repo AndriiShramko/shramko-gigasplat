@@ -4,6 +4,9 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
 
 ## Status
 
+**S1–S9 done, ready for lead merge.** Whole suite at the closing step (2026-12-20): default `pytest -q` 333 passed,
+1 skipped (live), 27 deselected in 41.7 s; `-m slow` 27 passed in 240.4 s; together 360 passed, 1 skipped / 361.
+
 - [x] S1 skeleton — 9a7fca3 + this commit; 6 test files 70 passed, 1 skipped (live marker) / 71; `-m gigasplat --help`
   lists the 10 commands, each stub exits 2 "built in Sx"; NEG OK units, build_api_data, profiles, journal, budget,
   guards (`scripts/mutants/S1.json`).
@@ -520,3 +523,7 @@ Where the spec was silent; the simplest deterministic option.
   errors: 3 reads of the installed SDK) and to running every quickstart command (two background scripts, one fresh
   clone); code and test passed on the first run. Recording the installed SDK's entry points in this file at S1 would
   have saved ~2 reads; one script that runs and logs every doc command is reusable for the S9 report.
+- S9 (about 20 replies): most turns went to the closing whole-suite run (a wait loop that got moved to the background
+  at 180 s, then a second wait) and to gathering the §12 numbers from 500 lines of this file; code, test and NEG OK
+  took 4 replies. A `scripts/suite.sh` that runs default + slow and prints one summary line, and a running totals block
+  at the top of this file, would have saved about 5 replies.

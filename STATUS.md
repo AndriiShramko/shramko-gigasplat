@@ -110,6 +110,24 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
       `python -X utf8 -m gigasplat doctor --profile main`. Not verified: 401 / 403 REGION_NOT_DECLARED / ok against the
       live API (no key here; covered by the mock tests only), U13 (GET reads free) needs a balance check with a key.
 
+## Phase 1 build report (spec §12, 2026-12-20, branch `build-v01`)
+
+- Stages S1–S9 done, plus lead-fix rounds S4c and S7b; commits per stage in `docs/wip/build-v01.md` "## Status".
+- Tests, whole suite once at the end: default 333 passed, 1 skipped (live) in 41.7 s; `-m slow` 27 passed in 240.4 s;
+  360 passed / 361, offline (sockets blocked by `tests/conftest.py`).
+- Negative controls: 58 NEG OK = 52 mutants in `scripts/mutants/*.json` (S1 6, S2 6, S3 4, S4a 6, S4b 6, S5a 4, S5b 5,
+  S6 4, S7 6, S7b 3, S8 1, S9 1) + 6 lead-fix controls (S4c 5, S5a eye height 1); each test kind fails on its mutant.
+- Estimate of the three Egypt scenes (anchored-batches, refined, Atlas prices; `≥` = unknown price at 40 per slot):
+  hero-boat 325 cameras, 30 requests, 15 chunks, 11.7 M splats, ≥ 88,900 credits; canal-ride 1,916 / 160 / 95 /
+  73.8 M / ≥ 574,540; drone 821 / 69 / 38 / 28.8 M / ≥ 230,780. Planning 19.9 / 38.4 / 40.3 s (S4c, laptop).
+- Mock run hero-boat: master 913,438 splats in 15 tiles, 51.2 MB, 83 s; second run 0 POSTs. Blender depth level 1:
+  147 frames 1280×720 in 127 s; 2M-splat World Labs PLY import + one frame 11.4 s. `GIGASPLAT_SAMPLE_PLY` not wired.
+- `doctor` live: no key, endpoints reachable (health 200, 0.6 s). `gigasplat mcp` lists its 8 tools.
+- UNVERIFIED touched: U1–U14 stay defaults in data and `estimate` (no paid call made); U15 checked on Blender 5.3.1
+  (splat quads give a Z pass, plane z within 2e-3, voxel fallback tested); U16 docs only.
+- Open for contributors: run E0–E2 with a capped paid key (prices U2–U4, `k` U6, ROI U5/U7, axes U8); planner timing
+  on `GIGASPLAT_SAMPLE_PLY`; Linux and macOS check of the quickstart; Blender Lab MCP URL (U16); `local` backend.
+
 ## Next
 
 - [ ] Phase 1 build: stages S1–S9 of `docs/build-spec.md` §10, all tests green offline, no paid calls.
