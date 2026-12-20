@@ -49,7 +49,10 @@ def blender_or_raise(blender=None) -> Path:
 def run_script(script, args: dict, log_dir, timeout_s: float = DEFAULT_TIMEOUT_S, blender=None, tag: str | None = None) -> dict:
     """Run ``script`` inside Blender with ``args``; return its result dict. Raises ``BlenderError`` on a non-zero exit,
     a timeout or a missing result (the message carries the log path and its tail)."""
+    from gigasplat import memguard
+
     exe = blender_or_raise(blender)
+    memguard.require_free(f"Blender run {Path(script).stem}")
     log_dir = Path(log_dir)
     log_dir.mkdir(parents=True, exist_ok=True)
     stem = tag or Path(script).stem
@@ -61,7 +64,8 @@ def run_script(script, args: dict, log_dir, timeout_s: float = DEFAULT_TIMEOUT_S
            "--", str(args_path)]
     t0 = time.perf_counter()
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout_s)
+        proc = memguard.run_limited(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                    timeout=timeout_s)
     except subprocess.TimeoutExpired as e:
         log_path.write_text(f"{e.stdout or ''}\n--- stderr ---\n{e.stderr or ''}", encoding="utf-8")
         raise BlenderError(f"Blender run over {timeout_s:.0f} s (log {log_path}); split the work into smaller runs") from None
