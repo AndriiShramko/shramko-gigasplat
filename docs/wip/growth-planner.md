@@ -97,8 +97,8 @@ settings with defaults, PNG paths, what the stand-in world cannot tell.
 
 ## Status
 
-- [ ] Read World Labs scene.md and example.md; list rules with numbers
-- [ ] Design doc
+- [x] Read World Labs scene.md and example.md; list rules with numbers (design doc §1, W1–W8)
+- [x] Design doc (algorithm, settings, sources; §7 results filled after the prototype)
 - [ ] Occupancy and frontier on the web walk
 - [ ] Growth simulation, three reach presets
 - [ ] Pictures
