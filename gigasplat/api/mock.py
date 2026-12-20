@@ -36,7 +36,7 @@ from gigasplat.api import convert
 from gigasplat.geometry import spz
 from gigasplat.geometry.camera import Camera
 from gigasplat.geometry.exr import write_depth
-from gigasplat.geometry.render import render
+from gigasplat.geometry.render import render_scaled
 from gigasplat.jobs.prices import api_data, openapi
 
 FILE_HOST = "mock.invalid"
@@ -343,13 +343,10 @@ class MockAtlas:
     # ---- task outputs ----
 
     def _render(self, cam: Camera) -> tuple[np.ndarray, np.ndarray]:
-        """(RGB uint8 H×W×3, depth float32 H×W) at the camera size, rendered at 1/render_downscale."""
-        k = max(1, self.render_downscale)
-        small = Camera(cam.id, cam.level, cam.c2w, cam.fx / k, cam.fy / k, cam.cx / k, cam.cy / k,
-                       math.ceil(cam.width / k), math.ceil(cam.height / k))
-        rgb, depth = render(self.splats, small)
-        up = lambda a: np.repeat(np.repeat(a, k, 0), k, 1)[:cam.height, :cam.width]  # noqa: E731
-        return np.clip(np.rint(up(rgb) * 255), 0, 255).astype(np.uint8), up(depth).astype(np.float32)
+        """(RGB uint8 H×W×3, depth float32 H×W) at the camera size, rendered at 1/render_downscale (radius cap
+        64/k px, the full-size cap)."""
+        rgb, depth = render_scaled(self.splats, cam, self.render_downscale)
+        return np.clip(np.rint(rgb * 255), 0, 255).astype(np.uint8), depth.astype(np.float32)
 
     def _jpeg(self, rgb: np.ndarray, name: str) -> str:
         from PIL import Image

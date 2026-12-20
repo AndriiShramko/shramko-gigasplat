@@ -6,6 +6,7 @@ nearest disc wins; colour ``clip(0.5 + 0.28209479·f_dc, 0, 1)``. No alpha blend
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -70,6 +71,24 @@ def render(splats: Splats, cam: Camera, max_radius_px: int = 64, near: float = 1
         depth[pix[first]] = depth_c[first]
         rgb[pix[first]] = f_dc_to_rgb(splats.f_dc[who[first]])
     return rgb.reshape(h, w, 3), depth.reshape(h, w)
+
+
+def render_scaled(splats: Splats, cam: Camera, k: int = 1, max_radius_px: int = 64):
+    """``render`` at 1/k of the camera size (the radius cap scaled with it), each pixel repeated k × k up to the full
+    size. The full-size render costs ~0.5 s per 1,000 near splats (one numpy pass per pixel offset up to the cap)."""
+    k = max(1, int(k))
+    if k == 1:
+        return render(splats, cam, max_radius_px)
+    small = Camera(cam.id, cam.level, cam.c2w, cam.fx / k, cam.fy / k, cam.cx / k, cam.cy / k,
+                   math.ceil(cam.width / k), math.ceil(cam.height / k))
+    rgb, depth = render(splats, small, max(1, max_radius_px // k))
+
+    def up(a):  # each pixel → k × k (float32 RGB: the full-size float64 copy cost ~10 ms per 1280×720 frame)
+        h, w = a.shape[:2]
+        big = np.broadcast_to(a[:, None, :, None], (h, k, w, k) + a.shape[2:]).reshape((h * k, w * k) + a.shape[2:])
+        return big[:cam.height, :cam.width]
+
+    return up(rgb.astype(np.float32)), up(depth)
 
 
 def write_frame(rgb, depth, out_dir, camera_id: str, source: str = "numpy") -> RenderedFrame:
