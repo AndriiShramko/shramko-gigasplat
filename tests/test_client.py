@@ -40,7 +40,8 @@ def env(mock, tmp_path):
 def compose(client, aid, prompt="canal"):
     body = M.body(M.AtlasComposePromptRequest(frames=[M.AtlasComposePromptImageInput(imageAsset=M.TaskAsset(
         assetId=aid))], prompt=prompt))
-    return TaskRequest(project="p", scene="s", level=0, request_id="L0-P0000", task="atlasComposePrompt", body=body,
+    # one logical step per prompt: a step that ran once is frozen (review M1), these are independent requests
+    return TaskRequest(project="p", scene="s", level=0, request_id=f"L0-P-{prompt}", task="atlasComposePrompt", body=body,
                        credits_est=40.0, price_known=False, profile="mock", backend="mock",
                        asset_hashes=dict(client.asset_hashes))
 

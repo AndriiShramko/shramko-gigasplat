@@ -267,6 +267,7 @@ def run_l0(session, scene, prep, splats, l0reqs, project_dir: Path, log) -> tupl
     h, img = l0_key(scene, prep, splats, backend, profile)
     d = project_dir / "L0" / h
     session.work = d
+    session.step_scope = f"L0@{h}"  # L0 steps are shared by every scene with this L0 (review M1)
     cams = {INPUT_FRAME: prep.l0.input_camera} | dict(prep.l0.cameras)
     st = read_json(d / "state.json")
     if st and (st.get("backend"), st.get("profile")) != (backend, profile):
@@ -397,6 +398,7 @@ def run_scene(scene, *, work=Path("work"), backend: str | None = None, profile: 
             cams = {}
         write_json(wd / "state.json", state)
         session.work = wd
+        session.step_scope = f"{scene.name}@{shash}"
         load_frames(wd / "frames.json", session)
         inputs = [ChunkInput(L0_CHUNK, 0, scene_region(l0_path), l0_path)] if in_master else []
         for lr in levels:

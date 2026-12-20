@@ -78,9 +78,7 @@ def _session(mock, scene, work, retry_failed):
                    render_downscale=DOWNSCALE, retry_failed=retry_failed)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="R1a: --retry-failed re-POSTs an L0 batch that already succeeded (its context changed)")
-def test_r1a_retry_failed_does_not_repay_succeeded_l0_batch(tmp_path):
+def test_r1a_retry_failed_does_not_repay_succeeded_l0_batch(tmp_path, capsys):
     scene, splats = hero(), reduced_canal(40.0, 2.0)
     prep, l0reqs = _l0_two_batches(scene, splats)
     mock = new_mock(splats)
@@ -99,10 +97,9 @@ def test_r1a_retry_failed_does_not_repay_succeeded_l0_batch(tmp_path):
            lambda m: None)
     # only the failed batch may be paid again; batch 2 succeeded in run 1 and must be reused
     assert mock.posts_by_task["atlasGenerate"] - before == 1
+    assert "L0-G0001: frozen: body changed, not resent" in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="R1b: --retry-failed re-POSTs an L0 recon that is still in flight (500 draft / 5,000 refined)")
 def test_r1b_retry_failed_does_not_repay_recon_in_flight(tmp_path):
     scene, splats = hero(), reduced_canal(40.0, 2.0)
     prep, l0reqs = _l0_two_batches(scene, splats)
@@ -125,6 +122,32 @@ def test_r1b_retry_failed_does_not_repay_recon_in_flight(tmp_path):
            lambda m: None)
     # the recon of run 1 is submitted (paid): resume must wait on it, not POST a second recon
     assert mock.posts_by_task["posedImages2Splats"] == 1
+
+
+def test_m1_frozen_step_is_never_posted_under_a_new_body(tmp_path, capsys):
+    """A step at submitting (maybe paid) whose body changed is not POSTed with either body; a failed step is resent
+    only with --retry-failed."""
+    j = Journal(tmp_path / "journal.jsonl")
+
+    def req(body, rid="L1-G0000"):
+        return TaskRequest(project="p", scene="s", level=1, request_id=rid, task="atlasGenerate", body=body,
+                           credits_est=40.0, price_known=False, profile="main", backend="atlas")
+
+    first = req({"context": 1})
+    j.append(state="submitting", **first.line_fields(first.key))
+    posts = []
+    guard = BudgetGuard.for_backend("atlas", 1e6)
+    line = execute(j, req({"context": 2}), post=lambda k: posts.append(k) or "op", wait=lambda o: None, guard=guard)
+    assert posts == [] and line["state"] == "submitting" and line["idem_key"] == first.key
+    assert "L1-G0000: frozen: body changed, not resent" in capsys.readouterr().err
+    failed = req({"context": 1}, rid="L1-G0001")
+    j.append(state="failed", error_code="13", **failed.line_fields(failed.key))
+    execute(j, req({"context": 2}, rid="L1-G0001"), post=lambda k: posts.append(k) or "op", wait=lambda o: None,
+            guard=guard)
+    assert posts == []
+    execute(j, req({"context": 2}, rid="L1-G0001"), post=lambda k: posts.append(k) or "op", wait=lambda o: None,
+            guard=guard, retry_failed=True)
+    assert len(posts) == 1
 
 
 # ---------------------------------------------------------------- R2: a mock L0 feeds a paid run

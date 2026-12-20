@@ -3,6 +3,12 @@
 One ``work/<project>/journal.jsonl`` per project; every line is appended, flushed and fsynced.
 States: planned -> submitting (fsynced BEFORE the POST) -> submitted (op_id) -> succeeded | failed; refused.
 The journal key is the ``Idempotency-Key`` header value.
+
+Logical steps (review M1): every line names its ``step`` (``<scope>/L<level>/<request id>``; scope = ``L0@<l0_hash>``
+or ``<scene>@<scene_hash>``). A step whose last line (same backend and profile) is submitting, submitted or succeeded
+is frozen: it is never POSTed under another key, even when the body it would get now differs (an earlier batch was
+retried); its lines keep the first body hash and ``frozen: body changed, not resent`` is printed. Only a failed step
+is sent again, and only with ``--retry-failed``.
 """
 from __future__ import annotations
 
@@ -10,6 +16,7 @@ import enum
 import hashlib
 import json
 import os
+import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,8 +25,9 @@ from typing import Any, Callable
 from gigasplat.jobs.budget import BudgetGuard, BudgetRefused
 
 STATES = ("planned", "submitting", "submitted", "succeeded", "failed", "refused")
-FIELDS = ("ts", "project", "scene", "level", "request_id", "idem_key", "task", "request_sha256", "state", "op_id",
-          "credits_est", "price_known", "credits_actual", "profile", "backend", "error_code")
+FIELDS = ("ts", "project", "scene", "level", "request_id", "step", "idem_key", "task", "request_sha256", "state",
+          "op_id", "credits_est", "price_known", "credits_actual", "profile", "backend", "error_code")
+FROZEN_MESSAGE = "frozen: body changed, not resent"
 
 
 def _replace_asset_ids(obj: Any, asset_hashes: dict[str, str]) -> Any:
@@ -155,16 +163,32 @@ class TaskRequest:
     profile: str | None
     backend: str
     asset_hashes: dict[str, str] = field(default_factory=dict)
+    step: str | None = None  # logical step id; default ``<scene>/L<level>/<request id>``
 
     @property
     def key(self) -> str:
         return idem_key(self.task, self.body, self.asset_hashes, backend=self.backend, profile=self.profile)
 
+    @property
+    def step_id(self) -> str:
+        return self.step or f"{self.scene}/L{self.level}/{self.request_id}"
+
     def line_fields(self, key: str) -> dict:
         return dict(project=self.project, scene=self.scene, level=self.level, request_id=self.request_id,
-                    idem_key=key, task=self.task, request_sha256=request_sha256(self.body, self.asset_hashes),
-                    credits_est=self.credits_est, price_known=self.price_known, profile=self.profile,
-                    backend=self.backend)
+                    step=self.step_id, idem_key=key, task=self.task,
+                    request_sha256=request_sha256(self.body, self.asset_hashes), credits_est=self.credits_est,
+                    price_known=self.price_known, profile=self.profile, backend=self.backend)
+
+
+def step_lines(lines: list[dict], req: TaskRequest) -> list[dict]:
+    """Every line of ``req``'s logical step (same step id, backend and profile), in journal order."""
+    sid = req.step_id
+    return [ln for ln in lines
+            if ln.get("step") == sid and ln.get("backend") == req.backend and ln.get("profile") == req.profile]
+
+
+def notice(message: str) -> None:
+    print(message, file=sys.stderr, flush=True)
 
 
 def execute(journal: Journal, req: TaskRequest, *, post: Callable[[str], str],
@@ -172,29 +196,55 @@ def execute(journal: Journal, req: TaskRequest, *, post: Callable[[str], str],
     """Run one task request through the write-ahead journal; returns its final journal line.
 
     ``post(idempotency_key) -> op_id``; ``wait(op_id) -> error_code or None`` (None = succeeded).
+    The step's last line decides (review M1): a frozen step (submitting, submitted, succeeded) keeps its key and first
+    body hash whatever the body is now; a submitting step whose body changed is not POSTed at all.
     """
-    last = journal.last_by_key()
-    key, attempt, line = current_attempt(last, req.key)
+    lines = journal.lines()
+    last = {ln["idem_key"]: ln for ln in lines}
+    base = req.key
+    hist = step_lines(lines, req)
+    if hist:
+        line = hist[-1]
+        key = line["idem_key"]
+    else:  # a journal line without ``step`` (written before S10): follow the key chain of this body
+        key, _, line = current_attempt(last, base)
+        hist = [] if line is None else [line]
+    tried = list(dict.fromkeys(ln["idem_key"] for ln in hist))
+    fields = req.line_fields(key)
     action = resume_action(line, retry_failed)
+    if line is not None and line["state"] == "refused" and not retry_failed:
+        failed = [ln for ln in hist if ln["state"] == "failed"]
+        if failed:  # a refused retry of a failed step: still failed without --retry-failed
+            return failed[-1]
+    changed = line is not None and line.get("request_sha256") != fields["request_sha256"]
+    if changed and action in (Action.REUSE, Action.WAIT, Action.REPOST):
+        notice(f"{req.request_id}: {FROZEN_MESSAGE} ({line['state']}, key {key[:12]})")
+        fields.update(request_sha256=line["request_sha256"], credits_est=line["credits_est"],
+                      price_known=line["price_known"])
+        if action is Action.REPOST:
+            return line  # the first body is not stored: its key is never sent with another body
     if action in (Action.REUSE, Action.SKIP_FAILED):
         return line
     if action is Action.WAIT:
         op_id = line["op_id"]
     else:
-        if action in (Action.RETRY,):
-            key = retry_key(req.key, attempt + 1)
+        if action is Action.RETRY or (action is Action.POST and changed):
+            key, n = base, len(tried)
+            while key in last:
+                key, n = retry_key(base, n), n + 1
+            fields = req.line_fields(key)
         try:
             guard.check(last, scene=req.scene, idem_key=key, est=req.credits_est)
         except BudgetRefused as exc:
-            journal.append(state="refused", error_code=exc.cap, **req.line_fields(key))
+            journal.append(state="refused", error_code=exc.cap, **fields)
             raise
         guard.reserve(key)
-        journal.append(state="submitting", **req.line_fields(key))
+        journal.append(state="submitting", **fields)
         try:
             op_id = post(key)
         except PostRejected as exc:
-            return journal.append(state="failed", error_code=exc.error_code, **req.line_fields(key))
-        journal.append(state="submitted", op_id=op_id, **req.line_fields(key))
+            return journal.append(state="failed", error_code=exc.error_code, **fields)
+        journal.append(state="submitted", op_id=op_id, **fields)
     error_code = wait(op_id)
     state = "succeeded" if error_code is None else "failed"
-    return journal.append(state=state, op_id=op_id, error_code=error_code, **req.line_fields(key))
+    return journal.append(state=state, op_id=op_id, error_code=error_code, **fields)
