@@ -268,8 +268,15 @@ def export(
 
 @app.command()
 def doctor(profile: Optional[str] = typer.Option(None, help="Profile for the authenticated read.")) -> None:
-    """GET /health, then with a profile GET /operations?pageSize=1 (never a paid call)."""
-    _not_built("doctor", "S9")
+    """GET /health, then with a profile GET /operations?pageSize=1 (E0; GET only, never a paid call).
+
+    Exit 0 ok, 3 no key (auth skipped; the output names the next step), 1 otherwise."""
+    from gigasplat.doctor import run_doctor
+
+    result = run_doctor(profile)
+    for line in result.lines:
+        typer.echo(line)
+    raise typer.Exit(code=result.exit_code)
 
 
 @app.command()
