@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+/work/
+/out/
+*.ply
+*.spz
+*.sog
+*.rad
+*.exr
+.env
+profiles.local.*
