@@ -2,33 +2,33 @@ Estimate: hero-boat (project egypt-canal, preset hero-object, mode enhance, L0 s
 voxel 0.100 m, sample spacing 0.500 m, k 0.25 splats/px^2, splats_per_run 2,000,000, roi_share 0.5, caps max_splats None max_credits None
 
 Strategy anchored-batches
-level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  chunks     splats  cloud ceiling    credits       USD  binding cap
-   L0   11,063          -  2,765.8      5.39-41.46       13         4     16       1  2,173,874      2,000,000    ≥ 1,140    ≥ 1.14            -
-    1    8,166        245  2,041.5      5.31-26.80       84        11    117       8  2,613,581     16,000,000   ≥ 44,680   ≥ 44.68            -
-    2    2,793         90    698.2      3.20-15.64       81        16    114      13  2,760,614     26,000,000   ≥ 69,560   ≥ 69.56            -
-    3      422         15    105.5       2.09-7.65       38         6     60       4  1,332,815      8,000,000   ≥ 22,400   ≥ 22.40            -
-    4       13          0      3.2       2.39-3.25        5         2     16       1    101,173      2,000,000    ≥ 5,640    ≥ 5.64            -
-total   11,063        350  2,765.8      2.09-26.80      221        39    323      27  8,982,056     54,000,000  ≥ 143,420  ≥ 143.42         none
+level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  chunks     splats  cloud ceiling   credits      USD  binding cap
+   L0   11,063          -  2,765.8      5.39-41.46       13         4     16       1  2,173,874      2,000,000   ≥ 1,140   ≥ 1.14            -
+    1    8,166        245  2,041.5      5.31-26.80       84         7    117       4  2,613,581      8,000,000  ≥ 24,680  ≥ 24.68            -
+    2    2,793         90    698.2      3.20-15.64       81         7    114       4  2,760,614      8,000,000  ≥ 24,560  ≥ 24.56            -
+    3      422         15    105.5       2.09-7.65       38         4     60       2  1,332,815      4,000,000  ≥ 12,400  ≥ 12.40            -
+    4       13          0      3.2       2.39-3.25        5         2     16       1    101,173      2,000,000   ≥ 5,640   ≥ 5.64            -
+total   11,063        350  2,765.8      2.09-26.80      221        24    323      12  8,982,056     24,000,000  ≥ 68,420  ≥ 68.42         none
 Relaxations: none
 
 Strategy long-rollout
-level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  chunks     splats  cloud ceiling    credits       USD  binding cap
-   L0   11,063          -  2,765.8      5.39-41.46       13         4     16       1  2,173,874      2,000,000    ≥ 1,140    ≥ 1.14            -
-    1    8,166        245  2,041.5      5.31-26.80       84         9     93       8  2,613,581     16,000,000   ≥ 43,720   ≥ 43.72            -
-    2    2,793         90    698.2      3.20-15.64       81        14     90      13  2,760,614     26,000,000   ≥ 68,600   ≥ 68.60            -
-    3      422         15    105.5       2.09-7.65       38         5     47       4  1,332,815      8,000,000   ≥ 21,880   ≥ 21.88            -
-    4       13          0      3.2       2.39-3.25        5         2     14       1    101,173      2,000,000    ≥ 5,560    ≥ 5.56            -
-total   11,063        350  2,765.8      2.09-26.80      221        34    260      27  8,982,056     54,000,000  ≥ 140,900  ≥ 140.90         none
+level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  chunks     splats  cloud ceiling   credits      USD  binding cap
+   L0   11,063          -  2,765.8      5.39-41.46       13         4     16       1  2,173,874      2,000,000   ≥ 1,140   ≥ 1.14            -
+    1    8,166        245  2,041.5      5.31-26.80       84         5     93       4  2,613,581      8,000,000  ≥ 23,720  ≥ 23.72            -
+    2    2,793         90    698.2      3.20-15.64       81         5     90       4  2,760,614      8,000,000  ≥ 23,600  ≥ 23.60            -
+    3      422         15    105.5       2.09-7.65       38         3     47       2  1,332,815      4,000,000  ≥ 11,880  ≥ 11.88            -
+    4       13          0      3.2       2.39-3.25        5         2     14       1    101,173      2,000,000   ≥ 5,560   ≥ 5.56            -
+total   11,063        350  2,765.8      2.09-26.80      221        19    260      12  8,982,056     24,000,000  ≥ 65,900  ≥ 65.90         none
 Relaxations: none
 
 Strategy chisel-depth
-level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  chunks     splats  cloud ceiling    credits       USD  binding cap
-   L0   11,063          -  2,765.8      5.39-41.46       13         4     16       1  2,173,874      2,000,000    ≥ 1,140    ≥ 1.14            -
-    1    8,166        245  2,041.5      5.31-26.80       84        11    360       8  2,613,581     16,000,000   ≥ 54,400   ≥ 54.40            -
-    2    2,793         90    698.2      3.20-15.64       81        16    348      13  2,760,614     26,000,000   ≥ 78,920   ≥ 78.92            -
-    3      422         15    105.5       2.09-7.65       38         6    168       4  1,332,815      8,000,000   ≥ 26,720   ≥ 26.72            -
-    4       13          0      3.2       2.39-3.25        5         2     28       1    101,173      2,000,000    ≥ 6,120    ≥ 6.12            -
-total   11,063        350  2,765.8      2.09-26.80      221        39    920      27  8,982,056     54,000,000  ≥ 167,300  ≥ 167.30         none
+level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  chunks     splats  cloud ceiling   credits      USD  binding cap
+   L0   11,063          -  2,765.8      5.39-41.46       13         4     16       1  2,173,874      2,000,000   ≥ 1,140   ≥ 1.14            -
+    1    8,166        245  2,041.5      5.31-26.80       84         7    360       4  2,613,581      8,000,000  ≥ 34,400  ≥ 34.40            -
+    2    2,793         90    698.2      3.20-15.64       81         7    348       4  2,760,614      8,000,000  ≥ 33,920  ≥ 33.92            -
+    3      422         15    105.5       2.09-7.65       38         4    168       2  1,332,815      4,000,000  ≥ 16,720  ≥ 16.72            -
+    4       13          0      3.2       2.39-3.25        5         2     28       1    101,173      2,000,000   ≥ 6,120   ≥ 6.12            -
+total   11,063        350  2,765.8      2.09-26.80      221        24    920      12  8,982,056     24,000,000  ≥ 92,300  ≥ 92.30         none
 Relaxations: none
 ≥ = unknown price (U2): 40 credits per slot (atlasGenerate first frame, highest known generation price per view)
 UNVERIFIED used: U1 images2PosedRGBD output is metric (default scale_hint.factor 1.0); U2 API prices of atlasGenerate with depth, atlasChisel, images2PosedRGBD, atlasComposePrompt; enhancePrompt false bills nothing extra (default 40 x slots, printed >=); U3 atlasGenerate press price 40 + 8 (known, low-medium); U4 atlasGenerate slot formula targets + context; U5 roi_share 0.5 and whether ROI densifies the box; U6 k splats per px^2 = 0.25; U9 Refined output splat count ~2,000,000; U11 long-rollout automatic depth step beyond 32 targets; long_rollout_max_views 128

@@ -39,6 +39,7 @@ def level_row(lr, strategy: str) -> dict:
             "area_m2": lr.area_m2, "gsd_mm_min": float(g.min()) if len(g) else None,
             "gsd_mm_max": float(g.max()) if len(g) else None, "cameras": len(lr.cover.cameras), "requests": n_req,
             "slots": slots, "chunks": len(lr.chunks), "splats": float(lr.expected.sum()),
+            "max_frames": max((len(c.frame_ids) for c in lr.chunks), default=0),
             "cloud_ceiling": len(lr.chunks) * per_run, "credits": credits, "price_known": known, "usd": usd(credits),
             "binding": "", "seconds": round(lr.seconds, 1)}
 

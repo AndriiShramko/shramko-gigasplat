@@ -1,15 +1,20 @@
 """Chunks of a level (spec §4.5, §5 ``Box``/``Chunk``).
 
-An octree over the level's samples: root = their AABB grown by the margin ``m = max(0.25 m, 2·v)``. Cell estimate
-``E = Σ k·area/G_l²`` (metres). A cell is split while ``E > 0.8·roi_share·splats_per_run`` or its frames exceed the
-recon frame limit (refined 512, draft 32): each axis whose halves stay ≥ ``4·m`` is halved (so a thin layer is never
-cut through its thickness); no such axis → leaf. Children without samples are dropped. Leaf = chunk: ``box`` = the
-cell, ``core_box`` = box shrunk by m. Frames = level cameras that see ≥ 1 sample of the
-cell (a frame may feed several chunks). ROI = AABB of the box and its frames' camera centres, identity rotation.
-Children are visited in octant order (x bit lowest); chunk ids ``L{l}-C{n:04d}`` follow that depth-first order.
+A kd tree over the level's samples (lead decision S4c 1, replaces the S4b octree): root cell = their AABB grown by the
+margin ``m = max(0.25 m, 2·v)``. Cell estimate ``E = Σ k·area/G_l²`` (metres). A cell is split while
+``E > T = 0.8·roi_share·splats_per_run`` or its frames exceed the recon frame limit (refined 512, draft 32): one cut
+across the longest axis of the cell's *sample* AABB, at the weight fraction ``floor(n/2)/n`` of the expected splats
+with ``n = max(2, ceil(E/T))`` (the weighted median when n is even; for E = 2.1·T it gives 3 leaves, the plain median
+4), moved to the nearest gap between distinct sample coordinates, clamped so both cells keep an edge ≥ ``4·m``. An
+axis that cannot be cut (cell edge < 8·m, no gap, one side empty) passes to the next longest; none → leaf.
+Two leaves of one parent always sum to the parent, which did not fit, so the sibling merge has nothing to merge.
+Leaf = chunk: ``box`` = the cell (leaves tile the grown AABB), ``core_box`` = box shrunk by m. Frames = level cameras
+that see ≥ 1 sample of the cell (a frame may feed several chunks). ROI = AABB of the box and its frames' camera
+centres, identity rotation. Chunk ids ``L{l}-C{n:04d}`` follow the depth-first order, lower side first.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -98,6 +103,29 @@ def split_threshold() -> float:
     return SPLIT_FRACTION * data["calibration"]["roi_share"] * data["limits"]["splats_per_run"]
 
 
+def kd_cut(p, w, lo, hi, e: float, threshold: float, min_edge: float):
+    """-> (axis, cut coordinate, bool mask of the lower side) or None. See the module docstring."""
+    n_parts = max(2, math.ceil(e / threshold - 1e-12)) if threshold > 0 else 2
+    frac = (n_parts // 2) / n_parts
+    ext = p.max(0) - p.min(0)
+    for ax in np.argsort(-ext, kind="stable"):
+        if ext[ax] <= 0:
+            break
+        if hi[ax] - lo[ax] < 2.0 * min_edge:
+            continue
+        order = np.argsort(p[:, ax], kind="stable")
+        c = p[order, ax]
+        gaps = np.nonzero(np.diff(c) > 0)[0] + 1  # k samples on the lower side, c[k−1] < c[k]
+        cum = np.cumsum(w[order])
+        k = int(np.searchsorted(cum, frac * cum[-1], "left")) + 1
+        k = int(gaps[np.argmin(np.abs(gaps - k))])
+        cut = min(max((c[k - 1] + c[k]) / 2.0, lo[ax] + min_edge), hi[ax] - min_edge)
+        left = p[:, ax] < cut
+        if left.any() and not left.all():
+            return int(ax), float(cut), left
+    return None
+
+
 def make_chunks(level: int, pos, expected, pair_cam, pair_sample, cam_ids, cam_centres, margin: float,
                 frame_limit: int, threshold: float | None = None) -> list[Chunk]:
     """Chunks of one level. ``pos``: level samples (world); ``expected``: k·area/G_l² per sample (splats);
@@ -132,24 +160,13 @@ def make_chunks(level: int, pos, expected, pair_cam, pair_sample, cam_ids, cam_c
         e = float(expected[idx].sum())
         frames = frames_of(idx)
         reasons = [r for r, bad in (("splats", e > threshold), ("frames", len(frames) > frame_limit)) if bad]
-        axes = np.nonzero((hi - lo) / 2.0 >= min_edge)[0]
-        if reasons and len(axes):
-            mid = (lo + hi) / 2.0
-            bits = np.zeros(len(idx), np.int64)
-            for j, ax in enumerate(axes):
-                bits |= (pos[idx, ax] >= mid[ax]).astype(np.int64) << j
-            children = []
-            for o in range(1 << len(axes)):
-                sel = idx[bits == o]
-                if len(sel):
-                    clo, chi = lo.copy(), hi.copy()
-                    for j, ax in enumerate(axes):
-                        if (o >> j) & 1:
-                            clo[ax] = mid[ax]
-                        else:
-                            chi[ax] = mid[ax]
-                    children.append((clo, chi, sel))
-            stack.extend(reversed(children))
+        cut = kd_cut(pos[idx], expected[idx], lo, hi, e, threshold, min_edge) if reasons else None
+        if cut is not None:
+            ax, c, left = cut
+            l_hi, r_lo = hi.copy(), lo.copy()
+            l_hi[ax] = r_lo[ax] = c
+            stack.append((r_lo, hi, idx[~left]))
+            stack.append((lo, l_hi, idx[left]))
             continue
         box = Box.from_minmax(lo, hi)
         f_ids = [cam_ids[i] for i in frames]

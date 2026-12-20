@@ -2,6 +2,7 @@
 snapshot of the three Egypt scenes (each also checked against its §4.2 hand value).
 
 Refresh the snapshots after an intended change with ``GIGASPLAT_UPDATE_SNAPSHOTS=1``."""
+import math
 import os
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from gigasplat.detail.field import DetailField
 from gigasplat.examples.synthetic_canal import reduced_canal
 from gigasplat.jobs.prices import quote
 from gigasplat.plan.batching import Request, price_request
+from gigasplat.plan.chunks import split_threshold
 from gigasplat.plan.estimate import estimate_scene, format_estimate, usd
 from gigasplat.scene import load_scene, scene_from_dict
 
@@ -101,6 +103,8 @@ def check_identities(scene, est):
             assert r["slots"] == per_target * r["cameras"] + ctx * gen
             assert r["credits"] == pytest.approx(40 * r["slots"] + 5000 * r["chunks"])  # unknown 40/slot, refined
             assert r["cloud_ceiling"] == 2_000_000 * r["chunks"] and not r["price_known"]
+            # lead S4c: kd chunks: at most ceil(E / (0.8 · cap · roi_share)) × 1.3, frames within the refined limit
+            assert r["chunks"] <= math.ceil(r["splats"] / split_threshold()) * 1.3 and r["max_frames"] <= 512
         assert tot["credits"] == pytest.approx(sum(r["credits"] for r in rows))
         assert tot["cameras"] == sum(r["cameras"] for r in rows)
     assert est["blocks"][0]["rows"][1]["cameras"] == est["blocks"][2]["rows"][1]["cameras"]  # one cover

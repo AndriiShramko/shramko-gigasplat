@@ -19,12 +19,28 @@ def test_split_threshold_from_data():
     total = 1.2e6  # above 0.8 · 0.5 · 2 M = 800 k, below 0.8 · 2 M
     expected = np.full(len(pos), total / len(pos))
     chunks = make_chunks(1, pos, expected, [], [], [], np.zeros((0, 3)), M, 512)
-    assert len(chunks) == 4  # one split: the plane fills 4 octants, 300 k each
+    assert len(chunks) == 2  # lead S4c: one kd cut at the weighted median, 600 k each
     assert all(c.expected_splats <= split_threshold() for c in chunks)
     assert abs(sum(c.expected_splats for c in chunks) - total) < 1e-6 * total
-    assert [c.id for c in chunks] == ["L1-C0000", "L1-C0001", "L1-C0002", "L1-C0003"]
+    assert [c.id for c in chunks] == ["L1-C0000", "L1-C0001"]
+    assert chunks[0].box.hi[0] == chunks[1].box.lo[0] == 20.0  # cut across x (longest, ties to the lower axis)
     small = make_chunks(1, pos, expected * 0.6, [], [], [], np.zeros((0, 3)), M, 512)
     assert len(small) == 1  # 720 k: no split
+
+
+def test_kd_fills_chunks():
+    """Lead S4c: fewer, fuller chunks: E = 2.1·T gives 3 leaves (median cuts would give 4); a long strip with a dense
+    end stays within ceil(E/T) × 1.3 leaves."""
+    t = split_threshold()
+    pos = plane()
+    for ratio, want in ((2.1, 3), (2.9, 3), (5.5, 6), (7.6, 8)):  # cuts fall between columns of 80 samples
+        ch = make_chunks(1, pos, np.full(len(pos), ratio * t / len(pos)), [], [], [], np.zeros((0, 3)), M, 512)
+        assert len(ch) == want and all(c.expected_splats <= t for c in ch)
+    strip = np.stack([np.arange(0.0, 200.0, 0.5) + 0.25, np.zeros(400), np.zeros(400)], 1)
+    w = np.where(strip[:, 0] < 40.0, 10.0, 1.0)
+    w *= 7.3 * t / w.sum()
+    ch = make_chunks(1, strip, w, [], [], [], np.zeros((0, 3)), M, 512)
+    assert len(ch) <= np.ceil(7.3) * 1.3 and all(c.expected_splats <= t for c in ch)
 
 
 def test_boxes_core_and_roi():

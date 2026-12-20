@@ -37,7 +37,8 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
     `pipeline.py`, no `orient.py`: 1 failed)
   - [x] 3 viewer zones: hidden samples get the base GSD; `tests/test_viewer.py` 3 passed; NEG OK (old `pipeline.py`, no
     `viewer.py`: 1 failed)
-  - [ ] 1 kd chunks
+  - [x] 1 kd chunks; `test_chunks` 5 passed, bound checked per level in `check_identities`; NEG OK (old `chunks.py`:
+    4 failed)
   - [ ] 2 recon.quality refined | draft | auto
 - [ ] S5a client + mock
 - [ ] S5b strategies
@@ -217,6 +218,13 @@ Where the spec was silent; the simplest deterministic option.
   the hero-object preset note says so. Finding for the lead: boat-ride and walkthrough presets draw the path AT eye
   height (1.0 / 1.6 m), so the default 1.6 m above the zone double-counts there (canal-ride probes at 2.6 m).
   Canal x < 40 m, canal-ride: 41 probes, 6,745 of 11,063 samples hidden (bank tops, tomb roofs).
+- lead (S4c 1): kd chunks (`chunks.kd_cut`). Deviation from "cut at the median": the cut sits at the weight fraction
+  floor(n/2)/n with n = max(2, ceil(E/T)) (the median when n is even), because median cuts give 2^ceil(log2(E/T))
+  leaves (4 for E = 2.1·T, over the 1.3 bound) and two binary siblings always sum to their parent, which did not fit,
+  so the sibling merge can never fire (not coded). The cut moves to the nearest gap between distinct sample
+  coordinates and is clamped to keep both cells ≥ 4·m; an uncuttable longest axis passes to the next. Cells tile the
+  grown AABB as before (box = cell, core = box − m). Estimate rows carry `max_frames`. Chunks at x < 40 m: canal-ride
+  72 → 24, drone 10 → 6, hero-boat 27 → 12.
 
 ## Cost notes
 
