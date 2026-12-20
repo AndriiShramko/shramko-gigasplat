@@ -36,6 +36,12 @@ blender-panel venv was used).
       N1-N20), 05_camera_027 and 06_camera_010 (splats through the camera above, the generated frame below; no
       caption). Window left on the "web" overview, Solid with colours, file saved. Window peak commit 3.78 GB
       (working set 1.25 GB).
+- [x] 4b. Readable pictures (lead: frustum pictures rejected) `scripts/web_import/sheets.py` (PIL + numpy, no Blender,
+      2.5 GB guard, peak 1.28 GB, 16 s): `work/web/show/` 01_frames_classes (65 frames, border by class, reason),
+      02_new_views (point render of the splats from each new pose, N01-N20, the hole it fills), 03_map_top_side (map
+      from above and from the side, dots + one-length arrows, walk line, new views hollow; PIL instead of matplotlib,
+      which the venv does not have), 04_splats_vs_frame_027 and 05_splats_vs_frame_010 (with captions). The frustum
+      pictures are in `work/web/show/old/`.
 - Freeze of 2026-12-20 23:52, corrected facts: the first import (`work/web/web.blend`) already cut the clouds to every
   3rd pixel, 6.7 M points (not 60 M), plus the 2 M splat object, inside the shared window with three other scenes;
   the freeze came while `analyze.py` (about 1.3 GB, no guard) ran next to it (its log is empty at 23:52).
