@@ -110,7 +110,15 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
     `export --to rad` runs `build-lod --rad <scene>.ply` and renames `<scene>-lod.rad` to `export/<scene>.rad`;
     `test_rad_with_build_lod` (RAD0 magic, metadata count ≥ the 1,500 master splats, 0.12 s) and the missing-tool
     path (monkeypatched) 5 passed in `test_export.py`, 0 skipped; NEG OK (merged PLY passed off as the RAD: 1 failed).
-- [ ] S8 MCP + docs
+- [x] S8 MCP + docs — eb26afb (code), 6e82020 (`.mcp.json`, `docs/blender.md`) + this commit (`docs/quickstart.md`);
+  `gigasplat/mcp_server.py` (8 tools = §8, each runs its CLI command in-process), `gigasplat mcp`; `tests/test_mcp.py`
+  1 passed / 1 in 0.5 s; NEG OK mcp (run accepts atlas: 1 failed, `scripts/mutants/S8.json`); default run 325 passed,
+  1 skipped (live), 27 deselected in 41.9 s. Quickstart commands run once on the laptop: `estimate` hero-boat 24.7 s
+  (325 cameras, 30 requests, 15 chunks, 11.7 M splats, ≥ 88,900 credits), `plan` 25.0 s, `preview` 4.3 s,
+  `run --budget 0` exit 1 at the first task, mock `run` 83 s (master 913,438 splats in 15 tiles, 51.2 MB; ledger 30
+  requests, 88,900 = the estimate), second run 0.8 s, `export` spz 1.5 MB / sog 0.7 MB, `preview` with master 4.8 s,
+  stdio MCP client lists 8 tools in 1.2 s; fresh clone of the pushed branch: venv 8 s, `pip install -e .[dev]` 61 s,
+  `npm ci` 10 s, `--help` and two test files green. U16 still UNVERIFIED (no web access; `docs/blender.md` lists the checks).
 - [ ] S9 live check
 
 ## Setup (for every stage)
@@ -440,6 +448,22 @@ Where the spec was silent; the simplest deterministic option.
   admin, nothing global) and `--no-default-features` (no wgpu). `find_tool` order: `GIGASPLAT_<NAME>`, `node_modules/.bin`,
   `work/tools/bin/`, PATH. Only the pin file is committed.
 
+- S8 MCP: mcp 2.4.0 (`mcp.server.mcpserver.MCPServer`, FastMCP's v2 name; tests use `mcp.Client(server)` in-process).
+  Each tool runs the Typer command through `typer.testing.CliRunner` (same validation, messages, exit codes); text =
+  stdout + stderr in order; any non-zero exit (export's exit 3 "skipped" too) → `ToolError` "exit <code>: …". A lock
+  runs tools one at a time (the runner swaps the process-wide `sys.stdout`; the protocol keeps the real stdout and
+  every child process has captured output). Tool arguments mirror the CLI options (`field_only`, `as_json`,
+  `retry_failed`); relative paths resolve against the server's cwd. `run` has no `profile` argument and refuses any
+  backend other than mock/local before loading the scene; `journal` keeps `profile` as a filter. Annotations:
+  estimate, status, journal read-only.
+- S8 `.mcp.json`: `{"type": "stdio", "command": "gigasplat", "args": ["mcp"]}`; `gigasplat` must be on PATH (activated
+  venv) or replaced by the absolute path (quickstart says how). `*.egg-info/` ignored (editable install).
+- S8 test: the `estimate` call is `field_only` + `as_json` on drone at mock density 2 (0.5 s), compared with
+  `field_only_estimate` on the same scene; a full estimate costs ≥ 10 s of planning.
+- S8 docs: Blender MCP facts only from `docs/research/02-*.ru.md` (no web access in this build); U16 stays UNVERIFIED
+  with the list of checks in `docs/blender.md`. Quickstart numbers are today's runs: mock master 913,438 splats,
+  51.2 MB, 82.2 s (S7's 909,428 / 50.9 MB / 98 s predate S7b's L0 rig: 311 → 312 cameras).
+
 ## Cost notes
 
 - S1 (about 20 replies): most turns went to writing six modules and six tests; one collection error (a module loaded by
@@ -480,3 +504,7 @@ Where the spec was silent; the simplest deterministic option.
   committed first, so each item cost commit, control, lane edit) and to one stray `cat` that hung a command for 120 s;
   the RAD build itself was cheap (86 s cargo in the background). A `neg_control --mutant` mode that applies one
   old/new pair to the working tree would save the commit-before-control step and about 6 replies.
+- S8 (about 25 replies): most turns went to finding the mcp 2.4.0 API (FastMCP renamed, in-process `Client`, tool
+  errors: 3 reads of the installed SDK) and to running every quickstart command (two background scripts, one fresh
+  clone); code and test passed on the first run. Recording the installed SDK's entry points in this file at S1 would
+  have saved ~2 reads; one script that runs and logs every doc command is reusable for the S9 report.

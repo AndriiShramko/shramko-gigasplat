@@ -26,7 +26,7 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
 
 ## In progress
 
-- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S7 and S7b (lead fixes) done, next S8 MCP + docs.
+- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S8 and S7b (lead fixes) done, next S9 live check.
 - [x] 2026-12-20 S1 skeleton: package, CLI stubs, `units.py`, `tools/build_api_data.py` → `gigasplat/data/worldlabs_api.json`
       (29 table rows; U1–U16 flagged in its `unverified`), profiles, write-ahead journal, budget, test guards. Python pin
       3.13.3. 70 passed, 1 skipped (live) / 71. NEG OK units, NEG OK build_api_data, NEG OK profiles, NEG OK journal,
@@ -95,6 +95,13 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
       master equal to the uninterrupted run); default test run 78.0 s → 42.6 s (slowest tests to `-m slow`); RAD export
       through Spark v2.4.0 build-lod built locally (pin `tools/spark-build-lod.pin.json`). Default 324 passed, 1 skipped
       (live); `-m slow` 27 passed in 245.3 s; NEG OK ×3 (`scripts/mutants/S7b.json`).
+- [x] 2026-12-20 S8 MCP + docs: `gigasplat mcp` (stdio, official `mcp` SDK 2.4.0) with the 8 tools of spec §8, each
+      running its CLI command in-process; MCP `run` refuses `atlas` (D19). `.mcp.json`, `docs/blender.md` (headless
+      bridge; live Blender MCP options), `docs/quickstart.md` (agent prompts for non-coders, commands with real output).
+      `test_mcp` 1 passed / 1; NEG OK mcp (atlas accepted). Default run 325 passed, 1 skipped (live) in 41.9 s. Every
+      quickstart command run once: mock hero-boat master 913,438 splats, 15 tiles, 51.2 MB, 83 s (mock numbers); fresh
+      clone install 61 s. Not verified: U16 Blender Lab MCP URL and version (no web access; checks listed in
+      `docs/blender.md`), Linux and macOS, how agent apps prompt for a project `.mcp.json`.
 
 ## Next
 
