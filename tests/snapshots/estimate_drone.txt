@@ -3,32 +3,35 @@ voxel 0.250 m, sample spacing 0.500 m, k 0.25 splats/px^2, splats_per_run 2,000,
 
 Strategy anchored-batches
 level  samples  uncovered   area m2  GSD mm min-max  cameras  requests  slots  chunks      splats  cloud ceiling    credits       USD  binding cap
-   L0   55,019          -  13,754.8     5.39-175.14       13         4     16       1   2,670,885      2,000,000    ≥ 1,140    ≥ 1.14            -
-    1   53,082     32,445  13,270.5     12.10-87.57      119        24    163      20   4,650,096     40,000,000  ≥ 106,520  ≥ 106.52            -
-    2   45,827     28,391  11,456.8     12.10-43.79      136        19    191      14   6,653,749     28,000,000   ≥ 77,640   ≥ 77.64            -
-    3   36,083     22,636   9,020.8     12.10-21.89      149        25    204      20   9,185,769     40,000,000  ≥ 108,160  ≥ 108.16            -
-    4   17,770     12,301   4,442.5     12.10-16.30       79        23    112      20   5,638,222     40,000,000  ≥ 104,480  ≥ 104.48            -
-total   55,019     95,773  13,754.8     12.10-87.57      496        95    686      75  28,798,721    150,000,000  ≥ 397,940  ≥ 397.94         none
+   L0   55,019          -  13,754.8     5.39-175.14       13         4     16       1   2,675,176      2,000,000    ≥ 1,140    ≥ 1.14            -
+    1   53,075      1,745  13,268.8     12.10-87.57      164        12    230       6   4,648,763     12,000,000   ≥ 39,200   ≥ 39.20            -
+    2   45,826      1,466  11,456.5     12.10-43.79      212        16    289       9   6,653,956     18,000,000   ≥ 56,560   ≥ 56.56            -
+    3   36,083      1,216   9,020.8     12.10-21.89      264        23    363      14   9,185,857     28,000,000   ≥ 84,520   ≥ 84.52            -
+    4   17,770        583   4,442.5     12.10-16.30      168        14    234       8   5,638,222     16,000,000   ≥ 49,360   ≥ 49.36            -
+total   55,019      5,010  13,754.8     12.10-87.57      821        69  1,132      38  28,801,973     76,000,000  ≥ 230,780  ≥ 230.78         none
+Recon quality (scene: refined): refined ≥ 230,780 credits (≥ 230.78 USD) | auto ≥ 217,280 credits (≥ 217.28 USD), 3 of 37 level chunks draft; draft vs refined quality UNVERIFIED (E2)
 Relaxations: none
 
 Strategy long-rollout
 level  samples  uncovered   area m2  GSD mm min-max  cameras  requests  slots  chunks      splats  cloud ceiling    credits       USD  binding cap
-   L0   55,019          -  13,754.8     5.39-175.14       13         4     16       1   2,670,885      2,000,000    ≥ 1,140    ≥ 1.14            -
-    1   53,082     32,445  13,270.5     12.10-87.57      119        21    128      20   4,650,096     40,000,000  ≥ 105,120  ≥ 105.12            -
-    2   45,827     28,391  11,456.8     12.10-43.79      136        16    154      14   6,653,749     28,000,000   ≥ 76,160   ≥ 76.16            -
-    3   36,083     22,636   9,020.8     12.10-21.89      149        22    167      20   9,185,769     40,000,000  ≥ 106,680  ≥ 106.68            -
-    4   17,770     12,301   4,442.5     12.10-16.30       79        21     88      20   5,638,222     40,000,000  ≥ 103,520  ≥ 103.52            -
-total   55,019     95,773  13,754.8     12.10-87.57      496        84    553      75  28,798,721    150,000,000  ≥ 392,620  ≥ 392.62         none
+   L0   55,019          -  13,754.8     5.39-175.14       13         4     16       1   2,675,176      2,000,000    ≥ 1,140    ≥ 1.14            -
+    1   53,075      1,745  13,268.8     12.10-87.57      164         8    182       6   4,648,763     12,000,000   ≥ 37,280   ≥ 37.28            -
+    2   45,826      1,466  11,456.5     12.10-43.79      212        11    230       9   6,653,956     18,000,000   ≥ 54,200   ≥ 54.20            -
+    3   36,083      1,216   9,020.8     12.10-21.89      264        17    291      14   9,185,857     28,000,000   ≥ 81,640   ≥ 81.64            -
+    4   17,770        583   4,442.5     12.10-16.30      168        10    186       8   5,638,222     16,000,000   ≥ 47,440   ≥ 47.44            -
+total   55,019      5,010  13,754.8     12.10-87.57      821        50    905      38  28,801,973     76,000,000  ≥ 221,700  ≥ 221.70         none
+Recon quality (scene: refined): refined ≥ 221,700 credits (≥ 221.70 USD) | auto ≥ 208,200 credits (≥ 208.20 USD), 3 of 37 level chunks draft; draft vs refined quality UNVERIFIED (E2)
 Relaxations: none
 
 Strategy chisel-depth
 level  samples  uncovered   area m2  GSD mm min-max  cameras  requests  slots  chunks      splats  cloud ceiling    credits       USD  binding cap
-   L0   55,019          -  13,754.8     5.39-175.14       13         4     16       1   2,670,885      2,000,000    ≥ 1,140    ≥ 1.14            -
-    1   53,082     32,445  13,270.5     12.10-87.57      119        24    508      20   4,650,096     40,000,000  ≥ 120,320  ≥ 120.32            -
-    2   45,827     28,391  11,456.8     12.10-43.79      136        19    584      14   6,653,749     28,000,000   ≥ 93,360   ≥ 93.36            -
-    3   36,083     22,636   9,020.8     12.10-21.89      149        25    636      20   9,185,769     40,000,000  ≥ 125,440  ≥ 125.44            -
-    4   17,770     12,301   4,442.5     12.10-16.30       79        23    340      20   5,638,222     40,000,000  ≥ 113,600  ≥ 113.60            -
-total   55,019     95,773  13,754.8     12.10-87.57      496        95  2,084      75  28,798,721    150,000,000  ≥ 453,860  ≥ 453.86         none
+   L0   55,019          -  13,754.8     5.39-175.14       13         4     16       1   2,675,176      2,000,000    ≥ 1,140    ≥ 1.14            -
+    1   53,075      1,745  13,268.8     12.10-87.57      164        12    704       6   4,648,763     12,000,000   ≥ 58,160   ≥ 58.16            -
+    2   45,826      1,466  11,456.5     12.10-43.79      212        17    912       9   6,653,956     18,000,000   ≥ 81,480   ≥ 81.48            -
+    3   36,083      1,216   9,020.8     12.10-21.89      264        23  1,128      14   9,185,857     28,000,000  ≥ 115,120  ≥ 115.12            -
+    4   17,770        583   4,442.5     12.10-16.30      168        14    720       8   5,638,222     16,000,000   ≥ 68,800   ≥ 68.80            -
+total   55,019      5,010  13,754.8     12.10-87.57      821        70  3,480      38  28,801,973     76,000,000  ≥ 324,700  ≥ 324.70         none
+Recon quality (scene: refined): refined ≥ 324,700 credits (≥ 324.70 USD) | auto ≥ 311,200 credits (≥ 311.20 USD), 3 of 37 level chunks draft; draft vs refined quality UNVERIFIED (E2)
 Relaxations: none
 ≥ = unknown price (U2): 40 credits per slot (atlasGenerate first frame, highest known generation price per view)
 UNVERIFIED used: U1 images2PosedRGBD output is metric (default scale_hint.factor 1.0); U2 API prices of atlasGenerate with depth, atlasChisel, images2PosedRGBD, atlasComposePrompt; enhancePrompt false bills nothing extra (default 40 x slots, printed >=); U3 atlasGenerate press price 40 + 8 (known, low-medium); U4 atlasGenerate slot formula targets + context; U5 roi_share 0.5 and whether ROI densifies the box; U6 k splats per px^2 = 0.25; U9 Refined output splat count ~2,000,000; U11 long-rollout automatic depth step beyond 32 targets; long_rollout_max_views 128

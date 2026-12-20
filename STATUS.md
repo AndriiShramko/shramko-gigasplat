@@ -26,7 +26,7 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
 
 ## In progress
 
-- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S4b done, next S5a client + mock.
+- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S4c done, next S5a client + mock.
 - [x] 2026-12-20 S1 skeleton: package, CLI stubs, `units.py`, `tools/build_api_data.py` → `gigasplat/data/worldlabs_api.json`
       (29 table rows; U1–U16 flagged in its `unverified`), profiles, write-ahead journal, budget, test guards. Python pin
       3.13.3. 70 passed, 1 skipped (live) / 71. NEG OK units, NEG OK build_api_data, NEG OK profiles, NEG OK journal,
@@ -56,6 +56,14 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
       canal-ride 2,220 / 313 / 89.7 M / ≥ 1,681,100; drone 496 / 75 / 28.8 M / ≥ 397,940. Findings (lane file): the
       6-dilated grid still leaks 36.5 % of perpendicular rays through a density-20 wall; bank-top normals point down
       (all L0 centres below the banks), so most bank tops are uncovered.
+- [x] 2026-12-20 S4c lead fixes of the S4b findings: kd chunks (cut at floor(n/2)/n of the expected splats), scene
+      `recon.quality: refined | draft | auto` (draft vs refined quality UNVERIFIED until E2), viewer zones (samples no
+      eye-height probe sees drop the zone primitives), normals to the empty side / nearest seeing L0 camera / up,
+      visibility voxel max(v, 2 × median splat spacing) 26-dilated, `slow` marker + reduced-canal snapshots. Default
+      run 228 passed, 1 skipped, 6 deselected in 51.8 s; `-m slow` 6 passed. NEG OK visibility, orient, viewer, chunks,
+      quality. `estimate` (anchored-batches, refined | auto): hero-boat 324 cameras, 15 chunks, 11.7 M splats,
+      ≥ 88,860 | ≥ 79,860 credits; canal-ride 1,938 / 103 / 74.9 M / ≥ 615,420 | ≥ 538,920; drone 821 / 38 / 28.8 M /
+      ≥ 230,780 | ≥ 217,280.
 
 ## Next
 

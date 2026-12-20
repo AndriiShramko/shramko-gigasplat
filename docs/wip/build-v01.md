@@ -28,7 +28,12 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
   `estimate` totals, anchored-batches, Atlas prices (≥ = unknown, 40/slot): hero-boat 468 cameras, 75 requests,
   56 chunks, 11.7 M splats, ≥ 301,380 credits; canal-ride 2,220 / 388 / 313 / 89.7 M / ≥ 1,681,100; drone 496 / 95 /
   75 / 28.8 M / ≥ 397,940 (`tests/snapshots/estimate_*.txt`, all three strategies). Planning time 16 / 43 / 13 s.
-- [ ] S4c lead fixes of the S4b findings (inserted between S4b and S5a), one commit each:
+- [x] S4c lead fixes of the S4b findings (inserted between S4b and S5a) — b7ca650, 27a92e6, 9afd831, 196bd8f, 1c17c84,
+  6ba5ce7 + this commit (full-canal snapshots). Default run 228 passed, 1 skipped (live), 6 deselected in 51.8 s;
+  `-m slow` 6 passed in 99.8 s (planning hero-boat 19.9 s, canal-ride 38.4 s, drone 40.3 s). `estimate`
+  anchored-batches totals, Atlas prices (≥ = unknown, 40/slot), refined | auto: hero-boat 324 cameras, 30 requests,
+  15 chunks, 11.7 M splats, ≥ 88,860 | ≥ 79,860 credits; canal-ride 1,938 / 168 / 103 / 74.9 M / ≥ 615,420 |
+  ≥ 538,920; drone 821 / 69 / 38 / 28.8 M / ≥ 230,780 | ≥ 217,280. One commit each:
   - [x] 6 test time: `slow` marker (deselected by default via `addopts`), reduced-canal (x < 40 m) snapshots
     `tests/snapshots/estimate_*_x40.txt` in the default run (12.6 s for the three scenes), full-canal ones `-m slow`.
   - [x] 5 visibility voxel max(v, 2 × median NN splat spacing), 26-dilated; canal wall leak 0 / 935 rays; NEG OK
@@ -251,3 +256,7 @@ Where the spec was silent; the simplest deterministic option.
   to diagnosing the uncovered bank tops; one scratch timing script per scene from the start would have saved ~3 turns.
   The estimate snapshot test costs 75 s (three scenes planned once each); a smaller "test" density would need its own
   snapshots, so it was kept.
+- S4c (about 45 replies): most turns went to one commit per decision, each with its own snapshot refresh, negative
+  control and lane edits (5 tool calls per decision), and to two test expectations corrected after a first run (tomb
+  corner cell, a non-zone point that caps G everywhere); doing the test-time commit first kept every refresh at ~12 s.
+  Batching edit + snapshot + neg control + commit into one command per decision would save about 10 replies.
