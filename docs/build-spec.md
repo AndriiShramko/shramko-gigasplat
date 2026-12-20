@@ -299,7 +299,7 @@ YAML `backend: atlas` is a validation error; MCP `run` refuses `atlas` [B1, F1, 
 |---|---|---|
 | `estimate` | `<scene.yaml> [--strategy s\|all] [--field-only] [--json]` | yes |
 | `plan` | `<scene.yaml> [--level l]` → `plan/level_<l>.json` | yes |
-| `run` | `<scene.yaml> [--backend mock\|local\|atlas] [--profile p] [--budget n] [--strategy s] [--until L0\|L<n>] [--retry-failed]` | yes, mock/local only |
+| `run` | `<scene.yaml> [--backend mock\|local\|atlas] [--profile p] [--budget n] [--strategy s] [--until L0\|L<n>] [--retry-failed] [--accept-unknown-prices]` (atlas: needed when a planned task has no published price, S10 M3) | yes, mock/local only |
 | `status` | `<workdir>` | yes |
 | `journal` | `[--profile p] [--work dir]` | yes |
 | `preview` | `<workdir>` | yes |

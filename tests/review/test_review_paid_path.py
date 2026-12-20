@@ -171,7 +171,8 @@ def test_r2_atlas_run_does_not_reuse_mock_l0(tmp_path, monkeypatch):
         pytest.fail("precondition: mock run of scene-a finishes L0")
     paid = new_mock(splats)
     _paid_client(monkeypatch, paid)
-    run_scene(hero("scene-b"), work=tmp_path, backend="atlas", profile="main", budget=1e6, splats=splats, until="L0")
+    run_scene(hero("scene-b"), work=tmp_path, backend="atlas", profile="main", budget=1e6, splats=splats, until="L0",
+              accept_unknown_prices=True)
     # a paid run must build (and pay for) its own L0, not build paid levels on mock output
     assert paid.posts_by_task["images2PosedRGBD"] == 1
 
@@ -186,8 +187,26 @@ def test_r2_atlas_run_refuses_a_mock_master_as_input(tmp_path, monkeypatch):
     _paid_client(monkeypatch, paid)
     scene = hero("scene-c").model_copy(update={"l0": hero().l0.model_copy(update={"source": "ply", "ply": tiles[0]})})
     with pytest.raises(pipeline.RunError, match="names backend 'mock'"):
-        run_scene(scene, work=tmp_path, backend="atlas", profile="main", budget=1e6, splats=splats, until="L1")
+        run_scene(scene, work=tmp_path, backend="atlas", profile="main", budget=1e6, splats=splats, until="L1",
+                  accept_unknown_prices=True)
     assert sum(paid.posts_by_task.values()) == 0
+
+
+# ---------------------------------------------------------------- M3: unknown prices are bounds, not prices
+
+def test_m3_atlas_run_with_unknown_prices_needs_explicit_acceptance(tmp_path, monkeypatch):
+    splats = reduced_canal(40.0, 2.0)
+    paid = new_mock(splats)
+    _paid_client(monkeypatch, paid)
+    with pytest.raises(pipeline.RunError, match="--accept-unknown-prices"):
+        run_scene(hero(), work=tmp_path, backend="atlas", profile="main", budget=1e6, splats=splats, until="L0")
+    assert sum(paid.posts_by_task.values()) == 0
+    log = []
+    run_scene(hero(), work=tmp_path, backend="atlas", profile="main", budget=1e6, splats=splats, until="L0",
+              accept_unknown_prices=True, log=log.append)
+    assert any("40 credits per slot" in m and "upper bound" in m for m in log)
+    assert any("balance" in m and "after this run" in m for m in log)
+    assert paid.posts_by_task["images2PosedRGBD"] == 1
 
 
 # ---------------------------------------------------------------- R3: refused hides a possibly paid POST

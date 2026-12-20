@@ -8,7 +8,7 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
 - [x] B1 backend and profile in the L0 key, cache keys and journal keys (R2 + R2b pass, NEG OK)
 - [x] M1 frozen logical steps (`--retry-failed` resends only failed steps) (R1a, R1b, new M1 unit test pass, NEG OK)
 - [x] M2 `--budget` cumulative per project and profile, `status` shows spent / budget (R6 passes: 2 runs, NEG OK)
-- [ ] M3 unknown prices need `--accept-unknown-prices`
+- [x] M3 unknown prices need `--accept-unknown-prices` (new M3 test passes, NEG OK)
 - [ ] M4 test guards installed in `pytest_configure`
 - [ ] m1 poll submitted operations before any budget check; refused re-POST keeps its credits
 - [ ] m2 `--budget` finite and > 0
@@ -32,5 +32,10 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
 - lead: M2 `--budget` caps spent (last journal line per key in a spending state, this backend and profile, every
   scene of the project) + next estimate. Choice: the run prints `credits: spent X of --budget Y` at start; `state.json`
   keeps the last budget so `status` shows `credits: spent X / budget Y`; the cap is named `budget` (was `run budget`).
+- lead: M3 an atlas run whose plan (L0 + levels up to `--until`, generation and recon requests) has a task without a
+  published price is refused (exit 1, nothing sent) unless `--accept-unknown-prices`; then it prints the bound used
+  (40 credits per slot) and a line to read the World Labs balance before and after the run.
+- lead: real prices are calibrated in E0/E1 from the dashboard balance (read before and after) and written to the
+  dated data file (`gigasplat/data/worldlabs_api.json` via `tools/build_api_data.py`, U2).
 
 ## Cost notes

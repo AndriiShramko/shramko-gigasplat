@@ -306,6 +306,28 @@ def run_l0(session, scene, prep, splats, l0reqs, project_dir: Path, log) -> tupl
 
 # ---------------------------------------------------------------- run
 
+def check_unknown_prices(l0reqs, levels, strategy: str, until_level: int | None, accept: bool, log) -> None:
+    """Review M3: World Labs publishes no price for some tasks; the guard prices them at the unknown rule (40 credits
+    per slot), which the real price may exceed. Refused unless accepted; when accepted, say how to measure it."""
+    from gigasplat.jobs.prices import api_data
+
+    reqs = list(l0reqs) + [r for lr in levels if until_level is None or lr.level <= until_level
+                           for r in list(lr.requests[strategy]) + list(lr.recon)]
+    unknown = [r for r in reqs if not r.price_known]
+    if not unknown:
+        return
+    per_slot = api_data()["unknown_price_rule"]["credits_per_slot"]
+    tasks = ", ".join(sorted({r.task for r in unknown}))
+    what = (f"{len(unknown)} of {len(reqs)} planned requests ({tasks}) have no published price; the budget guard "
+            f"prices them at {per_slot:g} credits per slot")
+    if not accept:
+        raise RunError(f"{what}, and the real price may be higher. Add --accept-unknown-prices to run with that bound "
+                       "and read your World Labs balance before and after the run.")
+    log(f"unknown prices: {what} (the upper bound used; real prices UNVERIFIED, U2)")
+    log("read your World Labs credit balance (dashboard) now and again after this run: the API reports no credits "
+        "used, the balance difference is the real cost")
+
+
 def _finished(state: dict, until: int | None) -> bool:
     n = state.get("n_levels")
     if n is None or not state.get("master"):
@@ -316,9 +338,11 @@ def _finished(state: dict, until: int | None) -> bool:
 
 def run_scene(scene, *, work=Path("work"), backend: str | None = None, profile: str | None = None,
               budget: float | None = None, strategy: str | None = None, until: str | None = None,
-              retry_failed: bool = False, mock=None, splats=None, log=None) -> RunResult:
+              retry_failed: bool = False, accept_unknown_prices: bool = False, mock=None, splats=None,
+              log=None) -> RunResult:
     """Run (or resume) one scene. ``mock``: an ``api.mock.MockAtlas`` to use (tests); ``splats``: the L0 splats
-    instead of ``load_l0_splats(scene)`` (tests use the reduced canal)."""
+    instead of ``load_l0_splats(scene)`` (tests use the reduced canal). ``accept_unknown_prices``: an atlas run whose
+    plan has tasks without a published price is refused without it (review M3)."""
     from gigasplat.api.client import RunStopped
     from gigasplat.gen import STRATEGY_CLASSES, LimitError, PreflightError, Session, for_scene
     from gigasplat.jobs.budget import BudgetGuard, BudgetRefused, spent_by
@@ -371,6 +395,8 @@ def run_scene(scene, *, work=Path("work"), backend: str | None = None, profile: 
     write_plan(wd, scene, prep, splats, l0reqs, levels, strategy, rounds, binding)
     log(f"plan: {len(levels)} levels, {sum(len(lr.cover.cameras) for lr in levels)} cameras, "
         f"{sum(len(lr.chunks) for lr in levels)} chunks ({time.perf_counter() - t0:.1f} s)")
+    if backend == "atlas":
+        check_unknown_prices(l0reqs, levels, strategy, until_level, accept_unknown_prices, log)
 
     client, mock, prof_name, tier = make_client(backend, profile, scene, project_dir, mock, splats)
     if state is None:

@@ -119,6 +119,9 @@ def run(
     strategy: Optional[str] = typer.Option(None, help="Generation strategy override."),
     until: Optional[str] = typer.Option(None, help="Stop after L0 or L<n>."),
     retry_failed: bool = typer.Option(False, "--retry-failed", help="Retry failed requests with a new key and budget check."),
+    accept_unknown_prices: bool = typer.Option(
+        False, "--accept-unknown-prices",
+        help="atlas: run although some tasks have no published price (guard bound 40 credits per slot)."),
     work: Path = typer.Option(Path("work"), help="Work root."),
 ) -> None:
     """Run the pipeline (mock by default)."""
@@ -130,7 +133,8 @@ def run(
     spec = _load(scene, "run")
     try:
         res = run_scene(spec, work=work, backend=backend, profile=profile, budget=budget, strategy=strategy,
-                        until=until, retry_failed=retry_failed, log=lambda m: typer.echo(m, err=True))
+                        until=until, retry_failed=retry_failed, accept_unknown_prices=accept_unknown_prices,
+                        log=lambda m: typer.echo(m, err=True))
     except RunError as e:
         typer.echo(f"gigasplat run: {e}", err=True)
         raise typer.Exit(code=1)
