@@ -1,0 +1,19 @@
+# Egypt canal: a boat ride along the canal, the right bank sharper on its second half (spec Appendix A,
+# preset boat-ride). Coordinates are the synthetic canal of spec §4.1 (gigasplat/examples/synthetic_canal.py, Y-up,
+# metres). The real Egypt L0 replaces the canal after experiment E1; the primitives are then re-placed in the
+# Blender preview.
+schema_version: 1
+name: canal-ride
+project: egypt-canal
+preset: boat-ride
+prompt: ""
+l0:
+  source: synthetic
+water_plane_y_m: 0
+detail:
+  primitives:
+    - kind: path
+      name: centre-line
+      points_m: [[0, 1, 0], [200, 1, 0]]
+      tiers:
+        - {side: right, from_m: 100, to_m: 200, gsd_min_mm: 5}

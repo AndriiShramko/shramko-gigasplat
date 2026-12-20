@@ -1,0 +1,15 @@
+# Preset (spec §4.2): one object seen up close, e.g. an inscription on a boat.
+name: hero-object
+description: One hero object in full detail; detail falls off with distance from a point.
+display: quest3
+mode: enhance
+gsd_min_mm: 2
+gsd_max_mm: 50
+primitive:
+  kind: point
+  reference: object
+  height_m: null
+  note: Place the point on the detail that must be readable.
+overlap: 0.6
+min_views: 3
+side_angle_deg: 25

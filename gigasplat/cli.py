@@ -28,7 +28,25 @@ def estimate(
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
 ) -> None:
     """Free estimate: table per level (cameras, requests, slots, chunks, splats, credits, USD)."""
-    _not_built("estimate", "S3 (--field-only) / S4b")
+    if not field_only:
+        _not_built("estimate", "S4b (S3 has --field-only)")
+    import json
+
+    from gigasplat.detail.field import field_only_estimate, format_field_only
+    from gigasplat.scene import load_l0_splats, load_scene
+
+    try:
+        spec = load_scene(scene)
+    except (ValueError, OSError) as e:  # pydantic ValidationError is a ValueError
+        typer.echo(f"gigasplat estimate: {scene}: {e}", err=True)
+        raise typer.Exit(code=1)
+    splats = load_l0_splats(spec)
+    if splats is None:
+        typer.echo("gigasplat estimate --field-only: no L0 splats yet (l0.source generate needs the API first; "
+                   "use l0.source synthetic or ply, or inputs.scan)", err=True)
+        raise typer.Exit(code=1)
+    est = field_only_estimate(spec, splats)
+    typer.echo(json.dumps(est, indent=2) if as_json else format_field_only(est))
 
 
 @app.command()
