@@ -12,9 +12,17 @@ another agent). No network to World Labs, no keys, no paid call.
 - [x] Tests `tests/test_studio.py` + `tests/studio_session.py` (one background Blender session per module):
       default 7 passed in 2.9 s; `-m "slow and blender"` 2 passed (estimate = CLI on hero-boat, install into a temp
       Blender user folder) in 21.5 s; `tests/test_blender.py` 7 passed after the `build_preview` split.
-- [ ] Negative controls (`scripts/mutants/S11.json`).
-- [ ] `docs/studio.md` with pictures from background Blender; quickstart section.
-- [ ] Default suite time, STATUS line, push.
+- [x] Negative controls, 5 NEG OK (`scripts/mutants/S11{,-focus,-atlas,-world}.json`, one branch per file each):
+      panels in tab "Tool" → `test_addon_registers`; panel auto credits = refined → `test_estimate_equals_cli_hero_boat`
+      (slow); focus point written with `to_blender` → `test_add_focus_point_writes_yaml`; budget check off →
+      `test_run_on_world_labs_refuses_and_never_sends`; material reads attribute `col` → `test_world_display_coloured_points`.
+- [x] `docs/studio.md` with `docs/assets/studio/{panel,world,plan}.png` from `tools/studio_pictures.py` (background
+      Blender, synthetic hero-boat + one focus point: estimate 25.3 s, plan 25.5 s, 471 cameras, ≥ 121,500 credits;
+      whole tool 53 s); quickstart A.6.
+- [x] Default suite `pytest -q`: 353 passed, 2 skipped, 36 deselected in 39.24 s (≤ 45 s).
+- Not verified: the Blender window itself (`gigasplat studio` without `--print-command` never opened here: another
+  agent may use the screen), the GUI timer and the confirm dialog's drawing (background Blender has neither; the
+  dialog's `execute` guard is tested), Linux and macOS.
 
 ## Choices
 
@@ -46,3 +54,9 @@ another agent). No network to World Labs, no keys, no paid call.
   Blender's user add-ons folder, enables it and saves preferences (tested with `BLENDER_USER_RESOURCES` = temp dir).
 
 ## Cost notes
+
+- 2026-12-20 S11 (about 40 replies): most turns went to Blender 5.3.1 API surprises found one run at a time (modifier
+  inputs are not ID properties, operator error reports raise in background, `matrix_world` stale until a view-layer
+  update, a new add-ons folder not on `sys.path`) and to the docs pictures (two render rounds). A probe script that
+  checks those four facts before writing the add-on, and the picture camera chosen from the scene bounds, would have
+  saved about 6 turns.
