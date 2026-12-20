@@ -24,6 +24,10 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
 - [x] 2026-12-20 Build spec v0.2 after clean read: 4 blockers and 42 majors resolved
       (`docs/wip/spec-v02-resolution.md`), decisions D18–D24, Atlas OpenAPI mapping and UNVERIFIED list U1–U16.
 
+- [x] 2026-12-20 Public surface merged (branch `public-launch`): README (SEO/GEO), NOTICE, CITATION.cff,
+      CONTRIBUTING (DCO), AGENTS.md, AGENT_SETUP.md, llms.txt, SECURITY.md, `docs/warnings.md`, issue forms,
+      `level:` labels, 18 topics, first issues #1–#12 (#12 "Start here").
+
 ## In progress
 
 - [~] Phase 1 build (branch build-v01).
@@ -37,7 +41,6 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
         (D16), same cameras, compare consistency and readable detail;
       - E2 one chunk reconstructed with `regionOfInterest`, splat count vs. estimate (calibrates `k`);
       - E3 restyle: a scan rendered from planned cameras, depth-only vs. depth + RGB context.
-- [ ] Public README (SEO/GEO), contributor files, first issues for two audiences.
 - [ ] Project page on a subdomain of flyreelstudio.eu.
 
 ## Blockers
