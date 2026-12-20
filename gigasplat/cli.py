@@ -1,4 +1,4 @@
-"""Command line (spec §8). S1: every command is a stub that exits 2 with the stage that builds it."""
+"""Command line (spec §8). Commands not built yet exit 2 with the stage that builds them."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -98,31 +98,15 @@ def plan(
     if level is not None and level not in docs:
         typer.echo(f"gigasplat plan: level {level} not planned (levels 0…{max(docs)})", err=True)
         raise typer.Exit(code=1)
-    _write_plan_inputs(spec, prep, splats, out.parent)
+    from gigasplat.pipeline import write_plan_inputs
+
+    write_plan_inputs(spec, prep, splats, out.parent)
     for lv, doc in docs.items():
         if level is None or lv == level:
             doc["relaxations"], doc["binding_cap"] = rounds, binding
             path = out / f"level_{lv}.json"
             path.write_text(json.dumps(doc, indent=1), encoding="utf-8")
             typer.echo(f"{path}: {len(doc.get('cameras', []))} cameras, {len(doc['requests'])} requests")
-
-
-def _write_plan_inputs(spec, prep, splats, workdir: Path) -> None:
-    """What ``preview`` and ``depth`` read: plan/samples.npz and the L0 (plan/l0.ply, or plan/l0_source.json for a
-    PLY input, which is not copied)."""
-    import json
-
-    from gigasplat.geometry.ply import write_ply
-    from gigasplat.workdir import plan_dir, write_samples
-
-    f = prep.params.factor
-    write_samples(workdir, prep.proxy.id, prep.proxy.pos, prep.g_mm, prep.s_m / f)
-    src = None if spec.l0.source == "synthetic" else (spec.l0.ply if spec.l0.source == "ply" else spec.inputs.scan)
-    (plan_dir(workdir) / "l0_source.json").unlink(missing_ok=True)
-    if src is not None and Path(src).suffix.lower() == ".ply":
-        (plan_dir(workdir) / "l0_source.json").write_text(json.dumps({"ply": str(Path(src).resolve())}), encoding="utf-8")
-    else:
-        write_ply(plan_dir(workdir) / "l0.ply", splats)
 
 
 @app.command()
@@ -134,15 +118,43 @@ def run(
     strategy: Optional[str] = typer.Option(None, help="Generation strategy override."),
     until: Optional[str] = typer.Option(None, help="Stop after L0 or L<n>."),
     retry_failed: bool = typer.Option(False, "--retry-failed", help="Retry failed requests with a new key and budget check."),
+    work: Path = typer.Option(Path("work"), help="Work root."),
 ) -> None:
     """Run the pipeline (mock by default)."""
-    _not_built("run", "S7")
+    from gigasplat.pipeline import RunError, run_scene
+
+    if backend == "atlas" and (profile is None or budget is None):
+        typer.echo("gigasplat run: --backend atlas needs --profile and --budget", err=True)
+        raise typer.Exit(code=2)
+    spec = _load(scene, "run")
+    try:
+        res = run_scene(spec, work=work, backend=backend, profile=profile, budget=budget, strategy=strategy,
+                        until=until, retry_failed=retry_failed, log=lambda m: typer.echo(m, err=True))
+    except RunError as e:
+        typer.echo(f"gigasplat run: {e}", err=True)
+        raise typer.Exit(code=1)
+    if res.skipped:
+        typer.echo(f"{res.workdir}: nothing to do (every level merged); 0 requests")
+    levels = ", ".join(f"L{k} {v}" for k, v in sorted(res.state["levels"].items(), key=lambda x: int(x[0])))
+    typer.echo(f"{res.workdir}: levels {levels or '-'}; master {res.master_splats:,} splats in "
+               f"{sum(1 for s in res.stats if s.file)} tiles, {res.master_bytes / 1e6:.1f} MB; {res.seconds:.1f} s")
+    for n in res.notes:
+        typer.echo(f"note: {n}", err=True)
+    if res.stopped:
+        typer.echo(f"gigasplat run: {res.stopped}", err=True)
+        raise typer.Exit(code=1)
 
 
 @app.command()
 def status(workdir: Path = typer.Argument(..., help="Scene work directory.")) -> None:
     """Show scene state and level progress."""
-    _not_built("status", "S7")
+    from gigasplat.pipeline import RunError, status_text
+
+    try:
+        typer.echo(status_text(workdir))
+    except RunError as e:
+        typer.echo(f"gigasplat status: {e}", err=True)
+        raise typer.Exit(code=1)
 
 
 @app.command()
@@ -151,7 +163,9 @@ def journal(
     work: Path = typer.Option(Path("work"), help="Work root to scan."),
 ) -> None:
     """Ledger: credits_est summed by profile, task and state over work/**/journal.jsonl."""
-    _not_built("journal", "S7")
+    from gigasplat.jobs.ledger import format_ledger, ledger
+
+    typer.echo(format_ledger(ledger(work, profile)))
 
 
 @app.command()
@@ -227,7 +241,28 @@ def export(
     frame: str = typer.Option("atlas", help="atlas | blender"),
 ) -> None:
     """Export the master tiles."""
-    _not_built("export", "S7")
+    import subprocess
+
+    from gigasplat.export import ExportToolMissing
+
+    if to not in ("spz", "sog", "rad") or frame not in ("atlas", "blender"):
+        typer.echo("gigasplat export: --to spz|sog|rad, --frame atlas|blender", err=True)
+        raise typer.Exit(code=2)
+    if to == "spz":
+        from gigasplat.export.spz import export_spz as fn
+    elif to == "sog":
+        from gigasplat.export.sog import export_sog as fn
+    else:
+        from gigasplat.export.rad import export_rad as fn
+    try:
+        out = fn(workdir, frame)
+    except ExportToolMissing as e:
+        typer.echo(f"gigasplat export: skipped: {e}", err=True)
+        raise typer.Exit(code=3)
+    except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as e:
+        typer.echo(f"gigasplat export: {e}", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(f"{out}: {out.stat().st_size / 1e6:.1f} MB")
 
 
 @app.command()

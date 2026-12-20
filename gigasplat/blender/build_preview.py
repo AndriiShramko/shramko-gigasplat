@@ -135,7 +135,8 @@ def build_preview(workdir, size: int = THUMB_SIZE, timeout_s: float | None = Non
         level_args.append({"level": lv, "cameras": [camera_to_blender(c) for c in cams[lv]], "markers": str(mpath.resolve()),
                            "rgb": LEVEL_RGB[lv % len(LEVEL_RGB)]})
     thumbs = workdir / "thumbs"
-    args = {"l0_ply": str(l0.resolve()), "data_dir": str(data.resolve()), "sample_radius": r, "levels": level_args,
+    tiles = sorted((workdir / "master" / "tiles").glob("*.ply"))  # merged levels (S7), viewing only like L0
+    args = {"l0_ply": str(l0.resolve()), "master_plys": [str(p.resolve()) for p in tiles], "data_dir": str(data.resolve()), "sample_radius": r, "levels": level_args,
             "views": _thumb_views(to_blender(pts), size), "thumbs_dir": str(thumbs.resolve()),
             "blend": str((workdir / "preview.blend").resolve()), "axes": A4.tolist()}
     res = run_script(Path(__file__), args, workdir / "preview_logs",
@@ -144,7 +145,9 @@ def build_preview(workdir, size: int = THUMB_SIZE, timeout_s: float | None = Non
     for p in pngs:
         _legend(p, lo, hi, levels, int(unc.sum()))
     summary = {"blend": str(workdir / "preview.blend"), "thumbs": [str(p) for p in pngs], "l0_ply": str(l0),
-               "l0_splats": read_header(l0).count, "samples": int(len(pos)), "uncovered": int(unc.sum()),
+               "l0_splats": read_header(l0).count, "master_tiles": len(tiles),
+               "master_splats": sum(read_header(p).count for p in tiles), "master_points": res.get("master_points", 0),
+               "samples": int(len(pos)), "uncovered": int(unc.sum()),
                "gsd_mm": [lo, hi], "levels": {f"L{lv}": len(cams[lv]) for lv in levels},
                "collections": res["collections"], "camera_names": res["cameras"], "seconds": res["seconds"], "wall_seconds": res["wall_seconds"],
                "blender": res["blender"]}
@@ -177,6 +180,14 @@ def _blender_main(args: dict) -> dict:
     axes = args["axes"]
     l0, n_l0 = _l0_points(bl, args["l0_ply"], bl.collection("L0"), axes)
     l0.hide_render = True  # in the .blend for viewing; the thumbnails show the heat map, which lies on the L0 surface
+    n_master = 0
+    if args.get("master_plys"):
+        mcoll = bl.collection("master")
+        for p in args["master_plys"]:
+            obj = bl.import_ply(p, mcoll, f"master {Path(p).stem}", axes)
+            obj.hide_render = True
+            a = bl.splat_arrays(obj)
+            n_master += len(a["pos"]) if a is not None else 0
     data, r = Path(args["data_dir"]), args["sample_radius"]
     pos = np.load(data / "samples_pos.npy")
     _marker_points(bl, "samples", pos, r, np.load(data / "samples_rgb.npy"), bl.collection("samples (log10 GSD mm)"), axes)
@@ -213,7 +224,7 @@ def _blender_main(args: dict) -> dict:
         view_objs.append(obj)
     scene.camera = view_objs[-1]
     bpy.ops.wm.save_as_mainfile(filepath=args["blend"], compress=True)
-    return {"collections": [c.name for c in scene.collection.children], "l0_points": n_l0, "samples": len(pos),
+    return {"collections": [c.name for c in scene.collection.children], "l0_points": n_l0, "master_points": n_master, "samples": len(pos),
             "cameras": n_cams}
 
 
