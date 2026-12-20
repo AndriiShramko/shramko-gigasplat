@@ -22,8 +22,8 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
   keeps 13/39 (10 rotations + 3 dolly, 1 batch), D 19.41 m, 0.3 s; L0 visibility (40 cameras, 4 centres) 3.1 s,
   8,278 samples seen, n_levels 4. S4b entry per level: `plan.cover.plan_cover`.
 - [x] S4b slots, chunks, estimate — b7f1eb1 (lead: dilated visibility), e91a391, bc35f0b + this commit; 7 test files
-  (slots, batching, chunks, relax, estimate + visibility, cover) 79 passed / 79; whole suite 215 passed, 1 skipped (live)
-  / 216 in 106 s. NEG OK visibility (undilated), slots (3 per chisel target), batching (limit 33), chunks (ignore
+  (slots, batching, chunks, relax, estimate + visibility, cover) 51 passed / 51; whole suite 214 passed, 1 skipped (live)
+  / 216 in 106 s, 1 failed (S3 stub check of `estimate`, rewritten; test_field 14 passed). NEG OK visibility (undilated), slots (3 per chisel target), batching (limit 33), chunks (ignore
   roi_share), relax (relax finest), estimate (USD = credits/1250) (`scripts/mutants/S4b-dilate.json`, `S4b.json`).
   `estimate` totals, anchored-batches, Atlas prices (≥ = unknown, 40/slot): hero-boat 468 cameras, 75 requests,
   56 chunks, 11.7 M splats, ≥ 301,380 credits; canal-ride 2,220 / 388 / 313 / 89.7 M / ≥ 1,681,100; drone 496 / 95 /

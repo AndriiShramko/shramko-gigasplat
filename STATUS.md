@@ -50,7 +50,7 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
       march leaks through mock surfaces (lane file).
 - [x] 2026-12-20 S4b slots, chunks, estimate: `gigasplat/plan/{slots,batching,chunks,relax,estimate,pipeline}.py`,
       commands `estimate` and `plan`; lead decision: visibility marches on the occupancy dilated over 6 face neighbours
-      (cached per proxy). Whole suite 215 passed, 1 skipped (live) / 216. NEG OK visibility (undilated), NEG OK slots,
+      (cached per proxy). Whole suite 214 passed, 1 skipped (live), 1 failed / 216 (the S3 stub check of `estimate`; rewritten, test_field 14 passed). NEG OK visibility (undilated), NEG OK slots,
       NEG OK batching, NEG OK chunks, NEG OK relax, NEG OK estimate. `estimate` (anchored-batches, Atlas prices, ≥ =
       unknown at 40/slot, U2): hero-boat 468 cameras, 56 chunks, 11.7 M splats, ≥ 301,380 credits (≥ $301.38);
       canal-ride 2,220 / 313 / 89.7 M / ≥ 1,681,100; drone 496 / 75 / 28.8 M / ≥ 397,940. Findings (lane file): the
