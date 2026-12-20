@@ -157,3 +157,17 @@ it with `gigasplat blender shot <png> --view focus`. Never run anything with --b
 Not verified: the Blender window itself (tests and pictures use background Blender only; `gigasplat studio
 --print-command` was checked, a window was not opened): the bridge timer in a window, screenshots, the sidebar opening
 on the Gigasplat tab and the splash staying off; Linux and macOS.
+
+## Memory guard
+
+Every Blender that Gigasplat starts (`gigasplat studio`, background runs, the add-on install) runs inside a Windows Job
+Object with a committed-memory limit per process (`gigasplat/memguard.py`, ctypes, no new dependency): default
+min(6 GB, 40 % of physical RAM), `--mem-limit-gb` on `gigasplat studio` or `GIGASPLAT_MEM_LIMIT_GB` to change it.
+An allocation past the limit fails inside Blender instead of pushing Windows into its page file; the job is not
+kill-on-close, so the window outlives the command that started it. A heavy step refuses to start with less than 2 GB
+of RAM free (`GIGASPLAT_MIN_FREE_GB`), and `memguard.preflight` refuses an import over the display budget of 2 M points
+per scene (frame clouds plus splats). `gigasplat studio --blend FILE` opens one .blend alone: one heavy world per
+window. Any other heavy command: `python -m gigasplat.memguard [--limit-gb N] -- <command>` (prints the peak).
+
+Why: on 2026-12-20 a 65-frame web walk in the Studio window plus an analysis next to it froze a 16 GB laptop with
+3 GB free until it was rebooted.

@@ -14,6 +14,9 @@ blender-panel venv was used).
 
 ## Status
 
+- [x] 0. Memory guard in the product (`gigasplat/memguard.py`, wired into `gigasplat studio`, background Blender runs
+      and the add-on install; `studio --blend`, `--mem-limit-gb`; tests `tests/test_memguard.py`, NEG OK against
+      origin/main). Commit "memory guard" (separate, mergeable early).
 - [x] 1. List all operations (all pages), index, walks, download frames, sources, splats
       (`scripts/web_import/fetch_ops.py`, `scripts/web_import/download.py`).
 - [ ] 2. Import into Blender scene "web" (Atlas extension 0.1.4 `project.import`), splats, path line, save .blend.

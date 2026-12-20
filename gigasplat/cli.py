@@ -303,8 +303,12 @@ def studio(
     print_command: bool = typer.Option(False, "--print-command", help="Print the Blender command, start nothing."),
     bridge: bool = typer.Option(True, "--bridge/--no-bridge",
                                 help="Agent bridge: lets `gigasplat blender exec|shot|state` drive this window."),
+    blend: Optional[Path] = typer.Option(None, "--blend", help="Open this .blend (alone) in the window."),
+    mem_limit_gb: Optional[float] = typer.Option(None, "--mem-limit-gb",
+                                                 help="Blender's committed-memory limit (default min(6, 40 % of RAM))."),
 ) -> None:
     """Open Blender with the Gigasplat sidebar tab (key N): scene, world, detail, plan, run, export by clicking."""
+    from gigasplat import memguard
     from gigasplat.blender.run import BlenderError, BlenderNotFound
     from gigasplat.studio import launch
 
@@ -314,15 +318,17 @@ def studio(
             typer.echo(f"installed {res['file']} and enabled it in Blender {res['blender']}; "
                        f"open Blender, press N, tab Gigasplat")
             return
-        cmd, env = launch.studio_command(scene, work, bridge=bridge)
+        cmd, env = launch.studio_command(scene, work, bridge=bridge, blend=blend)
         if print_command:
             typer.echo(" ".join(f'"{c}"' if " " in c else c for c in cmd))
             return
-        proc = launch.launch(cmd, env, work)
-    except (BlenderNotFound, BlenderError, OSError) as e:
+        limit = int(mem_limit_gb * memguard.GB) if mem_limit_gb else memguard.default_limit_bytes()
+        proc = launch.launch(cmd, env, work, limit_bytes=limit)
+    except (BlenderNotFound, BlenderError, OSError, memguard.MemoryBudgetError) as e:
         typer.echo(f"gigasplat studio: {e}", err=True)
         raise typer.Exit(code=1)
-    typer.echo(f"Blender started (pid {proc.pid}); press N in the 3D view and click the Gigasplat tab")
+    typer.echo(f"Blender started (pid {proc.pid}, memory limit {limit / memguard.GB:.1f} GB); press N in the 3D view "
+               f"and click the Gigasplat tab")
 
 
 @app.command()
