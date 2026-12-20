@@ -18,7 +18,9 @@ The lead merges it into `main`; this branch never merges itself.
       a code owner, no force-push, no deletion, admins exempt. Not changed here: a security setting is the
       lead's call; one `PUT /repos/AndriiShramko/shramko-gigasplat/branches/main/protection` mirrors it.
       Also removed: a private planning line from `docs/research/03-*.ru.md` (it stays in `main` history).
-- [ ] 3. Repo settings over the API: `level:` labels, topics, description.
+- [x] 3. Repo settings over the API: `level:` labels, topics, description.
+      Done 2026-12-20: labels `level: 20$-chat`, `level: agent-100`, `level: agent-200`, `level: pro`; 18 topics;
+      description ends "Early: design done, prototype being built." (`gh_repo.py verify --expect-public`: exit 0).
 - [ ] 4. First issues (at most 12, one per minute, different texts) and a "Start here" issue.
 
 ## Notes for the merge into main
