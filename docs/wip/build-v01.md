@@ -33,7 +33,8 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
     `tests/snapshots/estimate_*_x40.txt` in the default run (12.6 s for the three scenes), full-canal ones `-m slow`.
   - [x] 5 visibility voxel max(v, 2 × median NN splat spacing), 26-dilated; canal wall leak 0 / 935 rays; NEG OK
     (old `visibility.py`: 1 failed)
-  - [ ] 4 normal sign by the empty side, seeing-camera fallback
+  - [x] 4 normal sign by the empty side, seeing-camera fallback, then up; `tests/test_orient.py` 2 passed; NEG OK (old
+    `pipeline.py`, no `orient.py`: 1 failed)
   - [ ] 3 viewer zones: hidden samples get the base GSD
   - [ ] 1 kd chunks
   - [ ] 2 recon.quality refined | draft | auto
@@ -198,6 +199,12 @@ Where the spec was silent; the simplest deterministic option.
   tested against brute force). Canal density 20: spacing 0.1067 m, vis_v 0.2134 m, perpendicular wall leak 0 of 935
   rays (was 36.5 % 6-dilated at 0.1 m). The march step and start offset follow vis_v (start 2.5·vis_v ≈ 0.53 m off the
   surface). The L0 probe and the candidate rejection keep the plain v grids.
+- lead (S4c 4): `plan/orient.py` re-signs the proxy normals after the build (the build still averages splat normals
+  signed towards the nearest L0 centre, so the cell mean does not cancel): plain v occupancy at x ± 2·v·n, one side
+  occupied → point to the empty side; alike → nearest L0 camera that sees x (`visible_pairs` with +n and with −n on the
+  visibility grid, params intrinsics as the L0 visibility); seen by none → |n_y| ≥ 0.5 points up, others keep their
+  sign. Canal x < 40 m (hero-boat): empty side 2, camera 4,166, up 6,548, kept 347; bank tops all up. Uncovered
+  samples at x < 40 m: hero-boat 4,940 → 350, canal-ride 7,503 → 579, drone 7,946 → 299.
 
 ## Cost notes
 

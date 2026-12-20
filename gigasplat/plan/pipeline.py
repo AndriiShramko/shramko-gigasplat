@@ -22,6 +22,7 @@ from gigasplat.plan.batching import INPUT_FRAME, Request, make_requests, price_r
 from gigasplat.plan.chunks import make_chunks, margin_world, recon_frame_limit
 from gigasplat.plan.cover import LevelPlan, plan_cover
 from gigasplat.plan.l0 import L0Plan, plan_l0
+from gigasplat.plan.orient import orient_normals
 from gigasplat.plan.levels import PlanParams, in_level, l0_achieved_gsd, level_target, n_levels
 from gigasplat.plan.visibility import Occupancy, visibility_occupancy, visible_pairs
 
@@ -40,6 +41,7 @@ class Prepared:
     l0_cameras: list = field(default_factory=list)  # input + kept L0 targets (no repeats)
     g_ach_l0_m: np.ndarray | None = None  # per sample; None without an L0 rig
     g_mm: np.ndarray | None = None  # unrelaxed field per sample
+    orient: dict = field(default_factory=dict)  # normal sign counts per rule (plan/orient.py)
     timings: dict = field(default_factory=dict)
 
     @property
@@ -90,6 +92,10 @@ def prepare(scene, splats=None) -> Prepared:
         centres = np.stack([c.centre for c in prep.l0_cameras])
         proxy = build_proxy(splats, v, s, cam_centres=centres)
     prep.timings["proxy_l0_s"] = time.perf_counter() - t0
+    t1 = time.perf_counter()
+    c2w_l0 = np.stack([c.c2w for c in prep.l0_cameras]) if prep.l0_cameras else None
+    prep.orient = orient_normals(proxy, occ, c2w_l0, params.hfov_deg, params.width, params.height)
+    prep.timings["orient_s"] = time.perf_counter() - t1
     prep.proxy = proxy
     prep.g_mm = fld.eval(proxy.pos)
     if prep.l0 is not None:
