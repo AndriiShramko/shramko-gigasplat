@@ -26,7 +26,7 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
 
 ## In progress
 
-- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S5a done, next S5b strategies.
+- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S5b done, next S6 Blender.
 - [x] 2026-12-20 S1 skeleton: package, CLI stubs, `units.py`, `tools/build_api_data.py` → `gigasplat/data/worldlabs_api.json`
       (29 table rows; U1–U16 flagged in its `unverified`), profiles, write-ahead journal, budget, test guards. Python pin
       3.13.3. 70 passed, 1 skipped (live) / 71. NEG OK units, NEG OK build_api_data, NEG OK profiles, NEG OK journal,
@@ -70,6 +70,11 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
       5xx backoff; in-process mock validating every body against `atlas-openapi.json`. 66 passed / 66; default run 295
       passed, 1 skipped, 6 deselected in 39.9 s. NEG OK openapi_names, convert, client, mock. Lead: no double eye height
       (boat-ride, walkthrough presets `viewer.eye_height_m: 0`; canal-ride ≥ 598,540 | ≥ 526,540 credits, was ≥ 615,420).
+- [x] 2026-12-20 S5b strategies: `gigasplat/gen/{base,anchored,rollout,chisel,restyle}.py` — plan request → body →
+      local limit check → journaled task → accepted frames (downloaded); posed input, compose once per project and
+      prompt, level l−1 renders (RGB, depth, mask) for context and chisel targets, per-chunk recon. `test_strategies`
+      8 passed / 8 in ~9 s; default run 303 passed, 1 skipped, 6 deselected in 48.3 s. NEG OK limits (chisel 31
+      targets), enhancePrompt true, anchored context = input only, rollout preflight skipped, restyle always sends.
 
 ## Next
 

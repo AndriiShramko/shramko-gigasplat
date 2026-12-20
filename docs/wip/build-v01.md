@@ -55,7 +55,13 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
     66 passed / 66 in 3.9 s; NEG OK openapi_names (rename extrinsics to pose: 10 failed), convert (wxyz order: 4
     failed), client (drop the Idempotency-Key header: 5 failed), mock (skip validation: 1 failed)
     (`scripts/mutants/S5a.json`). Default run 295 passed, 1 skipped (live), 6 deselected in 39.9 s.
-- [ ] S5b strategies
+- [x] S5b strategies — 00e7860 (code) + this commit; `gigasplat/gen/{base,anchored,rollout,chisel,restyle}.py`,
+  `geometry/render.render_scaled` (mock uses it); `tests/test_strategies.py` 8 passed / 8 (~9 s); default run 303 passed,
+  1 skipped (live), 6 deselected in 48.3 s. NEG OK chisel 31 targets (1 failed), enhancePrompt true (3 failed),
+  anchored context = input only (2 failed), skip rollout preflight (1 failed), restyle always sends (1 failed)
+  (`scripts/mutants/S5b.json`). API for S7: `gen.Session(client, journal, guard, project, scene, work, seed, prompt,
+  previous, render_downscale)` with `pose_input(path)`, `compose(asset, prompt)`, `recon(id, level, frame_ids, roi,
+  refine)`, `frames` (FrameStore), `renders`; `gen.for_scene(scene).run_level(session, requests, cameras)`.
 - [ ] S6 Blender
 - [ ] S7 merge, master, driver
 - [ ] S8 MCP + docs
@@ -273,6 +279,29 @@ Where the spec was silent; the simplest deterministic option.
 - S5a finding (no spec change): `CreateAssetRequest`/`AssetCreate` have no `additionalProperties: false`, so a typo there
   is not a 422; the §5.1 "additionalProperties: false catches typos" holds for every task body.
 
+- S5b run-time context: the plan's `Request.context` is used as is (L0 batches keep their view-direction choice);
+  `render:<id>` → numpy render of level l−1 (`Session.previous`) at that camera, uploaded as PNG + EXR + a valid-depth
+  mask PNG, cached per camera id; a planned frame never accepted (its batch failed) → the render at its camera (count
+  kept), dropped when there is no level l−1 (L0). Price = `price_request` on the counts of the body as sent.
+- S5b accepted frames: response frame i = target i (count mismatch raises); the camera is ours (the planned pose), not
+  the returned one; image and depth downloaded to `work/frames/{rgb,depth}/<id>` (image suffix sniffed), so every
+  assetId has a file hash for the journal key. A frame without depth gets the render depth (`depth_source numpy`) in
+  every strategy, not only long-rollout. A failed task (422, op error) gives no frames, the level goes on.
+- S5b compose: body = image + prompt, no seed, so the journal key makes it once per project and prompt (a second scene
+  reuses the answer by `get_operation`, free). Failure of images2PosedRGBD or compose raises `TaskFailed`.
+- S5b limits are checked on the body before the POST (`LimitError`, no journal line): anchored ≤ 32 targets, ≤ 11
+  context, ≥ 1 context, ≥ 2 target centres, not 720×1280; rollout targets + context ≤ 128, same context/centre rules;
+  chisel ≤ 30 targets and slots ≤ 128 (checked again before the target renders), 1280×720. Long-rollout preflight
+  (`PreflightError`) checks every target and context camera: aspect = the first target's (1e-6), principal point within
+  5 % of W and H.
+- S5b restyle: context = restyled frames accepted in this run; renders (RGB only, no depth) fill up only with
+  `send_rgb`; prompt and recon prompt = `style_prompt`; the style image uploaded once per strategy object.
+- S5b recon: frames with depth among `frame_ids`, 2–32 draft / 2–512 refined (else `LimitError`); refined takes the
+  largest `refinedSplats` count; SPZ to `work/splats/<request id>.spz`.
+- S5b render speed: `render_scaled(splats, cam, k)` caps the radius at 64/k px (the mock capped at 64 px of the small
+  image, 8× the full-size cap) and upsamples float32 by broadcast; a 1/8 render of the density-2 canal went from 490 ms
+  to 48 ms. Tests render at 1/16; anchored two-batch tests use 528×704 frames.
+
 ## Cost notes
 
 - S1 (about 20 replies): most turns went to writing six modules and six tests; one collection error (a module loaded by
@@ -296,3 +325,7 @@ Where the spec was silent; the simplest deterministic option.
   corner cell, a non-zone point that caps G everywhere); doing the test-time commit first kept every refresh at ~12 s.
   Batching edit + snapshot + neg control + commit into one command per decision would save about 10 replies.
 - S5a (about 32 replies, lead's eye-height commit included): most turns went to reading the OpenAPI schemas and the S1–S4 signatures (journal, camera, render, exr) and to four first-run test fixes (an addl-false caption model, journal asset hashes, a schema without addl false, float32 depth); one compact schema dump (props, required, addl) into the lane file at S1 would have saved ~3 turns, and the numpy render cost (12 s at 1280×720) should be in the S2 notes.
+- S5b (about 27 replies): most turns went to reading the S1–S5a signatures (batching, client, mock, models, journal,
+  render: 4 reads) and to test time (first run 32 s for the file: 0.5 s per mock render until the radius cap was scaled,
+  then EXR writes and Windows file opens ~25 ms per frame); code and all five negative controls passed on the first
+  run after that. A per-module API line in this file and a "test frame cost" note at S5a would have saved ~5 turns.
