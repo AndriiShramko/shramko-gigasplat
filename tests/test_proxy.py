@@ -30,6 +30,7 @@ def canal_proxy():
     return s, build_proxy(s, v=0.1, s=0.25, cam_centres=[cam.centre])
 
 
+@pytest.mark.slow  # S7b 3: default run <= 45 s
 def test_sample_area_sums_to_canal_area(canal_proxy):
     _s, p = canal_proxy
     # One sample per occupied 0.25 m cell, area s²; corner cells shared by two faces cost about 0.5 %.
@@ -38,6 +39,7 @@ def test_sample_area_sums_to_canal_area(canal_proxy):
     assert np.array_equal(p.id, np.arange(len(p)))
 
 
+@pytest.mark.slow  # S7b 3: default run <= 45 s
 def test_occupancy_and_normals_on_the_canal(canal_proxy):
     s, p = canal_proxy
     assert np.all(np.diff(p.occupied) > 0)

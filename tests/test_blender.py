@@ -76,6 +76,7 @@ def test_depth_command_numpy(workdir):
 
 
 @needs_blender
+@pytest.mark.slow  # S7b 3: default run <= 45 s
 def test_depth_command_blender_rgb(workdir):
     r = CliRunner().invoke(app, ["depth", str(workdir), "--level", "0", "--engine", "blender", "--rgb"])
     assert r.exit_code == 0, r.output
@@ -87,6 +88,7 @@ def test_depth_command_blender_rgb(workdir):
 
 
 @needs_blender
+@pytest.mark.slow  # S7b 3: default run <= 45 s
 def test_preview_blend_and_thumbs(workdir):
     res = build_preview(workdir, size=320)
     assert (workdir / "preview.blend").stat().st_size > 10_000

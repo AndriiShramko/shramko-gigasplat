@@ -2,6 +2,7 @@
 import math
 
 import numpy as np
+import pytest
 
 from gigasplat.examples import synthetic_canal as canal
 from gigasplat.geometry.camera import look_at
@@ -35,6 +36,7 @@ def test_splat_shape_and_face_normals():
     assert np.allclose(n[labels == "water"], [0, 1, 0], atol=1e-6)
 
 
+@pytest.mark.slow  # S7b 3: default run <= 45 s
 def test_seeded_and_panel_colour():
     a, b = canal.make_canal(2.0), canal.make_canal(2.0)
     assert np.array_equal(a.pos, b.pos)

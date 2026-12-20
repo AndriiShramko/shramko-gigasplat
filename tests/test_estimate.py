@@ -68,7 +68,8 @@ def egypt(request):
     return scene, estimate_scene(scene, "all"), f"estimate_{scene.name}.txt"
 
 
-@pytest.fixture(scope="module", params=sorted(HAND))
+@pytest.fixture(scope="module", params=[n if n == "hero-boat" else pytest.param(n, marks=pytest.mark.slow)
+                                        for n in sorted(HAND)])  # S7b 3: hero-boat in the default run
 def egypt_small(request):
     """The canal cut to x < 40 m (default run): same scenes, same code paths, a few seconds each."""
     scene = egypt_scene(request.param)

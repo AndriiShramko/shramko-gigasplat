@@ -38,6 +38,7 @@ def test_quality_key():
         hero(quality="best")
 
 
+@pytest.mark.slow  # S7b 3: default run <= 45 s
 def test_auto_drafts_small_chunks_that_a_finer_level_refines(auto):
     scene, prep, levels = auto
     g_m = units.mm_to_m(prep.g_mm)
@@ -53,6 +54,7 @@ def test_auto_drafts_small_chunks_that_a_finer_level_refines(auto):
     assert all(ch.quality == "refined" for ch in levels[-1].chunks)  # the finest level is never drafted
 
 
+@pytest.mark.slow  # S7b 3: default run <= 45 s
 def test_estimate_prints_refined_and_auto(auto):
     scene, prep, levels = auto
     est = estimate_scene(scene, prep=prep)

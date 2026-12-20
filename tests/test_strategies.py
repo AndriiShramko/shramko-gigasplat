@@ -76,6 +76,7 @@ def bodies(mock, task):
     return [r["body"] for r in mock.task_requests(task)]
 
 
+@pytest.mark.slow  # S7b 3: default run <= 45 s
 def test_every_request_within_limits(scene, tmp_path, png):
     cams = level_cameras(4)
     for strategy in STRATEGIES:
@@ -126,6 +127,7 @@ def test_enhance_prompt_false_and_compose_once_per_project(scene, tmp_path, png)
     assert [b["refine"] for b in bodies(mock, "posedImages2Splats")] == [True, False]
 
 
+@pytest.mark.slow  # S7b 3: default run <= 45 s
 def test_anchored_context_holds_accepted_neighbours(scene, tmp_path, png):
     mock = new_mock(scene)
     s = new_session(mock, scene, tmp_path)

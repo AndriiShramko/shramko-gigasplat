@@ -59,6 +59,7 @@ def test_room_cover():
     assert np.nanmedian(plan.achieved_m) <= 1.25 * G_L  # chosen cameras reach the level target
 
 
+@pytest.mark.slow  # S7b 3: default run <= 45 s
 def test_canal_cover():
     params = PlanParams(min_views=3, water_y=0.0)
     s = canal.make_canal(density_per_m2=2.0)

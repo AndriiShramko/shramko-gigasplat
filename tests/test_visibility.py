@@ -99,6 +99,7 @@ def test_shared_centre_and_order(occ_floor):
     assert list(zip(ci.tolist(), si.tolist())) == [(0, 1), (1, 0), (2, 2)]
 
 
+@pytest.mark.slow  # S7b 3: default run <= 45 s
 def test_dense_and_sparse_lookup_agree(monkeypatch):
     rng = np.random.default_rng(3)
     pts = rng.uniform(-6.0, 6.0, (5000, 3))

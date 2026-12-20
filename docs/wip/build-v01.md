@@ -100,7 +100,9 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
     generate (frames on disk), waits on the submitted operation, POSTs no key twice, master splat count and tile
     bytes equal to the uninterrupted run); mock outputs now follow asset bytes, not asset ids (`MockAtlas.content`);
     `test_pipeline_mock.py` + `test_mock.py` 12 passed; NEG OK (no journal lookup on resume: 1 failed).
-  - [ ] 3 default test time ≤ 45 s
+  - [x] 3 default test time: `pytest -q -m "not slow"` 78.0 s at 5272acf (335 passed, 2 skipped, 10 deselected),
+    80.1 s with the two S7b tests, 41.1 s after (322 passed, 2 skipped, 27 deselected), CPU at 2.3 GHz. No negative
+    control (test layout only).
   - [ ] 4 RAD export through Spark build-lod
 - [ ] S8 MCP + docs
 - [ ] S9 live check
@@ -419,6 +421,11 @@ Where the spec was silent; the simplest deterministic option.
   against the same mock instance, because the server outlives the client: every client object (client, session,
   journal, frames) is rebuilt from disk. The mock seeds recon samples and the composed prompt from the body with
   asset ids replaced by the sha256 of the asset bytes, as a server would see content: re-uploaded frames get new ids.
+- lead (S7b 3): `@pytest.mark.slow` (comment "S7b 3") on the slowest default tests; each stays in `-m slow`:
+  estimate x40 canal-ride and drone (hero-boat x40 stays), `test_quality` auto (2), `test_cover` canal, `test_proxy`
+  canal (2), `test_canal` seeded colour, `test_strategies` limits and anchored context, `test_visibility` dense vs
+  sparse, `test_blender` depth command RGB and preview thumbs. The Blender depth test (tilted plane), the lead tests
+  (dilated wall, L0 key, resume) and the x40 mock run stay in the default run.
 
 ## Cost notes
 
