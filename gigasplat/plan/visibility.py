@@ -3,6 +3,11 @@
 Sample x is visible from camera c when it projects inside the image with a 2 % border, angle(n, c − x) ≤ 85°, and a
 march from ``x + 1.5·v·n`` to c in steps of v/2 meets no occupied voxel. Only samples within ``max_dist`` (the caller
 passes 1.5·d_max) of c are tested. Cameras with the same centre share one march per sample. All lengths are world.
+
+Lead decision (S4b): the planner marches on the occupancy dilated by one voxel over the 6 face neighbours
+(``visibility_occupancy``, built once per proxy and cached), so sparse surfaces (mock density 20 at v = 0.1 m) do not
+leak sightlines. The march start moves out by the dilation: ``x + (1.5 + dilate)·v·n``, so a sample does not hit the
+dilated layer of its own surface.
 """
 from __future__ import annotations
 
@@ -29,14 +34,33 @@ def _dilate_axis(g: np.ndarray, ax: int) -> np.ndarray:
     return out
 
 
+def _dilate_faces(g: np.ndarray) -> np.ndarray:
+    """One ring over the 6 face neighbours (each axis shifted from the undilated grid)."""
+    out = g.copy()
+    for ax in range(3):
+        a, b = [slice(None)] * 3, [slice(None)] * 3
+        a[ax], b[ax] = slice(1, None), slice(None, -1)
+        out[tuple(a)] |= g[tuple(b)]
+        out[tuple(b)] |= g[tuple(a)]
+    return out
+
+
+def _offsets(dilate: int, faces: bool) -> np.ndarray:
+    rng = np.arange(-dilate, dilate + 1)
+    offs = np.stack(np.meshgrid(rng, rng, rng, indexing="ij"), -1).reshape(-1, 3)
+    return offs[np.abs(offs).sum(1) <= dilate] if faces else offs
+
+
 class Occupancy:
     """Occupied voxels for fast point lookup. ``dilate=1`` also marks the 26 neighbours of every occupied voxel, so a
-    point is "in" iff it lies within one voxel (Chebyshev) of an occupied one."""
+    point is "in" iff it lies within one voxel (Chebyshev) of an occupied one; with ``faces=True`` only the 6 face
+    neighbours per ring (L1 ball)."""
 
-    def __init__(self, keys, v: float, origin, dilate: int = 0):
+    def __init__(self, keys, v: float, origin, dilate: int = 0, faces: bool = False):
         self.v = float(v)
         self.origin = np.asarray(origin, np.float64)
         self.dilate = int(dilate)
+        self.faces = bool(faces)
         ijk = unpack_keys(np.asarray(keys, np.int64))
         self.empty = len(ijk) == 0
         self.grid = self.keys = None
@@ -50,19 +74,25 @@ class Occupancy:
             r = ijk - self.lo
             g[r[:, 0], r[:, 1], r[:, 2]] = True
             for _ in range(dilate):
-                for ax in range(3):
-                    g = _dilate_axis(g, ax)
+                if faces:
+                    g = _dilate_faces(g)
+                else:
+                    for ax in range(3):
+                        g = _dilate_axis(g, ax)
             self.grid = g
         else:
             if dilate:
-                rng = np.arange(-dilate, dilate + 1)
-                offs = np.stack(np.meshgrid(rng, rng, rng, indexing="ij"), -1).reshape(-1, 3)
-                ijk = (ijk[:, None, :] + offs[None]).reshape(-1, 3)
+                ijk = (ijk[:, None, :] + _offsets(dilate, faces)[None]).reshape(-1, 3)
             self.keys = np.unique(pack_keys(ijk))
 
     @classmethod
-    def from_proxy(cls, proxy, dilate: int = 0) -> "Occupancy":
-        return cls(proxy.occupied, proxy.v, proxy.origin, dilate)
+    def from_proxy(cls, proxy, dilate: int = 0, faces: bool = False) -> "Occupancy":
+        return cls(proxy.occupied, proxy.v, proxy.origin, dilate, faces)
+
+    @property
+    def start_offset(self) -> float:
+        """March start distance along the normal in voxels: 1.5 outside the (dilated) surface layer."""
+        return START_OFFSET + self.dilate
 
     @property
     def bounds(self):
@@ -84,6 +114,19 @@ class Occupancy:
             i = np.clip(np.searchsorted(self.keys, k), 0, len(self.keys) - 1)
             out[inside] = self.keys[i] == k
         return out
+
+
+VIS_DILATE = 1  # lead: dilated occupancy for visibility (one ring, 6 face neighbours)
+
+
+def visibility_occupancy(proxy) -> Occupancy:
+    """The occupancy every planner visibility test marches on: dilated by ``VIS_DILATE`` over the 6 face neighbours,
+    built once per proxy and cached on it."""
+    occ = proxy.__dict__.get("_vis_occupancy")
+    if occ is None:
+        occ = Occupancy.from_proxy(proxy, dilate=VIS_DILATE, faces=True)
+        proxy.__dict__["_vis_occupancy"] = occ
+    return occ
 
 
 def first_hit(occ: Occupancy, start, direction, n_steps, step: float) -> np.ndarray:
@@ -185,7 +228,7 @@ def visible_pairs(c2w, hfov_deg: float, width: int, height: int, occ: Occupancy,
         need = np.any(masks, axis=0)
         free = np.zeros(len(near), bool)
         sel = near[need]
-        start = pos[sel] + START_OFFSET * occ.v * normal[sel]
+        start = pos[sel] + occ.start_offset * occ.v * normal[sel]
         free[need] = ~segment_blocked(occ, start, np.broadcast_to(c, start.shape), occ.v / 2.0)
         for m, mask in zip(members, masks):
             s = near[mask & free]

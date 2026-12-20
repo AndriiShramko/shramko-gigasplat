@@ -18,7 +18,7 @@ from gigasplat.detail.field import path_foot
 from gigasplat.plan.candidates import Candidates, make_candidates, tangent_frame
 from gigasplat.plan.gsd import pair_gsd_m
 from gigasplat.plan.levels import PlanParams, counts, group_median
-from gigasplat.plan.visibility import visible_pairs
+from gigasplat.plan.visibility import visibility_occupancy, visible_pairs
 
 ELEV_EDGES_DEG = (30.0, 60.0)
 N_AZIMUTH = 8
@@ -135,8 +135,10 @@ class LevelPlan:
         return self.samples[self.result.uncovered]
 
 
-def plan_cover(params: PlanParams, proxy, occ, occ_near, idx, g_l_m, level: int, primitives=()) -> LevelPlan:
-    """Candidates, visibility, counting views, bins and the greedy cover for the level samples ``idx``."""
+def plan_cover(params: PlanParams, proxy, occ_near, idx, g_l_m, level: int, primitives=()) -> LevelPlan:
+    """Candidates, visibility, counting views, bins and the greedy cover for the level samples ``idx``.
+    Visibility marches on ``visibility_occupancy(proxy)`` (dilated, cached); ``occ_near`` rejects candidates."""
+    occ = visibility_occupancy(proxy)
     idx = np.asarray(idx, np.int64)
     g_l_m = np.asarray(g_l_m, np.float64)
     cands = make_candidates(proxy, idx, g_l_m, params, occ_near)

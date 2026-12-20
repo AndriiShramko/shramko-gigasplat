@@ -1,0 +1,5 @@
+[
+  {"file": "gigasplat/plan/visibility.py", "test": "tests/test_visibility.py", "kind": "undilated visibility occupancy",
+   "old": "        occ = Occupancy.from_proxy(proxy, dilate=VIS_DILATE, faces=True)",
+   "new": "        occ = Occupancy.from_proxy(proxy, dilate=0, faces=True)"}
+]

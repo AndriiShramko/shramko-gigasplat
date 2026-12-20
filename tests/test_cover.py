@@ -12,16 +12,16 @@ from gigasplat.plan.candidates import make_candidates, tangent_frame, thin
 from gigasplat.plan.cover import cover, plan_cover, view_bins
 from gigasplat.plan.gsd import pair_gsd_m
 from gigasplat.plan.levels import PlanParams, counts
-from gigasplat.plan.visibility import Occupancy, visible_pairs
+from gigasplat.plan.visibility import Occupancy, visibility_occupancy, visible_pairs
 
 G_L = 0.005  # 5 mm: d = 5.54 m, candidate cells 2 m
 
 
 def setup(splats, params, idx_filter=None):
     proxy = build_proxy(splats, v=0.25, s=0.5)
-    occ, near = Occupancy.from_proxy(proxy), Occupancy.from_proxy(proxy, dilate=1)
+    occ, near = visibility_occupancy(proxy), Occupancy.from_proxy(proxy, dilate=1)
     idx = np.arange(len(proxy)) if idx_filter is None else np.nonzero(idx_filter(proxy.pos))[0]
-    plan = plan_cover(params, proxy, occ, near, idx, np.full(len(idx), G_L), level=1)
+    plan = plan_cover(params, proxy, near, idx, np.full(len(idx), G_L), level=1)
     return proxy, occ, idx, plan
 
 

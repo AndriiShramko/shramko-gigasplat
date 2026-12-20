@@ -137,6 +137,12 @@ Where the spec was silent; the simplest deterministic option.
   for ~1.4 M surface voxels (splat spacing 0.22 m > v), so the §4.4 march leaks through mock surfaces; the L0 probe uses
   the dilated occupancy and is not affected. A real Atlas L0 (~2 M splats) is denser. Options: march on the dilated
   occupancy, or v ≥ splat spacing.
+- lead: dilated occupancy for visibility. `visibility.visibility_occupancy(proxy)` = occupancy dilated by one voxel over
+  the 6 face neighbours, built once per proxy and cached on it; `plan_cover` takes no plain `occ` any more. The march
+  start moves out by the dilation, `x + (1.5 + dilate)·v·n`, else every sample on an axis-aligned face at a voxel
+  boundary (canal water y = 0) hits its own dilated layer. Residual leak measured (canal density 20, seed 0, v 0.1 m,
+  wall z = 10, 105,430 rays): perpendicular plain 81.6 %, 6-dilated 36.5 %, 26-dilated 16.7 %; oblique (0.5, 0.2, 1)
+  71.3 %, 26.8 %, 6.1 %. The 6-dilated grid halves the leak but does not close mock walls.
 
 ## Cost notes
 

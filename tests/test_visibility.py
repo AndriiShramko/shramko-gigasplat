@@ -9,7 +9,8 @@ from gigasplat.geometry.normals import matrix_to_quat_wxyz
 from gigasplat.geometry.proxy import build_proxy
 from gigasplat.geometry.splats import Splats
 from gigasplat.plan import visibility
-from gigasplat.plan.visibility import Occupancy, segment_blocked, visible_pairs
+from gigasplat.examples.synthetic_canal import make_canal
+from gigasplat.plan.visibility import Occupancy, segment_blocked, visibility_occupancy, visible_pairs
 
 V = 0.1
 W, H, HFOV = 1280, 720, 60.0
@@ -28,7 +29,7 @@ def plane(axis, value, lo, hi, normal_sign, density, rng):
     return p, np.repeat(rot[None], n, axis=0)
 
 
-def occupancy(with_wall: bool, dilate: int = 0) -> Occupancy:
+def occupancy(with_wall: bool, dilate: int = 0, faces: bool = False) -> Occupancy:
     rng = np.random.default_rng(0)
     parts = [plane(1, 0.0, (-5.0, -5.0), (5.0, 5.0), +1.0, 400.0, rng)]  # floor y = 0
     if with_wall:
@@ -36,7 +37,7 @@ def occupancy(with_wall: bool, dilate: int = 0) -> Occupancy:
     pos = np.concatenate([p for p, _ in parts])
     quat = matrix_to_quat_wxyz(np.concatenate([r for _, r in parts]))
     s = Splats.from_linear(pos, np.full((len(pos), 3), 0.01), quat, 0.9, (0.5, 0.5, 0.5))
-    return Occupancy.from_proxy(build_proxy(s, v=V, s=0.5), dilate=dilate)
+    return Occupancy.from_proxy(build_proxy(s, v=V, s=0.5), dilate=dilate, faces=faces)
 
 
 @pytest.fixture(scope="module")
@@ -101,12 +102,34 @@ def test_shared_centre_and_order(occ_floor):
 def test_dense_and_sparse_lookup_agree(monkeypatch):
     rng = np.random.default_rng(3)
     pts = rng.uniform(-6.0, 6.0, (5000, 3))
-    dense, dense1 = occupancy(True), occupancy(True, dilate=1)
+    dense, dense1, dense6 = occupancy(True), occupancy(True, dilate=1), occupancy(True, dilate=1, faces=True)
     monkeypatch.setattr(visibility, "DENSE_MAX", 0)
-    sparse, sparse1 = occupancy(True), occupancy(True, dilate=1)
+    sparse, sparse1, sparse6 = occupancy(True), occupancy(True, dilate=1), occupancy(True, dilate=1, faces=True)
     assert dense.grid is not None and sparse.keys is not None
     np.testing.assert_array_equal(dense.at(pts), sparse.at(pts))
     np.testing.assert_array_equal(dense1.at(pts), sparse1.at(pts))
+    np.testing.assert_array_equal(dense6.at(pts), sparse6.at(pts))
+    assert dense6.grid.sum() < dense1.grid.sum() and np.all(dense6.at(pts) <= dense1.at(pts))
     # dilated = within one voxel: a point 0.15 above the floor is out, 0.05 + 0.1 inside the dilated set
     assert not dense.at([[0.0, 0.15, 0.0]])[0] and dense1.at([[0.0, 0.15, 0.0]])[0]
     assert not dense1.at([[0.0, 0.25, -4.0]])[0]
+
+
+def test_dilated_canal_wall_blocks():
+    """Lead decision (S4b): visibility marches on the occupancy dilated by one voxel over the 6 face neighbours.
+    At mock density 20 and v = 0.1 m most wall voxels are empty (spacing 0.22 m > v): a sightline from a camera in
+    the canal through the wall z = 10 to a sample behind it leaks on the plain grid and is blocked on the dilated one."""
+    proxy = build_proxy(make_canal(20.0, seed=0), v=V, s=0.5)
+    plain, occ = Occupancy.from_proxy(proxy), visibility_occupancy(proxy)
+    assert visibility_occupancy(proxy) is occ  # built once per proxy
+    c, x, n = (30.0, 0.353, 8.0), [30.0, 0.353, 12.0], [0.0, 0.0, -1.0]
+    cam = look_at(c, x)
+    assert vis(cam, plain, x, n) == [0]  # undilated: the sightline passes through an empty wall voxel
+    assert vis(cam, occ, x, n) == []  # dilated: blocked
+    # rays perpendicular through the wall: the plain grid leaks ~82 %, the dilated grid ~37 % (residual, reported)
+    gx, gy = np.meshgrid(np.arange(30.0, 50.0, 0.37), np.arange(0.3, 3.7, 0.13), indexing="ij")
+    start = np.stack([gx.ravel(), gy.ravel(), np.full(gx.size, 8.0)], 1)
+    end = start + [0.0, 0.0, 4.0]
+    leak_plain = 1.0 - segment_blocked(plain, start, end, V / 2).mean()
+    leak = 1.0 - segment_blocked(occ, start, end, V / 2).mean()
+    assert leak_plain > 0.7 and leak < 0.45
