@@ -3,7 +3,8 @@
 Endpoints and limits come from ``gigasplat/data/worldlabs_api.json``. Every API call carries the profile key in the
 ``auth_header``; upload and download URLs are called by a second client that never has the key. Task POSTs carry
 ``Idempotency-Key`` (the journal key) and go through ``jobs.journal.execute`` (write-ahead journal + budget guard)
-in ``run_task``. One task in flight per profile (a process lock per profile name).
+in ``run_task``. One task in flight per profile within a process (a thread lock per profile name); across processes
+``run_scene`` holds one lock file per project (``jobs/lock.py``).
 
 Errors (§6): 402 → failed, the run stops (``RunStopped``; also 401 and 403: every later call would fail the same
 way); 422 and other 4xx → failed, no retry; 429 → wait ``Retry-After`` (default 10 s), same key, at most 5 tries;

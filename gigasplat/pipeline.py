@@ -343,7 +343,25 @@ def run_scene(scene, *, work=Path("work"), backend: str | None = None, profile: 
               log=None) -> RunResult:
     """Run (or resume) one scene. ``mock``: an ``api.mock.MockAtlas`` to use (tests); ``splats``: the L0 splats
     instead of ``load_l0_splats(scene)`` (tests use the reduced canal). ``accept_unknown_prices``: an atlas run whose
-    plan has tasks without a published price is refused without it (review M3)."""
+    plan has tasks without a published price is refused without it (review M3). The whole run holds the project
+    lock ``work/<project>/run.lock`` (review m4)."""
+    from gigasplat.jobs.lock import ProjectLock, ProjectLocked
+
+    lock = ProjectLock(Path(work) / scene.project)
+    try:
+        lock.acquire(log)
+    except ProjectLocked as e:
+        raise RunError(str(e)) from None
+    try:
+        return _run_scene(scene, work=work, backend=backend, profile=profile, budget=budget, strategy=strategy,
+                          until=until, retry_failed=retry_failed, accept_unknown_prices=accept_unknown_prices,
+                          mock=mock, splats=splats, log=log)
+    finally:
+        lock.release()
+
+
+def _run_scene(scene, *, work, backend, profile, budget, strategy, until, retry_failed, accept_unknown_prices, mock,
+               splats, log) -> RunResult:
     from gigasplat.api.client import RunStopped
     from gigasplat.gen import STRATEGY_CLASSES, LimitError, PreflightError, Session, for_scene
     from gigasplat.jobs.budget import BudgetGuard, BudgetRefused, spent_by

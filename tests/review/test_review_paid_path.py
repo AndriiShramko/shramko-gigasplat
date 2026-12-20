@@ -271,6 +271,31 @@ def test_m1_resume_polls_submitted_operations_before_any_budget_check(tmp_path, 
     assert j.last_by_key()[pending[0]]["state"] == "succeeded"
 
 
+# ---------------------------------------------------------------- m4: one lock file per project
+
+def test_m4_one_process_per_project_and_stale_locks_are_taken_over(tmp_path):
+    import json
+    import platform
+    import subprocess
+    import sys
+
+    splats = reduced_canal(40.0, 2.0)
+    mock = new_mock(splats)
+    lock = tmp_path / "egypt-canal" / "run.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_text(json.dumps({"pid": os.getpid(), "host": platform.node(), "started": 0}), encoding="utf-8")
+    with pytest.raises(pipeline.RunError, match="project locked by pid"):  # a live run holds the project
+        run_scene(hero(), work=tmp_path, mock=mock, splats=splats, until="L0")
+    assert sum(mock.posts_by_task.values()) == 0
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    lock.write_text(json.dumps({"pid": dead.pid, "host": platform.node(), "started": 0}), encoding="utf-8")
+    log = []
+    res = run_scene(hero(), work=tmp_path, mock=mock, splats=splats, until="L0", log=log.append)
+    assert not res.stopped and any("stale lock" in m for m in log)
+    assert not lock.exists()  # released at the end
+
+
 # ---------------------------------------------------------------- R4: non-finite budget
 
 @pytest.mark.parametrize("value", ["nan", "inf"])

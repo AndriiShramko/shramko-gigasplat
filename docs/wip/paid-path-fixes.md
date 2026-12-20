@@ -14,7 +14,7 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
   NEG OK both)
 - [x] m2 `--budget` finite and > 0 (R4 passes, CLI exit 2 for nan/inf/0/-5; NEG OK)
 - [x] m3 4xx on a re-POST: `needs_check`, never resent (new test, NEG OK)
-- [ ] m4 one lock file per project
+- [x] m4 one lock file per project (new test: live pid refused, dead pid taken over; NEG OK)
 - [ ] m5 expired operation: `expired`, charge unknown, run stops
 - [ ] m6 client error text scrubbed of the key
 - [ ] whole suite (default and `-m slow`), STATUS.md line, push
@@ -53,5 +53,9 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
   step's output, as with a failed one; 401/402/403 still stop it. Also the posed input frame (incl. its depth) goes
   into the asset cache, so a resumed L0 does not upload the depth under a new id (not tested separately: the mock
   backend has no asset cache).
+- lead: m4 `run_scene` takes `work/<project>/run.lock` (pid, host, start time; `O_CREAT|O_EXCL`) before reading any
+  state and releases it in `finally`. Stale = same host and the pid is not alive (Windows: OpenProcess +
+  GetExitCodeProcess, never `os.kill`), or an unreadable lock older than 30 s; a lock of another host is never
+  taken over (the message names the file to delete).
 
 ## Cost notes
