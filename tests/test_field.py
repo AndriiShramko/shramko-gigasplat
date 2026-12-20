@@ -100,5 +100,6 @@ def test_estimate_field_only_command():
     assert est["total"]["area_m2"] == pytest.approx(14_020, rel=0.03)  # proxy at 20 splats/m², s = 0.5 m
     assert 12.0 <= est["total"]["gsd_mm_min"] and est["total"]["gsd_mm_max"] <= 16.3 + 1e-9  # tomb tops … water
     assert est["total"]["splats"] == pytest.approx(sum(t["splats"] for t in est["tiers"]))
-    r = CliRunner().invoke(app, ["estimate", str(EGYPT / "drone.yaml")])
-    assert r.exit_code == 2 and "built in S4b" in r.output
+    # the full estimate is built since S4b (tests/test_estimate.py); here only its argument check
+    r = CliRunner().invoke(app, ["estimate", str(EGYPT / "drone.yaml"), "--strategy", "fast"])
+    assert r.exit_code == 1 and "unknown strategy" in r.output

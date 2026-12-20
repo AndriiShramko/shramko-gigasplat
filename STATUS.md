@@ -26,7 +26,7 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
 
 ## In progress
 
-- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S4a done, next S4b slots, chunks, estimate.
+- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S4b done, next S5a client + mock.
 - [x] 2026-12-20 S1 skeleton: package, CLI stubs, `units.py`, `tools/build_api_data.py` → `gigasplat/data/worldlabs_api.json`
       (29 table rows; U1–U16 flagged in its `unverified`), profiles, write-ahead journal, budget, test guards. Python pin
       3.13.3. 70 passed, 1 skipped (live) / 71. NEG OK units, NEG OK build_api_data, NEG OK profiles, NEG OK journal,
@@ -48,6 +48,14 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
       NEG OK candidates. hero-boat canal (20/m², v 0.1, s 0.5, 55,019 samples): L0 keeps 13/39 (1 batch), D 19.41 m,
       0.3 s; L0 visibility 3.1 s, n_levels 4. Finding: at 20/m² and v 0.1 only 254,124 voxels are occupied, so the
       march leaks through mock surfaces (lane file).
+- [x] 2026-12-20 S4b slots, chunks, estimate: `gigasplat/plan/{slots,batching,chunks,relax,estimate,pipeline}.py`,
+      commands `estimate` and `plan`; lead decision: visibility marches on the occupancy dilated over 6 face neighbours
+      (cached per proxy). Whole suite 215 passed, 1 skipped (live) / 216. NEG OK visibility (undilated), NEG OK slots,
+      NEG OK batching, NEG OK chunks, NEG OK relax, NEG OK estimate. `estimate` (anchored-batches, Atlas prices, ≥ =
+      unknown at 40/slot, U2): hero-boat 468 cameras, 56 chunks, 11.7 M splats, ≥ 301,380 credits (≥ $301.38);
+      canal-ride 2,220 / 313 / 89.7 M / ≥ 1,681,100; drone 496 / 75 / 28.8 M / ≥ 397,940. Findings (lane file): the
+      6-dilated grid still leaks 36.5 % of perpendicular rays through a density-20 wall; bank-top normals point down
+      (all L0 centres below the banks), so most bank tops are uncovered.
 
 ## Next
 

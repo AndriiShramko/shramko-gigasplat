@@ -21,8 +21,13 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
   centres kept) (`scripts/mutants/S4a.json`). hero-boat canal (density 20, v 0.1 m, s 0.5 m, 55,019 samples): `plan_l0`
   keeps 13/39 (10 rotations + 3 dolly, 1 batch), D 19.41 m, 0.3 s; L0 visibility (40 cameras, 4 centres) 3.1 s,
   8,278 samples seen, n_levels 4. S4b entry per level: `plan.cover.plan_cover`.
-- [ ] S4b slots, chunks, estimate — in progress: b7f1eb1 (lead: dilated visibility, NEG OK); slots, batching, chunks,
-  relax, pipeline, estimate + CLI `estimate`/`plan` and 4 test files committed; left: test_estimate + snapshots, NEG x5.
+- [x] S4b slots, chunks, estimate — b7f1eb1 (lead: dilated visibility), e91a391, bc35f0b + this commit; 7 test files
+  (slots, batching, chunks, relax, estimate + visibility, cover) 79 passed / 79; whole suite 215 passed, 1 skipped (live)
+  / 216 in 106 s. NEG OK visibility (undilated), slots (3 per chisel target), batching (limit 33), chunks (ignore
+  roi_share), relax (relax finest), estimate (USD = credits/1250) (`scripts/mutants/S4b-dilate.json`, `S4b.json`).
+  `estimate` totals, anchored-batches, Atlas prices (≥ = unknown, 40/slot): hero-boat 468 cameras, 75 requests,
+  56 chunks, 11.7 M splats, ≥ 301,380 credits; canal-ride 2,220 / 388 / 313 / 89.7 M / ≥ 1,681,100; drone 496 / 95 /
+  75 / 28.8 M / ≥ 397,940 (`tests/snapshots/estimate_*.txt`, all three strategies). Planning time 16 / 43 / 13 s.
 - [ ] S5a client + mock
 - [ ] S5b strategies
 - [ ] S6 Blender
@@ -145,6 +150,36 @@ Where the spec was silent; the simplest deterministic option.
   wall z = 10, 105,430 rays): perpendicular plain 81.6 %, 6-dilated 36.5 %, 26-dilated 16.7 %; oblique (0.5, 0.2, 1)
   71.3 %, 26.8 %, 6.1 %. The 6-dilated grid halves the leak but does not close mock walls.
 
+- S4b requests: `body` and `idem_key` stay None in the plan (bodies need uploaded assets; S5b builds them). Ids:
+  generation `L{l}-G{n:04d}`, recon `L{l}-R{n:04d}` (one per chunk, `chunk_id` set), L0 `L0-I0000` images2PosedRGBD,
+  `L0-P0000` compose, `L0-G…` batches, `L0-R0000` recon. Plan-time context = frames accepted before the batch (L0 incl.
+  the posed input, earlier levels, earlier batches of the level), nearest the batch centroid by centre distance, ties
+  by id; missing ones are `render:<batch camera id>` nearest the centroid. Chisel targets carry `depth_ref`/`mask_ref`
+  = `render:<id>`. Long-rollout targets ≤ 128 − 1 − 8 = 119; chisel (128 − 8) // 4 = 30. Morton box = AABB of the
+  proxy samples and the level's camera centres. Long-rollout preflight compares the target aspect with 1280×720.
+- S4b estimate prices: the Atlas table (`prices`), not `mock_prices`, so the table shows what Atlas would cost.
+  Extra column `uncovered` after `samples`. L0 row: samples/area of the whole proxy, GSD = achieved L0 GSD,
+  splats = Σ k·area/G_ach_L0², chunks 1; L0 calls are counted for `synthetic` and `generate` (the mock run makes them),
+  none for `ply` and restyle. Total row: samples/area of L0 (levels overlap), other columns summed; `binding cap` =
+  the cap of the last relax round, `none` without rounds; per level `-`. `generate` without L0: L0 block upper bound
+  (36 rotations + 3 dolly, dolly dealt round-robin) and "levels need L0". UNVERIFIED used = U1 (no scale hint),
+  U2 (any unknown price), U3/U4 (generate strategies), U5/U6/U9 (levels), U10 (render context), U11 (long-rollout).
+- S4b levels without an L0 rig (`ply`, restyle): one level, every sample, G_l = G (spec Restyle rule applied to `ply`).
+  The caps loop relaxes per strategy block and keeps the L0 rig; `plan` uses the scene strategy (restyle: chisel).
+- S4b chunks: the octree root is the grown AABB, not a cube; a split halves every axis whose halves stay ≥ 4·m, so a
+  thin layer (a plane at y = 0) is never cut through its thickness and leaf boxes tile the grown AABB where samples
+  are; children without samples are dropped; leaves numbered depth-first in octant order (x bit lowest).
+  `over_limit` names the limit a minimum-size leaf still breaks. Halving all three axes at once makes leaves far below
+  the threshold (hero-boat L1: 4.1 M splats → 8 chunks of ~0.5 M), so recon runs (5,000 each) dominate the credits.
+- S4b march speed: the dense occupancy gets a Chebyshev distance field (cap 8 voxels); the march evaluates the same
+  points k·v/2 but skips the ones within (D − 1)·v (L∞) of an evaluated point, outside the grid box by the box distance.
+  Tested equal to the plain sparse march (4,000 random rays, plain and 6-dilated). hero-boat L1 73.5 s → 6.4 s.
+- S4b finding (lead decides): bank tops (y = 4 m, 54 % of the canal samples) get normals pointing −Y, because every
+  L0 camera centre is at y = 3 m (input camera (−5, 3, 0)) and §4.2 signs normals towards the nearest L0 centre; their
+  candidates then sit under water and are rejected (hero-boat L1: 458 of 948 rejected "water"; 29,804 bank-top samples,
+  131 coverable). Most of the `uncovered` column is this. Options: input camera above the banks, or sign normals by the
+  L0 camera that sees the sample.
+
 ## Cost notes
 
 - S1 (about 20 replies): most turns went to writing six modules and six tests; one collection error (a module loaded by
@@ -159,3 +194,7 @@ Where the spec was silent; the simplest deterministic option.
 - S4a (about 16 replies): most turns went to reading the spec slices and the signatures of S2/S3 modules (camera, proxy,
   field, scene) before designing; code, 20 tests and 6 negative controls passed on the first run. A short "API of
   earlier stages" block in this lane file (one line per module) would have saved about 3 reads.
+- S4b (about 33 replies): most turns went to the full-scene runtime (73 s per level before the distance-field skip) and
+  to diagnosing the uncovered bank tops; one scratch timing script per scene from the start would have saved ~3 turns.
+  The estimate snapshot test costs 75 s (three scenes planned once each); a smaller "test" density would need its own
+  snapshots, so it was kept.
