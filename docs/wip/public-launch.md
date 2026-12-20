@@ -10,7 +10,14 @@ The lead merges it into `main`; this branch never merges itself.
 - [x] 1. Contributor and agent files: README (SEO/GEO, honest status), NOTICE, CITATION.cff, CHANGELOG.md,
       CONTRIBUTING.md (DCO), CONTRIBUTORS.md, AGENTS.md, AGENT_SETUP.md, llms.txt, SECURITY.md,
       docs/warnings.md, .github issue forms, PR template, CODEOWNERS, author photo.
-- [ ] 2. Public-surface checklist 1–9 and `gh_precheck.py`, then push the branch.
+- [x] 2. Public-surface checklist 1–9 and `gh_precheck.py`, then push the branch.
+      `gh_precheck.py`: 12 findings read, all false positives (the words token, password, secret in rules text;
+      the author photo, 12.8 KB, same SHA-256 as in shramko-sog-lod-converter). Checklist: 1 (no downloads),
+      2 (no ports, scene files are data), 3 (no binaries), 4 (no CI yet), 6 (no site or form), 7, 8, 9 OK.
+      **5 not OK: `main` has no branch protection** (checked 2026-12-20). shramko-million-moves has: 1 review by
+      a code owner, no force-push, no deletion, admins exempt. Not changed here: a security setting is the
+      lead's call; one `PUT /repos/AndriiShramko/shramko-gigasplat/branches/main/protection` mirrors it.
+      Also removed: a private planning line from `docs/research/03-*.ru.md` (it stays in `main` history).
 - [ ] 3. Repo settings over the API: `level:` labels, topics, description.
 - [ ] 4. First issues (at most 12, one per minute, different texts) and a "Start here" issue.
 
