@@ -5,8 +5,8 @@ then the stage you continue. Update this file in the same commit as your step.
 
 ## Now
 
-Phase 0 done (research and design). Phase 1 (offline prototype) is specified in `docs/build-spec.md` and
-starts as a separate build session on its own branch.
+Phase 0 done (research and design). Phase 1 (offline prototype) is specified in `docs/build-spec.md` v0.2 and is
+built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5b, S6, S7, S8, S9).
 
 ## Done
 
@@ -21,14 +21,16 @@ starts as a separate build session on its own branch.
       (`worldlabs_api_facts.json`, `01-*.ru.md`), open source / Blender / formats (`02-*.ru.md`),
       competitors and prices (`03-*.ru.md`).
 - [x] 2026-12-20 Build spec v0.1 for a one-pass implementation (`docs/build-spec.md`).
+- [x] 2026-12-20 Build spec v0.2 after clean read: 4 blockers and 42 majors resolved
+      (`docs/wip/spec-v02-resolution.md`), decisions D18–D24, Atlas OpenAPI mapping and UNVERIFIED list U1–U16.
 
 ## In progress
 
-- [~] Clean read of the build spec by an independent agent; fixes before the build starts.
+- [~] Phase 1 build (branch build-v01).
 
 ## Next
 
-- [ ] Phase 1 build session: stages S1–S9 of `docs/build-spec.md`, all tests green offline, no paid calls.
+- [ ] Phase 1 build: stages S1–S9 of `docs/build-spec.md` §10, all tests green offline, no paid calls.
 - [ ] Live experiments, run by the lead with the maintainer's paid credits, each with a hard credit cap:
       - E0 health + auth (free);
       - E1 Egypt image → L0 draft world, then one focus point (boat inscription) with each generation strategy
@@ -41,3 +43,7 @@ starts as a separate build session on its own branch.
 ## Blockers
 
 None for Phase 1. Live experiments E1–E3 need a World Labs key with paid credits (decision D11).
+
+## Cost notes
+
+- 2026-12-20 spec v0.2: most turns went to fitting the spec under ~450 lines (stage block rewritten as a table, rows merged); writing the stage list as a table from the start and a compact OpenAPI field dump script kept in `tools/` would have saved about 5 turns.
