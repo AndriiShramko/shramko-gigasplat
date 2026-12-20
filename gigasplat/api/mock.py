@@ -7,7 +7,9 @@ response schema too (a mock bug raises). API routes need the key header; the upl
 (``https://mock.invalid/...``, same transport) refuse it.
 
 Behaviour: ``images2PosedRGBD`` → the synthetic input camera (at ``targetResolution``) and a numpy depth render;
-``atlasComposePrompt`` → ``enhancedPrompt = "mock:<sha8 of the body>"``; ``atlasGenerate``/``atlasChisel`` → JPEG
+Outputs depend on the body with every ``assetId`` replaced by the sha256 of its bytes (``content``), never on asset ids,
+so a resumed run that re-uploads its frames under new ids gets the same outputs.
+``atlasComposePrompt`` → ``enhancedPrompt = "mock:<sha8 of the content>"``; ``atlasGenerate``/``atlasChisel`` → JPEG
 and (``returnDepth``) EXR renders of the scene splats at the target cameras, rendered at 1/``render_downscale``
 of the size and repeated up; ``posedImages2Splats`` → SPZ v2 of ``splats_per_run`` splats drawn from the scene inside
 the ROI (whole scene without one), under ``refinedSplats["<count>"]`` or ``draftSplat`` (``refine: false``).
@@ -220,6 +222,16 @@ class MockAtlas:
 
     # ---- assets and files ----
 
+    def content(self, node):
+        """``node`` with every known ``assetId`` replaced by ``sha256:<hash of the asset's bytes>``."""
+        if isinstance(node, dict):
+            return {k: ("sha256:" + hashlib.sha256(self.assets[v]["data"] or b"").hexdigest()
+                        if k == "assetId" and isinstance(v, str) and v in self.assets else self.content(v))
+                    for k, v in node.items()}
+        if isinstance(node, list):
+            return [self.content(v) for v in node]
+        return node
+
     def _new_id(self, kind: str) -> str:
         return f"{kind}_{next(self._ids):06d}"
 
@@ -391,7 +403,7 @@ class MockAtlas:
         return {"frames": frames}
 
     def _do_atlasComposePrompt(self, body: dict) -> dict:
-        return {"enhancedPrompt": f"mock:{_sha(body)[:8]}",
+        return {"enhancedPrompt": f"mock:{_sha(self.content(body))[:8]}",
                 "frames": [{"caption": json.dumps({"frame": i})} for i in range(len(body["frames"]))]}
 
     def _do_atlasGenerate(self, body: dict) -> dict:
@@ -411,7 +423,7 @@ class MockAtlas:
         inside = np.ones(len(s.pos), bool) if not boxes else np.any(
             [convert.roi_contains(b, s.pos) for b in boxes], axis=0)
         idx = np.nonzero(inside)[0]
-        rng = np.random.default_rng(int(_sha(body)[:8], 16))
+        rng = np.random.default_rng(int(_sha(self.content(body))[:8], 16))
         count = self.splats_per_run if idx.size else 0
         sel = rng.choice(idx, size=count, replace=count > idx.size) if count else idx
         aid = self.add_asset(spz.encode(s.take(np.sort(sel))), "application/octet-stream", "splats.spz")

@@ -4,6 +4,7 @@ POST; two scenes of one project with the same input and L0 rig share one L0 (one
 
 Default run: the hero-boat on the reduced canal (x < 40 m) with the inscription at 20 mm (one level, ~3 s);
 ``-m slow``: the full hero-boat at density 2 (spec §10 S7)."""
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -113,6 +114,54 @@ def test_one_l0_per_input_image(runs, tmp_path):
     assert res.stopped is None and res.state["l0_hash"] == runs["a"].state["l0_hash"] and res.master_splats > 0
     assert sum(mock.posts_by_task.values()) == 0
     assert [p.name for p in (runs["work"] / "egypt-canal" / "L0").iterdir()] == [runs["a"].state["l0_hash"]]
+
+
+class ProcessKilled(BaseException):
+    """The client process dies: not an ``Exception``, so no retry or error handler of the run catches it."""
+
+
+class KillingMock(MockAtlas):
+    """The server lives on (as the real one does); the client dies while waiting on the ``kill_at``-th accepted
+    task operation (accepted and journaled ``submitted``, not finished)."""
+
+    def __init__(self, *args, kill_at: int, **kw):
+        super().__init__(*args, **kw)
+        self.kill_at = kill_at
+
+    def handle(self, request):
+        if self.kill_at and request.url.path.endswith(":wait") and sum(self.posts_by_task.values()) >= self.kill_at:
+            self.kill_at = 0
+            raise ProcessKilled(request.url.path)
+        return super().handle(request)
+
+
+def tile_hashes(workdir):
+    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((workdir / "master" / "tiles").iterdir())}
+
+
+def test_resume_half_done_level_after_kill(runs, tmp_path):
+    """Lead (S7b 2): the run dies inside level 1 with one operation submitted; a fresh run (new client, session and
+    journal objects, state read from disk) POSTs every idempotency key once, waits on the submitted operation instead
+    of re-sending it, and writes the master of the uninterrupted run (same splat count, same tile bytes)."""
+    lines = Journal(runs["work"] / "egypt-canal" / "journal.jsonl").last_by_key().values()
+    levels = [x["level"] for x in lines if x["scene"] == "hero-boat"]
+    n_l0 = levels.count(0)
+    assert levels.count(1) >= 2, levels  # level 1 has a second request to die in (x40: generate, then chunk recon)
+    mock = KillingMock(runs["splats"], splats_per_run=PER_RUN, render_downscale=DOWNSCALE, kill_at=n_l0 + 2)
+    with pytest.raises(ProcessKilled):
+        run_scene(hero(gsd=runs["gsd"]), work=tmp_path, mock=mock, splats=runs["splats"])
+    journal = Journal(tmp_path / "egypt-canal" / "journal.jsonl")
+    open_ops = [x for x in journal.last_by_key().values() if x["state"] != "succeeded"]
+    assert [(x["state"], x["level"]) for x in open_ops] == [("submitted", 1)]
+    seen = len(mock.requests)
+    res = run_scene(hero(gsd=runs["gsd"]), work=tmp_path, mock=mock, splats=runs["splats"])
+    assert res.stopped is None and set(res.state["levels"].values()) == {"merged"}
+    assert set(mock.posts_by_key.values()) == {1}  # no idempotency key POSTed twice
+    path = f"/operations/{open_ops[0]['op_id']}:wait"
+    assert any(r["path"].endswith(path) for r in mock.requests[seen:])
+    assert {x["state"] for x in journal.last_by_key().values()} == {"succeeded"}
+    assert res.master_splats == runs["a"].master_splats
+    assert tile_hashes(res.workdir) == tile_hashes(runs["a"].workdir)
 
 
 def test_budget_zero_refused_at_first_task(runs, tmp_path):

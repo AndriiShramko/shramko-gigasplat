@@ -95,7 +95,11 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
     Snapshots refreshed: hero-boat full 324 → 325 cameras, ≥ 88,860 → ≥ 88,900 credits; canal-ride full 1,902 →
     1,916 cameras, 164 → 160 requests, 100 → 95 chunks, ≥ 598,540 → ≥ 574,540; drone unchanged; x40 hero-boat and
     canal-ride refreshed.
-  - [ ] 2 resume of a half-done level in a new process
+  - [x] 2 resume of a half-done level in a new process: `test_resume_half_done_level_after_kill` (x40 hero-boat:
+    the client dies waiting on level 1's chunk recon after its generate request finished; the fresh run skips the
+    generate (frames on disk), waits on the submitted operation, POSTs no key twice, master splat count and tile
+    bytes equal to the uninterrupted run); mock outputs now follow asset bytes, not asset ids (`MockAtlas.content`);
+    `test_pipeline_mock.py` + `test_mock.py` 12 passed; NEG OK (no journal lookup on resume: 1 failed).
   - [ ] 3 default test time ≤ 45 s
   - [ ] 4 RAD export through Spark build-lod
 - [ ] S8 MCP + docs
@@ -410,6 +414,11 @@ Where the spec was silent; the simplest deterministic option.
   applied, rounded to 1 µm) (`plan.pipeline.l0_voxel_m`); the level proxy keeps `v` of the finest GSD. The key
   (`pipeline.l0_key`) = input bytes, rig, prompt, l0.quality, metres_per_unit, extent_m: never the finest GSD or the
   level count. The Egypt canal (200 m, and the x < 40 m cut) gets v_L0 0.25 m for every scene.
+- lead (S7b 2): a process death is a `BaseException` raised by the mock while the client waits on the
+  (n_L0 + 2)-th accepted task (`tests/test_pipeline_mock.py::KillingMock`); the second run is a new `run_scene` call
+  against the same mock instance, because the server outlives the client: every client object (client, session,
+  journal, frames) is rebuilt from disk. The mock seeds recon samples and the composed prompt from the body with
+  asset ids replaced by the sha256 of the asset bytes, as a server would see content: re-uploaded frames get new ids.
 
 ## Cost notes
 

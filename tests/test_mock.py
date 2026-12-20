@@ -76,7 +76,10 @@ def test_same_key_same_operation_and_polls(mock, http):
     first = http.post(f"/operations/{three['id']}:wait", json={"timeoutSecs": 30}).json()
     second = http.get(f"/operations/{three['id']}").json()
     assert not first["done"] and second["done"] and second["error"] is None
-    sha8 = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:8]
+    content = {"frames": [{"imageAsset": {"assetId": "sha256:" + hashlib.sha256(mock.assets[a]["data"]).hexdigest()}}],
+               "prompt": "canal"}  # outputs follow the asset bytes, not the asset id
+    assert mock.content(body) == content
+    sha8 = hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:8]
     assert second["response"]["enhancedPrompt"] == f"mock:{sha8}"
     listed = http.get("/operations", params={"pageSize": 1}).json()["operations"]
     assert len(listed) == 1
