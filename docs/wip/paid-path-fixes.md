@@ -13,7 +13,7 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
 - [x] m1 poll submitted operations before any budget check; refused re-POST keeps its credits (R3 + new poll test,
   NEG OK both)
 - [x] m2 `--budget` finite and > 0 (R4 passes, CLI exit 2 for nan/inf/0/-5; NEG OK)
-- [ ] m3 4xx on a re-POST: `needs_check`, never resent
+- [x] m3 4xx on a re-POST: `needs_check`, never resent (new test, NEG OK)
 - [ ] m4 one lock file per project
 - [ ] m5 expired operation: `expired`, charge unknown, run stops
 - [ ] m6 client error text scrubbed of the key
@@ -48,5 +48,10 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
 - lead: m2 `--budget` must be a finite number > 0 for every backend: CLI exit 2, `run_scene` RunError,
   `default_budget` ValueError. This contradicts D20's "`--budget 0` refuses the first task": 0 is now refused before
   any task (still 0 POSTs); tests and the spec example use `--budget 1` for "refused at the first task POST".
+- lead: m3 any 4xx answer to a re-POST (a `submitting` key sent again) writes `needs_check` (op id of the step kept if
+  any line had one), counted as spent, never resent (not even `--retry-failed`). Choice: the run goes on without that
+  step's output, as with a failed one; 401/402/403 still stop it. Also the posed input frame (incl. its depth) goes
+  into the asset cache, so a resumed L0 does not upload the depth under a new id (not tested separately: the mock
+  backend has no asset cache).
 
 ## Cost notes

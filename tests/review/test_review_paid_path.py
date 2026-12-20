@@ -222,6 +222,27 @@ def test_r3_refused_repost_keeps_its_credits_counted(tmp_path):
     assert spent_credits(j.last_by_key().values()) == 100.0
 
 
+def test_m3_4xx_on_a_repost_needs_check_and_is_never_resent(tmp_path):
+    from gigasplat.jobs.journal import PostRejected
+
+    j = Journal(tmp_path / "journal.jsonl")
+    req = TaskRequest(project="p", scene="s", level=0, request_id="L0-G0000", task="atlasGenerate", body={"x": 1},
+                      credits_est=100.0, price_known=False, profile="main", backend="atlas")
+    j.append(state="submitting", **req.line_fields(req.key))  # crash after the write-ahead line: POST may be charged
+    posts = []
+
+    def conflict(key):
+        posts.append(key)
+        raise PostRejected("409")  # same key, other raw body (asset ids): Atlas refuses the re-POST
+
+    guard = BudgetGuard.for_backend("atlas", 1e6)
+    line = execute(j, req, post=conflict, wait=lambda o: None, guard=guard)
+    assert line["state"] == "needs_check" and line["error_code"] == "409" and posts == [req.key]
+    assert spent_credits(j.last_by_key().values()) == 100.0
+    line = execute(j, req, post=conflict, wait=lambda o: None, guard=guard, retry_failed=True)
+    assert line["state"] == "needs_check" and posts == [req.key]  # never resent, not even with --retry-failed
+
+
 def test_m1_resume_polls_submitted_operations_before_any_budget_check(tmp_path, monkeypatch):
     """Scene A dies while its first L1 request is in flight (journal: submitted); scene B of the same project is then
     refused by the budget at its first POST. The run must have polled A's operation first."""

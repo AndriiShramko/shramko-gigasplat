@@ -283,6 +283,7 @@ def run_l0(session, scene, prep, splats, l0reqs, project_dir: Path, log) -> tupl
     (d / "input.png").write_bytes(img)
     write_json(d / "state.json", {"state": "running", "l0_hash": h, "backend": backend, "profile": profile})
     inp = session.pose_input(d / "input.png")
+    cache_frames(session, [inp])  # the input depth too: a resumed run re-uses its asset id (review m3)
     cams[INPUT_FRAME] = inp.camera
     session.compose(inp.image_asset, scene.prompt)
     strat = AnchoredBatches()

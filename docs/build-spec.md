@@ -265,7 +265,8 @@ YAML `backend: atlas` is a validation error; MCP `run` refuses `atlas` [B1, F1, 
   and profile name since S10, review B1: mock work never satisfies a paid run), canonical = `json.dumps(sort_keys=True,
   separators=(",", ":"), ensure_ascii=False)` after replacing every `assetId` value with `sha256:<file hash>`. States:
   planned → **submitting (fsynced before the POST)** → submitted (op_id, fsynced after 201) → succeeded | failed;
-  refused. Header `Idempotency-Key: <idem_key>`. Resume, by the last state per logical step (S10, review M1: step =
+  refused; needs_check (S10: a 4xx answer to a re-POST, charge unknown, counted as spent, never resent by any flag).
+  Header `Idempotency-Key: <idem_key>`. Resume, by the last state per logical step (S10, review M1: step =
   `L0@<l0_hash>` or `<scene>@<scene_hash>` + level + request id, backend, profile; a submitting, submitted or
   succeeded step is frozen and never POSTed again, even when its body would now differ: "frozen: body changed, not
   resent"): succeeded → reuse outputs;

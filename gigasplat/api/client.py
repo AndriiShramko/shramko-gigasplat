@@ -278,7 +278,7 @@ class AtlasClient:
 
         with profile_lock(self.profile):
             line = J.execute(journal, req, post=post, wait=wait, guard=guard, retry_failed=retry_failed)
-        if line["state"] == "failed" and line.get("error_code") in STOP_CODES:
+        if line["state"] in ("failed", "needs_check") and line.get("error_code") in STOP_CODES:
             raise RunStopped(line)
         op = ops.get(line.get("op_id") or "")
         if op is None and line["state"] == "succeeded":

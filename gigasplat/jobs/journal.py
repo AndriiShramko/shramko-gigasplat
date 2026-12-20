@@ -24,7 +24,7 @@ from typing import Any, Callable
 
 from gigasplat.jobs.budget import BudgetGuard, BudgetRefused
 
-STATES = ("planned", "submitting", "submitted", "succeeded", "failed", "refused")
+STATES = ("planned", "submitting", "submitted", "succeeded", "failed", "refused", "needs_check")
 FIELDS = ("ts", "project", "scene", "level", "request_id", "step", "idem_key", "task", "request_sha256", "state",
           "op_id", "credits_est", "price_known", "credits_actual", "profile", "backend", "error_code")
 FROZEN_MESSAGE = "frozen: body changed, not resent"
@@ -116,6 +116,7 @@ class Action(enum.Enum):
     REUSE = "reuse"          # succeeded: reuse outputs
     SKIP_FAILED = "skip"     # failed, no --retry-failed
     RETRY = "retry"          # failed + --retry-failed: new key, new budget check
+    HOLD = "hold"            # needs_check: charge unknown, never sent again by any flag (review m3)
 
 
 def resume_action(last: dict | None, retry_failed: bool = False) -> Action:
@@ -130,6 +131,8 @@ def resume_action(last: dict | None, retry_failed: bool = False) -> Action:
         return Action.REUSE
     if state == "failed":
         return Action.RETRY if retry_failed else Action.SKIP_FAILED
+    if state == "needs_check":
+        return Action.HOLD
     raise ValueError(f"bad journal state {state!r}")
 
 
@@ -223,6 +226,9 @@ def execute(journal: Journal, req: TaskRequest, *, post: Callable[[str], str],
                       price_known=line["price_known"])
         if action is Action.REPOST:
             return line  # the first body is not stored: its key is never sent with another body
+    if action is Action.HOLD:
+        notice(f"{req.request_id}: needs check (charge unknown, op {line.get('op_id') or '-'}), not resent")
+        return line
     if action in (Action.REUSE, Action.SKIP_FAILED):
         return line
     if action is Action.WAIT:
@@ -247,6 +253,11 @@ def execute(journal: Journal, req: TaskRequest, *, post: Callable[[str], str],
         try:
             op_id = post(key)
         except PostRejected as exc:
+            if action is Action.REPOST:  # review m3: the first POST of this key may have run and been charged
+                op = next((ln["op_id"] for ln in reversed(hist) if ln.get("op_id")), None)
+                notice(f"{req.request_id}: re-POST answered {exc.error_code}; journal: needs_check (charge unknown), "
+                       "never resent")
+                return journal.append(state="needs_check", op_id=op, error_code=exc.error_code, **fields)
             return journal.append(state="failed", error_code=exc.error_code, **fields)
         journal.append(state="submitted", op_id=op_id, **fields)
     error_code = wait(op_id)
