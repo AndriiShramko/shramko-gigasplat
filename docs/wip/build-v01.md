@@ -346,6 +346,41 @@ Where the spec was silent; the simplest deterministic option.
   = +2.0 % median (p5 1.5 %, p95 8.5 %); on the σ 4 mm test plane they agree within 0.01 m. Blender is the better
   depth for chisel targets at mock density; the oracle stays the test reference.
 
+- S7 driver `gigasplat/pipeline.py` `run_scene(scene, work, backend, profile, budget, strategy, until, retry_failed,
+  mock=None, splats=None)`: plans first (prepare + caps loop, writes `plan/` like `plan`), then L0, then each level
+  (requests in plan order → chunk recon → merge). Frames keep the S5b layout (`frames/rgb/<id>.jpg`,
+  `frames/depth/<id>.exr`, not the spec tree's `frames/<id>.jpg`, `depth/<id>.exr`: `depth/` is the `depth` command's
+  output) plus `frames.json`; chunk SPZ moved to `chunks/<chunk_id>.spz`; `master/{tiles/,manifest.json,stats.json}`.
+- S7 resume: a `merged` level is skipped, a request whose targets are all in `frames.json` is skipped, a chunk SPZ on
+  disk is not rebuilt; the rest goes through the journal. A finished work dir makes no call (second run: 0 requests,
+  0.01 s). Frames read back are re-uploaded: on atlas a cache hit (accepted assets are put into `assets.jsonl` at
+  acceptance), on the mock a fresh upload (no `assets.jsonl` for the mock: its asset ids die with the process).
+- S7 binding: `state.json` `scene_hash` = sha256(scene model JSON + "\n" + effective strategy)[:16]; another scene
+  hash, profile or backend → refused (exit 1), never a silent replan.
+- S7 L0: `l0_hash` = sha256(input bytes + "\n" + canonical {plan: `L0Plan.canonical()`, prompt, l0.quality})[:16]
+  (prompt and quality change the L0 bodies). The rig depends on the voxel size (finest GSD): hero-boat (2 mm) and
+  canal-ride (5 mm) do not share an L0. A synthetic L0 without `inputs.image` uploads the PNG of the 1/8 numpy render
+  of the canal at the input camera. L0 journal lines carry the scene that ran them (charged to its `caps.max_credits`);
+  the posed camera from images2PosedRGBD replaces the planned input camera in the context.
+- S7 `l0.source generate` is refused by `run` (exit 1): planning the L0 rig on the API's posed input depth needs
+  `prepare` to take that camera; left for after E1. `ply` / `inputs.scan`: no compose (no image), prompt = scene prompt.
+- S7 merge: ownership half-open `[lo, hi)` (a splat on a shared face goes to one chunk); L0 box = AABB of the L0 splats,
+  upper faces one ulp up; ramp distance = Chebyshev distance to the core (exactly m on every box face; Euclidean
+  exceeds m in the corners); finer = every chunk of a higher level whose box intersects; the master is rebuilt from
+  all chunk inputs after each level (a finer level changes coarse tiles); a chunk with nothing kept writes no tile;
+  tile bbox = bbox of the kept splats.
+- S7 manifest: JSON schema in `merge/manifest.py` (2020-12, no extra keys), frames `atlas-yup` / `blender-zup`,
+  `scale_unverified` = no factor and no points; `local` outputs "local reconstruction: no World Labs output"; atlas
+  without tier free|paid → error.
+- S7 export: `<workdir>/export/<scene>[.<frame>].{spz,sog,rad}`; SOG and RAD read a streamed merged PLY
+  `<scene>.<frame>.ply`; `--frame blender` rotates positions and quaternions, refused for `sh_degree > 0` (SH rotation
+  not built); missing tool → exit 3 "skipped"; Spark `build-lod`'s command line UNVERIFIED (not installed here).
+- S7 ledger (`jobs/ledger.py`): last line per key (a key's history is not new spend), by profile, task, state.
+- S7 preview: master tiles go into a `master` collection (hidden in the thumbnails like L0); `preview.json` adds
+  `master_tiles`, `master_splats`, `master_points`. `depth --level ≥ 2` reads the tiles (S6 code), now tested.
+- S7 tests: the default run uses the hero-boat on the reduced canal (x < 40 m) at density 2 with the inscription at
+  20 mm (one level), `splats_per_run` 3000, mock frames at 1/16 (~4 s); the full hero-boat at density 2 is `-m slow`.
+
 ## Cost notes
 
 - S1 (about 20 replies): most turns went to writing six modules and six tests; one collection error (a module loaded by
