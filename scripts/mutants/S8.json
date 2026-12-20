@@ -1,0 +1,9 @@
+[
+ {
+  "file": "gigasplat/mcp_server.py",
+  "test": "tests/test_mcp.py",
+  "kind": "S8: MCP run accepts atlas",
+  "old": "    if backend is not None and backend not in MCP_BACKENDS:",
+  "new": "    if backend is not None and backend not in (*MCP_BACKENDS, \"atlas\"):"
+ }
+]

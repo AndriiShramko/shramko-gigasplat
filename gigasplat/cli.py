@@ -274,8 +274,11 @@ def doctor(profile: Optional[str] = typer.Option(None, help="Profile for the aut
 
 @app.command()
 def mcp() -> None:
-    """Start the stdio MCP server."""
-    _not_built("mcp", "S8")
+    """Start the stdio MCP server (tools: estimate, plan, run on mock/local, status, journal, preview, depth,
+    export)."""
+    from gigasplat.mcp_server import main as serve
+
+    serve()
 
 
 def main() -> None:

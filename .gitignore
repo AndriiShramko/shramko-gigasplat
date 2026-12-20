@@ -11,3 +11,4 @@ __pycache__/
 .env
 profiles.local.*
 node_modules/
+*.egg-info/
