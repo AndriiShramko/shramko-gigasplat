@@ -10,7 +10,7 @@ from gigasplat.geometry.proxy import build_proxy
 from gigasplat.geometry.splats import Splats
 from gigasplat.plan import visibility
 from gigasplat.examples.synthetic_canal import make_canal
-from gigasplat.plan.visibility import Occupancy, segment_blocked, visibility_occupancy, visible_pairs
+from gigasplat.plan.visibility import Occupancy, first_hit, segment_blocked, visibility_occupancy, visible_pairs
 
 V = 0.1
 W, H, HFOV = 1280, 720, 60.0
@@ -110,6 +110,14 @@ def test_dense_and_sparse_lookup_agree(monkeypatch):
     np.testing.assert_array_equal(dense1.at(pts), sparse1.at(pts))
     np.testing.assert_array_equal(dense6.at(pts), sparse6.at(pts))
     assert dense6.grid.sum() < dense1.grid.sum() and np.all(dense6.at(pts) <= dense1.at(pts))
+    # the dense march skips empty space by the distance field; it must hit exactly where the plain sparse march does
+    start = rng.uniform(-8.0, 8.0, (4000, 3))
+    d = rng.normal(size=(4000, 3))
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    for a, b in ((dense, sparse), (dense6, sparse6)):
+        ka, kb = first_hit(a, start, d, 400, V / 2), first_hit(b, start, d, 400, V / 2)
+        np.testing.assert_array_equal(ka, kb)
+        assert (ka >= 0).sum() > 500 and (ka < 0).sum() > 500
     # dilated = within one voxel: a point 0.15 above the floor is out, 0.05 + 0.1 inside the dilated set
     assert not dense.at([[0.0, 0.15, 0.0]])[0] and dense1.at([[0.0, 0.15, 0.0]])[0]
     assert not dense1.at([[0.0, 0.25, -4.0]])[0]

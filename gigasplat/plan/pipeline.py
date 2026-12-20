@@ -171,8 +171,10 @@ def l0_requests(prep: Prepared, backend: str = "atlas") -> list[Request]:
         from gigasplat.plan.batching import split_even
         n_rot, n_dolly = len(YAWS_DEG) * len(PITCHES_DEG), len(DOLLY_STEPS)
         groups = split_even(n_rot, ROTATIONS_PER_BATCH)
-        batches = [([f"L0-{i + 1:05d}" for i in g] + [f"L0-{n_rot + 1 + b % n_dolly:05d}"],
-                    [INPUT_FRAME] + ([] if b == 0 else ["L0-batch1"] * 10)) for b, g in enumerate(groups)]
+        batches = [([f"L0-{i + 1:05d}" for i in g]
+                    + [f"L0-{n_rot + 1 + j:05d}" for j in range(n_dolly) if j % len(groups) == b % n_dolly],
+                    [INPUT_FRAME] + ([] if b == 0 else [f"L0-{i + 1:05d}" for i in groups[0]][:10]))
+                   for b, g in enumerate(groups)]
         frames = [INPUT_FRAME] + [f"L0-{i:05d}" for i in range(1, n_rot + n_dolly + 1)]
     for b, (targets, context) in enumerate(batches):
         out.append(price_request(Request(f"L0-G{b:04d}", "atlasGenerate", 0, targets=[{"camera_id": i} for i in targets],

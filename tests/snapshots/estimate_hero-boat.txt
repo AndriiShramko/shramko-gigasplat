@@ -1,0 +1,34 @@
+Estimate: hero-boat (project egypt-canal, preset hero-object, mode enhance, L0 synthetic, Atlas prices)
+voxel 0.100 m, sample spacing 0.500 m, k 0.25 splats/px^2, splats_per_run 2,000,000, roi_share 0.5, caps max_splats None max_credits None
+
+Strategy anchored-batches
+level  samples  uncovered   area m2  GSD mm min-max  cameras  requests  slots  chunks      splats  cloud ceiling    credits       USD  binding cap
+   L0   55,019          -  13,754.8     5.39-177.75       13         4     16       1   2,677,650      2,000,000    ≥ 1,140    ≥ 1.14            -
+    1   52,116     30,187  13,029.0      4.91-88.88      221        34    298      27   4,126,781     54,000,000  ≥ 146,920  ≥ 146.92            -
+    2   26,190     12,423   6,547.5      3.03-50.00      182        29    248      23   3,425,543     46,000,000  ≥ 124,920  ≥ 124.92            -
+    3      451          2     112.8       2.09-7.65       47         6     69       4   1,409,609      8,000,000   ≥ 22,760   ≥ 22.76            -
+    4       13          0       3.2       2.39-3.25        5         2     16       1     101,854      2,000,000    ≥ 5,640    ≥ 5.64            -
+total   55,019     42,612  13,754.8      2.09-88.88      468        75    647      56  11,741,438    112,000,000  ≥ 301,380  ≥ 301.38         none
+Relaxations: none
+
+Strategy long-rollout
+level  samples  uncovered   area m2  GSD mm min-max  cameras  requests  slots  chunks      splats  cloud ceiling    credits       USD  binding cap
+   L0   55,019          -  13,754.8     5.39-177.75       13         4     16       1   2,677,650      2,000,000    ≥ 1,140    ≥ 1.14            -
+    1   52,116     30,187  13,029.0      4.91-88.88      221        29    239      27   4,126,781     54,000,000  ≥ 144,560  ≥ 144.56            -
+    2   26,190     12,423   6,547.5      3.03-50.00      182        25    200      23   3,425,543     46,000,000  ≥ 123,000  ≥ 123.00            -
+    3      451          2     112.8       2.09-7.65       47         5     56       4   1,409,609      8,000,000   ≥ 22,240   ≥ 22.24            -
+    4       13          0       3.2       2.39-3.25        5         2     14       1     101,854      2,000,000    ≥ 5,560    ≥ 5.56            -
+total   55,019     42,612  13,754.8      2.09-88.88      468        65    525      56  11,741,438    112,000,000  ≥ 296,500  ≥ 296.50         none
+Relaxations: none
+
+Strategy chisel-depth
+level  samples  uncovered   area m2  GSD mm min-max  cameras  requests  slots  chunks      splats  cloud ceiling    credits       USD  binding cap
+   L0   55,019          -  13,754.8     5.39-177.75       13         4     16       1   2,677,650      2,000,000    ≥ 1,140    ≥ 1.14            -
+    1   52,116     30,187  13,029.0      4.91-88.88      221        35    948      27   4,126,781     54,000,000  ≥ 172,920  ≥ 172.92            -
+    2   26,190     12,423   6,547.5      3.03-50.00      182        30    784      23   3,425,543     46,000,000  ≥ 146,360  ≥ 146.36            -
+    3      451          2     112.8       2.09-7.65       47         6    204       4   1,409,609      8,000,000   ≥ 28,160   ≥ 28.16            -
+    4       13          0       3.2       2.39-3.25        5         2     28       1     101,854      2,000,000    ≥ 6,120    ≥ 6.12            -
+total   55,019     42,612  13,754.8      2.09-88.88      468        77  1,980      56  11,741,438    112,000,000  ≥ 354,700  ≥ 354.70         none
+Relaxations: none
+≥ = unknown price (U2): 40 credits per slot (atlasGenerate first frame, highest known generation price per view)
+UNVERIFIED used: U1 images2PosedRGBD output is metric (default scale_hint.factor 1.0); U2 API prices of atlasGenerate with depth, atlasChisel, images2PosedRGBD, atlasComposePrompt; enhancePrompt false bills nothing extra (default 40 x slots, printed >=); U3 atlasGenerate press price 40 + 8 (known, low-medium); U4 atlasGenerate slot formula targets + context; U5 roi_share 0.5 and whether ROI densifies the box; U6 k splats per px^2 = 0.25; U9 Refined output splat count ~2,000,000; U11 long-rollout automatic depth step beyond 32 targets; long_rollout_max_views 128
