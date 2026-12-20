@@ -118,6 +118,7 @@ class Session:
     previous: object = None  # Splats of level l−1 (render context, chisel depth, depth fallback)
     render_downscale: int = 1
     retry_failed: bool = False
+    step_scope: str | None = None  # journal step scope: ``L0@<l0_hash>`` or ``<scene>@<scene_hash>`` (review M1)
     frames: FrameStore = field(default_factory=FrameStore)
     renders: dict = field(default_factory=dict)  # camera id -> Frame rendered from ``previous``
     centroid: tuple | None = None  # images2PosedRGBD centroidWorld
@@ -135,7 +136,8 @@ class Session:
         req = TaskRequest(project=self.project, scene=self.scene, level=level, request_id=request_id, task=task,
                           body=body, credits_est=priced.credits_est, price_known=priced.price_known,
                           profile=self.client.profile, backend=self.client.backend,
-                          asset_hashes=dict(self.client.asset_hashes))
+                          asset_hashes=dict(self.client.asset_hashes),
+                          step=f"{self.step_scope or self.scene}/L{level}/{request_id}")
         return self.client.run_task(self.journal, req, self.guard, retry_failed=self.retry_failed)
 
     def upload(self, path) -> str:

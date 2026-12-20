@@ -30,7 +30,7 @@ from this spec, this spec and D18+ win.
 ```
 gigasplat estimate examples/egypt-canal/hero-boat.yaml               # free; table per level
 gigasplat run examples/egypt-canal/hero-boat.yaml --backend mock     # mock budget default 10^9 mock credits
-gigasplat run examples/egypt-canal/hero-boat.yaml --backend mock --budget 0   # refused at the first task POST
+gigasplat run examples/egypt-canal/hero-boat.yaml --backend mock --budget 1   # refused at the first task POST (S10: --budget must be finite and > 0, 0 = exit 2)
 gigasplat preview work/egypt-canal/hero-boat                          # preview.blend: L0, cameras, GSD heat map
 gigasplat mcp                                                         # stdio MCP server, same commands
 python -X utf8 -m pytest -q                                           # green, offline
@@ -50,7 +50,7 @@ Merge stats, UNVERIFIED used, Licence.
 
 ## 2. Pipeline on Atlas (Appendix C has every body)
 
-**L0, a project artifact** (D21) [F4, A14, F5]. `l0_hash = sha256(input bytes + canonical L0 plan)[:16]`; scenes of one
+**L0, a project artifact** (D21) [F4, A14, F5]. `l0_hash = sha256(input bytes + canonical L0 plan + backend + profile)[:16]`; scenes of one
 project with the same input reuse it; journal keys make a second payment impossible.
 1. Upload the input; `tasks:images2PosedRGBD` with `targetResolution: [1280, 720]` (so intrinsics match the image) →
    input camera, linear depth, `centroidWorld`.
@@ -252,19 +252,27 @@ chunks are known only as a list of boxes. Stats per chunk: input, kept, removed,
 
 YAML `backend: atlas` is a validation error; MCP `run` refuses `atlas` [B1, F1, F2].
 
-- **Budget** [B5, C9]: before every task POST, `credits_est`; refuse (journal `refused`) if `spent_run + est > budget`
-  or `spent_scene + est > caps.max_credits`. Free: health, assets, operations (data `free`). Known: posedImages2Splats
+- **Budget** [B5, C9]: before every task POST, `credits_est`; refuse (journal `refused`) if `spent + est > budget`
+  (S10, review M2: `--budget` caps the project's journal spend of this backend and profile over every run; `status`
+  shows spent / budget) or `spent_scene + est > caps.max_credits`. Free: health, assets, operations (data `free`). Known: posedImages2Splats
   refined 5,000 / draft 500; atlasGenerate without depth `40 + 8·(targets − 1)` (low-medium). Unknown (atlasGenerate
   with `returnDepth`, atlasChisel, images2PosedRGBD, atlasComposePrompt): `40 × slots`, 40 = highest known generation
   price per view; printed `≥`. Slots: atlasChisel per docs (4 per target with depth or image, 1 camera-only, 1 per
   context); atlasGenerate `targets + context` (U4); images2PosedRGBD and compose = frames. `spent_*` sums `credits_est`
   of lines in submitting, submitted, succeeded and failed.
 - **Journal** [A13, C11, F6, F9]: `work/<project>/journal.jsonl`, append + flush + fsync per line.
-  `idem_key = sha256(task + "\n" + canonical(body))` hex (64 chars), canonical = `json.dumps(sort_keys=True,
+  `idem_key = sha256(backend + "\n" + profile + "\n" + task + "\n" + canonical(body))` hex (64 chars; backend
+  and profile name since S10, review B1: mock work never satisfies a paid run), canonical = `json.dumps(sort_keys=True,
   separators=(",", ":"), ensure_ascii=False)` after replacing every `assetId` value with `sha256:<file hash>`. States:
   planned → **submitting (fsynced before the POST)** → submitted (op_id, fsynced after 201) → succeeded | failed;
-  refused. Header `Idempotency-Key: <idem_key>`. Resume, by the last state per key: succeeded → reuse outputs;
-  submitted → wait; submitting → re-POST with the same key; failed → only with `run --retry-failed`, new key
+  refused; needs_check (S10: a 4xx answer to a re-POST, charge unknown, counted as spent, never resent by any flag);
+  expired (S10: a wait got 404/410, charge unknown, counted, the run stops, never resent).
+  Header `Idempotency-Key: <idem_key>`. Resume, by the last state per logical step (S10, review M1: step =
+  `L0@<l0_hash>` or `<scene>@<scene_hash>` + level + request id, backend, profile; a submitting, submitted or
+  succeeded step is frozen and never POSTed again, even when its body would now differ: "frozen: body changed, not
+  resent"): succeeded → reuse outputs;
+  submitted → wait (a run first waits on every submitted operation of its backend and profile, before any budget
+  check, S10); submitting → re-POST with the same key (a budget refusal keeps the line at submitting, counted); failed → only with `run --retry-failed`, new key
   `sha256(idem_key + ":" + attempt)` and a new budget check. Errors: 402 → failed, stop the run; 422 → failed, no retry;
   429 → wait `Retry-After` (default 10 s), same key, ≤ 5 tries; 5xx/timeout → same key, backoff 2, 4, 8, 16, 32 s.
 - **Ledger** [B4]: `gigasplat journal [--profile p] [--work dir]` scans `work/**/journal.jsonl` and sums `credits_est`
@@ -294,7 +302,7 @@ YAML `backend: atlas` is a validation error; MCP `run` refuses `atlas` [B1, F1, 
 |---|---|---|
 | `estimate` | `<scene.yaml> [--strategy s\|all] [--field-only] [--json]` | yes |
 | `plan` | `<scene.yaml> [--level l]` → `plan/level_<l>.json` | yes |
-| `run` | `<scene.yaml> [--backend mock\|local\|atlas] [--profile p] [--budget n] [--strategy s] [--until L0\|L<n>] [--retry-failed]` | yes, mock/local only |
+| `run` | `<scene.yaml> [--backend mock\|local\|atlas] [--profile p] [--budget n] [--strategy s] [--until L0\|L<n>] [--retry-failed] [--accept-unknown-prices]` (atlas: needed when a planned task has no published price, S10 M3) | yes, mock/local only |
 | `status` | `<workdir>` | yes |
 | `journal` | `[--profile p] [--work dir]` | yes |
 | `preview` | `<workdir>` | yes |

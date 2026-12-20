@@ -69,19 +69,34 @@ def scene_hash(scene, strategy: str) -> str:
 
 
 def l0_hash(input_bytes: bytes, plan_canonical: str, prompt: str, quality: str, metres_per_unit: float,
-            extent_m: float) -> str:
+            extent_m: float, backend: str, profile: str | None) -> str:
     h = hashlib.sha256(input_bytes)
     h.update(("\n" + canonical({"plan": plan_canonical, "prompt": prompt, "quality": quality,
-                                "metres_per_unit": metres_per_unit, "extent_m": extent_m})).encode())
+                                "metres_per_unit": metres_per_unit, "extent_m": extent_m, "backend": backend,
+                                "profile": profile or ""})).encode())
     return h.hexdigest()[:16]
 
 
-def l0_key(scene, prep, splats) -> tuple[str, bytes]:
+def l0_key(scene, prep, splats, backend: str, profile: str | None) -> tuple[str, bytes]:
     """(l0_hash, input bytes) of a scene with an L0 rig: input image, prompt, l0.quality, scale hint and L0 extent
-    (the rig is planned on the extent's voxel, never on the finest GSD or the level count: lead, S7b)."""
+    (the rig is planned on the extent's voxel, never on the finest GSD or the level count: lead, S7b), backend id and
+    profile name (review B1: a mock L0 never feeds a paid run)."""
     img = input_bytes(scene, prep, splats)
     return l0_hash(img, prep.l0.canonical(), scene.prompt, scene.l0.quality, prep.params.factor,
-                   prep.l0_extent_m), img
+                   prep.l0_extent_m, backend, profile), img
+
+
+def check_artifact_backend(path, backend: str) -> None:
+    """A paid run refuses an input made by another backend: a ``manifest.json`` beside the file or one folder up
+    (``master/tiles/x.ply`` → ``master/manifest.json``) must name ``backend`` (review B1)."""
+    if backend != "atlas":
+        return
+    p = Path(path).resolve()
+    for d in (p.parent, p.parent.parent):
+        m = read_json(d / "manifest.json")
+        if m is not None and m.get("backend") != backend:
+            raise RunError(f"{path}: its manifest ({d / 'manifest.json'}) names backend {m.get('backend')!r}; "
+                           f"a {backend} run refuses another backend's output")
 
 
 def read_json(path) -> dict | None:
@@ -167,7 +182,8 @@ def cache_frames(session, frames) -> None:
             sha = session.client.asset_hashes.get(aid) if aid else None
             if sha and p is not None:
                 cache.put(session.client.profile, sha, aid, CONTENT_TYPES.get(Path(p).suffix.lower(),
-                                                                              "application/octet-stream"))
+                                                                              "application/octet-stream"),
+                          backend=session.client.backend)
 
 
 # ---------------------------------------------------------------- plan files
@@ -247,11 +263,16 @@ def run_l0(session, scene, prep, splats, l0reqs, project_dir: Path, log) -> tupl
     from gigasplat.geometry.spz import read_spz
     from gigasplat.plan.batching import INPUT_FRAME
 
-    h, img = l0_key(scene, prep, splats)
+    backend, profile = session.client.backend, session.client.profile
+    h, img = l0_key(scene, prep, splats, backend, profile)
     d = project_dir / "L0" / h
     session.work = d
+    session.step_scope = f"L0@{h}"  # L0 steps are shared by every scene with this L0 (review M1)
     cams = {INPUT_FRAME: prep.l0.input_camera} | dict(prep.l0.cameras)
     st = read_json(d / "state.json")
+    if st and (st.get("backend"), st.get("profile")) != (backend, profile):
+        raise RunError(f"{d}: L0 made by backend {st.get('backend')!r} profile {st.get('profile')!r}; a {backend} run "
+                       f"with profile {profile!r} refuses it")
     if st and st.get("state") == "done":
         load_frames(d / "frames.json", session)
         session.prompt = st["prompt"]
@@ -260,8 +281,9 @@ def run_l0(session, scene, prep, splats, l0reqs, project_dir: Path, log) -> tupl
         return h, d / "l0.ply", cams
     d.mkdir(parents=True, exist_ok=True)
     (d / "input.png").write_bytes(img)
-    write_json(d / "state.json", {"state": "running", "l0_hash": h})
+    write_json(d / "state.json", {"state": "running", "l0_hash": h, "backend": backend, "profile": profile})
     inp = session.pose_input(d / "input.png")
+    cache_frames(session, [inp])  # the input depth too: a resumed run re-uses its asset id (review m3)
     cams[INPUT_FRAME] = inp.camera
     session.compose(inp.image_asset, scene.prompt)
     strat = AnchoredBatches()
@@ -277,12 +299,35 @@ def run_l0(session, scene, prep, splats, l0reqs, project_dir: Path, log) -> tupl
     frames = [session.frames.get(i) for i in session.frames.ids()]
     save_frames(d / "frames.json", frames)
     write_json(d / "cameras.json", [camera_json(c) for c in cams.values()])
-    write_json(d / "state.json", {"state": "done", "l0_hash": h, "prompt": session.prompt, "frames": len(frames)})
+    write_json(d / "state.json", {"state": "done", "l0_hash": h, "backend": backend, "profile": profile,
+                                  "prompt": session.prompt, "frames": len(frames)})
     log(f"L0 {h}: {len(frames)} frames, l0.ply")
     return h, d / "l0.ply", cams
 
 
 # ---------------------------------------------------------------- run
+
+def check_unknown_prices(l0reqs, levels, strategy: str, until_level: int | None, accept: bool, log) -> None:
+    """Review M3: World Labs publishes no price for some tasks; the guard prices them at the unknown rule (40 credits
+    per slot), which the real price may exceed. Refused unless accepted; when accepted, say how to measure it."""
+    from gigasplat.jobs.prices import api_data
+
+    reqs = list(l0reqs) + [r for lr in levels if until_level is None or lr.level <= until_level
+                           for r in list(lr.requests[strategy]) + list(lr.recon)]
+    unknown = [r for r in reqs if not r.price_known]
+    if not unknown:
+        return
+    per_slot = api_data()["unknown_price_rule"]["credits_per_slot"]
+    tasks = ", ".join(sorted({r.task for r in unknown}))
+    what = (f"{len(unknown)} of {len(reqs)} planned requests ({tasks}) have no published price; the budget guard "
+            f"prices them at {per_slot:g} credits per slot")
+    if not accept:
+        raise RunError(f"{what}, and the real price may be higher. Add --accept-unknown-prices to run with that bound "
+                       "and read your World Labs balance before and after the run.")
+    log(f"unknown prices: {what} (the upper bound used; real prices UNVERIFIED, U2)")
+    log("read your World Labs credit balance (dashboard) now and again after this run: the API reports no credits "
+        "used, the balance difference is the real cost")
+
 
 def _finished(state: dict, until: int | None) -> bool:
     n = state.get("n_levels")
@@ -294,12 +339,32 @@ def _finished(state: dict, until: int | None) -> bool:
 
 def run_scene(scene, *, work=Path("work"), backend: str | None = None, profile: str | None = None,
               budget: float | None = None, strategy: str | None = None, until: str | None = None,
-              retry_failed: bool = False, mock=None, splats=None, log=None) -> RunResult:
+              retry_failed: bool = False, accept_unknown_prices: bool = False, mock=None, splats=None,
+              log=None) -> RunResult:
     """Run (or resume) one scene. ``mock``: an ``api.mock.MockAtlas`` to use (tests); ``splats``: the L0 splats
-    instead of ``load_l0_splats(scene)`` (tests use the reduced canal)."""
+    instead of ``load_l0_splats(scene)`` (tests use the reduced canal). ``accept_unknown_prices``: an atlas run whose
+    plan has tasks without a published price is refused without it (review M3). The whole run holds the project
+    lock ``work/<project>/run.lock`` (review m4)."""
+    from gigasplat.jobs.lock import ProjectLock, ProjectLocked
+
+    lock = ProjectLock(Path(work) / scene.project)
+    try:
+        lock.acquire(log)
+    except ProjectLocked as e:
+        raise RunError(str(e)) from None
+    try:
+        return _run_scene(scene, work=work, backend=backend, profile=profile, budget=budget, strategy=strategy,
+                          until=until, retry_failed=retry_failed, accept_unknown_prices=accept_unknown_prices,
+                          mock=mock, splats=splats, log=log)
+    finally:
+        lock.release()
+
+
+def _run_scene(scene, *, work, backend, profile, budget, strategy, until, retry_failed, accept_unknown_prices, mock,
+               splats, log) -> RunResult:
     from gigasplat.api.client import RunStopped
     from gigasplat.gen import STRATEGY_CLASSES, LimitError, PreflightError, Session, for_scene
-    from gigasplat.jobs.budget import BudgetGuard, BudgetRefused
+    from gigasplat.jobs.budget import BudgetGuard, BudgetRefused, spent_by
     from gigasplat.jobs.journal import Journal
     from gigasplat.merge.manifest import build_manifest, write_manifest
     from gigasplat.merge.master import L0_CHUNK, ChunkInput, merge_master, scene_region
@@ -318,6 +383,13 @@ def run_scene(scene, *, work=Path("work"), backend: str | None = None, profile: 
         raise RunError(f"backend must be mock, local or atlas, got {backend!r}")
     if backend == "atlas" and (profile is None or budget is None):
         raise RunError("--backend atlas needs --profile and --budget")
+    if budget is not None:
+        from gigasplat.jobs.budget import check_budget
+
+        try:
+            check_budget(budget)
+        except ValueError as e:
+            raise RunError(str(e)) from None
     if scene.mode != "restyle" and scene.l0.source == "generate":
         raise RunError(GENERATE_NOT_BUILT)
     strategy = "chisel-depth" if scene.mode == "restyle" else (strategy or scene.strategy)
@@ -349,6 +421,8 @@ def run_scene(scene, *, work=Path("work"), backend: str | None = None, profile: 
     write_plan(wd, scene, prep, splats, l0reqs, levels, strategy, rounds, binding)
     log(f"plan: {len(levels)} levels, {sum(len(lr.cover.cameras) for lr in levels)} cameras, "
         f"{sum(len(lr.chunks) for lr in levels)} chunks ({time.perf_counter() - t0:.1f} s)")
+    if backend == "atlas":
+        check_unknown_prices(l0reqs, levels, strategy, until_level, accept_unknown_prices, log)
 
     client, mock, prof_name, tier = make_client(backend, profile, scene, project_dir, mock, splats)
     if state is None:
@@ -359,22 +433,31 @@ def run_scene(scene, *, work=Path("work"), backend: str | None = None, profile: 
         state["levels"].setdefault(str(lr.level), "planned")
     write_json(wd / "state.json", state)
     journal = Journal(project_dir / "journal.jsonl")
-    guard = BudgetGuard.for_backend(backend, budget, scene.caps.max_credits)
+    guard = BudgetGuard.for_backend(backend, budget, scene.caps.max_credits, profile=prof_name)
+    state["budget"] = guard.budget
+    write_json(wd / "state.json", state)
+    if guard.budget is not None:
+        log(f"credits: spent {spent_by(journal.last_by_key().values(), backend, prof_name):,.0f} of --budget "
+            f"{guard.budget:,.0f} (project {scene.project}, profile {prof_name}, every run counts)")
     session = Session(client, journal, guard, scene.project, scene.name, wd, seed=scene.seed, prompt=scene.prompt,
                       render_downscale=mock.render_downscale if mock is not None else 1, retry_failed=retry_failed)
     strat = for_scene(scene) if strategy == scene.strategy or scene.mode == "restyle" else STRATEGY_CLASSES[strategy]()
     notes, stats, stopped = [], _read_stats(wd), None
     in_master = scene.mode != "restyle"
     try:
+        for line in client.settle_submitted(journal):  # review m1: before any budget check
+            log(f"{line['request_id']} ({line['scene']}): submitted earlier, now {line['state']}")
         if prep.l0 is not None:
             h, l0_path, cams = run_l0(session, scene, prep, splats, l0reqs, project_dir, log)
             state["l0_hash"] = h
         else:
             l0_path = Path(scene.l0.ply if scene.l0.source == "ply" else scene.inputs.scan)
+            check_artifact_backend(l0_path, backend)
             state["l0_hash"] = ""
             cams = {}
         write_json(wd / "state.json", state)
         session.work = wd
+        session.step_scope = f"{scene.name}@{shash}"
         load_frames(wd / "frames.json", session)
         inputs = [ChunkInput(L0_CHUNK, 0, scene_region(l0_path), l0_path)] if in_master else []
         for lr in levels:
@@ -535,6 +618,13 @@ def status_text(workdir) -> str:
     levels = ", ".join(f"L{k} {v}" for k, v in sorted(state["levels"].items(), key=lambda x: int(x[0])))
     out = [f"{wd}: backend {state['backend']}, profile {state['profile']}, strategy {state.get('strategy')}",
            f"scene_hash {state['scene_hash']}, l0_hash {state.get('l0_hash') or '-'}", f"levels: {levels or '-'}"]
+    from gigasplat.jobs.budget import spent_by
+    from gigasplat.jobs.journal import Journal
+
+    spent = spent_by(Journal(wd.parent / "journal.jsonl").last_by_key().values(), state["backend"], state["profile"])
+    budget = state.get("budget")
+    out.append(f"credits: spent {spent:,.0f} / budget {'-' if budget is None else format(budget, ',.0f')} "
+               f"(project {wd.parent.name}, profile {state['profile']}, every run counts)")
     if stats:
         n_tiles = sum(1 for s in stats if s.file)
         size = sum((wd / "master" / s.file).stat().st_size for s in stats if s.file and (wd / "master" / s.file).is_file())

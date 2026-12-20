@@ -59,26 +59,27 @@ class LocalAsset:
 
 
 class AssetCache:
-    """``assets.jsonl``: (profile, sha256) -> assetId."""
+    """``assets.jsonl``: (backend, profile, sha256) -> assetId (review B1: the backend id is part of every cache key;
+    a line without ``backend`` was written by an atlas client, the only one with a cache before)."""
 
     def __init__(self, path):
         self.path = Path(path)
-        self._map: dict[tuple[str, str], str] = {}
+        self._map: dict[tuple[str, str, str], str] = {}
         if self.path.is_file():
             for line in self.path.read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     d = json.loads(line)
-                    self._map[(d["profile"], d["sha256"])] = d["asset_id"]
+                    self._map[(d.get("backend", "atlas"), d["profile"], d["sha256"])] = d["asset_id"]
 
-    def get(self, profile: str, sha256: str) -> str | None:
-        return self._map.get((profile, sha256))
+    def get(self, profile: str, sha256: str, *, backend: str) -> str | None:
+        return self._map.get((backend, profile, sha256))
 
-    def put(self, profile: str, sha256: str, asset_id: str, content_type: str) -> None:
+    def put(self, profile: str, sha256: str, asset_id: str, content_type: str, *, backend: str) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        line = json.dumps({"profile": profile, "sha256": sha256, "asset_id": asset_id,
+        line = json.dumps({"backend": backend, "profile": profile, "sha256": sha256, "asset_id": asset_id,
                            "content_type": content_type}, sort_keys=True)
         with open(self.path, "a", encoding="utf-8") as f:
             f.write(line + "\n")
             f.flush()
             os.fsync(f.fileno())
-        self._map[(profile, sha256)] = asset_id
+        self._map[(backend, profile, sha256)] = asset_id

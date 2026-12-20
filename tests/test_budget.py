@@ -34,7 +34,9 @@ def test_free_calls():
 
 def test_default_budgets():
     assert default_budget("mock", None) == 1e9
-    assert default_budget("mock", 0) == 0
+    for bad in (0, -1, float("nan"), float("inf")):  # S10, review m2: finite and > 0
+        with pytest.raises(ValueError, match="finite number > 0"):
+            default_budget("mock", bad)
     with pytest.raises(ValueError, match="--budget"):
         default_budget("atlas", None)
     assert default_budget("atlas", 100) == 100
@@ -60,7 +62,7 @@ def test_crossing_request_refused(tmp_path):
     J.execute(jr, req(1, 60), post=rec.post, wait=lambda op: None, guard=guard)
     with pytest.raises(BudgetRefused) as exc:
         J.execute(jr, req(2, 60), post=rec.post, wait=lambda op: None, guard=guard)
-    assert exc.value.cap == "run budget"
+    assert exc.value.cap == "budget"
     assert len(rec.posts) == 1
     assert jr.lines()[-1]["state"] == "refused"
     J.execute(jr, req(3, 40), post=rec.post, wait=lambda op: None, guard=guard)  # 60 + 40 = 100, allowed
@@ -68,12 +70,14 @@ def test_crossing_request_refused(tmp_path):
 
 
 def test_budget_zero_refuses_first_task(tmp_path):
+    with pytest.raises(ValueError, match="finite number > 0"):  # S10, review m2: 0 is refused before any task
+        BudgetGuard.for_backend("mock", 0)
     jr = J.Journal(tmp_path / "journal.jsonl")
     rec = Rec()
     est = quote("atlasComposePrompt", backend="mock", slots=1).credits
     with pytest.raises(BudgetRefused):
         J.execute(jr, req(1, est), post=rec.post, wait=lambda op: None,
-                  guard=BudgetGuard.for_backend("mock", 0))
+                  guard=BudgetGuard.for_backend("mock", 1))
     assert rec.posts == [] and [l["state"] for l in jr.lines()] == ["refused"]
 
 

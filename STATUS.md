@@ -115,6 +115,9 @@ the paid path, then live experiment E0 with one paid key (see Next).
       The output names the single next step: one paid World Labs key in `~/.gigasplat/profiles.toml`, then
       `python -X utf8 -m gigasplat doctor --profile main`. Not verified: 401 / 403 REGION_NOT_DECLARED / ok against the
       live API (no key here; covered by the mock tests only), U13 (GET reads free) needs a balance check with a key.
+- [x] 2026-12-20 S10 paid-path fixes done (branch `review-paid-path`, lane `docs/wip/paid-path-fixes.md`): all review
+      findings closed (B1, M1–M4, six minors), each with a test and NEG OK; default suite 346 passed, 2 skipped in
+      36.3 s, `-m slow` 34 passed in 240.2 s.
 
 ## Phase 1 build report (spec §12, 2026-12-20, branch `build-v01`)
 
@@ -136,7 +139,7 @@ the paid path, then live experiment E0 with one paid key (see Next).
 
 ## Next
 
-- [ ] Independent review of the paid path (journal, budget, guards, client retries, resume, CLI flags) before E1.
+- [x] 2026-12-20 Independent review of the paid path: 1 blocker, 4 major, 6 minor, all fixed with tests and negative controls (S10, branch `review-paid-path`), rules in D25.
 - [ ] Live experiments, run by the lead with the maintainer's paid credits, each with a hard credit cap:
       - E0 health + auth (free);
       - E1 Egypt image → L0 draft world, then one focus point (boat inscription) with each generation strategy

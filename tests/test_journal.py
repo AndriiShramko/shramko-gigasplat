@@ -1,3 +1,4 @@
+import functools
 import json
 import os
 
@@ -41,15 +42,19 @@ def test_key_stable_under_dict_order():
     a = {"prompt": "é", "frames": [{"imageAsset": {"assetId": "A1"}, "camera": {"x": 1, "y": 2}}], "seed": 42}
     b = {"seed": 42, "frames": [{"camera": {"y": 2, "x": 1}, "imageAsset": {"assetId": "A1"}}], "prompt": "é"}
     h = {"A1": "f" * 64}
-    assert J.idem_key("atlasGenerate", a, h) == J.idem_key("atlasGenerate", b, h)
-    assert len(J.idem_key("atlasGenerate", a, h)) == 64
-    assert J.idem_key("atlasChisel", a, h) != J.idem_key("atlasGenerate", a, h)
+    key = functools.partial(J.idem_key, backend="atlas", profile="main")
+    assert key("atlasGenerate", a, h) == key("atlasGenerate", b, h)
+    assert len(key("atlasGenerate", a, h)) == 64
+    assert key("atlasChisel", a, h) != key("atlasGenerate", a, h)
     # another account's assetId for the same file -> the same key
     c = json.loads(json.dumps(a).replace("A1", "B9"))
-    assert J.idem_key("atlasGenerate", c, {"B9": "f" * 64}) == J.idem_key("atlasGenerate", a, h)
+    assert key("atlasGenerate", c, {"B9": "f" * 64}) == key("atlasGenerate", a, h)
     assert '"prompt":"é"' in J.canonical(a, h) and "sha256:" + "f" * 64 in J.canonical(a, h)
     with pytest.raises(ValueError):
-        J.idem_key("atlasGenerate", a)  # unknown assetId hash
+        key("atlasGenerate", a)  # unknown assetId hash
+    # review B1: the backend id and the profile name are part of the key (mock work never satisfies a paid run)
+    assert J.idem_key("atlasGenerate", a, h, backend="mock", profile="mock") != key("atlasGenerate", a, h)
+    assert J.idem_key("atlasGenerate", a, h, backend="atlas", profile="other") != key("atlasGenerate", a, h)
 
 
 def test_happy_path_write_ahead(tmp_path, monkeypatch):

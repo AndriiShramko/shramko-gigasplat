@@ -3,7 +3,8 @@
 Endpoints and limits come from ``gigasplat/data/worldlabs_api.json``. Every API call carries the profile key in the
 ``auth_header``; upload and download URLs are called by a second client that never has the key. Task POSTs carry
 ``Idempotency-Key`` (the journal key) and go through ``jobs.journal.execute`` (write-ahead journal + budget guard)
-in ``run_task``. One task in flight per profile (a process lock per profile name).
+in ``run_task``. One task in flight per profile within a process (a thread lock per profile name); across processes
+``run_scene`` holds one lock file per project (``jobs/lock.py``).
 
 Errors (§6): 402 → failed, the run stops (``RunStopped``; also 401 and 403: every later call would fail the same
 way); 422 and other 4xx → failed, no retry; 429 → wait ``Retry-After`` (default 10 s), same key, at most 5 tries;
@@ -13,6 +14,7 @@ and leave the journal at ``submitting`` (a POST) or ``submitted`` (a wait), so a
 from __future__ import annotations
 
 import base64
+import re
 import threading
 import time
 from dataclasses import dataclass
@@ -53,10 +55,34 @@ class TransientError(AtlasError):
 class RunStopped(AtlasError):
     """A task POST got 401, 402 or 403: the run must stop (journal line ``failed``)."""
 
-    def __init__(self, line: dict):
+    def __init__(self, line: dict, message: str | None = None):
         self.line = line
-        super().__init__(f"run stopped: {line.get('task')} {line.get('request_id')} answered {line.get('error_code')}",
-                         line.get("error_code"))
+        super().__init__(message or f"run stopped: {line.get('task')} {line.get('request_id')} answered "
+                                    f"{line.get('error_code')}", line.get("error_code"))
+
+
+GONE_CODES = frozenset({404, 410})  # a wait on an expired or unknown operation (review m5)
+
+
+def key_pattern(secret: str) -> re.Pattern | None:
+    """Tokens shaped like the key (review m6): its prefix (letters up to a ``_``/``-`` in the first 9 characters)
+    followed by at least min(16, rest) characters of its alphabet; without a prefix, a run of that alphabet at least
+    as long as the key."""
+    if not secret:
+        return None
+    alphabet = "A-Za-z0-9" + "".join(re.escape(c) for c in sorted(set(secret) & set("_-.")))
+    m = re.match(r"[A-Za-z]{1,8}[_-]", secret)
+    if m:
+        rest = len(secret) - m.end()
+        return re.compile(re.escape(m.group(0)) + f"[{alphabet}]{{{max(3, min(16, rest))},}}")
+    return re.compile(f"(?<![{alphabet}])[{alphabet}]{{{max(16, len(secret))},}}(?![{alphabet}])")
+
+
+def scrub(text: str, secret: str | None, pattern: re.Pattern | None = None) -> str:
+    """``text`` without the key and without anything matching the key's format."""
+    if secret:
+        text = text.replace(secret, "<key>")
+    return pattern.sub("<key>", text) if pattern is not None else text
 
 
 def profile_lock(profile: str) -> threading.Lock:
@@ -113,6 +139,7 @@ class AtlasClient:
         timeout = httpx.Timeout(60.0, read=self.wait_timeout_s + 30.0)
         self._api = httpx.Client(base_url=self.base_url, headers={self._key_header: api_key.reveal()},
                                  transport=transport, timeout=timeout)
+        self._scrub_key = (api_key.reveal(), key_pattern(api_key.reveal()))  # error texts only (review m6)
         self._raw = httpx.Client(transport=transport, timeout=timeout)  # upload / read URLs: never the key
 
     @classmethod
@@ -150,7 +177,8 @@ class AtlasClient:
                     return r
                 status, detail = r.status_code, r.text[:200]
             if tries_5xx >= len(BACKOFF_S):
-                raise TransientError(f"{method} {_short(url)}: {status} after {tries_5xx + 1} tries ({detail})", status)
+                raise TransientError(self._clean(f"{method} {_short(url)}: {status} after {tries_5xx + 1} tries "
+                                                 f"({detail})"), status)
             self.sleep(BACKOFF_S[tries_5xx])
             tries_5xx += 1
 
@@ -162,8 +190,11 @@ class AtlasClient:
         method, path = self._route(name, **params)
         r = self._send(self._api, method, path, json=body)
         if r.status_code >= 400:
-            raise AtlasError(f"{method} {path}: {r.status_code} {r.text[:300]}", r.status_code)
+            raise AtlasError(self._clean(f"{method} {path}: {r.status_code} {r.text[:300]}"), r.status_code)
         return r.json() if r.content else {}
+
+    def _clean(self, text: str) -> str:
+        return scrub(text, *self._scrub_key)
 
     # ---- free calls ----
 
@@ -188,7 +219,7 @@ class AtlasClient:
 
     def upload(self, asset: LocalAsset) -> str:
         """create → createUploadUrl → PUT bytes (no key) → completeUpload; cached per profile by sha256."""
-        cached = self.asset_cache.get(self.profile, asset.sha256) if self.asset_cache else None
+        cached = self.asset_cache.get(self.profile, asset.sha256, backend=self.backend) if self.asset_cache else None
         if cached:
             self.asset_hashes[cached] = asset.sha256
             return cached
@@ -201,7 +232,7 @@ class AtlasClient:
         headers = {k: v for k, v in up.headers.items() if k.lower() != self._key_header.lower()}
         r = self._send(self._raw, up.method.upper(), up.uploadUrl, content=data, headers=headers)
         if r.status_code >= 300:
-            raise AtlasError(f"upload of {asset.path.name}: {r.status_code} {r.text[:200]}", r.status_code)
+            raise AtlasError(self._clean(f"upload of {asset.path.name}: {r.status_code} {r.text[:200]}"), r.status_code)
         size = asset.image_size()
         done = M.Asset.model_validate(self._call(
             "assets.completeUpload", M.body(M.CompleteUploadRequest(width=size[0] if size else None,
@@ -210,7 +241,7 @@ class AtlasClient:
         if done.state != "READY":
             raise AtlasError(f"asset {created.id} is {done.state} after completeUpload")
         if self.asset_cache:
-            self.asset_cache.put(self.profile, asset.sha256, created.id, asset.content_type)
+            self.asset_cache.put(self.profile, asset.sha256, created.id, asset.content_type, backend=self.backend)
         self.asset_hashes[created.id] = asset.sha256
         return created.id
 
@@ -247,6 +278,27 @@ class AtlasClient:
             return M.Operation.model_validate(r.json()).id
         raise J.PostRejected(str(r.status_code))
 
+    def settle_submitted(self, journal: J.Journal) -> list[dict]:
+        """Review m1: on resume, wait on every operation the journal shows as ``submitted`` for this backend and
+        profile before any budget check or new POST, so a budget refusal never hides a maybe-paid request."""
+        out = []
+        for line in list(journal.last_by_key().values()):
+            if line["state"] != "submitted" or (line.get("backend"), line.get("profile")) != (self.backend,
+                                                                                           self.profile):
+                continue
+            keep = {k: line.get(k) for k in J.FIELDS if k not in ("ts", "state", "op_id", "error_code")}
+            try:
+                op = self.wait(line["op_id"])
+            except AtlasError as exc:
+                if exc.status not in GONE_CODES:
+                    raise
+                gone = journal.append(state="expired", op_id=line["op_id"], error_code=str(exc.status), **keep)
+                raise RunStopped(gone, "run stopped: " + J.expired_message(gone)) from None
+            err = None if op.error is None else (str(op.error.code) if op.error.code is not None else "operation_error")
+            out.append(journal.append(state="succeeded" if err is None else "failed", op_id=line["op_id"],
+                                      error_code=err, **keep))
+        return out
+
     def run_task(self, journal: J.Journal, req: J.TaskRequest, guard: BudgetGuard,
                  retry_failed: bool = False) -> TaskResult:
         """One task through the write-ahead journal; raises ``RunStopped`` after 401/402/403."""
@@ -256,14 +308,22 @@ class AtlasClient:
             return self.submit(req.task, req.body, key)
 
         def wait(op_id: str) -> str | None:
-            op = ops[op_id] = self.wait(op_id)
+            try:
+                op = ops[op_id] = self.wait(op_id)
+            except AtlasError as exc:
+                if exc.status in GONE_CODES:
+                    raise J.OperationGone(str(exc.status)) from None
+                raise
             if op.error is None:
                 return None
             return str(op.error.code) if op.error.code is not None else "operation_error"
 
         with profile_lock(self.profile):
-            line = J.execute(journal, req, post=post, wait=wait, guard=guard, retry_failed=retry_failed)
-        if line["state"] == "failed" and line.get("error_code") in STOP_CODES:
+            try:
+                line = J.execute(journal, req, post=post, wait=wait, guard=guard, retry_failed=retry_failed)
+            except J.OperationExpired as exc:
+                raise RunStopped(exc.line, f"run stopped: {exc}") from None
+        if line["state"] in ("failed", "needs_check") and line.get("error_code") in STOP_CODES:
             raise RunStopped(line)
         op = ops.get(line.get("op_id") or "")
         if op is None and line["state"] == "succeeded":
