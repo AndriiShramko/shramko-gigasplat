@@ -9,7 +9,7 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
 - [x] M1 frozen logical steps (`--retry-failed` resends only failed steps) (R1a, R1b, new M1 unit test pass, NEG OK)
 - [x] M2 `--budget` cumulative per project and profile, `status` shows spent / budget (R6 passes: 2 runs, NEG OK)
 - [x] M3 unknown prices need `--accept-unknown-prices` (new M3 test passes, NEG OK)
-- [ ] M4 test guards installed in `pytest_configure`
+- [x] M4 test guards installed in `pytest_configure` (R5 passes, module fixture opening a socket fails; NEG OK)
 - [ ] m1 poll submitted operations before any budget check; refused re-POST keeps its credits
 - [ ] m2 `--budget` finite and > 0
 - [ ] m3 4xx on a re-POST: `needs_check`, never resent
@@ -37,5 +37,9 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
   (40 credits per slot) and a line to read the World Labs balance before and after the run.
 - lead: real prices are calibrated in E0/E1 from the dashboard balance (read before and after) and written to the
   dated data file (`gigasplat/data/worldlabs_api.json` via `tools/build_api_data.py`, U2).
+- lead: M4 `pytest_configure` patches `socket.socket`, `create_connection`, `socketpair` and points
+  `GIGASPLAT_PROFILES` at an empty temp file for the whole session (`pytest_unconfigure` restores); the function
+  fixture only re-asserts them, and gives real sockets and profiles back to `live` tests when GIGASPLAT_LIVE=1 and
+  `--budget` were set at start.
 
 ## Cost notes

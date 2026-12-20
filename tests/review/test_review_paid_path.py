@@ -246,15 +246,19 @@ def test_r4_non_finite_budget_is_refused(value):
 
 @pytest.fixture(scope="module")
 def module_env():
-    return {"socket": socket.socket.__name__, "profiles": os.environ.get("GIGASPLAT_PROFILES")}
+    try:  # an unconnected socket: even without the guard nothing leaves the machine
+        socket.socket(socket.AF_INET, socket.SOCK_STREAM).close()
+        opened = "opened"
+    except Exception as exc:  # noqa: BLE001 - the guard's own exception class
+        opened = type(exc).__name__
+    return {"socket": socket.socket.__name__, "profiles": os.environ.get("GIGASPLAT_PROFILES"), "opened": opened}
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="R5: module/session fixtures (20 in tests/, incl. run_scene in test_pipeline_mock) run with "
-                          "real sockets and the real profiles file")
 def test_r5_module_fixtures_run_inside_the_guards(module_env):
+    assert module_env["opened"] == "NetworkBlocked"  # a module-scoped fixture that opens a socket fails
     assert module_env["socket"] == "_GuardedSocket"
-    assert module_env["profiles"] is not None
+    profiles = Path(module_env["profiles"] or Path.home() / ".gigasplat" / "profiles.toml")
+    assert profiles.read_text(encoding="utf-8") == ""
 
 
 # ---------------------------------------------------------------- R6: the budget is granted again on every run
