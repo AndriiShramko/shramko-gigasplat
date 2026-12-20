@@ -62,9 +62,16 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
   (`scripts/mutants/S5b.json`). API for S7: `gen.Session(client, journal, guard, project, scene, work, seed, prompt,
   previous, render_downscale)` with `pose_input(path)`, `compose(asset, prompt)`, `recon(id, level, frame_ids, roi,
   refine)`, `frames` (FrameStore), `renders`; `gen.for_scene(scene).run_level(session, requests, cameras)`.
-- [ ] S6 Blender — in progress: `gigasplat/blender/{run,axes,bl,render_depth,build_preview}.py`, `gigasplat/workdir.py`,
-  commands `preview`, `depth`; `tests/test_{axes,blender}.py` 12 passed / 12 in 7.0 s (Blender 5.3.1, not skipped). Left:
-  hero-boat preview, depth timing, negative controls.
+- [x] S6 Blender — b0afcaa (code) + this commit; `gigasplat/blender/{run,axes,bl,render_depth,build_preview}.py`,
+  `gigasplat/workdir.py`, commands `preview`, `depth`; `tests/test_{axes,blender}.py -rs` 12 passed / 12 in 7.0 s on
+  Blender 5.3.1 (not skipped); default run 315 passed, 1 skipped (live), 6 deselected in 51.8 s. NEG OK axes (x, z, y):
+  3 failed; depth with the splat rotation ignored: 1 failed; no voxel fallback: 1 failed; preview colours linear in GSD:
+  1 failed (`scripts/mutants/S6.json`). Plane z (Blender quads) vs analytic: max 2e-3 asserted, centre 1.9948055 vs
+  1.9948052. hero-boat: `plan` 19 s, `preview` 3.7 s (280,324 L0 splats, 55,019 samples 2.1–50 mm, cameras L0 14, L1 147,
+  L2 123, L3 36, L4 5, 1,930 uncovered); `depth --level 1 --engine blender` 147 frames 1280×720 in 127 s (0.80 s per
+  frame, 4 runs of 40, 22–34 s each); numpy oracle 6.7 s per frame. 2M-splat `splats-1.ply`: import + quads + one frame
+  11.4 s, 98.1 % of pixels with depth. API for S7: `render_depth(plys, cameras, out_dir, rgb=False, method="auto")` →
+  `RenderedFrame`s (source blender), `build_preview(workdir)`, `workdir.{l0_ply, level_cameras, world_plys}`.
 - [ ] S7 merge, master, driver
 - [ ] S8 MCP + docs
 - [ ] S9 live check
@@ -304,6 +311,41 @@ Where the spec was silent; the simplest deterministic option.
   image, 8× the full-size cap) and upsamples float32 by broadcast; a 1/8 render of the density-2 canal went from 490 ms
   to 48 ms. Tests render at 1/16; anchored two-batch tests use 528×704 frames.
 
+- S6 U15 measured (Blender 5.3.1): `wm.ply_import` of an INRIA PLY gives a POINTCLOUD with `position`, `scale` (linear),
+  `rotation` (w x y z), `radiance:base` (f_dc, opacity linear), file order, no axis change with forward Y / up Z. Cycles
+  draws it as spheres of a default radius: Z pass on 36 % of the 30° plane's pixels, so not usable as is. Depth =
+  one quad per splat with opacity ≥ 0.1 in the plane of its two largest axes, half-sizes 3σ (method `splats`); cubes on
+  occupied voxels (method `voxels`, edge `voxel_m`, default median 3·max σ, else 0.1) when the import has no
+  scale/rotation, and per camera when the splat depth is empty (`auto`). The imported cloud is hidden from renders.
+  Per-camera method and hits in `depth/blender.json` (cumulative over batches).
+- S6 depth render: Cycles CPU, 1 sample, filter width 0.01 px (the ray goes through the pixel centre), Z pass in a
+  multilayer EXR (`media_type` MULTI_LAYER_IMAGE: Blender 5 has no `OPEN_EXR_MULTILAYER` file format without it); the
+  host reads parts `ViewLayer.Depth` / `ViewLayer.Combined`, alpha ≤ 0.5 or z ≥ 1e9 → NaN, writes our `Z` EXR. Cycles Z
+  is planar z (centre 1.9948055 vs analytic 1.9948052, pixel (100, 100) 1.6805254 vs 1.6805251). `--rgb`: EEVEE, emission
+  from a face colour attribute, Standard view transform, sRGB→linear so the PNG holds clip(0.5 + C0·f_dc).
+- S6 cameras: horizontal sensor fit 36 mm, lens = fx·36/W, principal point as lens shift in units of the larger side
+  (`shift_x = (W/2 − cx)/max(W, H)`, `shift_y = (cy − H/2)/max(W, H)`, tested off-centre to 2e-3 m); fx ≠ fy refused;
+  clip 0.01–10,000. Object matrices = `A4 @ m` (Blender's camera looks −Z with +Y up like `rub`).
+- S6 bridge protocol: one file per script with host and Blender sides; inside Blender the repo root goes on `sys.path`
+  and `gigasplat/blender/bl.py` (bpy helpers) is imported; args JSON in, result JSON out, `--python-exit-code 1`, log
+  kept next to the args (`<out>/blender_logs/`, `<workdir>/preview_logs/`), timeout 110 s. `depth` renders 40 cameras
+  per Blender run (34 s on hero-boat). `find_blender`: env, PATH, then the laptop path of spec §7 (so `pytest -q` runs
+  the Blender tests here without an env var).
+- S6 work dir (`gigasplat/workdir.py`): `plan` writes `plan/samples.npz` (id, pos, g_mm = unrelaxed field after viewer
+  zones, s in world units) and `plan/l0.ply` (synthetic or SPZ) or `plan/l0_source.json` (PLY input, not copied);
+  `state.json` `l0_hash` → `../L0/<hash>/l0.ply` wins once S7 writes it. `depth` level ≤ 1 renders L0, level ≥ 2 the
+  `master/tiles/*.ply` (S7) or exits 1. Outputs `<workdir>/depth/<id>.exr`, `<workdir>/rgb/<id>.png`.
+- S6 preview: samples as octahedra (mesh, face colour) of radius 0.35·s, uncovered (union of the levels'
+  `uncovered_ids`) magenta at 1.4×; Cycles 5.3.1 gave black for a `col` attribute on a point cloud (meshes work), and
+  point clouds carrying the splat attributes rendered as soft blobs absent from the orthographic view. L0 left as
+  imported, hidden in the thumbnails. Camera markers = pyramids to depth h = 0.006 × scene diagonal, one colour per
+  level. Thumbs: `top.png` orthographic (≤ 1600 px wide) and `oblique.png` 1280×720, Cycles 4 samples, legend drawn with
+  Pillow; `preview.json` summary. Viridis = 8 stops, log10 between the min and max sample GSD.
+- S6 finding (no change made): the numpy oracle draws screen-facing discs at the centre depth and keeps the nearest, so
+  on oblique surfaces with large splats it reads closer than the surface: hero-boat L1-00000 (σ 0.22 m) Blender − numpy
+  = +2.0 % median (p5 1.5 %, p95 8.5 %); on the σ 4 mm test plane they agree within 0.01 m. Blender is the better
+  depth for chisel targets at mock density; the oracle stays the test reference.
+
 ## Cost notes
 
 - S1 (about 20 replies): most turns went to writing six modules and six tests; one collection error (a module loaded by
@@ -331,3 +373,7 @@ Where the spec was silent; the simplest deterministic option.
   render: 4 reads) and to test time (first run 32 s for the file: 0.5 s per mock render until the radius cap was scaled,
   then EXR writes and Windows file opens ~25 ms per frame); code and all five negative controls passed on the first
   run after that. A per-module API line in this file and a "test frame cost" note at S5a would have saved ~5 turns.
+- S6 (about 30 replies): most turns went to discovering Blender 5.3.1 behaviour (3D-GS point-cloud import, multilayer EXR
+  media type and parts, point clouds ignoring a colour attribute in Cycles: 4 probe runs and 3 preview reruns). A
+  one-page "Blender 5.x API facts" note (importer output, EXR settings, what Cycles draws) in the spec would have saved
+  ~6 turns; the depth code and tests passed on the first run once the probe had answered.

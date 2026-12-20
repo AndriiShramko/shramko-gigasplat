@@ -1,0 +1,30 @@
+[
+ {
+  "file": "gigasplat/blender/axes.py",
+  "test": "tests/test_axes.py",
+  "kind": "axes (x, z, y)",
+  "old": "    return np.stack([p[..., 0], -p[..., 2], p[..., 1]], axis=-1)",
+  "new": "    return np.stack([p[..., 0], p[..., 2], p[..., 1]], axis=-1)"
+ },
+ {
+  "file": "gigasplat/blender/bl.py",
+  "test": "tests/test_blender.py -k tilted_plane",
+  "kind": "blender depth: plane without the tilt (splat rotation ignored)",
+  "old": "    R = quat_matrices(rot)",
+  "new": "    R = np.broadcast_to(np.eye(3), (len(pos), 3, 3))"
+ },
+ {
+  "file": "gigasplat/blender/render_depth.py",
+  "test": "tests/test_blender.py -k empty_view",
+  "kind": "no voxel fallback for an empty splat depth",
+  "old": "    if method == \"auto\" and empty:",
+  "new": "    if False and empty:"
+ },
+ {
+  "file": "gigasplat/blender/build_preview.py",
+  "test": "tests/test_blender.py -k gsd_colours",
+  "kind": "preview colours by GSD, not log10",
+  "old": "    t = np.full(g.shape, 0.5) if span <= 0 else (np.log10(g) - math.log10(lo)) / span",
+  "new": "    t = np.full(g.shape, 0.5) if span <= 0 else (g - lo) / (hi - lo)"
+ }
+]

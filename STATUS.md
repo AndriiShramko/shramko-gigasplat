@@ -26,7 +26,7 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
 
 ## In progress
 
-- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S5b done, next S6 Blender.
+- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S6 done, next S7 merge, master, driver.
 - [x] 2026-12-20 S1 skeleton: package, CLI stubs, `units.py`, `tools/build_api_data.py` → `gigasplat/data/worldlabs_api.json`
       (29 table rows; U1–U16 flagged in its `unverified`), profiles, write-ahead journal, budget, test guards. Python pin
       3.13.3. 70 passed, 1 skipped (live) / 71. NEG OK units, NEG OK build_api_data, NEG OK profiles, NEG OK journal,
@@ -75,6 +75,13 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
       prompt, level l−1 renders (RGB, depth, mask) for context and chisel targets, per-chunk recon. `test_strategies`
       8 passed / 8 in ~9 s; default run 303 passed, 1 skipped, 6 deselected in 48.3 s. NEG OK limits (chisel 31
       targets), enhancePrompt true, anchored context = input only, rollout preflight skipped, restyle always sends.
+- [x] 2026-12-20 S6 Blender: `gigasplat/blender/{run,axes,bl,render_depth,build_preview}.py`, `gigasplat/workdir.py`;
+      commands `preview`, `depth` (`plan` also writes `plan/samples.npz` and the L0). Blender 5.3.1 headless (laptop,
+      not skipped): `tests/test_{axes,blender}.py -rs` 12 passed / 12 in 7.0 s; default run 315 passed, 1 skipped, 6
+      deselected in 51.8 s. NEG OK axes (x, z, y), depth (splat rotation ignored = plane without the tilt), no voxel
+      fallback, preview colours linear in GSD. U15 measured: the imported 3DGS point cloud's Z pass hits 36 % of the
+      plane; depth comes from one 3σ quad per splat (plane z exact to 1e-6 m). hero-boat L1: 147 depth frames
+      1280×720 in 127 s (0.8 s each, 4 Blender runs of 40); 2M-splat World Labs PLY: 11.4 s for one frame.
 
 ## Next
 
