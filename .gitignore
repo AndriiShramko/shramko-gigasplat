@@ -10,3 +10,4 @@ __pycache__/
 *.exr
 .env
 profiles.local.*
+node_modules/
