@@ -61,11 +61,13 @@ No. The World Labs terms (1.10(c)(iv)) forbid getting around usage quotas or cre
 on free credits belong to World Labs and are for personal, non-commercial use only (2.3(a)). Gigasplat binds
 each job to one account and never rotates keys. Read [docs/warnings.md](docs/warnings.md).
 
+- **Project page:** <https://gigasplat.flyreelstudio.eu> (EN, ES, PL, RU): what it does, request form, how to contribute; source in [web/](web/).
+
 ## What exists today
 
 | Part | State |
 |---|---|
-| Architecture, decisions D1–D17, detail presets v0.1, build spec v0.1 | **built** (documents) |
+| Architecture, decisions D1–D24, detail presets v0.1, build spec v0.2 | **built** (documents) |
 | World Labs Atlas API facts, checked against the official docs on 2026-12-20 | **built** ([docs/research](docs/research/)) |
 | Blender 5.3.1 reads a 2,000,000-splat World Labs PLY headless in 0.2 s | **measured** on the maintainer's laptop |
 | Detail field, presets in YAML, free cost estimate | being built (Phase 1) |
