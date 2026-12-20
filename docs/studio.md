@@ -81,6 +81,60 @@ asks you to tick "Yes, spend up to the budget". Only then it starts `gigasplat r
 and profile over every run, the journal is written before each request (decisions D19, D24, D25). A scene file can
 never select World Labs by itself.
 
+## Driving Blender from an agent
+
+An AI agent (Claude Code, Codex) works the open Blender window through Python, never with the mouse. Computer use
+(a screenshot, a click, another screenshot) costs a round trip per click, and in Blender 5.3.1 its clicks did not even
+reach the sidebar tabs. Blender runs Python inside its window (`bpy`, the API every button calls), so the agent sends a
+script and reads its output back within a second (decision D27).
+
+`gigasplat studio` starts the **agent bridge** together with the window (`--no-bridge` leaves it off). In an add-on
+installed with `--install-addon` it is off until you click **Start agent bridge** at the bottom of **1 Scene**. Three
+commands, run from the clone with its `.venv` and the same `--work` as the studio (default `work`):
+
+```
+gigasplat blender state                              # JSON: scene, panel message, estimate, plan, collections, view
+gigasplat blender shot shot.png --view focus         # PNG of the window; --view overview | focus | camera:<name>
+gigasplat blender exec script.py                     # run a Python file inside the window, print its output
+echo "bpy.ops.gigasplat.estimate()" | gigasplat blender exec -
+```
+
+- A script runs under the context of the first 3D view, so operators that need a 3D view work as if clicked
+  (`bpy.ops.gigasplat.plan()` is the Plan button). It sees `bpy`, `bridge`, `shot(path, view=None, area=False)`,
+  `view(name)`, `state()`, `win`, `area`, `region`, `space`, `rv3d`. Exit code 0 ok, 1 the script failed or hit its
+  time limit, 2 no Blender answered.
+- Views: **overview** frames every visible object, **focus** frames the detail objects (focus points, paths,
+  volumes), **camera:<name>** looks through that camera, for example a planned one from the collections
+  `cameras L<n>` that **Plan** fills; the scene's own camera is not changed. `--area` saves only the 3D view.
+- MCP (`gigasplat mcp`): `blender_state` and `blender_screenshot` (returns the PNG as an image) always;
+  `blender_exec` only when the server was started with `gigasplat mcp --allow-exec`.
+- A Blender started by hand with `blender --python gigasplat/studio/startup.py -- work/studio_startup.json` (the
+  file `gigasplat studio` writes) finds the clone's Python and repository in that JSON, so Estimate and Plan work
+  as in `gigasplat studio`.
+
+Safety:
+
+- Files only, no network port. The bridge reads requests from its own folder `work/bridge/<pid>/in/` and nowhere
+  else; `work/bridge/current.json` names the live window (pid, folder, token, start time). Network folders are
+  refused.
+- Every request name carries the session's token: a client holding the pointer of a closed window, whose pid a new
+  Blender got, is refused and nothing runs. A heartbeat file lets the client say within a second that no Blender is
+  there instead of waiting.
+- Time limit 60 s per request (first line `# limit_s: N`, at most 600). It stops Python code, not one long Blender
+  operator such as a render. Output is capped at 200,000 characters.
+- A request runs with your rights inside Blender, like a command in a terminal (it can save or delete files); keep the
+  bridge off in an installed add-on unless an agent works with it.
+- Splash off and the sidebar on the Gigasplat tab hold for this window only: your saved Blender preferences stay as
+  they were.
+
+Prompt for an AI agent:
+
+```
+Blender is open with `gigasplat studio`. Drive it only with `gigasplat blender state|shot|exec` (or the MCP tools
+blender_state, blender_screenshot, blender_exec), never with mouse clicks or computer use. After each change look at
+it with `gigasplat blender shot <png> --view focus`. Never run anything with --backend atlas.
+```
+
 ## How it works (for contributors)
 
 - `gigasplat/studio/addon.py` is the add-on. Blender's own Python has numpy but not pydantic or PyYAML, so scene
@@ -95,6 +149,11 @@ never select World Labs by itself.
   the same attribute rendered without them.
 - Tests: `tests/test_studio.py` (marker `blender`, one background Blender session, about 3 s; the estimate-equals-CLI
   and install tests are `slow`). The paid button is tested with the process starter replaced by a recorder.
+- Agent bridge: `gigasplat/studio/bridge.py` (inside Blender) and `gigasplat/studio/client.py` (standard library,
+  used by the CLI and MCP). Background Blender has no timers, so `tests/test_studio.py` calls the bridge's tick
+  directly (time limit, output cap, stale token, views, state, splash) and `tests/test_bridge.py` runs `startup.py`
+  plus `bridge.serve()` and drives it with the CLI and the MCP tools.
 
 Not verified: the Blender window itself (tests and pictures use background Blender only; `gigasplat studio
---print-command` was checked, a window was not opened), Linux and macOS.
+--print-command` was checked, a window was not opened): the bridge timer in a window, screenshots, the sidebar opening
+on the Gigasplat tab and the splash staying off; Linux and macOS.

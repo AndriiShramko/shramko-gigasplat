@@ -31,8 +31,39 @@ another agent). No network to World Labs, no keys, no paid call.
       helpers), `gigasplat/studio/client.py` (stdlib), `gigasplat blender exec|shot|state`, MCP `blender_state`,
       `blender_screenshot`, `blender_exec` (`gigasplat mcp --allow-exec`), startup JSON with python/repo/bridge,
       panel button "Start agent bridge"; tests `tests/test_bridge.py` + bridge step in `tests/test_studio.py`.
-- [ ] Negative controls (mutants `scripts/mutants/S11b*.json`).
-- [ ] Docs: `docs/studio.md` "Driving Blender from an agent", decision D27.
+- [x] Negative controls, 7 NEG OK (`scripts/mutants/S11b{,-timeout,-view,-cap}.json`): stale token runs →
+      `test_bridge_runs_requests_safely`; startup ignores the JSON's python → `test_bridge_end_to_end_cli_and_mcp`;
+      exec without `--allow-exec` → `test_no_live_bridge_is_a_clear_error_and_exec_needs_allow_exec`; JSON without
+      python → `test_studio_print_command`; time-limit exception an `Exception` (first try NEG BAD: the limit fired
+      outside the script's `try`; the script now raises inside a called function) → `test_bridge_runs_requests_safely`;
+      focus view frames everything → `test_bridge_state_views_splash`; output kept beyond the cap → same test as the
+      token. 30.5 s for the first six, the timeout re-run separately.
+- [x] Docs: `docs/studio.md` "Driving Blender from an agent" (why not computer use, the three commands, views, MCP
+      tools, safety, agent prompt), decision D27 in `docs/decisions.md`, MCP server instructions.
+- [x] Default suite `pytest -q`: 357 passed, 2 skipped, 36 deselected in 40.94 s (≤ 45 s); bridge tick step 0.87 s
+      inside the studio session, end-to-end test 1.41 s; `-m "slow and blender" tests/test_studio.py` 2 passed in
+      22.18 s.
+- Not verified (no GUI Blender opened by this worker; the lead's window was left alone): the bridge timer inside a
+  window, `shot` (screenshot after `wm.redraw_timer`, `--area`), the sidebar switching to the Gigasplat tab at start
+  (in background `active_panel_category` reads `UNSUPPORTED`, so `open_sidebar_tab()` returns False there), the
+  splash staying off in a window (the restore and the unchanged `is_dirty` are tested), the panel's Start/Stop agent
+  bridge button; Linux and macOS. First GUI check for the lead: `gigasplat studio`, then `gigasplat blender state`
+  (expect `"tab": "Gigasplat"`) and `gigasplat blender shot s.png --view overview`.
+
+Choices (S11b):
+
+- Files, not a socket: no port, no dependency, and the same tick runs in background Blender (`bridge.serve`).
+  Answers are JSON (`status` ok | error | timeout | refused, `output`, `seconds`, `truncated`), written atomically.
+- Time limit by `sys.settrace` deadline check raising `BridgeTimeout(BaseException)`: zero setup, stops Python loops
+  even under `except Exception`; it cannot stop one long C operator (documented). A watchdog thread with
+  `PyThreadState_SetAsyncExc` was rejected: its exception can land in Blender's code after the script ended.
+- Views set `rv3d.view_location`/`view_distance` from object bounds (no selection change, testable in background:
+  background Blender 5.3.1 has one window with a 3D view and `region_3d`); the camera view uses the 3D view's local
+  camera (`use_local_camera`), so the scene camera stays.
+- Splash: `show_splash = False` with `is_dirty` kept, restored by a 1 s timer (Blender decides about the splash
+  before its event loop, so timers run after it); saved preferences never change.
+- `config()` also falls back to `<repo>/.venv` Python when neither env nor sidecar names one.
+- `blender_exec` is listed by MCP always and refuses without `--allow-exec` (discoverable, one tool list).
 
 ## Choices
 
@@ -70,3 +101,8 @@ another agent). No network to World Labs, no keys, no paid call.
   update, a new add-ons folder not on `sys.path`) and to the docs pictures (two render rounds). A probe script that
   checks those four facts before writing the add-on, and the picture camera chosen from the scene bounds, would have
   saved about 6 turns.
+- 2026-12-20 S11b (about 25 replies): the most turns went to line endings and edits through shell heredocs (Python
+  `write_text` wrote CRLF, one heredoc edit silently failed its assert) and to one NEG BAD (the time limit fired
+  outside the script's `try`). One probe run of six Blender facts before writing (windows in background, `is_dirty`
+  writable, `screenshot_area`, local camera) saved several runs; Edit/Write instead of heredoc edits would have saved
+  about 3 turns.

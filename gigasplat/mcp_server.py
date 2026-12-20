@@ -28,7 +28,10 @@ server = MCPServer(
         "Shramko Gigasplat: plan, estimate and build detail-controlled Gaussian-splat worlds. Start with `estimate` "
         "(free) on a scene YAML, then `run` on the mock backend, `status`, `preview` (needs Blender) and `export`. "
         "Paths are relative to the server's working directory. Paid Atlas runs are CLI-only (`gigasplat run "
-        "--backend atlas --profile <name> --budget <credits>`): this server never calls a paid API."
+        "--backend atlas --profile <name> --budget <credits>`): this server never calls a paid API. With Blender "
+        "open by `gigasplat studio`: `blender_state`, `blender_screenshot` (views overview, focus, camera:<name>) and "
+        "`blender_exec` (only with `gigasplat mcp --allow-exec`) drive the window through Python; never use mouse "
+        "clicks on Blender."
     ),
 )
 _lock = threading.Lock()
