@@ -1,29 +1,192 @@
 # Shramko Gigasplat
 
-Detail where you look: open-source orchestrator for very large, very detailed 3D Gaussian Splatting worlds
-(50M–500M splats) built from one image, a few photos or an existing 3DGS scan, on top of the World Labs API,
-Blender and open splat formats.
+**Detail where people look.** An open-source orchestrator that turns one image, a few photos or an existing
+3D Gaussian Splatting (3DGS) scan into a very large splat world with detail you control: 50 million splats as
+the first target, 200–500 million later. It plans where detail goes, which cameras to ask for, how to batch
+paid requests safely, and how to reconstruct and merge chunks, on top of the World Labs Atlas API, Blender and
+open splat formats (PLY, SPZ, streamed SOG, RAD).
 
-> **Status: research and design.** No working code yet. The plan, decisions and progress are public:
-> [STATUS.md](STATUS.md) · [architecture](docs/architecture.md) · [decisions](docs/decisions.md).
+> **Status, December 2026: early. Design done, prototype being built.**
+> Public today: the architecture, 17 dated decisions, detail presets, a build spec and API research checked
+> against sources. The first offline prototype (detail field, cost estimate, camera planner, mock pipeline,
+> merge) is being written now. Nothing on this page is a working feature unless the table below says
+> **built**. No paid API call has been made by this project yet.
+> Progress: [STATUS.md](STATUS.md) · [decisions](docs/decisions.md) · [architecture](docs/architecture.md)
 
-## Questions this project answers
+**Build it with us.** The goal is 100 people who write code for this project. You do not have to be a
+programmer: if you pay for an AI coding agent, it can do the technical part with you.
+[How to start](#build-it-with-us) · [open tasks](https://github.com/AndriiShramko/shramko-gigasplat/issues)
 
-- How do I get more than ~2 million splats out of a World Labs world?
-- How do I make one place of a generated 3D world sharp enough to read text, while the rest stays light?
-- How do I restyle an existing Gaussian splat scan (SLAM, XGRIDS) into a different style with the same layout?
-- How many views, credits and euros will a 50M-splat world cost before I spend anything?
-- Which file format should a huge splat scene be stored in, and how do I stream it with level of detail?
+## Questions this answers
 
-## The idea
+**How do I get more than about 2 million splats out of a World Labs world?**
+One World Labs reconstruction returns about 2 million splats (their documented example and a real run; the
+count is not a request field). Gigasplat's design splits the scene into chunks, reconstructs each chunk from
+posed views with a `regionOfInterest` box in one shared camera frame, and merges them: 25 chunks of 2 million
+give 50 million. Status: designed (decision [D15](docs/decisions.md)), being built.
 
-You say where detail matters: a focus point (one boat), a path (a river ride with both banks sharp),
-or uniform quality for a drone flight. Gigasplat turns that into a target sharpness map, plans cameras from a
-draft of the world, asks the world model for consistent close-up views in batches, reconstructs dense chunks
-in one coordinate frame and merges them into a tiled master you can convert to any streaming format.
-Read [docs/architecture.md](docs/architecture.md).
+**How do I make one spot of a generated 3D world sharp enough to read an inscription, while the rest stays light?**
+Say it as a number: target millimetres of surface per image pixel (GSD). A focus point with 2 mm GSD near a
+boat and a radial falloff to 5 cm across the hall. The planner turns that into camera distances, view counts,
+splat counts and credits before anything is paid. See [architecture §3–5](docs/architecture.md).
+Remember: the "inscription" in a generated world is invented by the model, not a record of a real object.
 
-## Licence
+**How do I keep a whole river ride or street walk sharp on both sides?**
+A path or corridor in the detail field (half-width per side, tiers along the path), or the viewer-zone rule:
+the viewer stays on a path, and detail falls off with distance at the angular resolution of the headset or
+monitor. Presets `boat-ride` and `walkthrough` in [docs/detail-presets.md](docs/detail-presets.md).
 
-MIT. Built on the shoulders of World Labs tooling, Blender, PlayCanvas splat-transform, Spark and the open
-3DGS community; credits will be listed in `CREDITS.md`.
+**Can I restyle an existing 3DGS scan (XGRIDS, SLAM, phone) into a different style with the same layout?**
+That is `mode: restyle` in the design: render depth from the scan at planned cameras, ask the model for new
+views in the new style with that depth, reconstruct. Whether sending the scan's colours helps or drags the old
+look back is the first experiment (E3), not a guess. Status: designed, not built.
+
+**How much will a 50M-splat world cost before I spend anything?**
+Unknown until measured. Atlas per-view prices are not public yet. The planned `gigasplat estimate` command is
+free: it prints views, requests, chunks, expected splats and credits per level, and prints `?` with the source
+note where a price is unknown. Early paper maths is in [docs/research](docs/research/).
+
+**Which file format should a huge splat scene be stored in, and how do I stream it with level of detail?**
+Master: tiled PLY in the standard INRIA layout plus `manifest.json` (one 100 GB PLY is not workable). Derived:
+SPZ for exchange, streamed SOG with LOD via PlayCanvas `splat-transform`, RAD with LOD via Spark, glTF
+`KHR_gaussian_splatting` when the extension is stable. Decision [D8](docs/decisions.md).
+
+**Is there already an open-source tool that does this?**
+Our search in December 2026 (sources in [docs/research/02](docs/research/02-open-source-blender-formats.ru.md))
+found wrappers for the older Marble API (MCP servers, Unity, Nuke, ComfyUI nodes), but none that plans detail
+and cameras and reconstructs past about 2 million splats in chunks. If you know one, open an issue.
+
+**Can I use many free World Labs accounts to save money?**
+No. The World Labs terms (1.10(c)(iv)) forbid getting around usage quotas or credit metering, and outputs made
+on free credits belong to World Labs and are for personal, non-commercial use only (2.3(a)). Gigasplat binds
+each job to one account and never rotates keys. Read [docs/warnings.md](docs/warnings.md).
+
+## What exists today
+
+| Part | State |
+|---|---|
+| Architecture, decisions D1–D17, detail presets v0.1, build spec v0.1 | **built** (documents) |
+| World Labs Atlas API facts, checked against the official docs on 2026-12-20 | **built** ([docs/research](docs/research/)) |
+| Blender 5.3.1 reads a 2,000,000-splat World Labs PLY headless in 0.2 s | **measured** on the maintainer's laptop |
+| Detail field, presets in YAML, free cost estimate | being built (Phase 1) |
+| Camera planner, batching within API slot limits, chunking | being built (Phase 1) |
+| Job journal with idempotency keys, hard budget cap, mock API | being built (Phase 1) |
+| Blender preview and depth renders, merge into a tiled master, MCP server | being built (Phase 1) |
+| First live runs on paid credits (E0–E3), each with a hard credit cap | next |
+| Web page with clicks on a splat viewer | later |
+| Local trainer backend for 200–500M splats (own or rented GPU) | later |
+
+## How it will work
+
+```mermaid
+flowchart LR
+  A["Image, photos<br/>or a 3DGS scan"] --> B["Detail field<br/>(focus point, path, drone)"]
+  B --> C["L0 draft world"]
+  C --> D["Camera plan<br/>from draft geometry"]
+  D --> E["Generation in batches<br/>anchored on neighbours"]
+  E --> F["Chunk reconstruction<br/>regionOfInterest"]
+  F --> G["Merge into tiled<br/>PLY master"]
+  G --> H["SPZ · SOG · RAD<br/>with LOD"]
+```
+
+1. **Detail field.** You choose where detail matters: one focus point with a radial falloff (one boat), a path
+   or corridor (a river ride with both banks sharp), or uniform quality (a drone flight). Each preset is a few
+   numbers in YAML.
+2. **Detail pyramid.** A draft world first; each next level halves the GSD only where the field asks for it,
+   guided by the geometry and renders of the previous level.
+3. **Cameras and batches.** Cameras are placed at the distance the target GSD needs, with side angles for
+   parallax; requests stay inside the documented slot limits, and every batch carries already accepted
+   neighbouring views so batches agree.
+4. **Money safety.** `plan` and `estimate` are free; every paid call goes through an append-only journal with
+   an idempotency key and a hard budget cap, so a crash or retry never pays twice. Tests never touch the network.
+5. **Chunks and merge.** Dense chunks are reconstructed in one coordinate frame and merged by ownership with a
+   feather margin into a tiled master you can convert to any streaming format.
+
+Interfaces in order: command line, a thin MCP server for AI agents, then a web page. Details:
+[docs/architecture.md](docs/architecture.md), [docs/build-spec.md](docs/build-spec.md).
+
+## Who it is for
+
+- People who make VR and web experiences from Gaussian splats and need one place sharp, not everything blurry.
+- FPV and drone simulator map makers who need even quality along a flight volume.
+- Architecture, real-estate and set-design teams who want to restyle a scanned space.
+- Researchers and tool authors who need a planner, budget guard and chunked merge around a world model.
+
+## Quick start
+
+Not yet. Phase 1 adds the commands here (`gigasplat estimate`, `gigasplat run --backend mock`, all offline
+and free). Until then, read the docs above or pick a task below.
+
+## Build it with us
+
+Two doors, both equal:
+
+**No programming, with an AI agent** (Claude Code, Codex, Cursor, Copilot, Gemini or a plain chat).
+Copy this into your agent:
+
+```text
+I want to help the open-source project Shramko Gigasplat: https://github.com/AndriiShramko/shramko-gigasplat
+Read its README, AGENTS.md and CONTRIBUTING.md. Show me the open issues labelled "level: 20$-chat" or
+"good first issue" and explain each in one plain sentence in my language. When I pick one, do only what the
+issue asks, in my fork, sign every commit with `git commit -s`, and open a pull request from my account.
+Never ask me for passwords, tokens or API keys, and never spend money on any API.
+```
+
+**Programmers.** Read [docs/architecture.md](docs/architecture.md) and [docs/decisions.md](docs/decisions.md)
+(decisions are not reopened silently: propose a change in an issue). Pick an issue by level, say
+"I'm taking it" in the issue, fork, and open a pull request with a DCO sign-off.
+
+| Label | For whom | Typical task |
+|---|---|---|
+| `level: 20$-chat` | any AI chat, no coding | research with sources, a preset proposal, docs, a translation |
+| `level: agent-100` | a coding agent on a mid plan | a small tool, a test, a format note with a check |
+| `level: agent-200` | a strong coding agent | a viewer page, an adapter, a feature with tests |
+| `level: pro` | you know 3DGS, rendering or formats deeply | format design, seam metrics, reconstruction |
+
+Every accepted contribution is credited in [CONTRIBUTORS.md](CONTRIBUTORS.md). Rules and the sign-off in
+plain words: [CONTRIBUTING.md](CONTRIBUTING.md). If you like working here, a star helps other people find
+the project.
+
+## Safety and limits
+
+- World Labs is a paid third-party service. Each user brings their own key and their own account; there is
+  no shared key and no key pooling. Free-tier outputs are non-commercial. [docs/warnings.md](docs/warnings.md)
+- Shramko Gigasplat is independent and not affiliated with or endorsed by World Labs.
+- Generated close-ups are invented by a model. Do not use them as measurement, survey or evidence.
+- Security problems: [SECURITY.md](SECURITY.md), not public issues.
+
+For AI agents: [AGENTS.md](AGENTS.md) (rules in this repo), [AGENT_SETUP.md](AGENT_SETUP.md) (setup and
+helping a person contribute), [llms.txt](llms.txt), [STATUS.md](STATUS.md) (where the work stands).
+
+## Related projects
+
+- [Shramko SOG LOD Converter](https://github.com/AndriiShramko/shramko-sog-lod-converter): free browser tool
+  that turns giant 3DGS PLY files into a Streamed SOG with real levels of detail
+  (<https://sog.flyreelstudio.eu>).
+- [ShramkoGSFPV](https://github.com/AndriiShramko/ShramkoGSFPV): a browser FPV drone simulator in scanned
+  3DGS cities.
+
+## Author & working together
+
+<img src="docs/assets/andrii-shramko.webp" alt="Andrii Shramko" width="120" height="120" align="left">
+
+**Andrii Shramko** — I scan cities and buildings as 3D and 4D Gaussian splats with drones and 360° cameras
+and build open tools around them. I started Gigasplat because a generated world spends its 2 million splats
+evenly, and the one place people walk up to is never sharp enough.
+
+**Open to interesting people and ready to help teams build ambitious projects**: splat pipelines, world
+models, VR, partnerships, licensing or funding. Get in touch:
+
+- 📅 Book a call: <https://calendar.app.google/Ff729HqGk4RpzPNDA>
+- 💼 LinkedIn: <https://www.linkedin.com/in/andrii-shramko/>
+- ✉️ Email: zmei116@gmail.com
+- 🐙 GitHub: <https://github.com/AndriiShramko>
+
+<br clear="left">
+
+## Licence and credits
+
+- MIT © 2026 Andrii Shramko ([LICENSE](LICENSE)). Third-party notes and trademarks: [NOTICE](NOTICE).
+  To cite: [CITATION.cff](CITATION.cff). Changes: [CHANGELOG.md](CHANGELOG.md).
+- Built on the work of others: World Labs Atlas API and its public docs and skills, Blender, PlayCanvas
+  `splat-transform`, Spark, Niantic SPZ, gsplat and the open 3DGS research community.

@@ -1,0 +1,43 @@
+name: Preset or scene type proposal
+description: Propose detail settings for a kind of scene Gigasplat should handle (a room tour, a race track, a museum hall...).
+title: "Preset: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A preset says where detail matters and how fast it falls off. Read docs/detail-presets.md first; numbers
+        are millimetres of surface per image pixel (GSD). Rough numbers are fine; say what they are based on.
+        No coding needed: an AI chat can help you fill this in.
+  - type: input
+    id: scene
+    attributes:
+      label: Scene type
+      placeholder: "e.g. apartment tour for real estate"
+    validations:
+      required: true
+  - type: textarea
+    id: viewer
+    attributes:
+      label: Where the viewer is and how they look
+      description: Standing point, path at eye height, flying volume, headset or monitor.
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: What must be sharp, and what can stay light
+      description: For example "labels on appliances readable from 1 m", "ceiling can be coarse". Finest and coarsest GSD if you can estimate them.
+    validations:
+      required: true
+  - type: textarea
+    id: who
+    attributes:
+      label: Who would use it and for what
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Content
+      options:
+        - label: Any image or scan I link here is mine or under a licence that allows it, and shows no private person without consent.
+          required: true

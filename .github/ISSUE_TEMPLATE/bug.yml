@@ -1,0 +1,33 @@
+name: Bug or unclear docs
+description: Something in the code or the docs is wrong, contradicts itself or is hard to follow.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems: do not report them here, see SECURITY.md.
+        Never paste an API key, token, password or a signed download link. Do not attach private scans.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The file or command, and the exact error text if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it again
+      description: Smallest scene file or input that shows it. Use the mock backend if you can; say if a paid call was involved.
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, Python version, Blender version if used, commit or version of Gigasplat.
