@@ -10,6 +10,7 @@ import pytest
 from PIL import Image
 
 from gigasplat.detail.field import DetailField
+from gigasplat.examples.synthetic_canal import reduced_canal
 from gigasplat.jobs.prices import quote
 from gigasplat.plan.batching import Request, price_request
 from gigasplat.plan.estimate import estimate_scene, format_estimate, usd
@@ -19,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SNAP = Path(__file__).parent / "snapshots"
 HAND = {"hero-boat": ((24.0, 0.6, -1.0), 2.000), "canal-ride": ((150.0, 2.0, 10.0), 12.035),
         "drone": ((100.0, 4.0, 20.0), 13.500)}
+SMALL_X = 40.0  # the default-run snapshots plan the canal cut to x < 40 m; the full canal is marked slow
 CONTEXT = {"anchored-batches": (1, 11), "long-rollout": (1, 9), "chisel-depth": (4, 8)}  # slots per target, context
 
 
@@ -53,16 +55,40 @@ def test_generate_without_l0(tmp_path):
     assert "levels need L0" in format_estimate(est)
 
 
+def egypt_scene(name):
+    return load_scene(ROOT / "examples" / "egypt-canal" / f"{name}.yaml")
+
+
 @pytest.fixture(scope="module", params=sorted(HAND))
 def egypt(request):
-    scene = load_scene(ROOT / "examples" / "egypt-canal" / f"{request.param}.yaml")
-    return scene, estimate_scene(scene, "all")
+    """Full canal (slow: 13–45 s per scene)."""
+    scene = egypt_scene(request.param)
+    return scene, estimate_scene(scene, "all"), f"estimate_{scene.name}.txt"
 
 
-def test_hand_value_and_identities(egypt):
-    scene, est = egypt
-    point, gsd = HAND[scene.name]
-    assert DetailField.from_scene(scene).eval(np.array([point]))[0] == pytest.approx(gsd, abs=0.001)
+@pytest.fixture(scope="module", params=sorted(HAND))
+def egypt_small(request):
+    """The canal cut to x < 40 m (default run): same scenes, same code paths, a few seconds each."""
+    scene = egypt_scene(request.param)
+    return scene, estimate_scene(scene, "all", splats=reduced_canal(SMALL_X)), f"estimate_{scene.name}_x40.txt"
+
+
+@pytest.mark.parametrize("name", sorted(HAND))
+def test_hand_value(name):
+    point, gsd = HAND[name]
+    assert DetailField.from_scene(egypt_scene(name)).eval(np.array([point]))[0] == pytest.approx(gsd, abs=0.001)
+
+
+def test_identities_small(egypt_small):
+    check_identities(*egypt_small[:2])
+
+
+@pytest.mark.slow
+def test_identities(egypt):
+    check_identities(*egypt[:2])
+
+
+def check_identities(scene, est):
     assert [b["strategy"] for b in est["blocks"]] == ["anchored-batches", "long-rollout", "chisel-depth"]
     for b in est["blocks"]:
         per_target, ctx = CONTEXT[b["strategy"]]
@@ -80,10 +106,18 @@ def test_hand_value_and_identities(egypt):
     assert est["blocks"][0]["rows"][1]["cameras"] == est["blocks"][2]["rows"][1]["cameras"]  # one cover
 
 
+def test_snapshot_small(egypt_small):
+    check_snapshot(*egypt_small)
+
+
+@pytest.mark.slow
 def test_snapshot(egypt):
-    scene, est = egypt
+    check_snapshot(*egypt)
+
+
+def check_snapshot(scene, est, name):
     text = format_estimate(est) + "\n"
-    path = SNAP / f"estimate_{scene.name}.txt"
+    path = SNAP / name
     if os.environ.get("GIGASPLAT_UPDATE_SNAPSHOTS") == "1":
         SNAP.mkdir(exist_ok=True)
         path.write_text(text, encoding="utf-8")

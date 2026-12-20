@@ -28,6 +28,14 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
   `estimate` totals, anchored-batches, Atlas prices (≥ = unknown, 40/slot): hero-boat 468 cameras, 75 requests,
   56 chunks, 11.7 M splats, ≥ 301,380 credits; canal-ride 2,220 / 388 / 313 / 89.7 M / ≥ 1,681,100; drone 496 / 95 /
   75 / 28.8 M / ≥ 397,940 (`tests/snapshots/estimate_*.txt`, all three strategies). Planning time 16 / 43 / 13 s.
+- [ ] S4c lead fixes of the S4b findings (inserted between S4b and S5a), one commit each:
+  - [x] 6 test time: `slow` marker (deselected by default via `addopts`), reduced-canal (x < 40 m) snapshots
+    `tests/snapshots/estimate_*_x40.txt` in the default run (12.6 s for the three scenes), full-canal ones `-m slow`.
+  - [ ] 5 visibility voxel max(v, 2 × median NN splat spacing), 26-dilated
+  - [ ] 4 normal sign by the empty side, seeing-camera fallback
+  - [ ] 3 viewer zones: hidden samples get the base GSD
+  - [ ] 1 kd chunks
+  - [ ] 2 recon.quality refined | draft | auto
 - [ ] S5a client + mock
 - [ ] S5b strategies
 - [ ] S6 Blender

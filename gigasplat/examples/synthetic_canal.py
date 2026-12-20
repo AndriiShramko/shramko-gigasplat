@@ -129,6 +129,13 @@ INPUT_CAMERA_QUAT_WXYZ = (0.70711, 0.0, -0.70711, 0.0)
 INPUT_HFOV_DEG, INPUT_W, INPUT_H = 60.0, 1280, 720
 
 
+def reduced_canal(x_max: float = 40.0, density_per_m2: float = 20.0, seed: int = 0) -> Splats:
+    """The canal of ``make_canal`` cut to ``x < x_max`` (the fast test scene: the boat, the input camera, both banks
+    and two pairs of tombs at x_max 40)."""
+    s = make_canal(density_per_m2, seed)
+    return s.take(np.nonzero(s.pos[:, 0] < x_max)[0])
+
+
 def input_camera() -> Camera:
     c2w = np.eye(4)
     c2w[:3, :3] = quat_wxyz_to_matrix(INPUT_CAMERA_QUAT_WXYZ)[0]

@@ -1,0 +1,28 @@
+Estimate: drone (project egypt-canal, preset drone-flight, mode enhance, L0 synthetic, Atlas prices)
+voxel 0.250 m, sample spacing 0.500 m, k 0.25 splats/px^2, splats_per_run 2,000,000, roi_share 0.5, caps max_splats None max_credits None
+
+Strategy anchored-batches
+level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  chunks     splats  cloud ceiling   credits      USD  binding cap
+   L0   11,063          -  2,765.8      5.39-41.46       13         4     16       1  2,155,974      2,000,000   ≥ 1,140   ≥ 1.14            -
+    1    9,155      6,068  2,288.8     12.10-20.73       48        10     70       8  2,688,407     16,000,000  ≥ 42,800  ≥ 42.80            -
+    2    2,297      1,861    574.2     12.10-16.27       14         2     25       1    771,682      2,000,000   ≥ 6,000   ≥ 6.00            -
+total   11,063      7,929  2,765.8     12.10-20.73       75        16    111      10  5,616,063     20,000,000  ≥ 49,940  ≥ 49.94         none
+Relaxations: none
+
+Strategy long-rollout
+level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  chunks     splats  cloud ceiling   credits      USD  binding cap
+   L0   11,063          -  2,765.8      5.39-41.46       13         4     16       1  2,155,974      2,000,000   ≥ 1,140   ≥ 1.14            -
+    1    9,155      6,068  2,288.8     12.10-20.73       48         9     57       8  2,688,407     16,000,000  ≥ 42,280  ≥ 42.28            -
+    2    2,297      1,861    574.2     12.10-16.27       14         2     23       1    771,682      2,000,000   ≥ 5,920   ≥ 5.92            -
+total   11,063      7,929  2,765.8     12.10-20.73       75        15     96      10  5,616,063     20,000,000  ≥ 49,340  ≥ 49.34         none
+Relaxations: none
+
+Strategy chisel-depth
+level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  chunks     splats  cloud ceiling   credits      USD  binding cap
+   L0   11,063          -  2,765.8      5.39-41.46       13         4     16       1  2,155,974      2,000,000   ≥ 1,140   ≥ 1.14            -
+    1    9,155      6,068  2,288.8     12.10-20.73       48        10    208       8  2,688,407     16,000,000  ≥ 48,320  ≥ 48.32            -
+    2    2,297      1,861    574.2     12.10-16.27       14         2     64       1    771,682      2,000,000   ≥ 7,560   ≥ 7.56            -
+total   11,063      7,929  2,765.8     12.10-20.73       75        16    288      10  5,616,063     20,000,000  ≥ 57,020  ≥ 57.02         none
+Relaxations: none
+≥ = unknown price (U2): 40 credits per slot (atlasGenerate first frame, highest known generation price per view)
+UNVERIFIED used: U1 images2PosedRGBD output is metric (default scale_hint.factor 1.0); U2 API prices of atlasGenerate with depth, atlasChisel, images2PosedRGBD, atlasComposePrompt; enhancePrompt false bills nothing extra (default 40 x slots, printed >=); U3 atlasGenerate press price 40 + 8 (known, low-medium); U4 atlasGenerate slot formula targets + context; U5 roi_share 0.5 and whether ROI densifies the box; U6 k splats per px^2 = 0.25; U9 Refined output splat count ~2,000,000; U11 long-rollout automatic depth step beyond 32 targets; long_rollout_max_views 128
