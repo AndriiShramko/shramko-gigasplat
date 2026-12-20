@@ -31,7 +31,14 @@ memguard.require_free("web contact sheets")
 T = json.loads((A / "triage.json").read_text(encoding="utf-8"))
 rows, new = T["cameras"], T["new_views"]
 N_RAYS = T["params"]["rays"]
-COL = {"keep": (40, 170, 60), "remove": (215, 45, 40), "regenerate": (235, 185, 0), "new": (30, 120, 230)}
+COL = {"keep": (40, 170, 60), "remove": (215, 45, 40), "regenerate": (235, 185, 0), "new": (30, 120, 230),
+       "sky": (150, 70, 220)}
+HB, HG, HA = (T["coverage"][k] for k in ("holes_before", "holes_after_ground", "holes_after_all"))
+N_SKY = sum(v.get("kind") == "sky" for v in new)
+
+
+def kcol(v):
+    return COL["sky"] if v.get("kind") == "sky" else COL["new"]
 RU = {"keep": "оставить", "remove": "удалить", "regenerate": "перегенерировать"}
 F = "C:/Windows/Fonts/segoeui.ttf"
 FB = "C:/Windows/Fonts/segoeuib.ttf"
@@ -158,8 +165,10 @@ cols2 = 5
 nrow2 = math.ceil(len(new) / cols2)
 sheet2 = Image.new("RGB", (cols2 * cell_w + PAD, head + nrow2 * cell_h + PAD), (24, 26, 30))
 d = ImageDraw.Draw(sheet2)
-d.text((PAD, 8), f"Новые виды: {len(new)} (чем закрывают дыры)", font=font(40, True), fill=(240, 240, 240))
-d.text((PAD, 62), "картинка = сплаты с этой позы; дыры ниже 45° с 25 % до 2,5 %", font=font(28), fill=(200, 200, 200))
+d.text((PAD, 8), f"Новые виды: {len(new)}, из них в небо {N_SKY} (фиолетовые)", font=font(40, True),
+       fill=(240, 240, 240))
+d.text((PAD, 62), f"картинка = сплаты с этой позы; дыры на всей сфере с {HB['sphere']:.0%} до {pct(HA['sphere'])}",
+       font=font(28), fill=(200, 200, 200))
 for i, v in enumerate(new):
     c2w = np.array(v["c2w"])
     nc = v["near_camera"]
@@ -168,15 +177,15 @@ for i, v in enumerate(new):
     fwd = -c2w[:3, 2]
     where = (f"у кадра {nc:03d}" if isinstance(nc, int) else f"между {str(nc)[:7]}")
     pitch = v["pitch"]
-    look = "вниз" if pitch < -30 else "вверх" if pitch > 30 else side_word(fwd, ref)
+    look = "вниз" if pitch < -30 else "в небо" if pitch > 30 else side_word(fwd, ref)
     why = f"{where}, {look} {abs(pitch):.0f}°: закрывает {pct(v['hole_rays'] / N_RAYS)} лучей-дыр"
     cx, cy = PAD + (i % cols2) * cell_w, head + (i // cols2) * cell_h
-    d.rectangle([cx, cy, cx + TW + 2 * BD - 1, cy + TH + 2 * BD - 1], outline=COL["new"], width=BD)
+    d.rectangle([cx, cy, cx + TW + 2 * BD - 1, cy + TH + 2 * BD - 1], outline=kcol(v), width=BD)
     sheet2.paste(render(c2w).resize((TW, TH), Image.LANCZOS), (cx + BD, cy + BD))
     num = f"N{i + 1:02d}"
     nb = d.textbbox((0, 0), num, font=font(34, True))
     d.rectangle([cx + BD, cy + BD, cx + BD + nb[2] + 12, cy + BD + nb[3] + 8], fill=(0, 0, 0))
-    d.text((cx + BD + 6, cy + BD + 2), num, font=font(34, True), fill=COL["new"])
+    d.text((cx + BD + 6, cy + BD + 2), num, font=font(34, True), fill=kcol(v))
     words, lines, cur = why.split(" "), [], ""
     for w_ in words:
         if d.textlength(cur + " " + w_, font=font(17)) > TW + 2 * BD and cur:
@@ -250,7 +259,7 @@ def panel(ax_h, ax_v, title, height_cap=None):
     for r, p, f in zip(rows, pos, fwd_all):
         arrow(p, f, COL[r["class"]], label=f"{r['n']:03d}")
     for v, p, f in zip(new, npos, nfwd):
-        arrow(p, f, COL["new"], hollow=True, label=v["label"])
+        arrow(p, f, kcol(v), hollow=True, label=v["label"])
     dr.text((40, 8), title, font=font(30, True), fill=(40, 40, 40))
     return im
 
@@ -263,7 +272,8 @@ d = ImageDraw.Draw(mp)
 d.text((40, 10), "Карта камер прогулки: что оставить, удалить, перегенерировать", font=font(44, True), fill=(20, 20, 20))
 x = 40
 for k, lbl in (("keep", f"● оставить {counts['keep']}"), ("remove", f"● удалить {counts['remove']}"),
-               ("regenerate", f"● перегенерировать {counts['regenerate']}"), ("new", f"○ новые виды {len(new)}")):
+               ("regenerate", f"● перегенерировать {counts['regenerate']}"),
+               ("new", f"○ новые {len(new) - N_SKY}"), ("sky", f"○ новые в небо {N_SKY}")):
     d.text((x, 76), lbl, font=font(38, True), fill=COL[k])
     x += d.textlength(lbl, font=font(38, True)) + 50
 d.text((40, 140), "серая линия = порядок генерации; стрелка = куда смотрит камера (длина одна для всех); "
@@ -286,4 +296,33 @@ for k, p in enumerate(sorted((SHOW / "old").glob("0[56]_camera_*_splats_vs_frame
            font=font(36, True), fill=(240, 240, 240))
     d.text((24, 62), "совпадают: сплаты не перевёрнуты и стоят на месте кадров", font=font(30), fill=(200, 200, 200))
     out.save(SHOW / f"0{4 + k}_splats_vs_frame_{n}.png")
+
+# --- 06 hole chart ------------------------------------------------------------------------------------------------
+BANDS = [("небо (выше 45°)", "sky (>45 deg up)"), ("горизонт (±45°)", "horizon (+-45 deg)"),
+         ("земля (ниже 45°)", "ground (>45 deg down)"), ("вся сфера", "sphere")]
+STAGES = [("сейчас: 65 кадров", HB, (215, 45, 40)), (f"+ 20 новых у земли и горизонта", HG, (30, 120, 230)),
+          (f"+ ещё {len(new) - 20} (в небо), всего {len(new)} новых", HA, (40, 170, 60))]
+cw, chh = 1500, 760
+ch = Image.new("RGB", (cw, chh), (250, 250, 250))
+d = ImageDraw.Draw(ch)
+d.text((30, 14), "Дыры в обзоре с вашего пути", font=font(44, True), fill=(20, 20, 20))
+d.text((30, 74), "доля направлений, которые с пути не видит ни один кадр (меньше = лучше)", font=font(28),
+       fill=(70, 70, 70))
+x0, y0, hh, gw = 60, 190, 430, (cw - 120) // len(BANDS)
+bw = (gw - 70) // len(STAGES)
+for g, (ru, key) in enumerate(BANDS):
+    gx = x0 + g * gw
+    for j, (lbl, val, col) in enumerate(STAGES):
+        v = val[key]
+        bx = gx + 20 + j * bw
+        top_y = y0 + hh - v * hh / 0.65
+        d.rectangle([bx, top_y, bx + bw - 10, y0 + hh], fill=col)
+        d.text((bx + 2, top_y - 34), f"{v:.0%}" if v >= 0.1 else pct(v), font=font(26, True), fill=col)
+    d.text((gx + 20, y0 + hh + 12), ru, font=font(30, True), fill=(30, 30, 30))
+d.line([(x0, y0 + hh), (cw - 40, y0 + hh)], fill=(60, 60, 60), width=2)
+ly = y0 + hh + 70
+for j, (lbl, _, col) in enumerate(STAGES):
+    d.rectangle([60 + j * 480, ly + 6, 90 + j * 480, ly + 36], fill=col)
+    d.text((100 + j * 480, ly), lbl, font=font(26), fill=(30, 30, 30))
+ch.save(SHOW / "06_holes.png")
 print("\n".join(sorted(str(p) for p in SHOW.glob("0*.png"))))

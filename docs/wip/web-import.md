@@ -45,7 +45,20 @@ blender-panel venv was used).
 - Freeze of 2026-12-20 23:52, corrected facts: the first import (`work/web/web.blend`) already cut the clouds to every
   3rd pixel, 6.7 M points (not 60 M), plus the 2 M splat object, inside the shared window with three other scenes;
   the freeze came while `analyze.py` (about 1.3 GB, no guard) ran next to it (its log is empty at 23:52).
-- Left for the lead: decide whether 05-06 need a caption; the sky above 45 deg (61 % unseen) is left to the splats.
+- [x] 4c. Sky hole closed (his rule: no holes, the budget lowers detail, never coverage). `analyze.py` runs the same
+      greedy a second time over the whole view sphere from the path eyes (fib(200) candidates up to straight up,
+      HFOV 144, 1280x720) after the 20 ground views: +7 views, 27 new in all, 9 of them tilted up (pitch > 30; 2 of the
+      first 20 already were). Holes (share of path rays no frame sees), before -> after the 20 -> after all 27:
+      sky > 45 deg up 0.607 -> 0.262 -> 0.030; horizon 0.201 -> 0.022 -> 0.013; ground > 45 deg down 0.501 -> 0.035
+      -> 0.035; whole sphere 0.304 -> 0.059 -> 0.019 (2 GB guard, peak 1.29 GB, 76 s). Pictures: 02_new_views and
+      03_map_top_side show the sky views in violet, new 06_holes (bars by band, before and after, Russian caption).
+- Final plan: keep 28 (incl. the photo 000), remove 35, regenerate 2 (001, 060), new 27 (18 ground/horizon + 9 sky).
+  Cost: 29 targets + 28 context = 57 slots, one batched request (<= 128). Model (build-spec §6, ">=", unknown price
+  40 per slot): batched >= 2,280; one view per request (web-app style, 28 context each) >= 33,640; if context is
+  free >= 1,160. Refined splats run 5,000 (documented price). Measured: counts, coverage, the 5,000. Not verified: the
+  40-per-slot price; the budget agent found the per-context-frame part likely wrong: the same model prices his free
+  web walk (64 steps) at 85,240 by this script's count (the budget agent's figure was about 104k).
+- Left for the lead: decide whether 05-06 need a caption.
 
 ## Facts
 
@@ -66,9 +79,9 @@ blender-panel venv was used).
   (voxels with confident points from >= 2 frames) gives 1.18. Consecutive frames agree (median depth ratio ~1.0-1.1)
   but the generated frames only roughly agree with each other, so an exact cover keeps all 65; the subset is the
   greedy prefix keeping 97 % of single-view and 94 % of two-view coverage (29 cameras with the photo).
-- Holes: 30 % of the path's rays are seen by no frame: 61 % of the rays steeper than 45 deg up (sky, left to the
-  splats' sky), 50 % of those steeper than 45 deg down, 20 % around. 20 new level views (HFOV 144) at path eyes take
-  the holes below 45 deg from 25 % to 2.5 %.
+- Holes: 30 % of the path's rays are seen by no frame: 61 % of the rays steeper than 45 deg up, 50 % of those
+  steeper than 45 deg down, 20 % around. 20 views (HFOV 144) at path eyes take the holes below 45 deg from 25 % to
+  2.5 %; 7 more over the whole sphere take the sky to 3.0 % and the whole sphere to 1.9 % (see 4c).
 - Extension: installed in the user_default repository (`%APPDATA%\Blender Foundation\Blender\5.3\extensions\
   user_default\worldlabs_atlas`); online access stays off, no key entered. Uninstall: Blender, Edit > Preferences >
   Get Extensions > Atlas > Uninstall, or with Blender closed delete that folder. Its frame store for this walk is
@@ -78,3 +91,5 @@ blender-panel venv was used).
 - 2026-12-21, web import: most turns went to the coverage model (splat-centre grid full of floaters, frames only
   roughly consistent: 6 diagnostic runs) and to the freeze recovery. Cheaper: measure self-consistency (own depth vs
   the world grid) before the first full analysis, and run every heavy step under `gigasplat.memguard` from the start.
+- 2026-12-21, sky step: the first whole-sphere greedy recomputed every eye's near-ray mask per candidate (over 3 min,
+  stopped); precomputing the rays per eye once made it 76 s. Cheaper: precompute per-eye ray sets from the start.

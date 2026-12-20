@@ -17,7 +17,8 @@ Method (after view-planning-v2 scripts/proto/vp2_holes.py, adapted to cameras th
   printed; it keeps every camera here, so the subset used is the greedy prefix that keeps >= KEEP1 of the
   single-view and >= KEEP2 of the two-view coverage of the full set (two views: splat quality).
 - Regenerate = needed by the subset but unhealthy (low confidence, strong roll, poor agreement with the splats,
-  mostly sky; thresholds relative to the walk's own medians). New views = greedy cameras (HFOV 144, level) at path eyes over the rays no camera covers.
+  mostly sky; thresholds relative to the walk's own medians). New views = greedy cameras (HFOV 144) at path eyes
+  over the rays no camera covers: first below 45 deg (level), then the whole sphere (tilted up as needed).
 """
 from __future__ import annotations
 
@@ -329,52 +330,82 @@ def look_at(eye, fwd):
     return m
 
 
-th_h = math.tan(math.radians(144) / 2)
+th_h = math.tan(math.radians(144) / 2)  # new views: 1280 x 720 at HFOV 144, as most web-app steps
 th_v = th_h * 720 / 1280
 step_med = float(np.median(np.linalg.norm(np.diff(POS, axis=0), axis=1)))
-cand_dirs = fib(200)
-cand_dirs = cand_dirs[np.abs(cand_dirs[:, 2]) < 0.97]
-# new views only for holes below 45 deg elevation: the sky straight up is left to the splats' sky
-low = elev <= 45
-left = holes & low
-new_views = []
 eye_of_ray = np.repeat(np.arange(len(eyes)), N_DIRS)
-while left.sum() > 0.02 * low.sum() and len(new_views) < 24:
-    best = None
-    for e in np.unique(eye_of_ray[left]):
-        near_rays = left & (np.linalg.norm(E - eyes[e], axis=1) <= 1.5 * step_med)
-        if near_rays.sum() == 0:
-            continue
-        dl = D[near_rays]
-        for fd in cand_dirs:
-            m = look_at(eyes[e], fd)
-            loc = dl @ m[:3, :3]
-            z = -loc[:, 2]
-            inside = (z > 0) & (np.abs(loc[:, 0]) <= th_h * z) & (np.abs(loc[:, 1]) <= th_v * z)
-            g = int(inside.sum())
-            if best is None or g > best[0]:
-                best = (g, e, fd, np.flatnonzero(near_rays)[inside])
-    if best is None or best[0] < 0.002 * len(E):
-        break
-    g, e, fd, cov_idx = best
-    left[cov_idx] = False
-    new_views.append({"eye_index": int(e), "c2w": look_at(eyes[e], fd).round(5).tolist(), "hole_rays": g,
-                      "near_camera": int(e) if e < n_cam else f"{e - n_cam:03d}-{e - n_cam + 1:03d} midpoint",
-                      "pitch": round(math.degrees(math.asin(fd[2])), 0)})
-print(f"new views: {len(new_views)}; holes below 45 deg left {left.sum() / low.sum():.3f} of those rays "
-      f"(was {(holes & low).sum() / low.sum():.3f}); sky holes above 45 deg {(holes & ~low).sum() / max((~low).sum(), 1):.3f}")
+low = elev <= 45
+bands = {"sky (>45 deg up)": elev > 45, "horizon (+-45 deg)": np.abs(elev) <= 45, "ground (>45 deg down)": elev < -45}
 
-# --- cost bound (build-spec §6) ------------------------------------------------------------------------------------
+
+def band_share(mask):
+    return {k: float((mask & m).sum() / max(m.sum(), 1)) for k, m in bands.items()} | {"sphere": float(mask.mean())}
+
+
+EYE_NEAR = [np.flatnonzero(np.linalg.norm(E - p, axis=1) <= 1.5 * step_med) for p in eyes]  # once per eye
+
+
+def frustum_hits(e, fd, mask):
+    idx = EYE_NEAR[e][mask[EYE_NEAR[e]]]
+    loc = D[idx] @ look_at(eyes[e], fd)[:3, :3]
+    z = -loc[:, 2]
+    return idx[(z > 0) & (np.abs(loc[:, 0]) <= th_h * z) & (np.abs(loc[:, 1]) <= th_v * z)]
+
+
+def grow(select_mask, left_all, dirs, stop, cap, phase):
+    """Greedy views at path eyes over the rays in ``select_mask``; every pick also clears what it covers in
+    ``left_all``. Stops when select_mask has <= stop rays, a pick gains < 0.2 % of the rays, or at ``cap`` views."""
+    picks = []
+    while select_mask.sum() > stop and len(new_views) + len(picks) < cap:
+        best = None
+        for e in np.unique(eye_of_ray[select_mask]):
+            for fd in dirs:
+                hit = frustum_hits(e, fd, select_mask)
+                if best is None or len(hit) > len(best[2]):
+                    best = (e, fd, hit)
+        if best is None or len(best[2]) < 0.002 * len(E):
+            break
+        e, fd, hit = best
+        select_mask[hit] = False
+        left_all[frustum_hits(e, fd, left_all)] = False
+        pitch = round(math.degrees(math.asin(np.clip(fd[2], -1, 1))), 0)
+        picks.append({"eye_index": int(e), "c2w": look_at(eyes[e], fd).round(5).tolist(), "hole_rays": int(len(hit)),
+                      "near_camera": int(e) if e < n_cam else f"{e - n_cam:03d}-{e - n_cam + 1:03d} midpoint",
+                      "pitch": pitch, "hfov": 144, "kind": "sky" if pitch > 30 else "ground", "phase": phase})
+    return picks
+
+
+left_all = holes.copy()
+before = band_share(holes)
+# phase 1 (as shown to him as N01-N20): holes below 45 deg, level-ish candidates
+cand_low = fib(200)
+cand_low = cand_low[np.abs(cand_low[:, 2]) < 0.97]
+new_views = []
+left_low = holes & low
+new_views += grow(left_low, left_all, cand_low, 0.02 * low.sum(), 24, "below 45")
+after_ground = band_share(left_all)
+# phase 2 (no holes: the budget lowers detail, never coverage): the whole sphere, tilted up as far as needed
+new_views += grow(left_all.copy(), left_all, fib(200), 0.02 * len(E), 60, "whole sphere")
+after_all = band_share(left_all)
+print("holes before :", {k: round(v, 3) for k, v in before.items()})
+print("after ground :", {k: round(v, 3) for k, v in after_ground.items()})
+print("after all    :", {k: round(v, 3) for k, v in after_all.items()})
+print(f"new views: {len(new_views)} (phase 1 {sum(v['phase'] == 'below 45' for v in new_views)}, phase 2 "
+      f"{sum(v['phase'] == 'whole sphere' for v in new_views)}; sky-tilted (pitch > 30) "
+      f"{sum(v['kind'] == 'sky' for v in new_views)})")
+
+# --- cost (build-spec §6: unknown price = 40 per slot, slots = targets + context, printed ">=") --------------------
 n_regen, n_new = classes["regenerate"], len(new_views)
 targets = n_regen + n_new
 ctx = len([r for r in rows if r["class"] == "keep"])
-ctx_b = min(ctx, 128 - targets)
-batched = COST_PER_SLOT * (targets + ctx_b)
-per_step = COST_PER_SLOT * targets * (1 + min(ctx, 63))
-print(f"classes: {dict(classes)}; new views {n_new}")
-print(f"cost bound: one batched atlasGenerate with depth, {targets} targets + {ctx_b} context -> >= {batched} credits; "
-      f"web-app style, one target per request with {min(ctx, 63)} context -> >= {per_step} credits; "
-      f"new refined splats run {SPLATS_REFINED} credits (known)")
+n_req = math.ceil(targets / (128 - ctx))  # extension and API: context + targets <= 128 per request
+batched = COST_PER_SLOT * (targets + n_req * ctx)
+per_step = COST_PER_SLOT * targets * (1 + ctx)
+ctx_free = COST_PER_SLOT * targets
+walk_model = sum(COST_PER_SLOT * (1 + len(f["ctx"])) for f in meta if f["task"] == "atlasGenerate")
+print(f"classes: {dict(classes)}; new views {n_new}; targets {targets}, context {ctx}, requests {n_req}")
+print(f"cost model >=: batched {batched}, one view per request {per_step}; if context is free: {ctx_free}; "
+      f"refined splats {SPLATS_REFINED} (documented). The same model prices his free web walk at {walk_model}.")
 for r in rows:
     if r["class"] != "keep" or r["n"] == 0:
         print(f"{r['n']:03d} {r['class']:10s} {r['reason'][:150]}")
@@ -382,11 +413,11 @@ out = {"params": {"N_DIRS": N_DIRS, "MAX_ANGLE": MAX_ANGLE, "CONF": CONF, "K_REQ
                   "eyes": len(eyes), "rays": int(len(E))},
        "coverage": {"full": float(covered.mean()), "two_views": float((n_full >= 2).mean()),
                     "subset_k1": len(sub1), "subset_k2": len(sub2), "holes": float(holes.mean()),
-                    "holes_left_after_new_below45": float(left.sum() / low.sum()),
-                    "holes_by_band": {k: float(np.mean(holes & m) / max(np.mean(m), 1e-9)) for k, m in band.items()}},
+                    "holes_before": before, "holes_after_ground": after_ground, "holes_after_all": after_all},
        "classes": dict(classes), "cameras": rows, "new_views": new_views,
-       "cost": {"targets": targets, "context_batched": ctx_b, "batched_ge": batched, "per_step_ge": per_step,
-                "splats_refined": SPLATS_REFINED},
+       "cost": {"targets": targets, "context": ctx, "requests_batched": n_req, "batched_ge": batched,
+                "per_step_ge": per_step, "context_free": ctx_free, "splats_refined": SPLATS_REFINED,
+                "walk_model": walk_model},
        "near_duplicate_pairs": sum(len(v) for v in dups.values()) // 2,
        "greedy_order": order, "greedy_curve": curve, "n_subset": n_sub}
 print("near-duplicate pose pairs:", out["near_duplicate_pairs"])
