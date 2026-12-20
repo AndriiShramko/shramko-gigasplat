@@ -1,0 +1,293 @@
+{
+  "meta": {
+    "homeTitle": "Shramko Gigasplat: duże światy Gaussian splats, szczegół tam, gdzie patrzą ludzie",
+    "homeDescription": "Otwarty orkiestrator (MIT), który zamienia jeden obraz, kilka zdjęć lub skan 3DGS w świat 50 milionów splatów ze szczegółem, którym sterujesz. Wczesny etap: projekt gotowy, prototyp w budowie.",
+    "privacyTitle": "Prywatność: Shramko Gigasplat",
+    "privacyDescription": "Co ta strona zapisuje, co liczy, kto dostaje twoje zgłoszenie i jak poprosić o usunięcie.",
+    "notFoundTitle": "Nie znaleziono strony: Shramko Gigasplat",
+    "skip": "Przejdź do treści",
+    "menu": "Sekcje",
+    "untranslated": "Ta strona nie jest jeszcze przetłumaczona, dlatego widzisz tekst po angielsku."
+  },
+  "nav": {
+    "detail": "Sterowanie szczegółem",
+    "who": "Dla kogo",
+    "build": "Buduj z nami",
+    "faq": "Pytania",
+    "request": "Zamów świat",
+    "language": "Język",
+    "home": "Strona główna"
+  },
+  "hero": {
+    "kicker": "Open source · MIT · Gaussian splatting",
+    "title": "Szczegół tam, gdzie patrzą ludzie",
+    "sub": "Shramko Gigasplat zamienia jeden obraz, kilka zdjęć albo istniejący skan 3D Gaussian splats w bardzo duży świat splatów i kładzie szczegół tam, gdzie widzowie naprawdę będą patrzeć: 50 milionów splatów jako pierwszy cel, później 200–500 milionów.",
+    "status": "Wczesny etap, grudzień 2026: projekt gotowy, prototyp w budowie. Nic tu jeszcze nie działa jako gotowa funkcja.",
+    "cta": "Zamów świat",
+    "repo": "Zobacz kod na GitHubie",
+    "by": "Andrii Shramko, autor",
+    "photoAlt": "Andrii Shramko",
+    "proof": "Od autora skanu „Poland”: 106 milionów splatów, największa scena we [wpisie o Spark 2.0](@spark2) na blogu World Labs.",
+    "diagramAlt": "Schemat: kanał widziany z góry z łodzią. Kropki są gęste i jasne wokół łodzi i na obu brzegach, rzadkie i ciemne w oddali.",
+    "diagramCaption": "Schemat, nie render. Gęstość kropek oznacza gęstość splatów: najjaśniej przy łodzi (2 mm na piksel), nadal gęsto na obu brzegach, ciemno w oddali (5–10 cm)."
+  },
+  "problem": {
+    "title": "Wygenerowany świat rozkłada splaty równo",
+    "body": [
+      "Jedna rekonstrukcja World Labs zwraca około **2 milionów splatów** (ich udokumentowany przykład i prawdziwe uruchomienie). Ten budżet rozkłada się na cały świat, więc jedyne miejsce, do którego ludzie podchodzą, łódź, drzwi, pomnik, nigdy nie jest dość ostre.",
+      "Gigasplat dzieli scenę na fragmenty, planuje kamery dla każdego, rekonstruuje każdy fragment z własnym obszarem zainteresowania we wspólnym układzie i łączy je: **25 fragmentów po 2 miliony daje 50 milionów**. Gdzie trafią dodatkowe splaty, decydujesz ty, liczbami."
+    ],
+    "evenAlt": "Schemat: ten sam kanał i ta sama łódź, wszędzie te same nieliczne, ciemne kropki.",
+    "evenCaption": "Jedna generacja: wszędzie ten sam szczegół.",
+    "aimedCaption": "Plan Gigasplat: ta sama scena, szczegół wycelowany."
+  },
+  "detail": {
+    "title": "Trzy sposoby, by wskazać, gdzie szczegół ma znaczenie",
+    "intro": "Szczegół mierzy się jako powierzchnię na piksel obrazu (GSD). 2 mm na piksel wystarczą, by przeczytać litery wysokości około 2 cm; 10 cm na piksel to spokojne tło. Wybierasz kształt i kilka liczb; planer zamienia je na odległości kamer, liczbę widoków, liczbę splatów i kredyty, zanim cokolwiek zostanie opłacone.",
+    "unit": "mm na piksel",
+    "items": [
+      {
+        "id": "focus",
+        "name": "Punkt skupienia",
+        "text": "Jeden obiekt jest powodem istnienia sceny. Najostrzej w środku, potem płynny spadek promieniowy przez całą salę.",
+        "numbers": "2 mm przy łodzi → 5 cm w sali",
+        "preset": "hero-object",
+        "alt": "Schemat: łódź w środku, kropki najgęstsze wokół niej i zanikające po okręgu."
+      },
+      {
+        "id": "path",
+        "name": "Trasa z oboma brzegami",
+        "text": "Widz porusza się wzdłuż linii. Korytarz jest ostry po obu stronach na całej długości; woda i dalekie pola zostają lekkie.",
+        "numbers": "trasa 1 m nad wodą; 2 mm na brzegach → 10 cm dalej",
+        "preset": "boat-ride",
+        "alt": "Schemat: kręta rzeka z przerywaną trasą; gęste kropki na obu brzegach wzdłuż całej rzeki."
+      },
+      {
+        "id": "drone",
+        "name": "Równy lot dronem",
+        "text": "Pilot może polecieć wszędzie w danej przestrzeni, więc nic nie może być rozmyte i nic nie musi być skrajne. Jeden równy poziom wszędzie.",
+        "numbers": "przestrzeń lotu 5–60 m; 1 cm → 20 cm",
+        "preset": "drone-flight",
+        "alt": "Schemat: równe pole kropek z przerywaną trasą lotu i dwiema ikonami drona."
+      }
+    ],
+    "more": "Inne presety w projekcie: spacer (2 mm → 10 cm), widok miasta (10–50 cm), restyle pomieszczenia (5 mm–2 cm).",
+    "presetsLink": "Wszystkie presety z liczbami",
+    "note": "Wygenerowane zbliżenia wymyśla model. Nie są zapisem prawdziwego obiektu: nie używaj ich do pomiarów, geodezji ani jako dowodu."
+  },
+  "how": {
+    "title": "Jak to będzie działać",
+    "steps": [
+      { "t": "Pole szczegółu", "d": "Punkt skupienia, trasa albo równy poziom, zapisane kilkoma liczbami w YAML." },
+      { "t": "Szkic i piramida", "d": "Najpierw lekki świat szkicowy. Każdy kolejny poziom zmniejsza rozmiar szczegółu o połowę tylko tam, gdzie wymaga tego pole." },
+      { "t": "Kamery i partie", "d": "Kamery w odległości, jakiej wymaga szczegół, z bocznymi kątami dla głębi. Każda partia niesie już przyjęte sąsiednie widoki, żeby partie do siebie pasowały." },
+      { "t": "Fragmenty i łączenie", "d": "Fragmenty są rekonstruowane w jednym układzie współrzędnych i łączone z płynnym szwem w kafelkowy master PLY." },
+      { "t": "Formaty do streamingu", "d": "SPZ do wymiany, SOG do streamingu i RAD z poziomami szczegółu dla sieci i gogli." }
+    ],
+    "money": "**Bezpieczeństwo pieniędzy.** Planowanie i wycena kosztu są darmowe i offline. Każde płatne wywołanie przechodzi przez dziennik z kluczem idempotencji i twardym limitem budżetu, więc awaria czy ponowienie nigdy nie zapłaci dwa razy."
+  },
+  "status": {
+    "title": "Co istnieje dziś",
+    "intro": "Uczciwa tabela, taka sama jak w repozytorium. „Gotowe” znaczy tu dokumenty, nie oprogramowanie.",
+    "caption": "Stan części, 20 grudnia 2026",
+    "cols": ["Część", "Stan"],
+    "rows": [
+      ["Architektura, 17 datowanych decyzji, presety szczegółu, specyfikacja budowy", "gotowe (dokumenty)"],
+      ["Fakty o API Atlas World Labs, sprawdzone z oficjalną dokumentacją", "gotowe (badanie)"],
+      ["Blender 5.3.1 wczytuje PLY z 2 000 000 splatów bez interfejsu w 0,2 s", "zmierzone"],
+      ["Pole szczegółu, presety, darmowa wycena kosztu", "w budowie"],
+      ["Planer kamer, partie, fragmenty, dziennik zadań, limit budżetu", "w budowie"],
+      ["Pierwsze prawdziwe uruchomienia na płatnych kredytach, każde z twardym limitem", "następne"],
+      ["Strona z przeglądarką splatów; lokalny trener dla 200–500 milionów splatów", "później"]
+    ],
+    "link": "Na jakim etapie jest praca: STATUS.md"
+  },
+  "who": {
+    "title": "Dla kogo to jest",
+    "intro": "Jeśli rozpoznajesz się w którymś z nich, napisz, co byś zbudował. Zgłoszenia decydują, co testujemy najpierw.",
+    "items": [
+      { "id": "production", "t": "Ściany LED i produkcja wirtualna", "d": "Świat w tle, który wytrzymuje tam, gdzie idzie kamera: ostry w strefie zdjęciowej, lekki za nią." },
+      { "id": "studio", "t": "Studia i VFX", "d": "Duże sety ze splatów z grafiki koncepcyjnej albo kilku zdjęć, ze szczegółem wycelowanym w ujęcie i plikami do streamingu." },
+      { "id": "archviz", "t": "Architektura, nieruchomości, scenografia", "d": "Spacery i restyle przestrzeni: trasa ostra po obu stronach, reszta na tyle lekka, by działała w przeglądarce." },
+      { "id": "museum", "t": "VR, muzea i dziedzictwo", "d": "Światy do zwiedzania w goglach, gdzie eksponat czyta się wyraźnie, a sala wokół ładuje się szybko." },
+      { "id": "restyle", "t": "Właściciele skanów, którzy chcą restyle", "d": "Zachowaj układ swojego skanu 3DGS (XGRIDS, SLAM, telefon) i poproś o nowy styl. Zaprojektowane, pierwszy eksperyment zaplanowany." }
+    ],
+    "button": "Zamów to"
+  },
+  "request": {
+    "title": "Zamów świat",
+    "intro": "Napisz, co chcesz zbudować. Każde zgłoszenie czytam sam i odpowiadam e-mailem. Wysłanie formularza nic nie kosztuje i do niczego nie zobowiązuje.",
+    "roleLabel": "Co najlepiej cię opisuje?",
+    "roles": {
+      "production": "Ściany LED / produkcja wirtualna",
+      "studio": "Studio / VFX",
+      "archviz": "Archviz / nieruchomości / scenografia",
+      "museum": "VR / muzeum / dziedzictwo",
+      "restyle": "Mam skan do restyle",
+      "developer": "Programista / badacz",
+      "other": "Inne"
+    },
+    "inputLabel": "Od czego zaczniesz?",
+    "inputs": {
+      "image": "Jeden obraz",
+      "photos": "Kilka zdjęć",
+      "scan": "Istniejący skan 3DGS",
+      "unsure": "Jeszcze nie wiem"
+    },
+    "optional": "(opcjonalnie)",
+    "email": "Twój e-mail",
+    "name": "Imię lub nazwa studia",
+    "message": "Co ma być ostre i gdzie ludzie będą to oglądać?",
+    "messagePh": "Na przykład: przejażdżka kanałem do gogli VR, łodzie ostre, oba brzegi czytelne.",
+    "consent": "Zgadzam się, by Andrii Shramko przechowywał to zgłoszenie i mój e-mail, żeby mi odpowiedzieć. Szczegóły w [informacji o prywatności](@privacy).",
+    "send": "Wyślij zgłoszenie",
+    "sending": "Wysyłanie…",
+    "ok": "Dziękuję. Twoje zgłoszenie {id} do mnie dotarło; odpowiem osobiście e-mailem.",
+    "fail": "Tym razem nie udało się wysłać. Twój tekst jest nadal tutaj; spróbuj ponownie za chwilę albo napisz na zmei116@gmail.com.",
+    "limited": "Zbyt wiele zgłoszeń z tego połączenia w ostatniej godzinie. Spróbuj później albo napisz na zmei116@gmail.com.",
+    "needRole": "Wybierz, co najlepiej cię opisuje.",
+    "needEmail": "Podaj e-mail, żebym mógł odpowiedzieć, na przykład imie@studio.pl.",
+    "needConsent": "Zaznacz pole, żebym mógł zachować zgłoszenie i odpowiedzieć.",
+    "nextTitle": "Co dalej",
+    "next": [
+      "Odpowiadam e-mailem i pytam o to, czego potrzebuję do wyceny twojego świata.",
+      "Gdy prototyp ruszy, pierwsze zgłoszenia staną się pierwszymi scenami testowymi.",
+      "Bez cen na tej stronie: najpierw zakres, potem oferta na piśmie."
+    ]
+  },
+  "build": {
+    "title": "Buduj z nami",
+    "lead": "Cel to 100 osób, które piszą kod dla tego projektu. Nie musisz być programistą: jeśli płacisz za agenta AI do kodowania, zrobi z tobą techniczną część.",
+    "start": "Zacznij tutaj",
+    "startText": "issue z pierwszymi krokami i zadaniami otwartymi teraz.",
+    "agentTitle": "Bez programowania, z agentem AI",
+    "agentText": "Claude Code, Codex, Cursor, Copilot, Gemini albo zwykły czat. Skopiuj ten prompt do swojego agenta; przeczyta projekt i przeprowadzi cię przez jedno zadanie.",
+    "promptNote": "Prompt jest celowo po angielsku: agent odpowie ci w twoim języku.",
+    "copy": "Kopiuj prompt",
+    "copied": "Skopiowano",
+    "copyFail": "Nie udało się skopiować: zaznacz tekst poniżej",
+    "showPrompt": "Pokaż prompt",
+    "proTitle": "Programiści",
+    "proText": "Przeczytaj architekturę i decyzje (nie są po cichu otwierane na nowo: zaproponuj zmianę w issue). Wybierz issue według poziomu, napisz „I'm taking it”, zrób fork i otwórz pull request z podpisem DCO.",
+    "levelsCaption": "Etykiety issue według poziomu",
+    "levelsCols": ["Etykieta", "Dla kogo", "Typowe zadanie"],
+    "levels": [
+      ["level: 20$-chat", "dowolny czat AI, bez kodowania", "badanie ze źródłami, propozycja presetu, dokumentacja, tłumaczenie"],
+      ["level: agent-100", "agent do kodowania na średnim planie", "małe narzędzie, test, notatka o formacie ze sprawdzeniem"],
+      ["level: agent-200", "mocny agent do kodowania", "strona przeglądarki, adapter, funkcja z testami"],
+      ["level: pro", "znasz dobrze 3DGS, rendering albo formaty", "projekt formatu, metryki szwów, rekonstrukcja"]
+    ],
+    "forAgents": "Dla twojego agenta AI",
+    "credit": "Każdy przyjęty wkład trafia do CONTRIBUTORS.md. Gwiazdka na GitHubie pomaga innym znaleźć projekt.",
+    "repo": "Otwórz repozytorium",
+    "star": "Gwiazdka na GitHubie"
+  },
+  "why": {
+    "title": "Dlaczego tak",
+    "intro": "Trzy sposoby na duży świat splatów. Fakty mają daty; to, czego nikt jeszcze nie zmierzył, ma dopisek „nieznane”.",
+    "caption": "Porównanie, sprawdzone 20 grudnia 2026",
+    "cols": ["", "Jedna generacja World Labs", "Nagrać i wytrenować samemu", "Shramko Gigasplat (planowany)"],
+    "rows": [
+      ["Splaty w jednym świecie", "około 2 milionów", "tyle, ile pozwolą zdjęcia i GPU", "najpierw 50 milionów, później 200–500 milionów"],
+      ["Gdzie trafia szczegół", "równo", "tam, gdzie zrobiono zdjęcia", "tam, gdzie wskażesz: punkt, trasa, równo"],
+      ["Od czego zaczynasz", "tekst, obraz lub kilka obrazów", "od setek do tysięcy zdjęć", "obraz, kilka zdjęć lub istniejący skan 3DGS"],
+      ["Prawdziwy przykład", "około 2 milionów splatów na świat (dokumentacja World Labs i prawdziwe uruchomienie)", "około 20 000 zdjęć, około 40 h na jednej RTX 4090, 106 milionów splatów", "jeszcze brak"],
+      ["Koszt znany przed zapłatą", "kredyty za generację", "twój czas i sprzęt", "darmowa wycena; cena World Labs za widok nieznana (jeszcze niepubliczna)"],
+      ["Działa dziś", "tak", "tak", "nie: projekt gotowy, prototyp w budowie"]
+    ],
+    "note": "Przykład z 20 000 zdjęć to własny skan Andrija obszaru około 4 × 2 km."
+  },
+  "risks": {
+    "title": "Ryzyka i ograniczenia: przeczytaj przed planowaniem",
+    "items": [
+      "World Labs to płatna usługa zewnętrzna. Każdy użytkownik używa własnego klucza i konta; nie ma wspólnego klucza ani łączenia kluczy.",
+      "Regulamin World Labs zabrania obchodzenia limitów użycia, a wyniki z darmowych kredytów są tylko do użytku osobistego, niekomercyjnego.",
+      "Wygenerowane zbliżenia wymyśla model: to nigdy nie jest pomiar, geodezja ani dowód.",
+      "Ceny API World Labs za widok nie są jeszcze publiczne, więc prawdziwy koszt świata 50 milionów jest nieznany, dopóki go nie zmierzymy.",
+      "Shramko Gigasplat jest niezależny i nie jest powiązany z World Labs ani przez nią wspierany."
+    ],
+    "warnings": "Wszystkie ostrzeżenia (docs/warnings.md)",
+    "security": "Zgłoś problem bezpieczeństwa (SECURITY.md)"
+  },
+  "faq": {
+    "title": "Pytania",
+    "items": [
+      { "q": "Czy mogę tego użyć dziś?", "a": "Jeszcze nie. Projekt jest gotowy i publiczny; pierwszy prototyp offline (pole szczegółu, darmowa wycena, planer kamer, symulowany pipeline, łączenie) jest teraz pisany. Ten projekt nie wykonał jeszcze żadnego płatnego wywołania API." },
+      { "q": "Czy to jest darmowe?", "a": "Kod jest wolny i otwarty na licencji MIT. Generacja odbywa się w World Labs, płatnej usłudze, na twoim własnym koncie i kluczu, więc uruchomienie będzie kosztować kredyty World Labs." },
+      { "q": "Jak uzyskać więcej niż około 2 miliony splatów ze świata World Labs?", "a": "Podziel scenę na fragmenty, zrekonstruuj każdy z zaplanowanych widoków z własnym obszarem zainteresowania we wspólnym układzie i połącz je: 25 fragmentów po 2 miliony daje 50 milionów. To rdzeń projektu, teraz w budowie." },
+      { "q": "Czy mogę zamówić gotowy świat zamiast uruchamiać to sam?", "a": "Tak, użyj formularza zgłoszenia. Odpowiadam osobiście. Na stronie nie ma cen: najpierw uzgadniamy zakres, potem dostajesz ofertę na piśmie." },
+      { "q": "Czy mogę zrobić restyle mojego skanu 3DGS?", "a": "To tryb restyle w projekcie: głębia z twojego skanu w zaplanowanych kamerach, nowe widoki w nowym stylu, potem rekonstrukcja. Czy stare kolory pomagają, czy przeciągają dawny wygląd, to pierwszy eksperyment, nie założenie." },
+      { "q": "Nie jestem programistą. Jak mogę pomóc?", "a": "Skopiuj prompt z sekcji „Buduj z nami” do swojego agenta AI. Szukaj issue z etykietą „level: 20$-chat”: badania ze źródłami, presety, dokumentacja i tłumaczenia nie wymagają kodu." },
+      { "q": "Czy to produkt World Labs?", "a": "Nie. Shramko Gigasplat to niezależny projekt open source, niepowiązany z World Labs ani przez nią niewspierany. Korzysta z jej publicznego API jak każdy inny klient." }
+    ]
+  },
+  "people": {
+    "kicker": "Kto to robi",
+    "title": "Andrii Shramko",
+    "body": [
+      "Skanuję miasta i budynki jako Gaussian splats 3D i 4D dronami i kamerami 360° i buduję wokół nich otwarte narzędzia. Moja największa publiczna scena to Stare Miasto w Lublinie: [259 milionów splatów z 13 poziomami szczegółu](@lublin).",
+      "Zacząłem Gigasplat, bo wygenerowany świat rozkłada swoje 2 miliony splatów równo, a jedyne miejsce, do którego ludzie podchodzą, nigdy nie jest dość ostre."
+    ],
+    "phrase": "Otwarty na ciekawych ludzi i gotowy pomagać zespołom budować ambitne projekty: pipeline’y splatów, modele świata, VR, współpraca, licencje lub finansowanie.",
+    "call": "Umów rozmowę",
+    "linkedin": "LinkedIn",
+    "github": "GitHub",
+    "related": "Powiązane: [Shramko SOG LOD Converter](@sog), darmowe narzędzie w przeglądarce do ogromnych plików PLY, i [ShramkoGSFPV](@gsfpv), symulator drona FPV w miastach zeskanowanych jako splaty."
+  },
+  "footer": {
+    "by": "Shramko Gigasplat, projekt open source autorstwa Andrija Shramko, 2026.",
+    "licence": "Kod: MIT. Fonty: Unbounded i IBM Plex Sans, SIL Open Font License.",
+    "notAffiliated": "Niepowiązany z World Labs ani przez nią niewspierany.",
+    "repo": "Kod na GitHubie",
+    "privacy": "Prywatność",
+    "feedback": "Opinie",
+    "languages": "Języki"
+  },
+  "feedback": {
+    "button": "Opinie",
+    "title": "Opinie",
+    "close": "Zamknij",
+    "kindLabel": "Czego to dotyczy?",
+    "bug": "Błąd",
+    "idea": "Pomysł",
+    "coop": "Współpraca",
+    "message": "Co się stało albo czego byś chciał?",
+    "contact": "Kontakt",
+    "contactPh": "E-mail, Telegram… tylko jeśli chcesz odpowiedzi",
+    "diag": "Dołącz dane techniczne, żeby pomóc to naprawić",
+    "diagList": "Wysyłane: wersja strony, która strona, przeglądarka, rozmiar ekranu, język i ostatnie błędy tej strony. Nic więcej: bez ciasteczek i bez tekstu wpisanego gdzie indziej.",
+    "send": "Wyślij",
+    "empty": "Najpierw napisz kilka słów.",
+    "sending": "Wysyłanie…",
+    "ok": "Dziękuję! Numer twojego zgłoszenia: {id}. Podaj go, jeśli napiszesz ponownie.",
+    "fail": "Tym razem nie udało się wysłać. Twój tekst jest nadal tutaj; spróbuj ponownie za chwilę.",
+    "limited": "Zbyt wiele wiadomości z tego połączenia w ostatniej godzinie. Spróbuj później.",
+    "coopText": "Wspólna praca, świat dla twojego projektu, licencje lub finansowanie: formularz zgłoszenia zbiera wszystko, a odpowiadam osobiście.",
+    "coopGo": "Otwórz formularz zgłoszenia",
+    "errorPlaque": "Coś się zepsuło na tej stronie. Krótkie zgłoszenie pomoże mi to naprawić.",
+    "errorReport": "Zgłoś",
+    "errorClose": "Ukryj"
+  },
+  "privacy": {
+    "title": "Prywatność",
+    "back": "Wróć do strony głównej",
+    "lead": "W skrócie: bez ciasteczek śledzących, bez Google Analytics, bez śledzenia między stronami. To, co wysyłasz celowo, przechowuję, dopóki nie poprosisz o usunięcie.",
+    "sections": [
+      { "t": "Kto odpowiada", "p": "Andrii Shramko, Bydgoszcz, Polska: zmei116@gmail.com." },
+      { "t": "Jedyne ciasteczko", "p": "Jeśli wybierzesz język, ciasteczko gigasplat_lang zapamięta go na rok, żeby adres bez języka otwierał się w twoim. Zawiera tylko kod języka. Inne ciasteczka nie są używane, dlatego nie ma banera zgody." },
+      { "t": "Co liczy nasz serwer", "p": "Dzienne sumy kilku zdarzeń: wejścia według języka, kliknięcia przycisków zgłoszenia i linków do GitHuba, kopiowania promptu dla agenta, otwarcia okna opinii, wysłane zgłoszenia według rodzaju i zmiany języka. Bez ciasteczek, bez adresów IP, bez identyfikatora użytkownika, bez wiersza na odwiedzającego: tylko jedna liczba na zdarzenie i dzień." },
+      { "t": "Co zostaje w twojej przeglądarce", "p": "Gdy wypełniasz formularz zgłoszenia, to, co wpisujesz, jest trzymane w pamięci sesji tej karty, żeby odświeżenie go nie skasowało. Nie opuszcza przeglądarki, dopóki nie naciśniesz Wyślij, i znika po zamknięciu karty albo po wysłaniu zgłoszenia." },
+      { "t": "Co wysyłasz celowo", "p": "Formularz zgłoszenia (co cię opisuje, od czego zaczynasz, twój e-mail, imię, jeśli je podasz, twoja wiadomość) i opinie (błąd, pomysł, kontakt, jeśli go podasz). Dane techniczne są dołączane do zgłoszenia błędu tylko wtedy, gdy zaznaczysz pole; lista wysyłanych danych jest obok niego, a te dane są usuwane automatycznie po 180 dniach. Podstawa prawna: twoja zgoda dla zgłoszeń (art. 6 ust. 1 lit. a RODO) i mój prawnie uzasadniony interes w odpowiedzi i naprawie strony dla opinii (art. 6 ust. 1 lit. f)." },
+      { "t": "Dokąd to trafia", "p": "Oryginał jest przechowywany na naszym serwerze w Unii Europejskiej (Hetzner). Kopia tekstu zgłoszenia lub opinii z twoim kontaktem trafia do mnie przez prywatnego bota Telegram, żebym szybko ją zobaczył. Telegram (Telegram FZ-LLC, Dubaj) jest poza Europejskim Obszarem Gospodarczym; żadna inna usługa nie dostaje twoich danych." },
+      { "t": "Jak długo", "p": "Zgłoszenia, wiadomości i podane kontakty są przechowywane bez stałego terminu, dopóki nie poprosisz o usunięcie, nie zgłosisz sprzeciwu albo nie wycofasz zgody, żebym mógł się z tobą skontaktować później. Służą tylko do odpowiedzi i ulepszania projektu. Jak każdy serwer WWW, nasz przechowuje techniczne logi dostępu (czas, żądany adres, adres IP, przeglądarka) najwyżej przez kilka tygodni, dla bezpieczeństwa i szukania błędów." },
+      { "t": "Strony zewnętrzne", "p": "Linki do GitHuba, LinkedIn, Kalendarza Google, SuperSplat, World Labs i innych otwierają się w nowej karcie; to, co robią te strony, podlega ich własnym zasadom prywatności." },
+      { "t": "Twoje prawa", "p": "Możesz poprosić o kopię, sprostowanie lub usunięcie danych, ograniczyć ich użycie lub się mu sprzeciwić i w każdej chwili wycofać zgodę: napisz na zmei116@gmail.com, a zajmę się tym w ciągu miesiąca. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (UODO, uodo.gov.pl)." }
+    ],
+    "updated": "Ostatnia aktualizacja: 20 grudnia 2026."
+  },
+  "notFound": {
+    "title": "Tej strony tu nie ma",
+    "text": "Adres może być stary albo zawierać literówkę.",
+    "home": "Przejdź do strony głównej"
+  }
+}

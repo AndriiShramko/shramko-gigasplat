@@ -1,0 +1,192 @@
+// Headless check of the built site, served by tools/serve.py (real CSP, API stub) or of the live site.
+// node tools/check.mjs [base] [--live]
+// --live: every POST carries the header X-Gigasplat-Test: 1 (stored as a test, never sent to Telegram),
+// and /api/e is answered in the browser so our own visits are not counted.
+import puppeteer from 'puppeteer-core';
+
+const args = process.argv.slice(2);
+const LIVE = args.includes('--live');
+const BASE = (args.find((a) => !a.startsWith('--')) || 'http://127.0.0.1:8791').replace(/\/$/, '');
+const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const LANGS = ['en', 'es', 'pl', 'ru'];
+const WIDTHS = [375, 768, 1000, 1100, 1200, 1440];
+const results = [];
+const ok = (name, cond, info = '') => { results.push({ name, pass: !!cond, info }); if (!cond) console.log(`FAIL ${name} ${info}`); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const tap = async (pg, sel) => { await pg.$eval(sel, (e) => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await sleep(60); await pg.click(sel); };
+
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-first-run'] });
+await browser.defaultBrowserContext().overridePermissions(BASE, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write']);
+const problems = [];
+async function open(path, width, opts = {}) {
+    const p = await browser.newPage();
+    await p.setViewport({ width, height: width < 500 ? 812 : 900, isMobile: width < 500, hasTouch: width < 500 });
+    if (opts.reduce) await p.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    await p.setRequestInterception(true);
+    p.on('request', (r) => {
+        if (r.url().endsWith('/api/e')) return r.respond({ status: 204 });
+        if (opts.boom && r.url().endsWith('/assets/js/boom.js')) return r.respond({ status: 200, contentType: 'application/javascript', body: 'throw new Error("boom from our script")' });
+        if (LIVE && r.method() === 'POST') return r.continue({ headers: { ...r.headers(), 'x-gigasplat-test': '1' } });
+        return r.continue();
+    });
+    p.on('console', (m) => { if (opts.allow404 && /status of 404/.test(m.text())) return; if (opts.quiet) return; if (m.type() === 'error' || /Content.Security.Policy|Refused to/i.test(m.text())) problems.push(`${path}@${width}: ${m.text()}`); });
+    p.on('pageerror', (e) => { if (!opts.quiet) problems.push(`${path}@${width}: pageerror ${e.message}`); });
+    p.on('requestfailed', (r) => { if (!r.url().includes('/api/')) problems.push(`${path}@${width}: failed ${r.url()}`); });
+    p.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('/api/') && !opts.allow404) problems.push(`${path}@${width}: ${r.status()} ${r.url()}`); });
+    await p.goto(BASE + path, { waitUntil: 'networkidle0' });
+    return p;
+}
+
+// ---------- every language, every width: no sideways scroll, nothing cut ----------
+for (const lang of LANGS) for (const page of ['', 'privacy/']) for (const w of WIDTHS) {
+    const p = await open(`/${lang}/${page}`, w);
+    const r = await p.evaluate(() => ({
+        lang: document.documentElement.lang, noindex: !!document.querySelector('meta[name=robots][content*=noindex]'),
+        wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        cut: [...document.querySelectorAll('button,a.btn,.btn')].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 2).map((e) => e.textContent.trim().slice(0, 30)),
+        out: [...document.querySelectorAll('h1,h2,h3,p,li,button,a.btn,table')].filter((e) => { const q = e.getBoundingClientRect(); const sc = e.closest('.table-wrap,.scroll-x'); return q.width && e.offsetParent && !sc && (q.right > innerWidth + 1 || q.left < -1); }).slice(0, 3).map((e) => e.textContent.trim().slice(0, 30)),
+    }));
+    const bad = [...(r.lang !== lang ? [`lang=${r.lang}`] : []), ...(r.noindex ? ['noindex'] : []), ...(r.wide > 0 ? [`wider by ${r.wide}px`] : []), ...r.cut.map((x) => `cut: ${x}`), ...r.out.map((x) => `outside: ${x}`)];
+    ok(`layout /${lang}/${page} @${w}`, bad.length === 0, bad.join(' | '));
+    await p.close();
+}
+{
+    const p = await open('/nothing-here', 375, { allow404: true });
+    ok('404 page has no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    ok('404 page is noindex', await p.$('meta[name=robots][content*=noindex]') !== null);
+    await p.close();
+}
+
+// ---------- home: every control ----------
+const p = await open('/en/', 1440);
+const posts = [];
+p.on('request', (r) => { if (r.method() === 'POST') posts.push({ url: r.url(), body: r.postData() }); });
+await sleep(500);
+
+// copy the agent prompt
+await tap(p, '#copy-prompt');
+const prompt = await p.evaluate(() => navigator.clipboard.readText());
+ok('agent prompt copied', prompt.includes('shramko-gigasplat') && prompt.includes('/issues/12'), String(prompt.length));
+
+// request form, negative control: empty form says what is missing, sends nothing, the button stays orange
+const leadsBefore = posts.filter((x) => x.url.endsWith('/api/lead')).length;
+const bg0 = await p.$eval('#rq-send', (b) => getComputedStyle(b).backgroundColor);
+await tap(p, '#rq-send'); await sleep(200);
+const neg = await p.evaluate(() => ({
+    role: !document.getElementById('rq-role-err').hidden && document.getElementById('rq-role-err').textContent,
+    email: !document.getElementById('rq-email-err').hidden && document.getElementById('rq-email-err').textContent,
+    consent: !document.getElementById('rq-consent-err').hidden && document.getElementById('rq-consent-err').textContent,
+    focus: document.activeElement?.name, invalid: document.getElementById('rq-email').getAttribute('aria-invalid'),
+    describedby: document.getElementById('rq-email').getAttribute('aria-describedby'),
+    disabled: document.getElementById('rq-send').disabled, bg: getComputedStyle(document.getElementById('rq-send')).backgroundColor,
+}));
+ok('empty form: hint at every missing field', neg.role && neg.email && neg.consent, JSON.stringify(neg));
+ok('empty form: focus on the first missing field', neg.focus === 'role', neg.focus);
+ok('empty form: aria-invalid and aria-describedby', neg.invalid === 'true' && /rq-email-err/.test(neg.describedby || ''));
+ok('empty form: nothing sent', posts.filter((x) => x.url.endsWith('/api/lead')).length === leadsBefore);
+ok('empty form: button not disabled, same colour', !neg.disabled && neg.bg === bg0, `${bg0} -> ${neg.bg}`);
+
+// "Request for this" picks the role; a reload keeps what was typed
+await tap(p, 'a[data-role="museum"]'); await sleep(300);
+ok('card button picks the role', await p.$eval('input[name=role][value=museum]', (r) => r.checked));
+await tap(p, 'input[name=input][value=scan]');
+await p.type('#rq-email', 'check@example.org');
+await p.type('#rq-message', 'Automatic check of the form, please ignore.');
+await p.reload({ waitUntil: 'networkidle0' });
+const kept = await p.evaluate(() => ({ role: document.querySelector('input[name=role]:checked')?.value, input: document.querySelector('input[name=input]:checked')?.value, email: document.getElementById('rq-email').value, msg: document.getElementById('rq-message').value }));
+ok('reload keeps the request text', kept.role === 'museum' && kept.input === 'scan' && kept.email === 'check@example.org' && kept.msg.startsWith('Automatic'), JSON.stringify(kept));
+await tap(p, '#rq-consent');
+await tap(p, '#rq-send'); await sleep(150);
+ok('sending shows "Sending…" with aria-busy', await p.$eval('#rq-send', (b) => b.getAttribute('aria-busy') === 'true' && /Sending/.test(b.textContent) && !b.disabled));
+await tap(p, '#rq-send'); // a second click while sending is ignored
+await sleep(3800);
+const rqStatus = await p.$eval('#rq-status', (e) => e.textContent);
+ok('request sent, number shown', /L-\d{8}-/.test(rqStatus), rqStatus);
+ok('one click = one request', posts.filter((x) => x.url.endsWith('/api/lead')).length === leadsBefore + 1);
+const leadBody = JSON.parse(posts.filter((x) => x.url.endsWith('/api/lead')).pop()?.body || '{}');
+ok('request carries role, input, consent, honeypot, timer', leadBody.role === 'museum' && leadBody.input === 'scan' && leadBody.consent === true && leadBody.website === '' && leadBody.t >= 3000, JSON.stringify(leadBody).slice(0, 200));
+ok('form cleared after sending', await p.$eval('#rq-email', (e) => e.value === ''));
+
+// feedback dialog
+ok('dialog closed is hidden', await p.$eval('#fb', (d) => getComputedStyle(d).display === 'none'));
+await tap(p, '.fb-open');
+ok('dialog opens', await p.$eval('#fb', (d) => d.open));
+await tap(p, '#fb-send'); await sleep(100);
+ok('empty feedback refused at the field', await p.$eval('#fb-message-err', (e) => !e.hidden && e.textContent.length > 3));
+await p.type('#fb-message', 'Automatic check: bug without the technical data tick.');
+await tap(p, '#fb-send'); await sleep(3800);
+const rep = JSON.parse(posts.filter((x) => x.url.endsWith('/api/report')).pop()?.body || '{}');
+ok('bug without the tick sends no diagnostics', rep.kind === 'bug' && rep.diagnosticsConsent === false && rep.diagnostics === undefined, JSON.stringify(rep).slice(0, 200));
+ok('report number shown', /R-\d{8}-\d+/.test(await p.$eval('#fb .form-status', (e) => e.textContent)));
+await tap(p, '.tab:nth-of-type(3)');
+ok('cooperation tab shows the way to the request form', await p.$eval('.fb-coop', (e) => !e.hidden && getComputedStyle(e).display !== 'none'));
+ok('diag tick hidden on cooperation', await p.$eval('.fb-diag', (e) => e.hidden));
+await p.keyboard.press('Escape');
+ok('Escape closes dialog', await p.$eval('#fb', (d) => !d.open));
+
+// events
+const ev = posts.filter((x) => x.url.endsWith('/api/e')).map((x) => JSON.parse(x.body).e);
+for (const e of ['page_view', 'prompt_copy', 'cta_click', 'feedback_open', 'lead_submit']) ok(`event ${e} sent`, ev.includes(e), ev.join(','));
+
+// hidden really hidden, outside links in a new tab, targets
+const hid = await p.$$eval('[hidden]', (els) => els.filter((e) => getComputedStyle(e).display !== 'none').length);
+ok('[hidden] elements are not displayed', hid === 0, String(hid));
+const ext = await p.$$eval('a[href^="http"], a[href^="mailto"]', (as) => as.filter((a) => a.target !== '_blank' || !/noopener/.test(a.rel)).map((a) => a.href));
+ok('outside links open in a new tab with noopener', ext.length === 0, ext.join(' '));
+const small = await p.$$eval('a, button, summary, input[type=checkbox], input[type=radio]', (els) => els.filter((e) => {
+    if (e.closest('[hidden], dialog:not([open]), .hp, .sr-only, .skip')) return false;
+    if (e.matches('input')) e = e.closest('label') || e;
+    const r = e.getBoundingClientRect();
+    if (!r.width) return false;
+    const inline = e.matches('p a, dd a, li a, span a, td a, figcaption a, small a') && !e.classList.contains('btn');
+    return !inline && (r.height < 43.5 || r.width < 24);
+}).map((e) => (e.className || e.tagName) + ':' + Math.round(e.getBoundingClientRect().height)));
+ok('control targets at least 44 px high (inline text links excepted)', small.length === 0, small.slice(0, 8).join(' '));
+await p.close();
+
+// ---------- error plaque: a foreign error stays silent, an error of our own script shows the plaque ----------
+{
+    const q = await open('/en/', 1200, { boom: true, quiet: true });
+    await q.evaluate(() => setTimeout(() => { throw new Error('foreign error'); }, 0)); await sleep(300);
+    ok('foreign error: no plaque', await q.$eval('#err-plaque', (e) => e.hidden));
+    await q.evaluate(() => { const s = document.createElement('script'); s.src = '/assets/js/boom.js'; document.body.append(s); }); await sleep(600);
+    ok('our script error: plaque shown', await q.$eval('#err-plaque', (e) => !e.hidden && getComputedStyle(e).display !== 'none'));
+    await tap(q, '#err-report');
+    ok('plaque "Report" opens Bug with the tick set', await q.evaluate(() => document.getElementById('fb').open && document.querySelector('input[name=kind]:checked').value === 'bug' && document.querySelector('input[name=diag]').checked));
+    await q.close();
+}
+
+// ---------- files and anchors ----------
+const internal = new Set();
+for (const path of ['/en/', '/es/', '/pl/', '/ru/', '/en/privacy/', '/404.html']) {
+    const q = await open(path, 1200, { allow404: true });
+    for (const h of await q.$$eval('a[href], link[href], script[src], img[src], source[srcset]', (els) => els.map((e) => e.getAttribute('href') || e.getAttribute('src') || e.getAttribute('srcset').split(' ')[0]))) {
+        if (h.startsWith('/')) internal.add(h.split('#')[0]);
+        if (h.startsWith('#') && h.length > 1) ok(`anchor ${path}${h}`, await q.$(`[id="${h.slice(1)}"]`) !== null);
+        if (h.startsWith('/') && h.includes('#')) internal.add(h);
+    }
+    await q.close();
+}
+for (const extra of ['/robots.txt', '/sitemap.xml', '/llms.txt', '/og.png', '/favicon.svg', '/release.json', '/en/index.md', '/ru/index.md']) internal.add(extra);
+for (const h of internal) {
+    const [file, frag] = h.split('#');
+    const r = await fetch(BASE + file);
+    ok(`file ${file}`, r.status === 200, String(r.status));
+    if (frag) ok(`anchor ${h}`, (await r.text()).includes(`id="${frag}"`));
+}
+
+// ---------- weight and layout shift ----------
+const wp = await open('/en/', 1440);
+await sleep(500);
+const bytes = await wp.evaluate(() => { const nav = performance.getEntriesByType('navigation')[0]; return nav.decodedBodySize + performance.getEntriesByType('resource').filter((r) => !r.name.includes('/img/andrii') && !r.name.includes('/api/')).reduce((a, r) => a + r.decodedBodySize, 0); });
+const cls = await wp.evaluate(() => new Promise((res) => { let s = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) s += e.value; }).observe({ type: 'layout-shift', buffered: true }); setTimeout(() => res(s), 500); }));
+ok('home page under 600 KB without the photo (uncompressed)', bytes < 600 * 1024, `${bytes} B`);
+ok('layout shift below 0.05', cls < 0.05, cls.toFixed(4));
+console.log(`home bytes ${bytes}, CLS ${cls.toFixed(4)}`);
+await wp.close();
+
+ok('no console errors or CSP violations', problems.length === 0, problems.slice(0, 10).join('\n'));
+await browser.close();
+const pass = results.filter((r) => r.pass).length;
+console.log(`checks: ${pass} passed, ${results.length - pass} failed`);
+process.exit(results.length === pass ? 0 : 1);

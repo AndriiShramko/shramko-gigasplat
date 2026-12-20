@@ -1,0 +1,384 @@
+// HTML templates of the Shramko Gigasplat landing page. Text comes only from content/<lang>.json; this
+// file holds structure. Inline markup allowed in content strings: **bold** and [text](@linkKey or https://...).
+
+export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+export function makeFmt(links, lang) {
+    const url = (u) => (u === '@privacy' ? `/${lang}/privacy/` : u.startsWith('@') ? links[u.slice(1)] ?? '#' : u);
+    const ext = (u) => /^https?:/.test(u);
+    const fmt = (s) => esc(s)
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, u) => {
+            const h = url(u);
+            return `<a href="${esc(h)}"${ext(h) ? ' target="_blank" rel="noopener"' : ''}>${t}</a>`;
+        });
+    const plain = (s) => String(s ?? '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '$1');
+    const md = (s) => String(s ?? '').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, u) => `[${t}](${url(u).startsWith('/') ? links.site + url(u) : url(u)})`);
+    return { fmt, plain, md, url };
+}
+
+const a = (href, text, attrs = '') => `<a href="${esc(href)}"${/^https?:|^mailto:/.test(href) ? ' target="_blank" rel="noopener"' : ''}${attrs}>${text}</a>`;
+const opt = (ctx) => ` <span class="opt">${esc(ctx.c.request.optional)}</span>`;
+
+function head(ctx, page) {
+    const { c, lang, langs, site, assets, translated } = ctx;
+    const path = page === 'home' ? '' : `${page}/`;
+    const key = page === 'home' ? 'home' : page;
+    const title = c.meta[`${key}Title`];
+    const desc = c.meta[`${key}Description`] ?? c.meta.homeDescription;
+    const alt = langs.filter((l) => l.translated).map((l) => `<link rel="alternate" hreflang="${l.code}" href="${site}/${l.code}/${path}">`).join('\n');
+    const preload = assets.preload(lang).map((f) => `<link rel="preload" href="${f}" as="font" type="font/woff2" crossorigin>`).join('\n');
+    const index = page !== 'notFound';
+    return `<!doctype html>
+<html lang="${translated ? lang : 'en'}" data-page="${page}" data-lang="${lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(desc)}">
+${translated && index ? '' : '<meta name="robots" content="noindex">\n'}${index ? `<link rel="canonical" href="${site}/${lang}/${path}">
+${alt}
+<link rel="alternate" hreflang="x-default" href="${site}/en/${path}">
+<link rel="alternate" type="text/markdown" href="${site}/${lang}/${path}index.md">
+` : ''}<meta name="theme-color" content="#0b0e14">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${esc(c.meta.siteName)}">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:url" content="${site}/${lang}/${path}">
+<meta property="og:image" content="${site}/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(c.hero.diagramAlt)}">
+<meta property="og:locale" content="${{ en: 'en_US', es: 'es_ES', pl: 'pl_PL', ru: 'ru_RU' }[lang]}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+${preload}
+${page === 'home' ? '<link rel="preload" href="/img/detail-hero.svg" as="image" fetchpriority="high">\n' : ''}<link rel="stylesheet" href="${assets.css}">
+<script type="module" src="${assets.js}"></script>
+</head>`;
+}
+
+function langSwitch(ctx, page, cls) {
+    const { c, lang, langs } = ctx;
+    const path = page === 'home' || page === 'notFound' ? '' : `${page}/`;
+    return `<nav class="${cls}" aria-label="${esc(c.nav.language)}"><ul>${langs.map((l) => `<li><a href="/${l.code}/${path}" hreflang="${l.code}" lang="${l.code}" data-lang="${l.code}"${l.code === lang ? ' aria-current="true"' : ''}>${l.code.toUpperCase()}</a></li>`).join('')}</ul></nav>`;
+}
+
+function header(ctx, page) {
+    const { c, lang } = ctx;
+    const base = page === 'home' ? '' : `/${lang}/`;
+    const nav = [['#detail', c.nav.detail], ['#who', c.nav.who], ['#build', c.nav.build], ['#faq', c.nav.faq]];
+    return `<a class="skip" href="#main">${esc(c.meta.skip)}</a>
+<header class="top">
+  <a class="mark" href="/${lang}/" aria-label="${esc(c.meta.siteName)}"><svg class="mark-icon" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="#5b6f8c" stroke-width="2" stroke-dasharray="2 4"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="#f39a4c" stroke-width="2.4"/><circle cx="16" cy="16" r="3" fill="#ffd27f"/></svg><span>Gigasplat</span></a>
+  <nav class="nav" aria-label="${esc(c.meta.menu)}">${nav.map(([h, t]) => `<a href="${base}${h}">${esc(t)}</a>`).join('')}</nav>
+  <a class="btn btn-hot btn-small top-cta" href="${base}#request" data-track="cta_click" data-where="header">${esc(c.nav.request)}</a>
+  ${langSwitch(ctx, page, 'top-lang')}
+</header>`;
+}
+
+function feedbackDialog(ctx) {
+    const { c, lang } = ctx;
+    const f = c.feedback;
+    return `<button class="fb-open" type="button" data-fb="bug">${esc(f.button)}</button>
+<div class="err-plaque" id="err-plaque" role="alert" hidden><p>${esc(f.errorPlaque)}</p><div class="err-actions"><button type="button" class="btn btn-hot btn-small" id="err-report">${esc(f.errorReport)}</button><button type="button" class="btn btn-small" id="err-close">${esc(f.errorClose)}</button></div></div>
+<dialog id="fb" aria-labelledby="fb-title">
+  <form method="dialog" class="fb-form" novalidate>
+    <div class="fb-head"><h2 id="fb-title">${esc(f.title)}</h2><button type="button" class="icon-btn" id="fb-close" aria-label="${esc(f.close)}">×</button></div>
+    <fieldset class="tabs"><legend>${esc(f.kindLabel)}</legend>
+      <label class="tab"><input type="radio" name="kind" value="bug" checked><span>${esc(f.bug)}</span></label>
+      <label class="tab"><input type="radio" name="kind" value="idea"><span>${esc(f.idea)}</span></label>
+      <label class="tab"><input type="radio" name="kind" value="coop"><span>${esc(f.coop)}</span></label>
+    </fieldset>
+    <div class="fb-msg">
+      <label for="fb-message">${esc(f.message)}</label>
+      <textarea id="fb-message" name="message" rows="5" maxlength="2000" required aria-describedby="fb-message-err"></textarea>
+      <p class="field-err" id="fb-message-err" hidden></p>
+      <label for="fb-contact">${esc(f.contact)}${opt(ctx)}</label>
+      <input id="fb-contact" name="contact" type="text" maxlength="200" autocomplete="email" placeholder="${esc(f.contactPh)}">
+      <div class="fb-diag"><label class="tick"><input type="checkbox" name="diag"><span>${esc(f.diag)}</span></label><p class="small">${esc(f.diagList)}</p></div>
+      <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <p class="form-status" role="status" aria-live="polite"></p>
+      <div class="fb-actions"><button type="button" class="btn btn-hot" id="fb-send">${esc(f.send)}</button></div>
+    </div>
+    <div class="fb-coop" hidden>
+      <p>${esc(f.coopText)}</p>
+      <p><a class="btn btn-hot" href="/${lang}/#request" id="fb-coop-go" data-track="cta_click" data-where="feedback">${esc(f.coopGo)}</a></p>
+    </div>
+  </form>
+</dialog>`;
+}
+
+function footer(ctx, page) {
+    const { c, lang, links } = ctx;
+    const f = c.footer;
+    return `<footer class="foot">
+  <div class="foot-grid">
+    <div>
+      <p class="foot-name">${esc(f.by)}</p>
+      <p class="small">${esc(f.licence)}</p>
+      <p class="small">${esc(f.notAffiliated)}</p>
+    </div>
+    <div>
+      <p class="foot-links">${a(links.repo, esc(f.repo), ' data-track="repo_click" data-where="footer"')}</p>
+      <p class="foot-links"><a href="/${lang}/privacy/">${esc(f.privacy)}</a> · <button type="button" class="link-btn" data-fb="bug">${esc(f.feedback)}</button></p>
+    </div>
+    <div>
+      <p class="small">${esc(f.languages)}:</p>
+      ${langSwitch(ctx, page, 'foot-lang')}
+    </div>
+  </div>
+</footer>`;
+}
+
+function dataBlock(ctx) {
+    const { c, lang } = ctx;
+    const r = c.request;
+    const data = {
+        lang,
+        feedback: c.feedback,
+        request: { sending: r.sending, ok: r.ok, fail: r.fail, limited: r.limited, needRole: r.needRole, needEmail: r.needEmail, needConsent: r.needConsent },
+        copy: { copied: c.build.copied, copyFail: c.build.copyFail }
+    };
+    return `<script type="application/json" id="gs-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+}
+
+function shell(ctx, page, main, extra = '') {
+    const untranslated = ctx.translated ? '' : `<p class="untranslated" lang="en">${esc(ctx.c.meta.untranslated)}</p>`;
+    return `${head(ctx, page)}
+<body class="page-${page}">
+${header(ctx, page)}
+${untranslated}
+<main id="main" tabindex="-1">
+${main}
+</main>
+${footer(ctx, page)}
+${feedbackDialog(ctx)}
+${dataBlock(ctx)}
+${extra}
+</body>
+</html>
+`;
+}
+
+const figure = (src, w, h, alt, caption, eager = false) => `<figure class="diagram"><img src="${src}" width="${w}" height="${h}" alt="${esc(alt)}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}>${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`;
+
+function table(caption, cols, rows, cls) {
+    return `<div class="table-wrap" tabindex="0" role="region" aria-label="${esc(caption)}"><table class="${cls}"><caption>${esc(caption)}</caption><thead><tr>${cols.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x, i) => (i === 0 ? `<th scope="row">${esc(x)}</th>` : `<td>${esc(x)}</td>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+// ---------------------------------------------------------------- home
+
+export function homePage(ctx) {
+    const { c, lang, links, F, agentPrompt } = ctx;
+    const H = c.hero, P = c.problem, D = c.detail, R = c.request, B = c.build;
+    const main = `
+<section class="hero" id="top" aria-labelledby="hero-title">
+  <div class="hero-grid">
+    <div class="hero-text">
+      <p class="kicker">${esc(H.kicker)}</p>
+      <h1 id="hero-title">${esc(H.title)}</h1>
+      <p class="hero-sub">${esc(H.sub)}</p>
+      <p class="status"><span class="status-dot" aria-hidden="true"></span>${esc(H.status)}</p>
+      <div class="hero-cta">
+        <a class="btn btn-hot btn-big" href="#request" data-track="cta_click" data-where="hero">${esc(H.cta)}</a>
+        ${a(links.repo, esc(H.repo) + ' →', ' class="text-link" data-track="repo_click" data-where="hero"')}
+      </div>
+      <a class="byline" href="#people"><picture><source type="image/webp" srcset="/img/andrii-shramko-160.webp 1x, /img/andrii-shramko-320.webp 2x"><img src="/img/andrii-shramko-160.jpg" width="48" height="48" alt="${esc(H.photoAlt)}"></picture><span>${esc(H.by)}</span></a>
+      <p class="proof">${F.fmt(H.proof)}</p>
+    </div>
+    ${figure('/img/detail-hero.svg', 800, 520, H.diagramAlt, esc(H.diagramCaption), true)}
+  </div>
+</section>
+
+<section class="problem band" id="problem" aria-labelledby="problem-title">
+  <div class="split">
+    <div>
+      <h2 id="problem-title">${esc(P.title)}</h2>
+      ${P.body.map((p) => `<p>${F.fmt(p)}</p>`).join('')}
+    </div>
+    <div class="pair">
+      ${figure('/img/detail-even.svg', 600, 400, P.evenAlt, esc(P.evenCaption))}
+      ${figure('/img/detail-aimed.svg', 600, 400, H.diagramAlt, esc(P.aimedCaption))}
+    </div>
+  </div>
+</section>
+
+<section class="detail" id="detail" aria-labelledby="detail-title">
+  <div class="section-head"><h2 id="detail-title">${esc(D.title)}</h2><p>${esc(D.intro)}</p></div>
+  <div class="cards3">
+    ${D.items.map((it) => `<article class="dcard" aria-labelledby="d-${it.id}">
+      ${figure(`/img/detail-${it.id}.svg`, 600, 400, it.alt, '')}
+      <h3 id="d-${it.id}">${esc(it.name)}</h3>
+      <p>${esc(it.text)}</p>
+      <p class="numbers">${esc(it.numbers)}</p>
+      <p class="preset"><code>preset: ${esc(it.preset)}</code></p>
+    </article>`).join('\n    ')}
+  </div>
+  <p class="more">${esc(D.more)} ${a(links.presets, esc(D.presetsLink) + ' →', ' data-track="repo_click" data-where="presets"')}</p>
+  <p class="note">${esc(D.note)}</p>
+</section>
+
+<section class="how band" id="how" aria-labelledby="how-title">
+  <h2 id="how-title">${esc(c.how.title)}</h2>
+  <ol class="steps">${c.how.steps.map((s, i) => `<li><span class="step-n">${i + 1}</span><strong>${esc(s.t)}</strong><span>${esc(s.d)}</span></li>`).join('')}</ol>
+  <p class="money">${F.fmt(c.how.money)}</p>
+</section>
+
+<section class="status-sec" id="status" aria-labelledby="status-title">
+  <div class="section-head"><h2 id="status-title">${esc(c.status.title)}</h2><p>${esc(c.status.intro)}</p></div>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="${esc(c.status.caption)}"><table class="t-status"><caption>${esc(c.status.caption)}</caption><thead><tr>${c.status.cols.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${c.status.rows.map(([p, s], i) => `<tr><th scope="row">${esc(p)}</th><td><span class="st st-${c.status.kinds[i]}">${esc(s)}</span></td></tr>`).join('')}</tbody></table></div>
+  <p>${a(links.statusFile, esc(c.status.link) + ' →', ' data-track="repo_click" data-where="status"')}</p>
+</section>
+
+<section class="who band" id="who" aria-labelledby="who-title">
+  <div class="section-head"><h2 id="who-title">${esc(c.who.title)}</h2><p>${esc(c.who.intro)}</p></div>
+  <ul class="who-grid">
+    ${c.who.items.map((w) => `<li class="wcard"><h3>${esc(w.t)}</h3><p>${esc(w.d)}</p><a class="btn btn-small" href="#request" data-role="${w.id}" data-track="cta_click" data-where="who-${w.id}">${esc(c.who.button)}</a></li>`).join('\n    ')}
+  </ul>
+</section>
+
+<section class="request" id="request" aria-labelledby="request-title">
+  <div class="rq-grid">
+    <div class="rq-side">
+      <h2 id="request-title">${esc(R.title)}</h2>
+      <p class="lead">${esc(R.intro)}</p>
+      <h3>${esc(R.nextTitle)}</h3>
+      <ol class="next">${R.next.map((n) => `<li>${esc(n)}</li>`).join('')}</ol>
+    </div>
+    <form class="rq-form" id="rq" method="post" action="/api/lead" novalidate>
+      <fieldset class="chips" id="rq-role"><legend>${esc(R.roleLabel)}</legend>
+        ${Object.entries(R.roles).map(([k, v]) => `<label class="chip"><input type="radio" name="role" value="${k}" aria-describedby="rq-role-err"><span>${esc(v)}</span></label>`).join('')}
+      </fieldset>
+      <p class="field-err" id="rq-role-err" hidden></p>
+      <fieldset class="chips" id="rq-input"><legend>${esc(R.inputLabel)}${opt(ctx)}</legend>
+        ${Object.entries(R.inputs).map(([k, v]) => `<label class="chip"><input type="radio" name="input" value="${k}"><span>${esc(v)}</span></label>`).join('')}
+      </fieldset>
+      <label for="rq-email">${esc(R.email)}</label>
+      <input id="rq-email" name="email" type="email" maxlength="254" autocomplete="email" inputmode="email" required aria-describedby="rq-email-err">
+      <p class="field-err" id="rq-email-err" hidden></p>
+      <label for="rq-name">${esc(R.name)}${opt(ctx)}</label>
+      <input id="rq-name" name="name" type="text" maxlength="100" autocomplete="name">
+      <label for="rq-message">${esc(R.message)}${opt(ctx)}</label>
+      <textarea id="rq-message" name="message" rows="4" maxlength="1000" placeholder="${esc(R.messagePh)}"></textarea>
+      <label class="tick"><input type="checkbox" id="rq-consent" name="consent" required aria-describedby="rq-consent-err"><span>${F.fmt(R.consent)}</span></label>
+      <p class="field-err" id="rq-consent-err" hidden></p>
+      <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <button type="submit" class="btn btn-hot btn-big" id="rq-send">${esc(R.send)}</button>
+      <p class="form-status" id="rq-status" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</section>
+
+<section class="build band" id="build" aria-labelledby="build-title">
+  <div class="section-head"><h2 id="build-title">${esc(B.title)}</h2><p class="lead">${esc(B.lead)}</p></div>
+  <p class="start-here">${a(links.startHere, `<strong>${esc(B.start)} (#12)</strong>`, ' class="btn btn-hot" data-track="issue_click" data-where="build"')} <span>${esc(B.startText)}</span></p>
+  <div class="doors">
+    <div class="door">
+      <h3>${esc(B.agentTitle)}</h3>
+      <p>${esc(B.agentText)}</p>
+      <pre class="prompt" id="agent-prompt" tabindex="0">${esc(agentPrompt)}</pre>
+      <p class="small">${esc(B.promptNote)}</p>
+      <button type="button" class="btn btn-hot" id="copy-prompt">${esc(B.copy)}</button>
+    </div>
+    <div class="door">
+      <h3>${esc(B.proTitle)}</h3>
+      <p>${esc(B.proText)}</p>
+      <p class="links-col">${a(links.architecture, 'docs/architecture.md', ' data-track="repo_click" data-where="architecture"')}${a(links.decisions, 'docs/decisions.md', ' data-track="repo_click" data-where="decisions"')}${a(links.contributing, 'CONTRIBUTING.md', ' data-track="repo_click" data-where="contributing"')}${a(links.issues, 'Issues', ' data-track="repo_click" data-where="issues"')}</p>
+      <h3 class="for-agents">${esc(B.forAgents)}</h3>
+      <p class="links-col">${a(links.agentSetup, 'AGENT_SETUP.md', ' data-track="repo_click" data-where="agent-setup"')}${a(links.agents, 'AGENTS.md', ' data-track="repo_click" data-where="agents"')}${a(links.repoLlms, 'llms.txt', ' data-track="repo_click" data-where="llms"')}</p>
+    </div>
+  </div>
+  ${table(B.levelsCaption, B.levelsCols, B.levels, 't-levels')}
+  <p>${esc(B.credit)}</p>
+  <p class="row-btns">${a(links.repo, esc(B.repo), ' class="btn" data-track="repo_click" data-where="build"')} ${a(links.repo, '★ ' + esc(B.star), ' class="btn" data-track="star_click" data-where="build"')}</p>
+</section>
+
+<section class="why" id="why" aria-labelledby="why-title">
+  <div class="section-head"><h2 id="why-title">${esc(c.why.title)}</h2><p>${esc(c.why.intro)}</p></div>
+  ${table(c.why.caption, c.why.cols, c.why.rows, 't-why')}
+  <p class="small">${esc(c.why.note)}</p>
+</section>
+
+<section class="risks band" id="risks" aria-labelledby="risks-title">
+  <div class="risk-box">
+    <h2 id="risks-title">${esc(c.risks.title)}</h2>
+    <ul>${c.risks.items.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+    <p class="row-btns">${a(links.warnings, esc(c.risks.warnings), ' class="btn" data-track="repo_click" data-where="warnings"')} ${a(links.security, esc(c.risks.security), ' class="btn" data-track="repo_click" data-where="security"')}</p>
+  </div>
+</section>
+
+<section class="faq" id="faq" aria-labelledby="faq-title">
+  <h2 id="faq-title">${esc(c.faq.title)}</h2>
+  <div class="faq-list">${c.faq.items.map((q) => `<details><summary>${esc(q.q)}</summary><p>${F.fmt(q.a)}</p></details>`).join('')}</div>
+</section>
+
+<section class="people band" id="people" aria-labelledby="people-title">
+  <div class="people-grid">
+    <picture class="people-photo"><source type="image/webp" srcset="/img/andrii-shramko-320.webp"><img src="/img/andrii-shramko-320.jpg" width="320" height="320" loading="lazy" alt="${esc(H.photoAlt)}"></picture>
+    <div>
+      <p class="kicker">${esc(c.people.kicker)}</p>
+      <h2 id="people-title">${esc(c.people.title)}</h2>
+      ${c.people.body.map((p) => `<p>${F.fmt(p)}</p>`).join('')}
+      <p class="phrase">${esc(c.people.phrase)}</p>
+      <p class="contacts">${a(links.calendar, esc(c.people.call), ' class="btn btn-hot"')} ${a(links.linkedin, esc(c.people.linkedin), ' class="btn"')} ${a('mailto:' + links.email, esc(links.email), ' class="btn"')} ${a(links.github, esc(c.people.github), ' class="btn" data-track="repo_click" data-where="people"')}</p>
+      <p class="small">${F.fmt(c.people.related)}</p>
+    </div>
+  </div>
+</section>`;
+    return shell(ctx, 'home', main, jsonLd(ctx));
+}
+
+function jsonLd(ctx) {
+    const { c, lang, links, site, F } = ctx;
+    const graph = [
+        { '@type': 'WebSite', '@id': `${site}/#site`, name: c.meta.siteName, url: `${site}/${lang}/`, inLanguage: lang, description: c.hero.sub, author: { '@id': `${site}/#andrii` } },
+        { '@type': 'Person', '@id': `${site}/#andrii`, name: 'Andrii Shramko', url: links.linkedin, image: `${site}/img/andrii-shramko-320.jpg`, sameAs: [links.linkedin, links.github], email: `mailto:${links.email}` },
+        { '@type': 'SoftwareSourceCode', '@id': `${site}/#code`, name: c.meta.siteName, codeRepository: links.repo, url: `${site}/${lang}/`, license: 'https://opensource.org/licenses/MIT', programmingLanguage: 'Python', description: c.hero.sub, creativeWorkStatus: c.hero.status, author: { '@id': `${site}/#andrii` } },
+        { '@type': 'FAQPage', inLanguage: lang, mainEntity: c.faq.items.map((q) => ({ '@type': 'Question', name: F.plain(q.q), acceptedAnswer: { '@type': 'Answer', text: F.plain(q.a) } })) }
+    ];
+    return `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')}</script>`;
+}
+
+export function privacyPage(ctx) {
+    const { c, lang } = ctx;
+    const P = c.privacy;
+    const main = `<div class="doc"><p class="kicker"><a href="/${lang}/">← ${esc(P.back)}</a></p><h1>${esc(P.title)}</h1><p class="lead">${esc(P.lead)}</p>
+${P.sections.map((s) => `<section class="doc-sec"><h2>${esc(s.t)}</h2><p>${esc(s.p)}</p></section>`).join('')}<p class="small">${esc(P.updated)}</p></div>`;
+    return shell(ctx, 'privacy', main);
+}
+
+export function notFoundPage(ctx) {
+    const { c } = ctx;
+    const main = `<div class="doc nf"><h1>${esc(c.notFound.title)}</h1><p class="lead">${esc(c.notFound.text)}</p><p><a class="btn btn-hot" href="/en/">${esc(c.notFound.home)}</a></p><p class="small">${ctx.langs.map((l) => `<a href="/${l.code}/" hreflang="${l.code}">${l.code.toUpperCase()}</a>`).join(' · ')}</p></div>`;
+    return shell(ctx, 'notFound', main).replace('data-page="notFound"', 'data-page="404"');
+}
+
+// ---------------------------------------------------------------- markdown mirror
+
+export function homeMd(ctx) {
+    const { c, F, links, lang, site, agentPrompt } = ctx;
+    const tbl = (cols, rows) => [`| ${cols.join(' | ')} |`, `|${cols.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n');
+    const out = [`# ${c.meta.siteName}: ${c.hero.title}`, '', c.hero.sub, '', `Status: ${c.hero.status}`, '', `${c.hero.cta}: ${site}/${lang}/#request · Code (MIT): ${links.repo}`, '', F.md(c.hero.proof), ''];
+    out.push(`## ${c.problem.title}`, '', ...c.problem.body.flatMap((p) => [F.md(p), '']));
+    out.push(`## ${c.detail.title}`, '', c.detail.intro, '');
+    for (const it of c.detail.items) out.push(`### ${it.name}`, '', it.text, '', `- ${it.numbers}`, `- preset: \`${it.preset}\``, '');
+    out.push(c.detail.more, `${c.detail.presetsLink}: ${links.presets}`, '', `> ${c.detail.note}`, '');
+    out.push(`## ${c.how.title}`, '');
+    c.how.steps.forEach((s, i) => out.push(`${i + 1}. **${s.t}**: ${s.d}`));
+    out.push('', F.md(c.how.money), '', `## ${c.status.title}`, '', c.status.intro, '', tbl(c.status.cols, c.status.rows), '', `${c.status.link}: ${links.statusFile}`, '');
+    out.push(`## ${c.who.title}`, '', c.who.intro, '');
+    for (const w of c.who.items) out.push(`- **${w.t}.** ${w.d}`);
+    out.push('', `## ${c.request.title}`, '', c.request.intro, '', `${site}/${lang}/#request`, '');
+    c.request.next.forEach((n, i) => out.push(`${i + 1}. ${n}`));
+    const B = c.build;
+    out.push('', `## ${B.title}`, '', B.lead, '', `${B.start}: ${links.startHere}`, '', `### ${B.agentTitle}`, '', B.agentText, '', '```text', agentPrompt.trim(), '```', '', `### ${B.proTitle}`, '', B.proText, '', `- ${links.architecture}`, `- ${links.decisions}`, `- ${links.contributing}`, '', `### ${B.forAgents}`, '', `- ${links.agentSetup}`, `- ${links.agents}`, `- ${links.repoLlms}`, '', tbl(B.levelsCols, B.levels), '', B.credit, '');
+    out.push(`## ${c.why.title}`, '', c.why.intro, '', tbl(c.why.cols.map((x) => x || ' '), c.why.rows), '', c.why.note, '');
+    out.push(`## ${c.risks.title}`, '', ...c.risks.items.map((r) => `- ${r}`), '', `- ${links.warnings}`, `- ${links.security}`, '');
+    out.push(`## ${c.faq.title}`, '');
+    for (const q of c.faq.items) out.push(`### ${q.q}`, '', F.md(q.a), '');
+    out.push(`## ${c.people.title}`, '', ...c.people.body.flatMap((p) => [F.md(p), '']), c.people.phrase, '', `${c.people.call}: ${links.calendar} · LinkedIn: ${links.linkedin} · ${links.email} · GitHub: ${links.github}`, '', F.md(c.people.related), '');
+    out.push('---', '', `${c.footer.licence} ${c.footer.notAffiliated} ${c.footer.privacy}: ${site}/${lang}/privacy/`, '');
+    return out.join('\n');
+}

@@ -1,0 +1,20 @@
+{
+  "name": "shramko-million-moves-site",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Static landing site of Shramko Million Moves (moves.flyreelstudio.eu)",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:og": "node build.mjs --og",
+    "test": "node --test",
+    "serve": "python tools/serve.py",
+    "check": "node tools/check.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/ibm-plex-sans": "^5.1.0",
+    "@fontsource/unbounded": "^5.1.0",
+    "puppeteer-core": "^23.0.0"
+  }
+}
