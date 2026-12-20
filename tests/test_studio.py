@@ -177,7 +177,8 @@ def test_bridge_runs_requests_safely(session):
     assert b["error"]["status"] == "error" and "ZeroDivisionError" in b["error"]["output"]
     for k in ("timeout", "timeout_except"):  # stopped at the 0.3 s limit, not by the script's 3 s backstop
         assert b[k]["status"] == "timeout" and b[k]["seconds"] < 1.5, (k, b[k])
-    assert b["cap"]["truncated"] == 50001 - 20000 and "[output truncated: 30,001" in b["cap"]["output"], \
+    assert len(b["cap"]["output"]) < 20000 + 100 and b["cap"]["truncated"] == 50001 - 20000 \
+        and "[output truncated: 30,001" in b["cap"]["output"], \
         {k: v for k, v in b["cap"].items() if k != "output"}
     assert b["stale"]["status"] == "refused" and "token" in b["stale"]["output"] and not b["stale_ran"]
     assert b["junk_left"]  # only <token>-<id>.py requests are touched

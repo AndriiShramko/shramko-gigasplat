@@ -332,7 +332,9 @@ def step_bridge(a, res):
     out["error"] = ask("1 / 0")
     spin = "import time\nt = time.monotonic() + 3\nwhile time.monotonic() < t:\n"  # 3 s backstop if never stopped
     out["timeout"] = ask(spin + "    pass\n")
-    out["timeout_except"] = ask(spin + "    try:\n        time.sleep(0.01)\n    except Exception:\n        pass\n")
+    # the limit fires inside work() (the line after the sleep), so inside the try: `except Exception` must not eat it
+    out["timeout_except"] = ask("def work():\n    time.sleep(0.01)\n    return 1\n" + spin +
+                                "    try:\n        work()\n    except Exception:\n        pass\n")
     out["cap"] = ask("print('x' * 50000)")
     marker = work / "stale_ran.txt"
     stale = dict(sess, token="0123456789abcdef")
