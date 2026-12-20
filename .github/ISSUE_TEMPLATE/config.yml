@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/AndriiShramko/shramko-gigasplat/blob/main/SECURITY.md
+    about: Please e-mail security problems; do not open a public issue.
+  - name: Where the work stands
+    url: https://github.com/AndriiShramko/shramko-gigasplat/blob/main/STATUS.md
+    about: Read STATUS.md before asking "when will it work".

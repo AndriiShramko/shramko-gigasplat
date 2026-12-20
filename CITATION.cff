@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this software or its design, please cite it as below."
+title: "Shramko Gigasplat: detail-controlled, very large 3D Gaussian Splatting worlds from one image or a scan"
+abstract: "Open-source orchestrator design for very large 3D Gaussian Splatting worlds (50M, later 200-500M splats) built from one image, a few photos or an existing 3DGS scan on top of the World Labs Atlas API and Blender: a detail field in millimetres per pixel (focus point with radial falloff, path or corridor, uniform drone volume, viewer-zone rule), a progressive detail pyramid, camera planning from draft geometry, budget-safe batching with an idempotent job journal, chunked reconstruction with region-of-interest boxes, and a tiled PLY master convertible to SPZ, streamed SOG and RAD with level of detail. Early stage: design done, prototype being built."
+authors:
+  - family-names: Shramko
+    given-names: Andrii
+    email: zmei116@gmail.com
+    website: "https://www.linkedin.com/in/andrii-shramko/"
+repository-code: "https://github.com/AndriiShramko/shramko-gigasplat"
+license: MIT
+version: 0.0.1
+date-released: 2026-12-20
+keywords:
+  - gaussian splatting
+  - 3dgs
+  - world model
+  - world labs
+  - level of detail
+  - camera planning
+  - ground sampling distance
+  - blender
+  - spz
+  - streamed sog
+  - virtual reality

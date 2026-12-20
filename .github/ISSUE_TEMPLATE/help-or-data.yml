@@ -1,0 +1,33 @@
+name: I want to help, or I have data
+description: Offer time, skills, a scan, calibration measurements or a use case.
+title: "Help: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Do not post private contact details here; to talk privately use the contacts in the README.
+        To take an existing task, just write "I'm taking it" in that issue instead.
+  - type: dropdown
+    id: role
+    attributes:
+      label: I am
+      multiple: true
+      options:
+        - Someone with an AI agent subscription, no coding
+        - A Python developer
+        - A 3DGS / NeRF researcher or trainer author
+        - A web or VR viewer developer
+        - A Blender user or add-on author
+        - An owner of 3DGS scans (drone, phone, XGRIDS, SLAM)
+        - A user who needs big detailed worlds (VR, simulators, archviz, real estate, film)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What you can do or share
+      description: A few lines. For data, say how it was captured and under which licence it can be used. No files over a few MB; link them.
+    validations:
+      required: true

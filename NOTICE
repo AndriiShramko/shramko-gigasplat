@@ -1,0 +1,22 @@
+Shramko Gigasplat
+Copyright (c) 2026 Andrii Shramko — https://github.com/AndriiShramko — MIT License (see LICENSE).
+
+This repository does not bundle third-party code today. The design builds on, calls or converts with these
+projects and services; each keeps its own licence and terms, and each user installs or signs up for them
+separately:
+
+- World Labs Atlas API (https://docs.atlas.worldlabs.ai) — a paid third-party service under the World Labs
+  Terms of Service. Its public docs and agent skills (https://github.com/worldlabsai/skills, Apache-2.0) were
+  read to verify endpoint names and limits; facts are dated in docs/research/worldlabs_api_facts.json.
+- Blender (https://www.blender.org) — GNU GPL; used as a separate program, driven by scripts. Blender is a
+  trademark of the Blender Foundation.
+- @playcanvas/splat-transform (https://github.com/playcanvas/splat-transform) — MIT — planned converter to
+  streamed SOG.
+- Spark (https://github.com/sparkjsdev/spark) — MIT — planned RAD export with level of detail and web viewer.
+- SPZ by Niantic (https://github.com/nianticlabs/spz) — MIT — compact splat exchange format.
+- gsplat (https://github.com/nerfstudio-project/gsplat) — Apache-2.0 — candidate local trainer backend.
+
+Code from the INRIA gaussian-splatting repository and its rasterizer is not used: its licence is
+non-commercial.
+
+World Labs, Atlas, Marble, PlayCanvas, Niantic and other product names are trademarks of their owners. This project is independent and not affiliated with or endorsed by any of them.
