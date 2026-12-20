@@ -41,6 +41,8 @@ class Prepared:
     l0: L0Plan | None = None
     l0_cameras: list = field(default_factory=list)  # input + kept L0 targets (no repeats)
     g_ach_l0_m: np.ndarray | None = None  # per sample; None without an L0 rig
+    l0_extent_m: float | None = None  # largest side of the L0 splats' AABB (l0_voxel_m)
+    l0_v_m: float | None = None  # voxel the L0 rig is planned on
     g_mm: np.ndarray | None = None  # unrelaxed field per sample
     orient: dict = field(default_factory=dict)  # normal sign counts per rule (plan/orient.py)
     hidden: np.ndarray | None = None  # samples no viewer-zone probe sees (detail/viewer.py)
@@ -69,6 +71,22 @@ class LevelResult:
     seconds: float
 
 
+L0_VOXEL_PER_EXTENT = 1.0 / 128.0  # lead (S7b, D21): the L0 rig's voxel follows the scene extent, not the finest GSD
+L0_SAMPLE_M = 0.5  # sample spacing of the L0 proxy (only its occupancy is used)
+
+
+def l0_voxel_m(splats, factor: float) -> tuple[float, float]:
+    """(extent_m, v_L0_m) of the L0 splats: extent = largest side of the AABB of the centres with opacity >= 0.1, in
+    metres (scale hint applied, rounded to 1 um); v_L0 = clamp(extent / 128, 0.02, 0.25) m. The L0 rig is planned on
+    v_L0, so every scene of one input (any finest GSD, any level count) gets the same rig and shares one L0 (D21)."""
+    from gigasplat.geometry.proxy import MIN_OPACITY
+    from gigasplat.geometry.splats import logit
+
+    pos = np.asarray(splats.pos, np.float64)[np.asarray(splats.logit_opacity, np.float64) >= float(logit(MIN_OPACITY))]
+    extent = round(float(np.max(pos.max(axis=0) - pos.min(axis=0))) * factor, 6) if len(pos) else 0.0
+    return extent, float(np.clip(extent * L0_VOXEL_PER_EXTENT, 0.02, 0.25))
+
+
 def prepare(scene, splats=None) -> Prepared:
     from gigasplat.scene import load_l0_splats
 
@@ -90,7 +108,12 @@ def prepare(scene, splats=None) -> Prepared:
     if scene.l0.source in ("synthetic", "generate") and scene.mode != "restyle":
         from gigasplat.examples.synthetic_canal import input_camera
         cam = input_camera()
-        prep.l0 = plan_l0(cam, occ, near)
+        prep.l0_extent_m, prep.l0_v_m = l0_voxel_m(splats, f)
+        v0, occ0, near0 = units.m_to_world(prep.l0_v_m, f), occ, near
+        if v0 != v:
+            p0 = build_proxy(splats, v0, units.m_to_world(L0_SAMPLE_M, f))
+            occ0, near0 = Occupancy.from_proxy(p0), Occupancy.from_proxy(p0, dilate=1)
+        prep.l0 = plan_l0(cam, occ0, near0)
         prep.l0_cameras = [cam] + [c for i, c in sorted(prep.l0.cameras.items()) if i not in prep.l0.repeats]
         centres = np.stack([c.centre for c in prep.l0_cameras])
         proxy = build_proxy(splats, v, s, cam_centres=centres)

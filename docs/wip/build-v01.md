@@ -87,6 +87,17 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
   → `RunResult` (`workdir, state, stats, seconds, skipped, stopped, notes, master_splats, master_bytes`),
   `pipeline.status_text(workdir)`, `jobs.ledger.ledger(work, profile)` / `format_ledger`, `export.{spz,sog,rad}.export_*`
   (`ExportToolMissing`), `RunError` for refusals.
+- [ ] S7b lead fixes of the S7 report (inserted between S7 and S8), one commit each:
+  - [x] 1 one L0 per input image (D21): the L0 rig is planned on a voxel of the L0 extent, the key holds input, prompt,
+    l0.quality, scale hint and extent; `test_one_l0_per_input_image` (hero-boat, canal-ride, drone: one key, one rig;
+    canal-ride after hero-boat in a fresh mock: 0 POSTs) 7 passed in `test_pipeline_mock.py`; NEG OK (finest GSD in
+    the key: 1 failed, `scripts/mutants/S7b.json`).
+    Snapshots refreshed: hero-boat full 324 → 325 cameras, ≥ 88,860 → ≥ 88,900 credits; canal-ride full 1,902 →
+    1,916 cameras, 164 → 160 requests, 100 → 95 chunks, ≥ 598,540 → ≥ 574,540; drone unchanged; x40 hero-boat and
+    canal-ride refreshed.
+  - [ ] 2 resume of a half-done level in a new process
+  - [ ] 3 default test time ≤ 45 s
+  - [ ] 4 RAD export through Spark build-lod
 - [ ] S8 MCP + docs
 - [ ] S9 live check
 
@@ -371,9 +382,9 @@ Where the spec was silent; the simplest deterministic option.
   acceptance), on the mock a fresh upload (no `assets.jsonl` for the mock: its asset ids die with the process).
 - S7 binding: `state.json` `scene_hash` = sha256(scene model JSON + "\n" + effective strategy)[:16]; another scene
   hash, profile or backend → refused (exit 1), never a silent replan.
-- S7 L0: `l0_hash` = sha256(input bytes + "\n" + canonical {plan: `L0Plan.canonical()`, prompt, l0.quality})[:16]
-  (prompt and quality change the L0 bodies). The rig depends on the voxel size (finest GSD): hero-boat (2 mm) and
-  canal-ride (5 mm) do not share an L0. A synthetic L0 without `inputs.image` uploads the PNG of the 1/8 numpy render
+- S7 L0: `l0_hash` = sha256(input bytes + "\n" + canonical {plan: `L0Plan.canonical()`, prompt, l0.quality,
+  metres_per_unit, extent_m})[:16] (prompt and quality change the L0 bodies; superseded rig rule: see "lead: one L0
+  per input image"). A synthetic L0 without `inputs.image` uploads the PNG of the 1/8 numpy render
   of the canal at the input camera. L0 journal lines carry the scene that ran them (charged to its `caps.max_credits`);
   the posed camera from images2PosedRGBD replaces the planned input camera in the context.
 - S7 `l0.source generate` is refused by `run` (exit 1): planning the L0 rig on the API's posed input depth needs
@@ -394,6 +405,11 @@ Where the spec was silent; the simplest deterministic option.
   `master_tiles`, `master_splats`, `master_points`. `depth --level ≥ 2` reads the tiles (S6 code), now tested.
 - S7 tests: the default run uses the hero-boat on the reduced canal (x < 40 m) at density 2 with the inscription at
   20 mm (one level), `splats_per_run` 3000, mock frames at 1/16 (~4 s); the full hero-boat at density 2 is `-m slow`.
+- lead (S7b 1): one L0 per input image (D21). The L0 rig is planned on its own voxel `v_L0 = clamp(extent/128, 0.02,
+  0.25)` m, extent = largest side of the AABB of the L0 splat centres with opacity ≥ 0.1, in metres (scale hint
+  applied, rounded to 1 µm) (`plan.pipeline.l0_voxel_m`); the level proxy keeps `v` of the finest GSD. The key
+  (`pipeline.l0_key`) = input bytes, rig, prompt, l0.quality, metres_per_unit, extent_m: never the finest GSD or the
+  level count. The Egypt canal (200 m, and the x < 40 m cut) gets v_L0 0.25 m for every scene.
 
 ## Cost notes
 

@@ -15,7 +15,8 @@ from gigasplat.cli import app
 from gigasplat.examples.synthetic_canal import make_canal, reduced_canal
 from gigasplat.jobs.journal import Journal
 from gigasplat.merge.manifest import check_tiles, read_manifest, validate
-from gigasplat.pipeline import run_scene
+from gigasplat.pipeline import l0_key, run_scene
+from gigasplat.plan import pipeline as plan_pipeline
 from gigasplat.scene import scene_from_dict
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,8 +27,8 @@ SECTIONS = ["## Scene", "## Estimate vs journal", "## Relaxations", "## Levels",
             "## UNVERIFIED used", "## Licence"]
 
 
-def hero(name="hero-boat", gsd=None):
-    data = yaml.safe_load(HERO.read_text(encoding="utf-8"))
+def hero(name="hero-boat", gsd=None, file=HERO):
+    data = yaml.safe_load(file.read_text(encoding="utf-8"))
     data["name"] = name
     data["mock"] = {"density_per_m2": 2.0, "splats_per_run": PER_RUN}
     if gsd is not None:
@@ -93,6 +94,25 @@ def test_two_scenes_share_one_l0(runs):
     assert dict(mock.posts_by_task) == runs["posts_a"]  # scene b POSTed no task: same L0, same bodies
     assert set(mock.posts_by_key.values()) == {1}
     assert b.master_splats == a.master_splats
+
+
+def test_one_l0_per_input_image(runs, tmp_path):
+    """D21 (lead, S7b): the L0 key and rig depend on the input, prompt, l0.quality, scale hint and L0 extent only: the
+    three Egypt scenes (finest GSD 2, 5 and 12 mm, different level counts) get one key and one rig, and a second
+    scene run in a fresh process (new mock) POSTs no L0 task."""
+    splats, keys, rigs = runs["splats"], set(), set()
+    for name in ("hero-boat", "canal-ride", "drone"):
+        scene = hero(name, file=HERO.parent / f"{name}.yaml")
+        prep = plan_pipeline.prepare(scene, splats)
+        keys.add(l0_key(scene, prep, splats)[0])
+        rigs.add(prep.l0.canonical())
+    assert len(rigs) == 1 and keys == {runs["a"].state["l0_hash"]}
+    mock = new_mock(splats)
+    res = run_scene(hero("canal-ride", file=HERO.parent / "canal-ride.yaml"), work=runs["work"], mock=mock,
+                    splats=splats, until="L0")
+    assert res.stopped is None and res.state["l0_hash"] == runs["a"].state["l0_hash"] and res.master_splats > 0
+    assert sum(mock.posts_by_task.values()) == 0
+    assert [p.name for p in (runs["work"] / "egypt-canal" / "L0").iterdir()] == [runs["a"].state["l0_hash"]]
 
 
 def test_budget_zero_refused_at_first_task(runs, tmp_path):

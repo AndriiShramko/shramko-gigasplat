@@ -12,8 +12,9 @@ the journal (succeeded → reuse, submitted → wait, submitting → same key). 
 asset ids by upload (an asset-cache hit on atlas: accepted frames are put into the cache; a fresh upload on a new
 mock). A work dir is bound to its scene hash, profile and backend; another one is refused.
 
-``l0_hash = sha256(input bytes + canonical L0 plan + composed-prompt input + l0.quality)[:16]``: scenes of one project
-with the same input and the same L0 rig share it (the rig depends on the scene's voxel size, i.e. its finest GSD).
+``l0_hash = sha256(input bytes + canonical L0 plan + prompt + l0.quality + scale hint + L0 extent)[:16]``: every
+scene of one project with the same input shares it (D21; lead, S7b): the rig is planned on a voxel of the L0 extent
+(``plan.pipeline.l0_voxel_m``), never on the scene's finest GSD or level count.
 A synthetic L0 without ``inputs.image`` uses the numpy render of the canal at the input camera as its input.
 """
 from __future__ import annotations
@@ -67,10 +68,20 @@ def scene_hash(scene, strategy: str) -> str:
     return hashlib.sha256((canonical(scene.model_dump(mode="json")) + "\n" + strategy).encode()).hexdigest()[:16]
 
 
-def l0_hash(input_bytes: bytes, plan_canonical: str, prompt: str, quality: str) -> str:
+def l0_hash(input_bytes: bytes, plan_canonical: str, prompt: str, quality: str, metres_per_unit: float,
+            extent_m: float) -> str:
     h = hashlib.sha256(input_bytes)
-    h.update(("\n" + canonical({"plan": plan_canonical, "prompt": prompt, "quality": quality})).encode())
+    h.update(("\n" + canonical({"plan": plan_canonical, "prompt": prompt, "quality": quality,
+                                "metres_per_unit": metres_per_unit, "extent_m": extent_m})).encode())
     return h.hexdigest()[:16]
+
+
+def l0_key(scene, prep, splats) -> tuple[str, bytes]:
+    """(l0_hash, input bytes) of a scene with an L0 rig: input image, prompt, l0.quality, scale hint and L0 extent
+    (the rig is planned on the extent's voxel, never on the finest GSD or the level count: lead, S7b)."""
+    img = input_bytes(scene, prep, splats)
+    return l0_hash(img, prep.l0.canonical(), scene.prompt, scene.l0.quality, prep.params.factor,
+                   prep.l0_extent_m), img
 
 
 def read_json(path) -> dict | None:
@@ -236,8 +247,7 @@ def run_l0(session, scene, prep, splats, l0reqs, project_dir: Path, log) -> tupl
     from gigasplat.geometry.spz import read_spz
     from gigasplat.plan.batching import INPUT_FRAME
 
-    img = input_bytes(scene, prep, splats)
-    h = l0_hash(img, prep.l0.canonical(), scene.prompt, scene.l0.quality)
+    h, img = l0_key(scene, prep, splats)
     d = project_dir / "L0" / h
     session.work = d
     cams = {INPUT_FRAME: prep.l0.input_camera} | dict(prep.l0.cameras)

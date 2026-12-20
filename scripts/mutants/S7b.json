@@ -1,0 +1,9 @@
+[
+ {
+  "file": "gigasplat/pipeline.py",
+  "test": "tests/test_pipeline_mock.py::test_one_l0_per_input_image",
+  "kind": "S7b 1: finest GSD back in the L0 key",
+  "old": "                   prep.l0_extent_m), img",
+  "new": "                   (prep.l0_extent_m, prep.field.g_min_mm)), img"
+ }
+]
