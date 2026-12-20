@@ -24,6 +24,16 @@ another agent). No network to World Labs, no keys, no paid call.
   agent may use the screen), the GUI timer and the confirm dialog's drawing (background Blender has neither; the
   dialog's `execute` guard is tested), Linux and macOS.
 
+## S11b: agents drive the GUI Blender through Python (no mouse)
+
+- [x] `gigasplat/studio/bridge.py` (timer bridge in the window, per-session folder `work/bridge/<pid>/`, pointer
+      `work/bridge/current.json` with a token, time limit, output cap, named views, state, splash and sidebar
+      helpers), `gigasplat/studio/client.py` (stdlib), `gigasplat blender exec|shot|state`, MCP `blender_state`,
+      `blender_screenshot`, `blender_exec` (`gigasplat mcp --allow-exec`), startup JSON with python/repo/bridge,
+      panel button "Start agent bridge"; tests `tests/test_bridge.py` + bridge step in `tests/test_studio.py`.
+- [ ] Negative controls (mutants `scripts/mutants/S11b*.json`).
+- [ ] Docs: `docs/studio.md` "Driving Blender from an agent", decision D27.
+
 ## Choices
 
 - Blender's Python (3.13.13) has numpy and zstandard but no pydantic or PyYAML, so everything that reads or writes a

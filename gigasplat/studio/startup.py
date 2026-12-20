@@ -1,6 +1,13 @@
 """Blender startup script of ``gigasplat studio`` (``blender --python startup.py -- <args.json>``): registers the
-add-on from this repository (no install), opens the scene, and in a window shows the sidebar with colours on."""
+add-on from this repository (no install), opens the scene, starts the agent bridge (``bridge.py``) and in a window
+shows the sidebar on the Gigasplat tab with colours on and no splash (the saved preferences stay as they were).
+
+args.json: {"scene", "work", "bridge", "python", "repo"}. ``python`` and ``repo`` fill ``GIGASPLAT_PYTHON`` and
+``GIGASPLAT_REPO`` when the environment has none, so Blender started by hand with this script works like
+``gigasplat studio``.
+"""
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -10,7 +17,7 @@ if str(REPO) not in sys.path:
 
 import bpy  # noqa: E402
 
-from gigasplat.studio import addon  # noqa: E402
+from gigasplat.studio import addon, bridge  # noqa: E402
 
 
 def _args() -> dict:
@@ -22,6 +29,11 @@ def _args() -> dict:
 
 def main() -> None:
     args = _args()
+    for key, env in (("python", "GIGASPLAT_PYTHON"), ("repo", "GIGASPLAT_REPO")):
+        if args.get(key) and not os.environ.get(env):
+            os.environ[env] = args[key]
+    if not bpy.app.background:
+        bridge.splash_off_for_this_session()
     if not bpy.data.filepath:  # the untouched start file: drop the default cube, light and camera
         for name in ("Cube", "Light", "Camera"):
             obj = bpy.data.objects.get(name)
@@ -36,6 +48,8 @@ def main() -> None:
             addon.load_scene_file(bpy.context, args["scene"], work=args.get("work"))
         except addon.HostError as e:
             s.message = f"Open: {e}"
+    if args.get("bridge"):
+        bridge.start(args.get("work") or Path(addon.config()["repo"]) / "work")
     if bpy.app.background:
         return
     for win in bpy.context.window_manager.windows:
@@ -45,6 +59,7 @@ def main() -> None:
                 space.show_region_ui = True
                 space.shading.type = "MATERIAL"
                 space.clip_end = 100000.0
+    bridge.open_sidebar_tab_soon()
 
 
 main()

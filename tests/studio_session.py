@@ -99,7 +99,7 @@ def record_panels():
 def step_register(a, res):
     addon.register()
     ops = ["scene_open", "scene_new", "scene_save", "world_show", "add_focus", "path_from_curve", "estimate", "plan",
-           "run_mock", "run_atlas", "export", "stop"]
+           "run_mock", "run_atlas", "export", "stop", "bridge_toggle"]
     res["register"] = {
         "scene_prop": hasattr(bpy.types.Scene, "gigasplat"),
         "ops": {o: hasattr(bpy.ops.gigasplat, o) and bool(getattr(bpy.ops.gigasplat, o).get_rna_type().description)
@@ -310,7 +310,62 @@ def step_picture(a, res):
         res["pictures"].append(sc.render.filepath)
 
 
-STEPS = {"register": step_register, "open": step_open, "focus": step_focus, "world": step_world, "atlas": step_atlas,
+def step_bridge(a, res):
+    """The agent bridge driven tick by tick (background Blender has no timers): requests, refusals, time limit,
+    output cap, state, named views, splash and sidebar helpers, stop from inside a request."""
+    from gigasplat.studio import bridge, client
+
+    work = Path(a["work"])
+    bridge.start(work, limit_s=0.3, cap=20000, timer=False)
+    out = {"pointer": json.loads((work / "bridge" / client.POINTER).read_text(encoding="utf-8"))}
+    sess = client.find_session(work)
+
+    def ask(code, limit=None, who=sess):
+        name = client.submit(who, code, limit)
+        bridge.tick()
+        return client.result(who, name)
+
+    def ask_json(code):
+        return client.json_of(ask(f"import json\nprint({client.JSON_MARK!r} + json.dumps({code}, default=str))", 10))
+
+    out["ok"] = ask("print(6 * 7)\nprint(bpy.app.version_string)")
+    out["error"] = ask("1 / 0")
+    spin = "import time\nt = time.monotonic() + 3\nwhile time.monotonic() < t:\n"  # 3 s backstop if never stopped
+    out["timeout"] = ask(spin + "    pass\n")
+    out["timeout_except"] = ask(spin + "    try:\n        time.sleep(0.01)\n    except Exception:\n        pass\n")
+    out["cap"] = ask("print('x' * 50000)")
+    marker = work / "stale_ran.txt"
+    stale = dict(sess, token="0123456789abcdef")
+    out["stale"] = ask(f"open({str(marker)!r}, 'w').write('ran')", who=stale)
+    out["stale_ran"] = marker.exists()
+    junk = Path(sess["folder"]) / "in" / "notes.txt"
+    junk.write_text("print(1)", encoding="utf-8")
+    bridge.tick()
+    out["junk_left"] = junk.exists()
+    out["state"] = ask_json("state()")
+    cd = bpy.data.cameras.new("L1 test cam")
+    cam = bpy.data.objects.new("L1 test cam", cd)
+    bpy.context.scene.collection.objects.link(cam)
+    cam.location = (50.0, 50.0, 50.0)
+    out["views"] = {v: ask_json(f"view({v!r})") for v in ("focus", "overview", "camera:L1 test cam")}
+    out["view_state"] = ask_json("state()")["view"]
+    out["no_camera"] = ask("view('camera:nope')")
+    bpy.data.objects.remove(cam, do_unlink=True)
+    prefs = bpy.context.preferences
+    was, dirty = prefs.view.show_splash, prefs.is_dirty
+    restore = bridge.splash_off_for_this_session()
+    out["splash"] = {"was": was, "during": prefs.view.show_splash, "dirty_during": prefs.is_dirty == dirty}
+    restore()
+    out["splash"].update(after=prefs.view.show_splash, dirty_after=prefs.is_dirty == dirty)
+    out["sidebar_tab"] = bridge.open_sidebar_tab()
+    out["shot_background"] = ask("shot('x.png')")
+    out["stop"] = ask("bridge.stop()\nprint('bye')")
+    out["after_stop"] = {"session": bridge.session(), "pointer": (work / "bridge" / client.POINTER).exists(),
+                         "tick": bridge.tick()}
+    res["bridge"] = out
+
+
+STEPS = {"bridge": step_bridge, "register": step_register, "open": step_open, "focus": step_focus, "world": step_world, "atlas": step_atlas,
          "estimate": step_estimate, "plan": step_plan, "panels": step_panels, "picture": step_picture}
 
 

@@ -90,6 +90,8 @@ def test_studio_print_command(tmp_path):
     assert "startup.py" in r.output and "--python" in r.output and " -b" not in r.output
     args = json.loads((tmp_path / "work" / "studio_startup.json").read_text(encoding="utf-8"))
     assert args["scene"] == str(HERO.resolve())
+    # a hand-started Blender (blender --python startup.py -- <json>) finds this Python and repo in the JSON
+    assert (args["python"], args["repo"], args["bridge"]) == (sys.executable, str(REPO), True)
 
 
 # ------------------------------------------------------------------ background Blender
@@ -102,7 +104,7 @@ def session(tmp_path_factory):
     est = {"strategy": "anchored-batches", "cameras": 3, "requests": 2, "chunks": 1, "splats": 1e5,
            "credits_refined": 5080.0, "credits_auto": 5080.0, "price_known": False, "ge": "≥ ", "usd_refined": 5.08,
            "usd_auto": 5.08, "levels": 1, "levels_need_l0": False, "recon_quality": "refined"}
-    res = run_session(tmp, ["register", "open", "focus", "world", "atlas", "panels"], scene,
+    res = run_session(tmp, ["register", "open", "focus", "world", "atlas", "panels", "bridge"], scene,
                       {"cursor": CURSOR, "finest_mm": 3.0, "falloff_mm": 20.0, "est_summary": est})
     return tmp, scene, res
 
@@ -162,6 +164,45 @@ def test_world_display_coloured_points(session):
     assert w["render_lit_fraction"] > 0.05, w  # Cycles/EEVEE drew the points ...
     m = np.array(w["render_mean_lit"])  # ... in the splat colour (orange), not black or grey
     assert m[0] > 0.5 and m[0] > 1.5 * m[1] > 1.5 * m[2], m
+
+
+# ------------------------------------------------------------------ agent bridge (tick by tick, S11b)
+@pytest.mark.blender
+def test_bridge_runs_requests_safely(session):
+    _, _, res = session
+    b = res["bridge"]
+    ptr = b["pointer"]
+    assert Path(ptr["folder"]).name == str(ptr["pid"]) and re.fullmatch(r"[0-9a-f]{16}", ptr["token"]), ptr
+    assert b["ok"]["status"] == "ok" and b["ok"]["output"].startswith("42\n"), b["ok"]
+    assert b["error"]["status"] == "error" and "ZeroDivisionError" in b["error"]["output"]
+    for k in ("timeout", "timeout_except"):  # stopped at the 0.3 s limit, not by the script's 3 s backstop
+        assert b[k]["status"] == "timeout" and b[k]["seconds"] < 1.5, (k, b[k])
+    assert b["cap"]["truncated"] == 50001 - 20000 and "[output truncated: 30,001" in b["cap"]["output"], \
+        {k: v for k, v in b["cap"].items() if k != "output"}
+    assert b["stale"]["status"] == "refused" and "token" in b["stale"]["output"] and not b["stale_ran"]
+    assert b["junk_left"]  # only <token>-<id>.py requests are touched
+    assert b["shot_background"]["status"] == "error" and "background" in b["shot_background"]["output"]
+    assert b["stop"]["status"] == "ok" and b["stop"]["output"] == "bye\n"  # answered, then stopped
+    assert b["after_stop"] == {"session": None, "pointer": False, "tick": None}
+
+
+@pytest.mark.blender
+def test_bridge_state_views_splash(session):
+    _, _, res = session
+    b = res["bridge"]
+    st = b["state"]
+    assert st["gigasplat"]["scene_label"].startswith("plane") and st["bridge"]["pid"] == b["pointer"]["pid"]
+    colls = {c["name"]: c["objects"] for c in st["collections"]}
+    assert colls["Gigasplat detail"] == 1 and colls["Gigasplat world"] == 1, colls
+    assert st["config"]["python"] == sys.executable
+    focus, over = b["views"]["focus"], b["views"]["overview"]
+    assert focus["objects"] == 1 and np.allclose(focus["centre"], CURSOR, atol=1e-3), focus  # the focus point only
+    assert over["objects"] >= 2 and not np.allclose(over["centre"], CURSOR, atol=0.05), over
+    assert b["views"]["camera:L1 test cam"] == {"view": "camera:L1 test cam", "camera": "L1 test cam"}
+    assert b["view_state"]["perspective"] == "CAMERA" and b["view_state"]["camera"] == "L1 test cam"
+    assert b["no_camera"]["status"] == "error" and "no camera object 'nope'" in b["no_camera"]["output"]
+    sp = b["splash"]  # off during the session, back afterwards, preferences never marked changed
+    assert sp["during"] is False and sp["after"] == sp["was"] and sp["dirty_during"] and sp["dirty_after"], sp
 
 
 # ------------------------------------------------------------------ slow: the Egypt hero-boat

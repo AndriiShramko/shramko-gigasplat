@@ -18,12 +18,15 @@ def host_env() -> dict:
     return {"GIGASPLAT_PYTHON": sys.executable, "GIGASPLAT_REPO": str(REPO)}
 
 
-def studio_command(scene=None, work=Path("work"), blender=None) -> tuple[list[str], dict]:
+def studio_command(scene=None, work=Path("work"), blender=None, bridge: bool = True) -> tuple[list[str], dict]:
+    """Blender command and environment; the startup JSON also carries this Python, the repository and the agent
+    bridge switch, so ``blender --python startup.py -- <json>`` started by hand works the same."""
     from gigasplat.blender.run import blender_or_raise
 
     exe = blender_or_raise(blender)
     work = Path(work).resolve()
-    args = {"scene": str(Path(scene).resolve()) if scene else None, "work": str(work)}
+    args = {"scene": str(Path(scene).resolve()) if scene else None, "work": str(work), "bridge": bool(bridge),
+            "python": host_env()["GIGASPLAT_PYTHON"], "repo": host_env()["GIGASPLAT_REPO"]}
     if scene and not Path(scene).is_file():
         raise OSError(f"no scene file {scene}")
     work.mkdir(parents=True, exist_ok=True)

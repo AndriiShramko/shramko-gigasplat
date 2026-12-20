@@ -52,7 +52,9 @@ def _sidecar() -> dict:
 def config() -> dict:
     cfg = _sidecar()
     repo = os.environ.get("GIGASPLAT_REPO") or cfg.get("repo") or str(Path(__file__).resolve().parents[2])
-    return {"python": os.environ.get("GIGASPLAT_PYTHON") or cfg.get("python") or "python", "repo": repo}
+    venv = Path(repo) / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    python = os.environ.get("GIGASPLAT_PYTHON") or cfg.get("python") or (str(venv) if venv.is_file() else "python")
+    return {"python": python, "repo": repo}
 
 
 def ensure_repo() -> str:
@@ -861,6 +863,29 @@ class GIGASPLAT_OT_stop(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _bridge():
+    ensure_repo()
+    from gigasplat.studio import bridge
+
+    return bridge
+
+
+class GIGASPLAT_OT_bridge_toggle(bpy.types.Operator):
+    bl_idname, bl_label = "gigasplat.bridge_toggle", "Agent bridge"
+    bl_description = ("Let an AI agent on this computer drive this Blender window with Python (gigasplat blender "
+                      "exec / shot / state) instead of the mouse; click again to stop it")
+
+    def execute(self, context):
+        b, s = _bridge(), context.scene.gigasplat
+        if b.session() is not None:
+            b.stop()
+            s.message = "Agent bridge stopped"
+        else:
+            work = bpy.path.abspath(s.work_dir) if s.work_dir else str(Path(config()["repo"]) / "work")
+            s.message = f"Agent bridge on: {b.start(work)['folder']}"
+        return {"FINISHED"}
+
+
 # ------------------------------------------------------------------------------------------------ panels
 class _Panel:
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Gigasplat"
@@ -886,6 +911,9 @@ class GIGASPLAT_PT_scene(_Panel, bpy.types.Panel):
         lay.operator("gigasplat.scene_save", icon="FILE_TICK")
         if s.message:
             lay.label(text=s.message, icon="INFO")
+        on = "gigasplat.studio.bridge" in sys.modules and sys.modules["gigasplat.studio.bridge"].session()
+        lay.operator("gigasplat.bridge_toggle", text="Stop agent bridge" if on else "Start agent bridge",
+                     icon="CONSOLE", depress=bool(on))
 
 
 class GIGASPLAT_PT_world(_Panel, bpy.types.Panel):
@@ -989,7 +1017,7 @@ class GIGASPLAT_PT_export(_Panel, bpy.types.Panel):
 CLASSES = (GigasplatSettings, GIGASPLAT_OT_scene_open, GIGASPLAT_OT_scene_new, GIGASPLAT_OT_scene_save,
            GIGASPLAT_OT_world_show, GIGASPLAT_OT_add_focus, GIGASPLAT_OT_path_from_curve, GIGASPLAT_OT_estimate,
            GIGASPLAT_OT_plan, GIGASPLAT_OT_run_mock, GIGASPLAT_OT_run_atlas, GIGASPLAT_OT_export, GIGASPLAT_OT_stop,
-           GIGASPLAT_PT_scene, GIGASPLAT_PT_world, GIGASPLAT_PT_detail, GIGASPLAT_PT_plan, GIGASPLAT_PT_run,
+           GIGASPLAT_OT_bridge_toggle, GIGASPLAT_PT_scene, GIGASPLAT_PT_world, GIGASPLAT_PT_detail, GIGASPLAT_PT_plan, GIGASPLAT_PT_run,
            GIGASPLAT_PT_export)
 PANELS = [c for c in CLASSES if issubclass(c, bpy.types.Panel)]
 
@@ -1008,6 +1036,8 @@ def unregister():
         bpy.app.timers.unregister(_tick)
     for job in list(JOBS):
         job.stop()
+    if "gigasplat.studio.bridge" in sys.modules:
+        sys.modules["gigasplat.studio.bridge"].stop()
     del bpy.types.Scene.gigasplat
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

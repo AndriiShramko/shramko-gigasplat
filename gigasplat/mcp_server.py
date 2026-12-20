@@ -18,7 +18,8 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 
-TOOLS = ("estimate", "plan", "run", "status", "journal", "preview", "depth", "export")
+TOOLS = ("estimate", "plan", "run", "status", "journal", "preview", "depth", "export", "blender_state",
+         "blender_screenshot", "blender_exec")
 MCP_BACKENDS = ("mock", "local")
 
 server = MCPServer(
@@ -126,6 +127,60 @@ def export(workdir: str, to: str, frame: str = "atlas") -> str:
     """Export the master tiles to <workdir>/export/: to = spz | sog | rad, frame = atlas | blender. SOG needs
     splat-transform (npm ci), RAD needs Spark build-lod; a missing tool gives exit 3 "skipped"."""
     return _call(["export", workdir, "--to", to, "--frame", frame])
+
+
+# ------------------------------------------------------------------ the open Blender window (agent bridge, D27)
+ALLOW_EXEC = False  # `gigasplat mcp --allow-exec`
+
+
+def _bridge(fn, *args):
+    from gigasplat.studio.client import BridgeError
+
+    try:
+        return fn(*args)
+    except BridgeError as e:
+        raise ToolError(str(e)) from None
+
+
+@server.tool(annotations=_READ_ONLY)
+def blender_state(work: str = "work") -> str:
+    """JSON state of the open Blender of `gigasplat studio`: scene file, panel message, estimate lines, plan summary,
+    collections, 3D view (camera, sidebar tab). Needs the agent bridge (on by default in `gigasplat studio`)."""
+    import json
+
+    from gigasplat.studio import client
+
+    return json.dumps(_bridge(client.state, work), indent=1, ensure_ascii=False)
+
+
+@server.tool(annotations=_LOCAL, structured_output=False)
+def blender_screenshot(path: str, view: Optional[str] = None, area: bool = False, work: str = "work"):
+    """Save a PNG of the open Blender window and return it as an image. view: overview (all objects) | focus (the
+    detail objects) | camera:<name> (through a planned camera). area: only the 3D view, not the whole window."""
+    import json
+
+    from mcp.server.mcpserver import Image
+
+    from gigasplat.studio import client
+
+    res = _bridge(client.screenshot, path, view, area, work)
+    return [json.dumps(res), Image(path=res["path"])]
+
+
+@server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+def blender_exec(code: str, limit_s: Optional[float] = None, work: str = "work") -> str:
+    """Run Python inside the open Blender window (bpy, bridge, shot, view, state, area, region, rv3d defined) and
+    return its output. Refused unless the server was started with `gigasplat mcp --allow-exec`. limit_s: time limit
+    (default 60, at most 600)."""
+    if not ALLOW_EXEC:
+        raise ToolError("blender_exec is off: this MCP server was started without --allow-exec (restart it with "
+                        "`gigasplat mcp --allow-exec`); blender_state and blender_screenshot work without it")
+    from gigasplat.studio import client
+
+    r = _bridge(client.exec_code, code, work, limit_s)
+    if r["status"] != "ok":
+        raise ToolError(f"{r['status']} after {r['seconds']} s:\n{r['output']}")
+    return r["output"]
 
 
 def main() -> None:
