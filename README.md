@@ -188,5 +188,5 @@ models, VR, partnerships, licensing or funding. Get in touch:
 
 - MIT © 2026 Andrii Shramko ([LICENSE](LICENSE)). Third-party notes and trademarks: [NOTICE](NOTICE).
   To cite: [CITATION.cff](CITATION.cff). Changes: [CHANGELOG.md](CHANGELOG.md).
-- Built on the work of others: World Labs Atlas API and its public docs and skills, Blender, PlayCanvas
-  `splat-transform`, Spark, Niantic SPZ, gsplat and the open 3DGS research community.
+- Designed around the work of others: the World Labs Atlas API and its public docs and skills, Blender,
+  PlayCanvas `splat-transform`, Spark, Niantic SPZ, gsplat and the open 3DGS research community.

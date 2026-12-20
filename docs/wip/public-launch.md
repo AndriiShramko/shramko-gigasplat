@@ -21,7 +21,20 @@ The lead merges it into `main`; this branch never merges itself.
 - [x] 3. Repo settings over the API: `level:` labels, topics, description.
       Done 2026-12-20: labels `level: 20$-chat`, `level: agent-100`, `level: agent-200`, `level: pro`; 18 topics;
       description ends "Early: design done, prototype being built." (`gh_repo.py verify --expect-public`: exit 0).
-- [ ] 4. First issues (at most 12, one per minute, different texts) and a "Start here" issue.
+- [x] 4. First issues (at most 12, one per minute, different texts) and a "Start here" issue.
+      Created 2026-12-20 16:06–16:18, 65 s apart: #1 preset FPV track, #2 preset interior tour, #3 display
+      pixels per degree, #4 README translations, #5 glossary, #6 example scene proposals (all `level: 20$-chat`);
+      #7 density calibration, #8 scan formats as restyle input (`level: agent-100`); #10 Spark viewer for a tiled
+      master (`level: agent-200`); #9 glTF KHR export design, #11 seam metric (`level: pro`); #12 "Start here".
+      None touches stages S1–S9: proposals and research live in `docs/`, tools in `tools/calibration/`, the
+      viewer in `viewer/`. GitHub writes today: 4 labels, 1 topics, 1 description, 12 issues.
+
+## Open for the lead
+
+- Protect `main` (checklist item 5), see step 2.
+- Pin #12 "Start here" in the repo (a GraphQL write, not done here).
+- After merging this branch, the links in #1–#12 to CONTRIBUTING.md, AGENTS.md and docs/warnings.md answer.
+- Vault: hub row R12/R15 (README and first issues done on this branch, waiting for the merge).
 
 ## Notes for the merge into main
 
