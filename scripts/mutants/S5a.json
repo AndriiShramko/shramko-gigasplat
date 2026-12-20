@@ -1,0 +1,30 @@
+[
+ {
+  "file": "gigasplat/api/models.py",
+  "test": "tests/test_openapi_names.py",
+  "kind": "rename extrinsics to pose",
+  "old": "    extrinsics: CoordinateFrame  # camera-to-world pose",
+  "new": "    pose: CoordinateFrame  # camera-to-world pose"
+ },
+ {
+  "file": "gigasplat/api/convert.py",
+  "test": "tests/test_convert.py",
+  "kind": "wxyz order",
+  "old": "    return wxyz_to_xyzw(matrix_to_quat_wxyz(np.asarray(r, np.float64))[0])",
+  "new": "    return matrix_to_quat_wxyz(np.asarray(r, np.float64))[0]"
+ },
+ {
+  "file": "gigasplat/api/client.py",
+  "test": "tests/test_client.py",
+  "kind": "drop the Idempotency-Key header",
+  "old": "r = self._send(self._api, method, path, json=body, headers={IDEMPOTENCY_HEADER: idem_key})",
+  "new": "r = self._send(self._api, method, path, json=body)"
+ },
+ {
+  "file": "gigasplat/api/mock.py",
+  "test": "tests/test_mock.py",
+  "kind": "skip validation",
+  "old": "            errs = schema_errors(schema, body) if body is not None else []",
+  "new": "            errs = []"
+ }
+]
