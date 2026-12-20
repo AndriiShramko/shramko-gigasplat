@@ -31,7 +31,8 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
 - [ ] S4c lead fixes of the S4b findings (inserted between S4b and S5a), one commit each:
   - [x] 6 test time: `slow` marker (deselected by default via `addopts`), reduced-canal (x < 40 m) snapshots
     `tests/snapshots/estimate_*_x40.txt` in the default run (12.6 s for the three scenes), full-canal ones `-m slow`.
-  - [ ] 5 visibility voxel max(v, 2 × median NN splat spacing), 26-dilated
+  - [x] 5 visibility voxel max(v, 2 × median NN splat spacing), 26-dilated; canal wall leak 0 / 935 rays; NEG OK
+    (old `visibility.py`: 1 failed)
   - [ ] 4 normal sign by the empty side, seeing-camera fallback
   - [ ] 3 viewer zones: hidden samples get the base GSD
   - [ ] 1 kd chunks
@@ -187,6 +188,16 @@ Where the spec was silent; the simplest deterministic option.
   candidates then sit under water and are rejected (hero-boat L1: 458 of 948 rejected "water"; 29,804 bank-top samples,
   131 coverable). Most of the `uncovered` column is this. Options: input camera above the banks, or sign normals by the
   L0 camera that sees the sample.
+
+- lead (S4c 6): full-canal estimate tests are `@pytest.mark.slow` (`addopts -m "not slow"`, run with `-m slow`); the
+  default run plans the canal cut to x < 40 m (`synthetic_canal.reduced_canal`, 11,063 samples) and compares
+  `tests/snapshots/estimate_<scene>_x40.txt`; the §4.2 hand values are a separate fast test.
+- lead (S4c 5): visibility voxel `proxy.vis_v = max(v, 2 × median nearest-neighbour distance of the opaque splat
+  centres)`, its own key grid `proxy.vis_occupied` built from the splats, 26-dilated (`visibility_occupancy`). The
+  spacing is exact for ≤ 4,096 strided query points (hash grid, cell doubled until the neighbour lies within it;
+  tested against brute force). Canal density 20: spacing 0.1067 m, vis_v 0.2134 m, perpendicular wall leak 0 of 935
+  rays (was 36.5 % 6-dilated at 0.1 m). The march step and start offset follow vis_v (start 2.5·vis_v ≈ 0.53 m off the
+  surface). The L0 probe and the candidate rejection keep the plain v grids.
 
 ## Cost notes
 

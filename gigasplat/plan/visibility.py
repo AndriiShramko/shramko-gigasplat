@@ -4,10 +4,10 @@ Sample x is visible from camera c when it projects inside the image with a 2 % b
 march from ``x + 1.5·v·n`` to c in steps of v/2 meets no occupied voxel. Only samples within ``max_dist`` (the caller
 passes 1.5·d_max) of c are tested. Cameras with the same centre share one march per sample. All lengths are world.
 
-Lead decision (S4b): the planner marches on the occupancy dilated by one voxel over the 6 face neighbours
-(``visibility_occupancy``, built once per proxy and cached), so sparse surfaces (mock density 20 at v = 0.1 m) do not
-leak sightlines. The march start moves out by the dilation: ``x + (1.5 + dilate)·v·n``, so a sample does not hit the
-dilated layer of its own surface.
+Lead decisions (S4b, S4c): the planner marches on ``visibility_occupancy`` (built once per proxy and cached): voxel
+``max(v, 2 × median nearest-neighbour splat spacing)`` (``proxy.vis_v``), dilated by one voxel over the 26 neighbours,
+so sparse surfaces (mock density 20 at v = 0.1 m) do not leak sightlines. The march start moves out by the dilation:
+``x + (1.5 + dilate)·v_vis·n``, so a sample does not hit the dilated layer of its own surface.
 """
 from __future__ import annotations
 
@@ -149,15 +149,20 @@ class Occupancy:
         return out
 
 
-VIS_DILATE = 1  # lead: dilated occupancy for visibility (one ring, 6 face neighbours)
+VIS_DILATE = 1  # lead: dilated occupancy for visibility (one ring, 26 neighbours since S4c)
 
 
 def visibility_occupancy(proxy) -> Occupancy:
-    """The occupancy every planner visibility test marches on: dilated by ``VIS_DILATE`` over the 6 face neighbours,
-    built once per proxy and cached on it."""
+    """The occupancy every planner visibility test marches on: the ``proxy.vis_v`` grid (``max(v, 2·spacing)``; the
+    plain v grid for a proxy without one) dilated by ``VIS_DILATE`` over the 26 neighbours, built once per proxy and
+    cached on it."""
     occ = proxy.__dict__.get("_vis_occupancy")
     if occ is None:
-        occ = Occupancy.from_proxy(proxy, dilate=VIS_DILATE, faces=True)
+        vis_v = getattr(proxy, "vis_v", 0.0)
+        if vis_v and getattr(proxy, "vis_occupied", None) is not None:
+            occ = Occupancy(proxy.vis_occupied, vis_v, proxy.origin, dilate=VIS_DILATE)
+        else:
+            occ = Occupancy.from_proxy(proxy, dilate=VIS_DILATE)
         proxy.__dict__["_vis_occupancy"] = occ
     return occ
 

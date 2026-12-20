@@ -6,7 +6,7 @@ import pytest
 
 from gigasplat.geometry.camera import look_at
 from gigasplat.geometry.normals import matrix_to_quat_wxyz
-from gigasplat.geometry.proxy import build_proxy
+from gigasplat.geometry.proxy import build_proxy, median_nn_spacing
 from gigasplat.geometry.splats import Splats
 from gigasplat.plan import visibility
 from gigasplat.examples.synthetic_canal import make_canal
@@ -134,10 +134,22 @@ def test_dilated_canal_wall_blocks():
     cam = look_at(c, x)
     assert vis(cam, plain, x, n) == [0]  # undilated: the sightline passes through an empty wall voxel
     assert vis(cam, occ, x, n) == []  # dilated: blocked
-    # rays perpendicular through the wall: the plain grid leaks ~82 %, the dilated grid ~37 % (residual, reported)
-    gx, gy = np.meshgrid(np.arange(30.0, 50.0, 0.37), np.arange(0.3, 3.7, 0.13), indexing="ij")
-    start = np.stack([gx.ravel(), gy.ravel(), np.full(gx.size, 8.0)], 1)
-    end = start + [0.0, 0.0, 4.0]
+    # rays perpendicular through the wall: the plain grid leaks ~82 %; lead (S4c): the visibility grid (voxel
+    # max(v, 2 × median splat spacing) ≈ 0.21 m, 26-dilated) lets < 5 % through
+    gx, gy = np.meshgrid(np.arange(30.0, 50.0, 0.37), np.arange(0.9, 3.1, 0.13), indexing="ij")
+    start = np.stack([gx.ravel(), gy.ravel(), np.full(gx.size, 7.0)], 1)
+    end = start + [0.0, 0.0, 6.0]
     leak_plain = 1.0 - segment_blocked(plain, start, end, V / 2).mean()
-    leak = 1.0 - segment_blocked(occ, start, end, V / 2).mean()
-    assert leak_plain > 0.7 and leak < 0.45
+    leak = 1.0 - segment_blocked(occ, start, end, occ.v / 2).mean()
+    assert leak_plain > 0.7 and leak < 0.05
+    assert occ.v == proxy.vis_v and 0.18 < proxy.vis_v < 0.24  # 2 × 0.105 m (Poisson median at 20/m²)
+
+
+def test_median_nn_spacing_matches_brute_force():
+    rng = np.random.default_rng(3)
+    pts = np.concatenate([rng.uniform(0, 10, (1500, 3)) * [1, 0, 1], rng.uniform(0, 1, (300, 3)) + [20, 0, 0]])
+    d = np.linalg.norm(pts[:, None] - pts[None], axis=2)
+    np.fill_diagonal(d, np.inf)
+    for h0 in (0.01, 0.2, 5.0):  # exact whatever the first cell edge
+        assert median_nn_spacing(pts, h0, max_queries=len(pts)) == pytest.approx(np.median(d.min(1)), rel=1e-12)
+    assert median_nn_spacing(pts[:1], 0.1) == 0.0

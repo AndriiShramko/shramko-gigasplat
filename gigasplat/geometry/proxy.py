@@ -20,6 +20,9 @@ from gigasplat.geometry.normals import orient_towards, pca_normals, splat_normal
 from gigasplat.geometry.splats import Splats, logit
 
 MIN_OPACITY = 0.1
+VIS_SPACING_FACTOR = 2.0  # lead (S4c): visibility voxel = max(v, 2 × median nearest-neighbour splat spacing)
+NN_QUERIES = 4096  # query points of the spacing estimate
+NN_BLOCK = 1024  # queries per hash-grid round (bounds the candidate temporaries)
 KEY_BITS = 21
 _KEY_OFF = 1 << (KEY_BITS - 1)
 _KEY_MASK = (1 << KEY_BITS) - 1
@@ -62,6 +65,9 @@ class Proxy:
     normal: np.ndarray = field(repr=False)  # N×3 unit
     area: np.ndarray = field(repr=False)  # N
     id: np.ndarray = field(repr=False)  # N int64
+    spacing: float = 0.0  # median nearest-neighbour distance of the opaque splat centres (0 = unknown)
+    vis_v: float = 0.0  # visibility voxel max(v, 2·spacing); 0 = use v and ``occupied``
+    vis_occupied: np.ndarray | None = field(repr=False, default=None)  # sorted keys of the vis_v grid
 
     def __len__(self) -> int:
         return len(self.pos)
@@ -114,5 +120,54 @@ def build_proxy(splats: Splats, v: float, s: float, cam_centres=None, origin=(0.
     mean_n = _group_sum(inv, n, m)
     norm = np.linalg.norm(mean_n, axis=1, keepdims=True)
     normal = np.where(norm > 1e-9, mean_n / np.maximum(norm, 1e-12), towards)
+    spacing = median_nn_spacing(pos, h0=0.5 * s * np.sqrt(m / max(len(pos), 1))) if len(pos) > 1 else 0.0
+    vis_v = max(float(v), VIS_SPACING_FACTOR * spacing)
+    vis_occupied = occupied if vis_v == float(v) else np.unique(pack_keys(cell_index(pos, origin, vis_v)))
     return Proxy(v=float(v), origin=origin, occupied=occupied, s=float(s), pos=centroid, normal=normal,
-                 area=np.full(m, s * s), id=np.arange(m, dtype=np.int64))
+                 area=np.full(m, s * s), id=np.arange(m, dtype=np.int64), spacing=spacing, vis_v=vis_v,
+                 vis_occupied=vis_occupied)
+
+
+def median_nn_spacing(pos, h0: float, max_queries: int = NN_QUERIES) -> float:
+    """Median nearest-neighbour distance of the points ``pos`` (world units), over at most ``max_queries`` evenly
+    strided query points (every point when there are fewer). Hash grid of cell h: the 27 cells around a query hold
+    every point within h, so a query whose nearest neighbour is ≤ h is exact; the others retry with h doubled.
+    ``h0`` = first cell edge (the caller passes about half the mean spacing)."""
+    pos = np.asarray(pos, np.float64).reshape(-1, 3)
+    n = len(pos)
+    if n < 2:
+        return 0.0
+    q = np.arange(0, n, max(1, n // max_queries))[:max_queries]
+    best = np.full(len(q), np.inf)
+    todo = np.arange(len(q))
+    span = float(np.max(pos.max(0) - pos.min(0)))
+    h = max(float(h0), span * 2.0 ** -(KEY_BITS - 2), 1e-12)
+    offs = np.stack(np.meshgrid(*[np.arange(-1, 2)] * 3, indexing="ij"), -1).reshape(-1, 3)
+    while todo.size:
+        origin = pos.min(0)
+        keys = pack_keys(cell_index(pos, origin, h))
+        order = np.argsort(keys, kind="stable")
+        skeys = keys[order]
+        for b0 in range(0, len(todo), NN_BLOCK):
+            t = todo[b0:b0 + NN_BLOCK]
+            qi = q[t]
+            qijk = cell_index(pos[qi], origin, h)
+            for o in offs:
+                k = pack_keys(qijk + o)
+                a, b = np.searchsorted(skeys, k, "left"), np.searchsorted(skeys, k, "right")
+                cnt = b - a
+                tot = int(cnt.sum())
+                if not tot:
+                    continue
+                rep = np.repeat(np.arange(len(t)), cnt)
+                flat = np.repeat(a - np.concatenate([[0], np.cumsum(cnt)[:-1]]), cnt) + np.arange(tot)
+                cand = order[flat]
+                d = np.linalg.norm(pos[cand] - pos[qi[rep]], axis=1)
+                d[cand == qi[rep]] = np.inf
+                np.minimum.at(best, t[rep], d)
+        todo = todo[best[todo] > h]
+        if h > span:  # every point lies within h of every other: the rest have no neighbour at all
+            break
+        h *= 2.0
+    best = best[np.isfinite(best)]
+    return float(np.median(best)) if len(best) else 0.0
