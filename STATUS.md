@@ -26,7 +26,7 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
 
 ## In progress
 
-- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S3 done, next S4a planner core.
+- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S4a done, next S4b slots, chunks, estimate.
 - [x] 2026-12-20 S1 skeleton: package, CLI stubs, `units.py`, `tools/build_api_data.py` → `gigasplat/data/worldlabs_api.json`
       (29 table rows; U1–U16 flagged in its `unverified`), profiles, write-ahead journal, budget, test guards. Python pin
       3.13.3. 70 passed, 1 skipped (live) / 71. NEG OK units, NEG OK build_api_data, NEG OK profiles, NEG OK journal,
@@ -42,6 +42,12 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
       `examples/egypt-canal/{hero-boat,canal-ride,drone}.yaml`, `estimate --field-only`. 52 passed / 52 (whole suite
       152 passed, 1 skipped). NEG OK field (max), NEG OK field (tier side), NEG OK scene, NEG OK presets. Field-only
       splats (canal at 20/m², proxy area 13,754.8 m²): drone 16.9 M, hero-boat 7.1 M, canal-ride 52.5 M (k = 0.25, U).
+- [x] 2026-12-20 S4a planner core: `gigasplat/plan/{gsd,l0,levels,candidates,visibility,cover}.py` (L0 rig 36 + 3,
+      batches ≤ 32 with ≥ 2 centres, §4.3 levels, §4.4 candidates, visibility march, lazy greedy cover; `plan_cover`
+      per level for S4b). 20 passed / 20. NEG OK gsd, NEG OK l0, NEG OK levels, NEG OK visibility, NEG OK cover,
+      NEG OK candidates. hero-boat canal (20/m², v 0.1, s 0.5, 55,019 samples): L0 keeps 13/39 (1 batch), D 19.41 m,
+      0.3 s; L0 visibility 3.1 s, n_levels 4. Finding: at 20/m² and v 0.1 only 254,124 voxels are occupied, so the
+      march leaks through mock surfaces (lane file).
 
 ## Next
 

@@ -16,7 +16,11 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
   three Egypt scenes (density 20, s 0.5 m, 55,019 samples, 13,754.8 m² = −1.9 %): drone 16,916,888 splats (tier 0,
   12.10–16.30 mm), hero-boat 7,137,609 (tiers 0–4), canal-ride 52,526,420 (tiers 0–3). Bank-top oracle on an exact
   0.5 m grid: 7,880 m² at 13.5 mm → 10,809,328 (±1 %).
-- [ ] S4a planner core
+- [x] S4a planner core — c0495a6 + this commit; 5 test files 20 passed / 20; NEG OK gsd (tan without /2), l0 (no dolly
+  in batch 2), levels (2^l for 2^(l−1)), visibility (ignore occupancy), cover (stop at 1 view), candidates (occupied
+  centres kept) (`scripts/mutants/S4a.json`). hero-boat canal (density 20, v 0.1 m, s 0.5 m, 55,019 samples): `plan_l0`
+  keeps 13/39 (10 rotations + 3 dolly, 1 batch), D 19.41 m, 0.3 s; L0 visibility (40 cameras, 4 centres) 3.1 s,
+  8,278 samples seen, n_levels 4. S4b entry per level: `plan.cover.plan_cover`.
 - [ ] S4b slots, chunks, estimate
 - [ ] S5a client + mock
 - [ ] S5b strategies
@@ -103,6 +107,36 @@ Where the spec was silent; the simplest deterministic option.
   (.ply/.spz); a `generate` scene without L0 exits 1 with a message. Proxy built without cameras (normals unused).
   `load_l0_splats` lives in `scene.py` until S4a's `plan/l0.py`. `estimate` without `--field-only` still exits 2.
 - S3 negative controls: two mutants on `field.py` need two branches, so a second file `scripts/mutants/S3-side.json`.
+- S4a units: GSD inside `plan/` is metres per pixel; positions and d are world; `PlanParams.from_scene` carries hfov,
+  size, overlap, min_views, side angle, max_levels, factor, water y, keep_out, camera y range.
+- S4a levels: `n_levels` = ceil(log2(max ratio / 1.001)), i.e. the spec formula with the membership tolerance, so a
+  ratio within 0.1 % above a power of two adds no empty level.
+- S4a thinning: the cell edge (1 − overlap)·G_l·W varies per sample, so it is rounded down to a power of two in metres,
+  one grid per power from the world origin, lowest sample id wins.
+- S4a candidates: id = row (kept samples by sample id, then n, ±side about t0, ±side about t1); "in or within v of an
+  occupied voxel" = occupancy dilated by one voxel (26-neighbourhood, Chebyshev); water clearance 0.1 m converted to
+  world; t0 for |n·Y| > 0.99 = normalise(X − (X·n)n).
+- S4a visibility: border inclusive (u in [0.02 W, 0.98 W]); march points k·v/2, k = 0…floor(L/(v/2)), from x + 1.5·v·n;
+  d_max = the largest candidate d of the level; cameras with one centre share one march. Occupancy = dense bool grid
+  up to 2^27 cells, else sorted keys (tested equal).
+- S4a cover: bin = elevation·8 + azimuth (edges 30°, 60°; 85° enforced by visibility); tie distance = camera centre to
+  the nearest primitive (world), 0 without primitives; lazy heap (exact greedy: scores never grow); chosen cameras
+  numbered L{l}-00000… in candidate-id order; `achieved_m` = median g_c of chosen cameras that see the sample.
+- S4a L0: rotations yaw-major (L0-00001 = yaw 0, pitch −15), R = R_y(yaw)·R0·R_x(pitch), pitch + = up; dolly
+  L0-00037…39 keep c0's orientation. Probe rays at the centres of a 32 × 18 grid of image cells; "hits within 1 voxel" =
+  march (v/2, clipped to the occupancy box) on the dilated occupancy. Without a depth map (synthetic, ply) the input
+  depth = first-hit z of the probe grid on the plain occupancy, centre = optical-axis ray, NaN = no hit (no dolly
+  limit). No dolly kept → one fallback at half the free centre distance; still none → error. Rotations split into
+  consecutive near-equal groups; a batch without a dolly gets a repeat of dolly[b mod k] under the next free id (same
+  pose); a dolly that would push a batch over 32 (30 rotations + 3) is dropped and listed. Batch ≥ 2 context: batch-1
+  frames by max forward·forward with its targets, ties lower id, ≤ min(10, max_context − 1). `L0Plan.canonical()` for
+  `l0_hash`.
+- S4a tests: box room `gigasplat/examples/box_room.py` (20 × 8 × 20 m at 20/m² for L0; 12 × 6 × 12 m at 100/m² for cover
+  so its walls are solid at v = 0.25); canal cover at density 2 limited to x < 40 m (2.3 s); G_l = 5 mm (d = 5.54 m).
+- S4a finding (lead decides, no spec change made): at mock density 20 and v = 0.1 m only 254,124 voxels are occupied
+  for ~1.4 M surface voxels (splat spacing 0.22 m > v), so the §4.4 march leaks through mock surfaces; the L0 probe uses
+  the dilated occupancy and is not affected. A real Atlas L0 (~2 M splats) is denser. Options: march on the dilated
+  occupancy, or v ≥ splat spacing.
 
 ## Cost notes
 
@@ -115,3 +149,6 @@ Where the spec was silent; the simplest deterministic option.
 - S3 (about 22 replies, lead's SPZ v4 addition included): most turns went to finding the v4 container layout in
   splat-transform's bundled reader (4 reads); a three-line layout note in spec §3 would have saved them. S3 code and
   tests passed on the first run because the §4.2 hand values were checked by hand before writing the field.
+- S4a (about 16 replies): most turns went to reading the spec slices and the signatures of S2/S3 modules (camera, proxy,
+  field, scene) before designing; code, 20 tests and 6 negative controls passed on the first run. A short "API of
+  earlier stages" block in this lane file (one line per module) would have saved about 3 reads.
