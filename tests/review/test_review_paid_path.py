@@ -211,9 +211,6 @@ def test_m3_atlas_run_with_unknown_prices_needs_explicit_acceptance(tmp_path, mo
 
 # ---------------------------------------------------------------- R3: refused hides a possibly paid POST
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="R3: a budget refusal of a re-POST overwrites 'submitting' and drops its credits from "
-                          "spent_* and the ledger")
 def test_r3_refused_repost_keeps_its_credits_counted(tmp_path):
     j = Journal(tmp_path / "journal.jsonl")
     req = TaskRequest(project="p", scene="s", level=0, request_id="L0-G0000", task="atlasGenerate", body={"x": 1},
@@ -223,6 +220,34 @@ def test_r3_refused_repost_keeps_its_credits_counted(tmp_path):
         execute(j, req, post=lambda k: pytest.fail("no POST expected"), wait=lambda o: None,
                 guard=BudgetGuard.for_backend("atlas", 50.0))
     assert spent_credits(j.last_by_key().values()) == 100.0
+
+
+def test_m1_resume_polls_submitted_operations_before_any_budget_check(tmp_path, monkeypatch):
+    """Scene A dies while its first L1 request is in flight (journal: submitted); scene B of the same project is then
+    refused by the budget at its first POST. The run must have polled A's operation first."""
+    splats = reduced_canal(40.0, 2.0)
+    mock = new_mock(splats)
+    run_scene(hero("scene-a"), work=tmp_path, mock=mock, splats=splats, until="L0")
+    real_wait = AtlasClient.wait
+
+    def wait(self, op_id):
+        if mock.operations[op_id]["task"] == "atlasGenerate":
+            raise Killed()
+        return real_wait(self, op_id)
+
+    monkeypatch.setattr(AtlasClient, "wait", wait)
+    with pytest.raises(Killed):
+        run_scene(hero("scene-a"), work=tmp_path, mock=mock, splats=splats)
+    monkeypatch.setattr(AtlasClient, "wait", real_wait)
+    j = Journal(tmp_path / "egypt-canal" / "journal.jsonl")
+    pending = [k for k, ln in j.last_by_key().items() if ln["state"] == "submitted"]
+    if len(pending) != 1:
+        pytest.fail(f"precondition: one submitted request of scene-a, got {len(pending)}")
+    # another seed: scene-b's L1 bodies (and keys) differ from scene-a's, its run never waits on A's key by itself
+    b = run_scene(hero("scene-b").model_copy(update={"seed": 7}), work=tmp_path, mock=mock, splats=splats, budget=1.0)
+    if not (b.stopped and "budget" in b.stopped):
+        pytest.fail(f"precondition: scene-b is refused by the budget, got {b.stopped!r}")
+    assert j.last_by_key()[pending[0]]["state"] == "succeeded"
 
 
 # ---------------------------------------------------------------- R4: non-finite budget

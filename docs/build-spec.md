@@ -269,7 +269,8 @@ YAML `backend: atlas` is a validation error; MCP `run` refuses `atlas` [B1, F1, 
   `L0@<l0_hash>` or `<scene>@<scene_hash>` + level + request id, backend, profile; a submitting, submitted or
   succeeded step is frozen and never POSTed again, even when its body would now differ: "frozen: body changed, not
   resent"): succeeded → reuse outputs;
-  submitted → wait; submitting → re-POST with the same key; failed → only with `run --retry-failed`, new key
+  submitted → wait (a run first waits on every submitted operation of its backend and profile, before any budget
+  check, S10); submitting → re-POST with the same key (a budget refusal keeps the line at submitting, counted); failed → only with `run --retry-failed`, new key
   `sha256(idem_key + ":" + attempt)` and a new budget check. Errors: 402 → failed, stop the run; 422 → failed, no retry;
   429 → wait `Retry-After` (default 10 s), same key, ≤ 5 tries; 5xx/timeout → same key, backoff 2, 4, 8, 16, 32 s.
 - **Ledger** [B4]: `gigasplat journal [--profile p] [--work dir]` scans `work/**/journal.jsonl` and sums `credits_est`

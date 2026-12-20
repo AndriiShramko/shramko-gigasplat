@@ -236,6 +236,10 @@ def execute(journal: Journal, req: TaskRequest, *, post: Callable[[str], str],
         try:
             guard.check(last, scene=req.scene, idem_key=key, est=req.credits_est)
         except BudgetRefused as exc:
+            if action is Action.REPOST:  # review m1: the first POST may be paid; its line stays submitting (counted)
+                notice(f"{req.request_id}: re-POST refused by {exc.cap}; the journal keeps it at submitting "
+                       "(it may already be paid)")
+                raise
             journal.append(state="refused", error_code=exc.cap, **fields)
             raise
         guard.reserve(key)

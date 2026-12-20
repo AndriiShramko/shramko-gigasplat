@@ -247,6 +247,21 @@ class AtlasClient:
             return M.Operation.model_validate(r.json()).id
         raise J.PostRejected(str(r.status_code))
 
+    def settle_submitted(self, journal: J.Journal) -> list[dict]:
+        """Review m1: on resume, wait on every operation the journal shows as ``submitted`` for this backend and
+        profile before any budget check or new POST, so a budget refusal never hides a maybe-paid request."""
+        out = []
+        for line in list(journal.last_by_key().values()):
+            if line["state"] != "submitted" or (line.get("backend"), line.get("profile")) != (self.backend,
+                                                                                           self.profile):
+                continue
+            op = self.wait(line["op_id"])
+            err = None if op.error is None else (str(op.error.code) if op.error.code is not None else "operation_error")
+            keep = {k: line.get(k) for k in J.FIELDS if k not in ("ts", "state", "op_id", "error_code")}
+            out.append(journal.append(state="succeeded" if err is None else "failed", op_id=line["op_id"],
+                                      error_code=err, **keep))
+        return out
+
     def run_task(self, journal: J.Journal, req: J.TaskRequest, guard: BudgetGuard,
                  retry_failed: bool = False) -> TaskResult:
         """One task through the write-ahead journal; raises ``RunStopped`` after 401/402/403."""

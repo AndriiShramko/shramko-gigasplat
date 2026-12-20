@@ -419,6 +419,8 @@ def run_scene(scene, *, work=Path("work"), backend: str | None = None, profile: 
     notes, stats, stopped = [], _read_stats(wd), None
     in_master = scene.mode != "restyle"
     try:
+        for line in client.settle_submitted(journal):  # review m1: before any budget check
+            log(f"{line['request_id']} ({line['scene']}): submitted earlier, now {line['state']}")
         if prep.l0 is not None:
             h, l0_path, cams = run_l0(session, scene, prep, splats, l0reqs, project_dir, log)
             state["l0_hash"] = h

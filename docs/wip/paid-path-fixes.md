@@ -10,7 +10,8 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
 - [x] M2 `--budget` cumulative per project and profile, `status` shows spent / budget (R6 passes: 2 runs, NEG OK)
 - [x] M3 unknown prices need `--accept-unknown-prices` (new M3 test passes, NEG OK)
 - [x] M4 test guards installed in `pytest_configure` (R5 passes, module fixture opening a socket fails; NEG OK)
-- [ ] m1 poll submitted operations before any budget check; refused re-POST keeps its credits
+- [x] m1 poll submitted operations before any budget check; refused re-POST keeps its credits (R3 + new poll test,
+  NEG OK both)
 - [ ] m2 `--budget` finite and > 0
 - [ ] m3 4xx on a re-POST: `needs_check`, never resent
 - [ ] m4 one lock file per project
@@ -41,5 +42,8 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
   `GIGASPLAT_PROFILES` at an empty temp file for the whole session (`pytest_unconfigure` restores); the function
   fixture only re-asserts them, and gives real sockets and profiles back to `live` tests when GIGASPLAT_LIVE=1 and
   `--budget` were set at start.
+- lead: m1 `run_scene` calls `AtlasClient.settle_submitted` right after the client is made: every key whose last line
+  is `submitted` (this backend and profile, any scene of the project) is waited on and gets its final line before
+  the first budget check. A budget refusal of a re-POST writes no `refused` line (the key stays `submitting`, counted).
 
 ## Cost notes
