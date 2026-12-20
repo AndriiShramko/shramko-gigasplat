@@ -35,7 +35,8 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
     (old `visibility.py`: 1 failed)
   - [x] 4 normal sign by the empty side, seeing-camera fallback, then up; `tests/test_orient.py` 2 passed; NEG OK (old
     `pipeline.py`, no `orient.py`: 1 failed)
-  - [ ] 3 viewer zones: hidden samples get the base GSD
+  - [x] 3 viewer zones: hidden samples get the base GSD; `tests/test_viewer.py` 3 passed; NEG OK (old `pipeline.py`, no
+    `viewer.py`: 1 failed)
   - [ ] 1 kd chunks
   - [ ] 2 recon.quality refined | draft | auto
 - [ ] S5a client + mock
@@ -205,6 +206,17 @@ Where the spec was silent; the simplest deterministic option.
   visibility grid, params intrinsics as the L0 visibility); seen by none → |n_y| ≥ 0.5 points up, others keep their
   sign. Canal x < 40 m (hero-boat): empty side 2, camera 4,166, up 6,548, kept 347; bank tops all up. Uncovered
   samples at x < 40 m: hero-boat 4,940 → 350, canal-ride 7,503 → 579, drone 7,946 → 299.
+- lead (S4c 3): `detail/viewer.py`. Primitive key `viewer_zone` (null = path/point yes, volume no; a volume set true is a
+  scene error); scene key `viewer.eye_height_m` (1.6). Probes: point + eye·Y; path resampled every 5 m of arc, both
+  ends, + eye·Y. Only samples the zones sharpen (G < G without the zones) are tested; visible = normal within 85° of
+  the probe and a free march on the visibility grid (same start offset as §4.4); a sample seen by any probe of any
+  zone keeps G. Hidden samples drop every zone primitive: G = min(base, non-zone primitives) — "base G_max" when all
+  primitives are zones. Applied in `pipeline.prepare` (the caps loop relaxes from it); `estimate --field-only` stays
+  the pure field. The estimate prints a "Viewer zones" line. hero-boat's inscription point sets `viewer_zone: false`
+  (it marks the object; its own probe 1.6 m above the panel sees the panel at 90°, so the hero detail would drop);
+  the hero-object preset note says so. Finding for the lead: boat-ride and walkthrough presets draw the path AT eye
+  height (1.0 / 1.6 m), so the default 1.6 m above the zone double-counts there (canal-ride probes at 2.6 m).
+  Canal x < 40 m, canal-ride: 41 probes, 6,745 of 11,063 samples hidden (bank tops, tomb roofs).
 
 ## Cost notes
 

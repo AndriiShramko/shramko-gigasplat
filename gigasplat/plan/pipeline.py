@@ -15,6 +15,7 @@ import numpy as np
 
 from gigasplat import units
 from gigasplat.detail.field import DetailField
+from gigasplat.detail.viewer import viewer_field
 from gigasplat.geometry.proxy import build_proxy, sample_spacing, voxel_size
 from gigasplat.jobs.prices import api_data
 from gigasplat.plan import batching
@@ -42,6 +43,8 @@ class Prepared:
     g_ach_l0_m: np.ndarray | None = None  # per sample; None without an L0 rig
     g_mm: np.ndarray | None = None  # unrelaxed field per sample
     orient: dict = field(default_factory=dict)  # normal sign counts per rule (plan/orient.py)
+    hidden: np.ndarray | None = None  # samples no viewer-zone probe sees (detail/viewer.py)
+    viewer: dict = field(default_factory=dict)  # viewer-zone counts
     timings: dict = field(default_factory=dict)
 
     @property
@@ -97,7 +100,10 @@ def prepare(scene, splats=None) -> Prepared:
     prep.orient = orient_normals(proxy, occ, c2w_l0, params.hfov_deg, params.width, params.height)
     prep.timings["orient_s"] = time.perf_counter() - t1
     prep.proxy = proxy
-    prep.g_mm = fld.eval(proxy.pos)
+    t1 = time.perf_counter()
+    prep.g_mm, prep.hidden, prep.viewer = viewer_field(fld, proxy.pos, proxy.normal, visibility_occupancy(proxy),
+                                                       scene.viewer.eye_height_m)
+    prep.timings["viewer_s"] = time.perf_counter() - t1
     if prep.l0 is not None:
         t1 = time.perf_counter()
         c2w = np.stack([c.c2w for c in prep.l0_cameras])

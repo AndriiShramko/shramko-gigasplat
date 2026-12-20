@@ -148,7 +148,8 @@ def estimate_scene(scene, strategy: str | None = None, splats=None, prep=None) -
             "k_splats_per_px2": prep.k, "splats_per_run": data["limits"]["splats_per_run"],
             "roi_share": data["calibration"]["roi_share"], "credits_per_usd": data["credits_per_usd"],
             "caps": {"max_splats": scene.caps.max_splats, "max_credits": scene.caps.max_credits},
-            "levels_need_l0": not prep.has_l0, "unknown_price_rule": data["unknown_price_rule"]}
+            "levels_need_l0": not prep.has_l0, "unknown_price_rule": data["unknown_price_rule"],
+            "viewer": dict(prep.viewer), "base_gsd_mm": scene.detail.base_gsd_mm}
     blocks, refused = [], None
     if not prep.has_l0:
         blocks = [_block(prep, st, [], l0reqs, [], "none") for st in strategies]
@@ -213,6 +214,11 @@ def format_estimate(est: dict, timings: bool = False) -> str:
             lines.append("Relaxations: none")
     if any(not r["price_known"] for b in est["blocks"] for r in b["rows"]):
         lines.append(f"≥ = unknown price (U2): {rule['credits_per_slot']} credits per slot ({rule['basis']})")
+    vz = est.get("viewer") or {}
+    if vz.get("zones"):
+        lines.append(f"Viewer zones: {vz['zones']} (eye height {vz['eye_height_m']:g} m, {vz['probes']:,} probes); "
+                     f"{vz['hidden']:,} of {vz['affected']:,} zone-detailed samples are seen by no probe and drop "
+                     f"the zones (base {est['base_gsd_mm']:g} mm unless another primitive is finer)")
     lines.append("UNVERIFIED used: " + "; ".join(f"{u['id']} {u['what']}" for u in est["unverified"]))
     if timings:
         lines.append(f"timings s: {est['timings_s']}")

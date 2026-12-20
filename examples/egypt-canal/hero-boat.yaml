@@ -14,3 +14,4 @@ detail:
     - kind: point
       name: inscription
       at_m: [24, 0.6, -1.0]
+      viewer_zone: false  # the point marks the object to read, not where the viewer stands

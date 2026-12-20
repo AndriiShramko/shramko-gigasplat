@@ -76,6 +76,13 @@ class _Prim(_Strict):
     name: str = Field(min_length=1)
     gsd_min_mm: float = Field(gt=0)
     gsd_max_mm: float = Field(gt=0)
+    # lead S4c: a viewer zone keeps its fine detail only on samples visible from its eye-height probes;
+    # None = by kind (path and point yes, volume no). A hero point that marks an object sets it false.
+    viewer_zone: Optional[bool] = None
+
+    @property
+    def is_viewer_zone(self) -> bool:
+        return self.kind in ("path", "point") if self.viewer_zone is None else bool(self.viewer_zone)
 
     @model_validator(mode="after")
     def _minmax(self):
@@ -123,6 +130,8 @@ class VolumePrim(_Prim):
     @model_validator(mode="after")
     def _box(self) -> "VolumePrim":
         _box_ok(self.box_min_m, self.box_max_m, f"volume {self.name}")
+        if self.viewer_zone:
+            raise ValueError(f"volume {self.name}: only path and point primitives can be viewer zones")
         return self
 
 
@@ -179,6 +188,10 @@ class Caps(_Strict):
     max_credits: Optional[int] = Field(None, gt=0)
 
 
+class Viewer(_Strict):
+    eye_height_m: float = Field(1.6, ge=0)  # viewer-zone probes sit this high above the zone (lead S4c)
+
+
 class Recon(_Strict):
     chunk_quality: Literal["draft", "refined"] = "refined"
 
@@ -213,6 +226,7 @@ class SceneSpec(_Strict):
     caps: Caps = Caps()
     strategy: Literal["anchored-batches", "long-rollout", "chisel-depth"] = "anchored-batches"
     recon: Recon = Recon()
+    viewer: Viewer = Viewer()
     restyle: Restyle = Restyle()
     backend: Literal["mock", "local"] = "mock"
     seed: int = Field(42, ge=0)

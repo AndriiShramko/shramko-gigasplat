@@ -9,7 +9,7 @@ primitive:
   kind: point
   reference: object
   height_m: null
-  note: Place the point on the detail that must be readable.
+  note: Place the point on the detail that must be readable; set viewer_zone false (the point is the object, not the viewer).
 overlap: 0.6
 min_views: 3
 side_angle_deg: 25
