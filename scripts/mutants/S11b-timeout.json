@@ -1,0 +1,9 @@
+[
+ {
+  "file": "gigasplat/studio/bridge.py",
+  "test": "tests/test_studio.py::test_bridge_runs_requests_safely",
+  "kind": "S11b: the time-limit exception is an Exception (a script's `except Exception` swallows it)",
+  "old": "class BridgeTimeout(BaseException):",
+  "new": "class BridgeTimeout(Exception):"
+ }
+]

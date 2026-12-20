@@ -1,0 +1,9 @@
+[
+ {
+  "file": "gigasplat/studio/bridge.py",
+  "test": "tests/test_studio.py::test_bridge_runs_requests_safely",
+  "kind": "S11b: output kept beyond the cap",
+  "old": "            self.parts.append(s[:room])",
+  "new": "            self.parts.append(s)"
+ }
+]

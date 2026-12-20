@@ -101,10 +101,10 @@ def _legend(png: Path, lo: float, hi: float, levels: list[int], n_uncovered: int
     out.save(png)
 
 
-def build_preview(workdir, size: int = THUMB_SIZE, timeout_s: float | None = None, blender=None) -> dict:
+def preview_args(workdir, size: int = THUMB_SIZE) -> tuple[dict, dict]:
+    """Arrays (in ``<workdir>/preview_data``) and the args of the Blender side for a planned workdir; numpy only, so
+    the Studio panel calls it inside Blender too. Returns (args, info with lo, hi, levels, cams, unc, tiles, l0)."""
     from gigasplat.blender.axes import A4, camera_to_blender, to_blender
-    from gigasplat.blender.run import DEFAULT_TIMEOUT_S, run_script
-    from gigasplat.geometry.ply import read_header
     from gigasplat.workdir import WorkdirError, l0_ply, level_cameras, level_doc, plan_levels, read_samples
 
     workdir = Path(workdir)
@@ -139,6 +139,19 @@ def build_preview(workdir, size: int = THUMB_SIZE, timeout_s: float | None = Non
     args = {"l0_ply": str(l0.resolve()), "master_plys": [str(p.resolve()) for p in tiles], "data_dir": str(data.resolve()), "sample_radius": r, "levels": level_args,
             "views": _thumb_views(to_blender(pts), size), "thumbs_dir": str(thumbs.resolve()),
             "blend": str((workdir / "preview.blend").resolve()), "axes": A4.tolist()}
+    return args, {"lo": lo, "hi": hi, "levels": levels, "cams": cams, "unc": unc, "tiles": tiles, "l0": l0,
+                  "pos": pos}
+
+
+def build_preview(workdir, size: int = THUMB_SIZE, timeout_s: float | None = None, blender=None) -> dict:
+    from gigasplat.blender.run import DEFAULT_TIMEOUT_S, run_script
+    from gigasplat.geometry.ply import read_header
+
+    workdir = Path(workdir)
+    args, info = preview_args(workdir, size)
+    lo, hi, levels, cams, unc, tiles, l0, pos = (info[k] for k in ("lo", "hi", "levels", "cams", "unc", "tiles", "l0",
+                                                                   "pos"))
+    thumbs = workdir / "thumbs"
     res = run_script(Path(__file__), args, workdir / "preview_logs",
                      DEFAULT_TIMEOUT_S if timeout_s is None else timeout_s, blender)
     pngs = [thumbs / f"{v['name']}.png" for v in args["views"]]
@@ -170,6 +183,38 @@ def _marker_points(bl, name, pos, r, rgb, coll, axes):
     return obj
 
 
+# Blender collection colour tags per level (outliner), in the order of LEVEL_RGB: white-ish none, blue, orange, green,
+# yellow, violet
+LEVEL_TAGS = ("NONE", "COLOR_05", "COLOR_02", "COLOR_04", "COLOR_03", "COLOR_06")
+
+
+def add_plan_objects(bl, args: dict, parent=None) -> tuple[int, dict]:
+    """Heat map (samples coloured by log10 target GSD), uncovered samples, one camera collection per level (colour
+    tag per level) and the camera markers, from ``preview_args``. Shared by ``preview.blend`` and the Studio panel."""
+    axes = args["axes"]
+    data, r = Path(args["data_dir"]), args["sample_radius"]
+    pos = np.load(data / "samples_pos.npy")
+    _marker_points(bl, "samples", pos, r, np.load(data / "samples_rgb.npy"),
+                   bl.collection("samples (log10 GSD mm)", parent), axes)
+    unc = np.load(data / "uncovered_pos.npy")
+    if len(unc):
+        _marker_points(bl, "uncovered", unc, 1.4 * r, (1.0, 0.0, 1.0), bl.collection("uncovered samples", parent), axes)
+    markers = bl.collection("camera markers", parent)
+    n_cams = {}
+    for lv in args["levels"]:
+        coll = bl.collection(f"cameras L{lv['level']}", parent)
+        coll.color_tag = LEVEL_TAGS[lv["level"] % len(LEVEL_TAGS)]
+        for d in lv["cameras"]:
+            bl.camera(d, coll)
+        n_cams[coll.name] = sorted(o.name for o in coll.objects)
+        corners = np.load(lv["markers"])
+        if len(corners):
+            me = bl.quads_mesh(f"markers L{lv['level']}", corners, lv["rgb"])
+            obj = bl.add_object(me.name, me, markers, axes)
+            obj.data.materials.append(bl.emission_material(f"markers L{lv['level']} colour"))
+    return int(len(pos)), n_cams
+
+
 def _blender_main(args: dict) -> dict:
     import bpy
 
@@ -188,24 +233,7 @@ def _blender_main(args: dict) -> dict:
             obj.hide_render = True
             a = bl.splat_arrays(obj)
             n_master += len(a["pos"]) if a is not None else 0
-    data, r = Path(args["data_dir"]), args["sample_radius"]
-    pos = np.load(data / "samples_pos.npy")
-    _marker_points(bl, "samples", pos, r, np.load(data / "samples_rgb.npy"), bl.collection("samples (log10 GSD mm)"), axes)
-    unc = np.load(data / "uncovered_pos.npy")
-    if len(unc):
-        _marker_points(bl, "uncovered", unc, 1.4 * r, (1.0, 0.0, 1.0), bl.collection("uncovered samples"), axes)
-    markers = bl.collection("camera markers")
-    n_cams = {}
-    for lv in args["levels"]:
-        coll = bl.collection(f"cameras L{lv['level']}")
-        for d in lv["cameras"]:
-            bl.camera(d, coll)
-        n_cams[coll.name] = sorted(o.name for o in coll.objects)
-        corners = np.load(lv["markers"])
-        if len(corners):
-            me = bl.quads_mesh(f"markers L{lv['level']}", corners, lv["rgb"])
-            obj = bl.add_object(me.name, me, markers, axes)
-            obj.data.materials.append(bl.emission_material(f"markers L{lv['level']} colour"))
+    n_samples, n_cams = add_plan_objects(bl, args)
     views = bl.collection("thumb cameras")
     thumbs = Path(args["thumbs_dir"])
     thumbs.mkdir(parents=True, exist_ok=True)
@@ -224,8 +252,8 @@ def _blender_main(args: dict) -> dict:
         view_objs.append(obj)
     scene.camera = view_objs[-1]
     bpy.ops.wm.save_as_mainfile(filepath=args["blend"], compress=True)
-    return {"collections": [c.name for c in scene.collection.children], "l0_points": n_l0, "master_points": n_master, "samples": len(pos),
-            "cameras": n_cams}
+    return {"collections": [c.name for c in scene.collection.children], "l0_points": n_l0, "master_points": n_master,
+            "samples": n_samples, "cameras": n_cams}
 
 
 if __name__ == "__main__":

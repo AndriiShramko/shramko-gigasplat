@@ -1,0 +1,9 @@
+[
+ {
+  "file": "gigasplat/studio/addon.py",
+  "test": "tests/test_studio.py::test_world_display_coloured_points",
+  "kind": "S11: point material reads a missing attribute (black/grey points)",
+  "old": "at.attribute_name, at.attribute_type = COLOUR_ATTR, \"GEOMETRY\"",
+  "new": "at.attribute_name, at.attribute_type = \"col\", \"GEOMETRY\""
+ }
+]

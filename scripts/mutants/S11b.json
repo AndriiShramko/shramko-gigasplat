@@ -1,0 +1,30 @@
+[
+ {
+  "file": "gigasplat/studio/bridge.py",
+  "test": "tests/test_studio.py::test_bridge_runs_requests_safely",
+  "kind": "S11b: requests of another session's token run (stale pointer not refused)",
+  "old": "    elif m is None or m.group(1) != _S[\"token\"]:",
+  "new": "    elif m is None:"
+ },
+ {
+  "file": "gigasplat/studio/startup.py",
+  "test": "tests/test_bridge.py::test_bridge_end_to_end_cli_and_mcp",
+  "kind": "S11b: startup ignores python/repo of the startup JSON (hand-started Blender has no GIGASPLAT_PYTHON)",
+  "old": "        if args.get(key) and not os.environ.get(env):",
+  "new": "        if False:"
+ },
+ {
+  "file": "gigasplat/mcp_server.py",
+  "test": "tests/test_bridge.py::test_no_live_bridge_is_a_clear_error_and_exec_needs_allow_exec",
+  "kind": "S11b: blender_exec runs without --allow-exec",
+  "old": "    if not ALLOW_EXEC:",
+  "new": "    if False:"
+ },
+ {
+  "file": "gigasplat/studio/launch.py",
+  "test": "tests/test_studio.py::test_studio_print_command",
+  "kind": "S11b: startup JSON without the venv Python",
+  "old": "\"python\": host_env()[\"GIGASPLAT_PYTHON\"], ",
+  "new": ""
+ }
+]

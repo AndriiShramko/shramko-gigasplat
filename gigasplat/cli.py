@@ -251,7 +251,7 @@ def depth(
 @app.command()
 def export(
     workdir: Path = typer.Argument(..., help="Scene work directory."),
-    to: str = typer.Option(..., help="spz | sog | rad"),
+    to: str = typer.Option(..., help="ply | spz | sog | rad"),
     frame: str = typer.Option("atlas", help="atlas | blender"),
 ) -> None:
     """Export the master tiles."""
@@ -259,10 +259,12 @@ def export(
 
     from gigasplat.export import ExportToolMissing
 
-    if to not in ("spz", "sog", "rad") or frame not in ("atlas", "blender"):
-        typer.echo("gigasplat export: --to spz|sog|rad, --frame atlas|blender", err=True)
+    if to not in ("ply", "spz", "sog", "rad") or frame not in ("atlas", "blender"):
+        typer.echo("gigasplat export: --to ply|spz|sog|rad, --frame atlas|blender", err=True)
         raise typer.Exit(code=2)
-    if to == "spz":
+    if to == "ply":
+        from gigasplat.export import merged_ply as fn
+    elif to == "spz":
         from gigasplat.export.spz import export_spz as fn
     elif to == "sog":
         from gigasplat.export.sog import export_sog as fn
@@ -293,12 +295,111 @@ def doctor(profile: Optional[str] = typer.Option(None, help="Profile for the aut
 
 
 @app.command()
-def mcp() -> None:
-    """Start the stdio MCP server (tools: estimate, plan, run on mock/local, status, journal, preview, depth,
-    export)."""
-    from gigasplat.mcp_server import main as serve
+def studio(
+    scene: Optional[Path] = typer.Argument(None, help="Scene YAML to open (optional)."),
+    work: Path = typer.Option(Path("work"), help="Work root."),
+    install_addon: bool = typer.Option(False, "--install-addon",
+                                       help="Install the add-on into your Blender for good, then exit."),
+    print_command: bool = typer.Option(False, "--print-command", help="Print the Blender command, start nothing."),
+    bridge: bool = typer.Option(True, "--bridge/--no-bridge",
+                                help="Agent bridge: lets `gigasplat blender exec|shot|state` drive this window."),
+) -> None:
+    """Open Blender with the Gigasplat sidebar tab (key N): scene, world, detail, plan, run, export by clicking."""
+    from gigasplat.blender.run import BlenderError, BlenderNotFound
+    from gigasplat.studio import launch
 
-    serve()
+    try:
+        if install_addon:
+            res = launch.install_addon()
+            typer.echo(f"installed {res['file']} and enabled it in Blender {res['blender']}; "
+                       f"open Blender, press N, tab Gigasplat")
+            return
+        cmd, env = launch.studio_command(scene, work, bridge=bridge)
+        if print_command:
+            typer.echo(" ".join(f'"{c}"' if " " in c else c for c in cmd))
+            return
+        proc = launch.launch(cmd, env, work)
+    except (BlenderNotFound, BlenderError, OSError) as e:
+        typer.echo(f"gigasplat studio: {e}", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(f"Blender started (pid {proc.pid}); press N in the 3D view and click the Gigasplat tab")
+
+
+@app.command()
+def mcp(
+    allow_exec: bool = typer.Option(False, "--allow-exec",
+                                    help="Let the blender_exec tool run Python in the open Blender window."),
+) -> None:
+    """Start the stdio MCP server (tools: estimate, plan, run on mock/local, status, journal, preview, depth,
+    export, blender_state, blender_screenshot, blender_exec with --allow-exec)."""
+    from gigasplat import mcp_server
+
+    mcp_server.ALLOW_EXEC = allow_exec
+    mcp_server.main()
+
+
+blender_app = typer.Typer(no_args_is_help=True, help=(
+    "Drive the open Blender window of `gigasplat studio` through its agent bridge (Python, never the mouse)."))
+app.add_typer(blender_app, name="blender")
+_WORK_HELP = "Work root of the Blender session (its bridge pointer is <work>/bridge/current.json)."
+
+
+def _bridge_call(fn, *args, **kw):
+    from gigasplat.studio.client import BridgeError
+
+    try:
+        return fn(*args, **kw)
+    except BridgeError as e:
+        typer.echo(f"gigasplat blender: {e}", err=True)
+        raise typer.Exit(code=2)
+
+
+@blender_app.command("exec")
+def blender_exec(
+    script: str = typer.Argument(..., help="Python file to run inside Blender, or - to read it from stdin."),
+    work: Path = typer.Option(Path("work"), help=_WORK_HELP),
+    limit: Optional[float] = typer.Option(None, help="Seconds before the bridge stops the script (default 60, "
+                                                     "at most 600)."),
+) -> None:
+    """Run Python inside the open Blender (bpy, bridge, shot, view, state, area, region, rv3d are defined); print
+    its output. Exit 1 when the script failed or hit the time limit, 2 when no Blender answers."""
+    import sys
+
+    from gigasplat.studio import client
+
+    code = sys.stdin.read() if script == "-" else Path(script).read_text(encoding="utf-8")
+    r = _bridge_call(client.exec_code, code, work, limit)
+    if r["output"]:
+        typer.echo(r["output"].rstrip("\n"))
+    if r["status"] != "ok":
+        typer.echo(f"[{r['status']}] after {r['seconds']} s", err=True)
+        raise typer.Exit(code=1)
+
+
+@blender_app.command("shot")
+def blender_shot(
+    png: Path = typer.Argument(..., help="PNG file to write."),
+    view: Optional[str] = typer.Option(None, help="overview (all objects) | focus (detail objects) | "
+                                                  "camera:<name> (through a planned camera)."),
+    area: bool = typer.Option(False, "--area", help="Only the 3D view, not the whole window."),
+    work: Path = typer.Option(Path("work"), help=_WORK_HELP),
+) -> None:
+    """Screenshot of the open Blender window after setting a named view."""
+    import json
+
+    from gigasplat.studio import client
+
+    typer.echo(json.dumps(_bridge_call(client.screenshot, png, view, area, work)))
+
+
+@blender_app.command("state")
+def blender_state(work: Path = typer.Option(Path("work"), help=_WORK_HELP)) -> None:
+    """JSON: scene, panel message, estimate lines, plan summary, collections and the 3D view of the open Blender."""
+    import json
+
+    from gigasplat.studio import client
+
+    typer.echo(json.dumps(_bridge_call(client.state, work), indent=1, ensure_ascii=False))
 
 
 def main() -> None:

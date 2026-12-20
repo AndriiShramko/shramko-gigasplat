@@ -1,0 +1,9 @@
+[
+ {
+  "file": "gigasplat/studio/addon.py",
+  "test": "tests/test_studio.py::test_run_on_world_labs_refuses_and_never_sends",
+  "kind": "S11: paid run without a budget",
+  "old": "    if not (math.isfinite(s.atlas_budget) and s.atlas_budget > 0):",
+  "new": "    if False:"
+ }
+]

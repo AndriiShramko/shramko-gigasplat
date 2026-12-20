@@ -1,0 +1,9 @@
+[
+ {
+  "file": "gigasplat/studio/bridge.py",
+  "test": "tests/test_studio.py::test_bridge_state_views_splash",
+  "kind": "S11b: view focus frames every visible object instead of the detail objects",
+  "old": "        return [o for o in (coll.all_objects if coll else []) if o.get(\"gigasplat_kind\")]",
+  "new": "        return [o for o in bpy.context.view_layer.objects if o.visible_get()]"
+ }
+]

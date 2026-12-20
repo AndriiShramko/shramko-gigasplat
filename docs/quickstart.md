@@ -35,8 +35,8 @@ Then run `gigasplat --help` from that environment and show me the list of comman
 Never run anything with --backend atlas: that costs money and needs my explicit go.
 ```
 
-You should see ten commands: `estimate`, `plan`, `run`, `status`, `journal`, `preview`, `depth`, `export`, `doctor`,
-`mcp`. On the laptop, from a fresh clone: clone 2 s, virtual environment 8 s, `pip install` 61 s (pip download cache
+You should see eleven commands: `estimate`, `plan`, `run`, `status`, `journal`, `preview`, `depth`, `export`,
+`studio`, `doctor`, `mcp`. On the laptop, from a fresh clone: clone 2 s, virtual environment 8 s, `pip install` 61 s (pip download cache
 warm), `npm ci` 10 s.
 
 **2. Estimate (free, offline)**
@@ -96,6 +96,19 @@ In .mcp.json of the shramko-gigasplat folder, replace "command": "gigasplat" wit
 The server has eight tools (`estimate`, `plan`, `run`, `status`, `journal`, `preview`, `depth`, `export`). Its `run`
 works only on the mock (and the future local backend): asked for `atlas`, it refuses. How your agent app shows the
 prompt to enable a project server depends on the app; verified here is the server side only (below, B, last step).
+
+**6. Click instead of type: the Blender panel (free, needs Blender 5.3+)**
+
+```
+In the shramko-gigasplat folder, with its .venv, run:
+gigasplat studio examples/egypt-canal/hero-boat.yaml
+Do not install anything. If Blender is not found, tell me and stop. Never run anything with --backend atlas.
+```
+
+Blender opens with the scene; press **N** and click the tab **Gigasplat**: open or create a scene from your photo, show
+the world as coloured points, put focus points at the 3D cursor, Estimate, Plan, Run (mock, free), Export. The paid
+button needs a profile, a budget, a ticked "Accept unknown prices", an estimate and a confirmation. Details and
+pictures: `docs/studio.md`. `gigasplat studio --install-addon` puts the tab into every Blender session.
 
 ## B. Programmer
 

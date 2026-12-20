@@ -48,7 +48,7 @@ def test_tools_estimate_and_atlas_refused(tmp_path):
         ("status", {"workdir": str(work / "nope")}),
     )
     # tool list = spec §8 (doctor and mcp are CLI only); run has no profile argument
-    assert {t.name for t in tools} == SECTION8_TOOLS
+    assert {t.name for t in tools} == SECTION8_TOOLS | {"blender_state", "blender_screenshot", "blender_exec"}
     run_tool = next(t for t in tools if t.name == "run")
     assert "profile" not in run_tool.input_schema["properties"]
 

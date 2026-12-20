@@ -118,6 +118,12 @@ the paid path, then live experiment E0 with one paid key (see Next).
 - [x] 2026-12-20 S10 paid-path fixes done (branch `review-paid-path`, lane `docs/wip/paid-path-fixes.md`): all review
       findings closed (B1, M1–M4, six minors), each with a test and NEG OK; default suite 346 passed, 2 skipped in
       36.3 s, `-m slow` 34 passed in 240.2 s.
+- [x] 2026-12-20 S11 Blender panel "Gigasplat Studio" (branch `blender-panel`, lane `docs/wip/blender-panel.md`, not
+      merged): `gigasplat studio [scene]` opens Blender with the sidebar tab (Scene, World, Detail, Plan, Run, Export),
+      `--install-addon`, `export --to ply`; buttons run the CLI commands in background processes. `tests/test_studio.py`
+      7 default passed in 2.9 s, 2 slow passed (estimate = CLI on hero-boat, install); 5 NEG OK; default suite 353
+      passed, 2 skipped in 39.2 s. Docs `docs/studio.md` (pictures from background Blender). Not verified: the GUI
+      window itself (background Blender only), Linux and macOS.
 
 ## Phase 1 build report (spec §12, 2026-12-20, branch `build-v01`)
 

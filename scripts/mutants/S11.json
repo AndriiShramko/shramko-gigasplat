@@ -1,0 +1,16 @@
+[
+ {
+  "file": "gigasplat/studio/addon.py",
+  "test": "tests/test_studio.py::test_addon_registers",
+  "kind": "S11: panels in the wrong sidebar tab",
+  "old": "    bl_space_type, bl_region_type, bl_category = \"VIEW_3D\", \"UI\", \"Gigasplat\"",
+  "new": "    bl_space_type, bl_region_type, bl_category = \"VIEW_3D\", \"UI\", \"Tool\""
+ },
+ {
+  "file": "gigasplat/studio/summary.py",
+  "test": "tests/test_studio.py::test_estimate_equals_cli_hero_boat",
+  "kind": "S11: panel shows refined credits as auto (slow)",
+  "old": "\"credits_auto\": float(t[\"credits_auto\"])",
+  "new": "\"credits_auto\": float(t[\"credits_refined\"])"
+ }
+]
