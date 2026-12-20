@@ -1,0 +1,9 @@
+[
+ {
+  "file": "gigasplat/studio/addon.py",
+  "test": "tests/test_studio.py::test_add_focus_point_writes_yaml",
+  "kind": "S11: focus point written in Blender axes",
+  "old": "\"viewer_zone\": False, \"at_m\": _axes().from_blender(",
+  "new": "\"viewer_zone\": False, \"at_m\": _axes().to_blender("
+ }
+]
