@@ -26,7 +26,7 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
 
 ## In progress
 
-- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1, S2 done, next S3 detail + scene.
+- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S3 done, next S4a planner core.
 - [x] 2026-12-20 S1 skeleton: package, CLI stubs, `units.py`, `tools/build_api_data.py` → `gigasplat/data/worldlabs_api.json`
       (29 table rows; U1–U16 flagged in its `unverified`), profiles, write-ahead journal, budget, test guards. Python pin
       3.13.3. 70 passed, 1 skipped (live) / 71. NEG OK units, NEG OK build_api_data, NEG OK profiles, NEG OK journal,
@@ -38,6 +38,10 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
       splat-transform 3.13.1 reads our SPZ v2 identically; it writes SPZ v4 (zstd), which D22's reader (v2, v3) refuses.
 - [x] 2026-12-20 lead addition: SPZ reader extended to v4 (zstd streams, `zstandard` wheel); writer stays v2.
       `tests/test_spz.py` 8 passed / 8 (cross-check with splat-transform v4 output no longer skips). NEG OK spz-v4.
+- [x] 2026-12-20 S3 detail + scene: detail field (D23), 6 presets, SceneSpec (Appendix A), Egypt scenes
+      `examples/egypt-canal/{hero-boat,canal-ride,drone}.yaml`, `estimate --field-only`. 52 passed / 52 (whole suite
+      152 passed, 1 skipped). NEG OK field (max), NEG OK field (tier side), NEG OK scene, NEG OK presets. Field-only
+      splats (canal at 20/m², proxy area 13,754.8 m²): drone 16.9 M, hero-boat 7.1 M, canal-ride 52.5 M (k = 0.25, U).
 
 ## Next
 

@@ -10,7 +10,12 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
 - [x] S2 geometry — 75cefe3 + this commit; 6 test files 26 passed, 1 skipped (splat-transform writes SPZ v4) / 27;
   NEG OK ply, spz, canal, normals, proxy, render (`scripts/mutants/S2.json`). Canal proxy area −0.83 % at 100/m²,
   s = 0.25; tilted-plane z error −0.18 % at pixel (100, 100).
-- [ ] S3 detail + scene
+- [x] S3 detail + scene — e65c798 (lead: SPZ v4 reader), fd2a197 + this commit; 3 test files 52 passed / 52 (whole
+  suite 152 passed, 1 skipped live / 153); NEG OK field (combine by max), field (tier side flipped), scene (no backend
+  validator), presets (default display) (`scripts/mutants/S3.json`, `S3-side.json`). `estimate --field-only` on the
+  three Egypt scenes (density 20, s 0.5 m, 55,019 samples, 13,754.8 m² = −1.9 %): drone 16,916,888 splats (tier 0,
+  12.10–16.30 mm), hero-boat 7,137,609 (tiers 0–4), canal-ride 52,526,420 (tiers 0–3). Bank-top oracle on an exact
+  0.5 m grid: 7,880 m² at 13.5 mm → 10,809,328 (±1 %).
 - [ ] S4a planner core
 - [ ] S4b slots, chunks, estimate
 - [ ] S5a client + mock
@@ -83,6 +88,21 @@ Where the spec was silent; the simplest deterministic option.
   gzip, v4 must not; the writer stays on v2 (`encode(version=4)` exists for tests only). splat-transform 3.13.1 v4
   output now reads within quantisation (cross-check no longer skips); NEG OK spz-v4 against 6bc98d4 (4 failed).
 - S2 PLY writer order = the World Labs file order (x y z, scale, rot, opacity, f_dc, f_rest); reader matches by name.
+- S3 preset file: every key required, none defaulted: `name`, `description`, `display`, `mode`, `gsd_min_mm`,
+  `gsd_max_mm`, `primitive {kind, reference object|ground|water|room, height_m [lo, hi]|null, note}` (guidance only),
+  `overlap`, `min_views`, `side_angle_deg`. Scene defaults from it: `mode`, `display`, `detail.base_gsd_mm` =
+  `gsd_max_mm`, `plan.{overlap, min_views, side_angle_deg}`; primitives without `gsd_min_mm`/`gsd_max_mm` get the
+  preset's (filled after the merge, before validation).
+- S3 scene: `scale_hint.factor` defaults to null (effective 1.0) so its exclusivity with `points` is checkable; relative
+  paths resolve against the scene file's folder; restyle sets `strategy = chisel-depth` even when another was given;
+  camera size defaults to data `default_resolution`; `base_gsd_mm ≥ gsd_min_mm` per primitive, a tier's `gsd_min_mm`
+  must be ≤ its path's `gsd_max_mm`; `preset` must be a file in the presets folder.
+- S3 field: nearest polyline segment, ties to the first; a zero-length segment gives side 0 (both sides match). Tier
+  `floor(log2(G/G_min) + 1e-9)`.
+- S3 field-only: L0 = synthetic canal at `mock.density_per_m2` (20) with seed 0, else `l0.ply` or `inputs.scan`
+  (.ply/.spz); a `generate` scene without L0 exits 1 with a message. Proxy built without cameras (normals unused).
+  `load_l0_splats` lives in `scene.py` until S4a's `plan/l0.py`. `estimate` without `--field-only` still exits 2.
+- S3 negative controls: two mutants on `field.py` need two branches, so a second file `scripts/mutants/S3-side.json`.
 
 ## Cost notes
 
@@ -92,3 +112,6 @@ Where the spec was silent; the simplest deterministic option.
 - S2 (about 25 replies): most turns went to test tolerances (SPZ v2 rotation and SH two-step rounding, proxy area at
   canal edges) and to one negative-control run lost to the relative interpreter path; computing the quantisation
   bounds before writing the asserts and using the absolute venv path from the start would have saved about 4 turns.
+- S3 (about 22 replies, lead's SPZ v4 addition included): most turns went to finding the v4 container layout in
+  splat-transform's bundled reader (4 reads); a three-line layout note in spec §3 would have saved them. S3 code and
+  tests passed on the first run because the §4.2 hand values were checked by hand before writing the field.
