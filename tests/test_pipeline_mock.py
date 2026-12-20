@@ -16,7 +16,7 @@ from gigasplat.cli import app
 from gigasplat.examples.synthetic_canal import make_canal, reduced_canal
 from gigasplat.jobs.journal import Journal
 from gigasplat.merge.manifest import check_tiles, read_manifest, validate
-from gigasplat.pipeline import l0_key, run_scene
+from gigasplat.pipeline import RunError, l0_key, run_scene
 from gigasplat.plan import pipeline as plan_pipeline
 from gigasplat.scene import scene_from_dict
 
@@ -166,7 +166,10 @@ def test_resume_half_done_level_after_kill(runs, tmp_path):
 
 def test_budget_zero_refused_at_first_task(runs, tmp_path):
     mock = new_mock(runs["splats"])
-    res = run_scene(hero(gsd=runs["gsd"]), work=tmp_path, budget=0, mock=mock, splats=runs["splats"])
+    with pytest.raises(RunError, match="finite number > 0"):  # S10, review m2: 0 is refused before any task
+        run_scene(hero(gsd=runs["gsd"]), work=tmp_path, budget=0, mock=mock, splats=runs["splats"])
+    assert not (tmp_path / "egypt-canal" / "journal.jsonl").exists()
+    res = run_scene(hero(gsd=runs["gsd"]), work=tmp_path, budget=1, mock=mock, splats=runs["splats"])
     assert res.stopped and ("refused" in res.stopped.lower() or "budget" in res.stopped.lower())
     assert sum(mock.posts_by_task.values()) == 0
     lines = Journal(tmp_path / "egypt-canal" / "journal.jsonl").lines()
@@ -179,3 +182,7 @@ def test_cli_backend_flags(tmp_path):
     assert r.exit_code == 2 and "--profile and --budget" in r.output
     r = CliRunner().invoke(app, ["run", str(HERO), "--backend", "local", "--work", str(tmp_path)])
     assert r.exit_code == 1 and "local backend not built" in r.output
+    for bad in ("nan", "inf", "0", "-5"):  # S10, review m2
+        r = CliRunner().invoke(app, ["run", str(HERO), "--backend", "atlas", "--profile", "main", "--budget", bad,
+                                     "--work", str(tmp_path)])
+        assert r.exit_code == 2 and "finite number > 0" in r.output, bad

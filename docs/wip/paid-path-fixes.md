@@ -12,7 +12,7 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
 - [x] M4 test guards installed in `pytest_configure` (R5 passes, module fixture opening a socket fails; NEG OK)
 - [x] m1 poll submitted operations before any budget check; refused re-POST keeps its credits (R3 + new poll test,
   NEG OK both)
-- [ ] m2 `--budget` finite and > 0
+- [x] m2 `--budget` finite and > 0 (R4 passes, CLI exit 2 for nan/inf/0/-5; NEG OK)
 - [ ] m3 4xx on a re-POST: `needs_check`, never resent
 - [ ] m4 one lock file per project
 - [ ] m5 expired operation: `expired`, charge unknown, run stops
@@ -45,5 +45,8 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
 - lead: m1 `run_scene` calls `AtlasClient.settle_submitted` right after the client is made: every key whose last line
   is `submitted` (this backend and profile, any scene of the project) is waited on and gets its final line before
   the first budget check. A budget refusal of a re-POST writes no `refused` line (the key stays `submitting`, counted).
+- lead: m2 `--budget` must be a finite number > 0 for every backend: CLI exit 2, `run_scene` RunError,
+  `default_budget` ValueError. This contradicts D20's "`--budget 0` refuses the first task": 0 is now refused before
+  any task (still 0 POSTs); tests and the spec example use `--budget 1` for "refused at the first task POST".
 
 ## Cost notes

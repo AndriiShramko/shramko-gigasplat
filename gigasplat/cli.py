@@ -130,6 +130,14 @@ def run(
     if backend == "atlas" and (profile is None or budget is None):
         typer.echo("gigasplat run: --backend atlas needs --profile and --budget", err=True)
         raise typer.Exit(code=2)
+    if budget is not None:
+        from gigasplat.jobs.budget import check_budget
+
+        try:
+            check_budget(budget)
+        except ValueError as e:
+            typer.echo(f"gigasplat run: {e}", err=True)
+            raise typer.Exit(code=2)
     spec = _load(scene, "run")
     try:
         res = run_scene(spec, work=work, backend=backend, profile=profile, budget=budget, strategy=strategy,

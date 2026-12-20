@@ -171,11 +171,19 @@ L0 cameras differently (14 vs 13): the plan file also lists the posed input came
 ### Mock run
 
 ```
-$ gigasplat run examples/egypt-canal/hero-boat.yaml --backend mock --budget 0     # exit 1, nothing spent
+$ gigasplat run examples/egypt-canal/hero-boat.yaml --backend mock --budget 1     # exit 1, nothing spent
 plan: 4 levels, 312 cameras, 14 chunks (24.3 s)
 work\egypt-canal\hero-boat: levels L1 planned, L2 planned, L3 planned, L4 planned; master 0 splats in 0 tiles, 0.0 MB; 24.8 s
 note: stopped: refused by run budget: spent 0 + estimate 40 > 0 credits
 gigasplat run: stopped: refused by run budget: spent 0 + estimate 40 > 0 credits
+```
+
+Output above is from before S10 (`--budget 0`, per-run cap). Since S10 `--budget` must be a finite number > 0 (`0`,
+`nan`, `inf` exit 2) and caps the project's spend of that backend and profile over every run; the refusal reads
+`refused by budget (project and profile, all runs): spent 0 + estimate 40 > 1 credits`, and `gigasplat status <scene
+dir>` shows `credits: spent X / budget Y`.
+
+```
 
 $ gigasplat run examples/egypt-canal/hero-boat.yaml --backend mock               # 83 s
 plan: 4 levels, 312 cameras, 14 chunks (22.9 s)

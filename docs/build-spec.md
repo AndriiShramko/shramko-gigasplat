@@ -30,7 +30,7 @@ from this spec, this spec and D18+ win.
 ```
 gigasplat estimate examples/egypt-canal/hero-boat.yaml               # free; table per level
 gigasplat run examples/egypt-canal/hero-boat.yaml --backend mock     # mock budget default 10^9 mock credits
-gigasplat run examples/egypt-canal/hero-boat.yaml --backend mock --budget 0   # refused at the first task POST
+gigasplat run examples/egypt-canal/hero-boat.yaml --backend mock --budget 1   # refused at the first task POST (S10: --budget must be finite and > 0, 0 = exit 2)
 gigasplat preview work/egypt-canal/hero-boat                          # preview.blend: L0, cameras, GSD heat map
 gigasplat mcp                                                         # stdio MCP server, same commands
 python -X utf8 -m pytest -q                                           # green, offline

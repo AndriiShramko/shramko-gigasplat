@@ -1,6 +1,7 @@
 """Hard budget before every task POST (spec §6, D6, D19, D20)."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Iterable
 
@@ -15,11 +16,23 @@ class BudgetRefused(Exception):
         super().__init__(f"refused by {what}: spent {spent:g} + estimate {est:g} > {limit:g} credits")
 
 
+BUDGET_RULE = "--budget must be a finite number > 0"
+
+
+def check_budget(budget) -> None:
+    """Review m2: nan never compares greater, inf never caps, 0 or less caps nothing useful."""
+    try:
+        value = float(budget)
+    except (TypeError, ValueError):
+        raise ValueError(f"{BUDGET_RULE}, got {budget!r}") from None
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(f"{BUDGET_RULE}, got {budget!r}")
+
+
 def default_budget(backend: str, budget: float | None) -> float | None:
     """mock: 10^9 unless given; atlas: must be given (no default, D19); local: no budget."""
     if budget is not None:
-        if budget < 0:
-            raise ValueError("budget must be >= 0")
+        check_budget(budget)
         return float(budget)
     if backend == "mock":
         return float(MOCK_DEFAULT_BUDGET)

@@ -364,6 +364,13 @@ def run_scene(scene, *, work=Path("work"), backend: str | None = None, profile: 
         raise RunError(f"backend must be mock, local or atlas, got {backend!r}")
     if backend == "atlas" and (profile is None or budget is None):
         raise RunError("--backend atlas needs --profile and --budget")
+    if budget is not None:
+        from gigasplat.jobs.budget import check_budget
+
+        try:
+            check_budget(budget)
+        except ValueError as e:
+            raise RunError(str(e)) from None
     if scene.mode != "restyle" and scene.l0.source == "generate":
         raise RunError(GENERATE_NOT_BUILT)
     strategy = "chisel-depth" if scene.mode == "restyle" else (strategy or scene.strategy)

@@ -252,7 +252,6 @@ def test_m1_resume_polls_submitted_operations_before_any_budget_check(tmp_path, 
 
 # ---------------------------------------------------------------- R4: non-finite budget
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="R4: --budget nan / inf disables the hard cap")
 @pytest.mark.parametrize("value", ["nan", "inf"])
 def test_r4_non_finite_budget_is_refused(value):
     try:
