@@ -9,7 +9,7 @@ import pytest
 from gigasplat.detail.field import DetailField
 from gigasplat.examples.synthetic_canal import BANK_Y, PANEL, reduced_canal
 from gigasplat.plan import pipeline
-from gigasplat.scene import scene_from_dict
+from gigasplat.scene import load_scene, scene_from_dict
 
 BOAT_SCENE = {"name": "t", "project": "p", "preset": "boat-ride", "l0": {"source": "synthetic"}, "water_plane_y_m": 0,
               "viewer": {"eye_height_m": 2.0},
@@ -61,7 +61,7 @@ def test_zone_defaults_and_probes():
     d["detail"] = {"primitives": [dict(BOAT_SCENE["detail"]["primitives"][1], viewer_zone=False),
                                   {"kind": "volume", "name": "v", "box_min_m": [0, 0, 0], "box_max_m": [1, 1, 1]}]}
     s2 = scene_from_dict(d)
-    assert s2.viewer.eye_height_m == 1.6 and not any(p.is_viewer_zone for p in s2.detail.primitives)
+    assert s2.viewer.eye_height_m == 0.0 and not any(p.is_viewer_zone for p in s2.detail.primitives)
     assert probe_points(s2.detail.primitives, 1.6).shape == (0, 3)
     pts = probe_points(scene.detail.primitives, 2.0)
     np.testing.assert_allclose(pts[:9, 0], np.arange(0, 41, 5.0))
@@ -70,3 +70,19 @@ def test_zone_defaults_and_probes():
     with pytest.raises(ValueError, match="viewer zones"):
         bad = dict(d, detail={"primitives": [dict(d["detail"]["primitives"][1], viewer_zone=True)]})
         scene_from_dict(bad)
+
+
+def test_canal_ride_probes_at_the_path_height():
+    """lead S5a: boat-ride draws its path at eye height (eye_height_m 0), so the canal-ride probes sit on the path,
+    not 1.6 m above it."""
+    from pathlib import Path
+
+    from gigasplat.detail.viewer import probe_points
+
+    scene = load_scene(Path(__file__).resolve().parents[1] / "examples" / "egypt-canal" / "canal-ride.yaml")
+    path = next(p for p in scene.detail.primitives if p.kind == "path")
+    pts = probe_points([path], scene.viewer.eye_height_m)
+    assert len(pts) > 2
+    path_y = np.interp(pts[:, 0], np.asarray(path.points_m)[:, 0], np.asarray(path.points_m)[:, 1])
+    np.testing.assert_allclose(pts[:, 1], path_y)
+    assert np.all(pts[:, 1] == 1.0)

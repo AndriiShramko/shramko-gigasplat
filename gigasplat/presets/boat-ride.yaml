@@ -9,7 +9,9 @@ primitive:
   kind: path
   reference: water
   height_m: [1.0, 1.0]
-  note: Polyline at eye height, 1.0 m above the water; add tiers for one bank.
+  note: Polyline drawn at eye height (so viewer.eye_height_m is 0), 1.0 m above the water; add tiers for one bank.
 overlap: 0.6
 min_views: 3
 side_angle_deg: 25
+viewer:
+  eye_height_m: 0

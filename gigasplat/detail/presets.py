@@ -1,7 +1,7 @@
 """Detail presets (spec §4.2): one YAML file per preset in ``gigasplat/presets/``, every key explicit.
 
 A preset gives the scene its defaults: ``display``, ``mode``, ``detail.base_gsd_mm`` (= ``gsd_max_mm``), ``plan``
-overlap / min_views / side_angle_deg, and the ``gsd_min_mm``/``gsd_max_mm`` of primitives that do not set them.
+overlap / min_views / side_angle_deg, ``viewer.eye_height_m``, and the ``gsd_min_mm``/``gsd_max_mm`` of primitives that do not set them.
 ``primitive`` is guidance only (which primitive to place and at what height); scenes hold absolute coordinates.
 """
 from __future__ import annotations
@@ -27,6 +27,13 @@ class PrimitiveGuide(BaseModel):
     note: str
 
 
+class PresetViewer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # lead S5a: 0 when the preset's path is drawn AT eye height (boat-ride, walkthrough), 1.6 when zones lie on the
+    # ground or water; probes sit this high above the zone (detail/viewer.py), so no eye height is counted twice.
+    eye_height_m: float = Field(ge=0)
+
+
 class Preset(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(pattern=r"^[a-z0-9-]{1,64}$")
@@ -39,6 +46,7 @@ class Preset(BaseModel):
     overlap: float = Field(ge=0.1, le=0.9)
     min_views: int = Field(ge=1, le=8)
     side_angle_deg: float = Field(ge=0, le=45)
+    viewer: PresetViewer
 
     @model_validator(mode="after")
     def _check(self) -> "Preset":
@@ -49,7 +57,8 @@ class Preset(BaseModel):
     def scene_defaults(self) -> dict:
         """The dict the scene YAML is deep-merged onto (Appendix A)."""
         return {"mode": self.mode, "display": self.display, "detail": {"base_gsd_mm": self.gsd_max_mm},
-                "plan": {"overlap": self.overlap, "min_views": self.min_views, "side_angle_deg": self.side_angle_deg}}
+                "plan": {"overlap": self.overlap, "min_views": self.min_views, "side_angle_deg": self.side_angle_deg},
+                "viewer": {"eye_height_m": self.viewer.eye_height_m}}
 
 
 def preset_names(directory: Path | None = None) -> list[str]:

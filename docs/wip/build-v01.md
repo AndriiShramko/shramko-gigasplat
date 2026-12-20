@@ -46,6 +46,12 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
     4 failed)
   - [x] 2 recon.quality refined | draft | auto; `tests/test_quality.py` 3 passed; NEG OK (old `pipeline.py`: 2 failed)
 - [ ] S5a client + mock
+  - [x] lead: no double eye height (first commit of S5a): presets carry `viewer.eye_height_m` (boat-ride, walkthrough 0;
+    others 1.6); `test_viewer` 5 passed, `test_presets` 15 passed; NEG OK (old `presets.py` + `boat-ride.yaml`: 1 failed).
+    canal-ride snapshots refreshed: x < 40 m hidden 6,745 → 6,906 of 11,063, anchored ≥ 141,740 → ≥ 135,060 credits;
+    full canal 1,902 cameras, 164 requests, 100 chunks, 73.9 M splats, ≥ 598,540 credits (was 1,938 / 168 / 103 /
+    74.9 M / ≥ 615,420), hidden 34,008 of 55,019.
+  - [ ] client + mock (models, convert, assets, client, mock; 4 test files)
 - [ ] S5b strategies
 - [ ] S6 Blender
 - [ ] S7 merge, master, driver
@@ -237,6 +243,10 @@ Where the spec was silent; the simplest deterministic option.
   estimate block prints "Recon quality (scene: …): refined X | auto Y, n of N level chunks draft" with the draft vs
   refined output quality UNVERIFIED (E2); the L0 recon keeps `l0.quality`. The spec text (§2 step, §8 table) still
   says `chunk_quality` (not edited: lead owns the spec).
+- lead: no double eye height. Every preset file carries `viewer: {eye_height_m}` (required like every preset key) and
+  `scene_defaults` passes it to the scene: 0 for boat-ride and walkthrough (their path is drawn at eye height), 1.6 for
+  the presets whose zones lie on the ground, water or object. A scene `viewer.eye_height_m` still overrides it.
+  `test_viewer`: the canal-ride probes sit at the path height (y = 1 m).
 
 ## Cost notes
 

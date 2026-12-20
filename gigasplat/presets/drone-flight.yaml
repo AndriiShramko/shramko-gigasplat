@@ -13,3 +13,5 @@ primitive:
 overlap: 0.6
 min_views: 3
 side_angle_deg: 25
+viewer:
+  eye_height_m: 1.6

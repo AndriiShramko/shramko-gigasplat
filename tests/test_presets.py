@@ -16,6 +16,7 @@ TABLE = {  # name: display, gsd_min_mm, gsd_max_mm, primitive kind, overlap, min
     "city-overview": ("uniform", 100, 500, "volume", 0.6, 3, 25, "enhance"),
     "restyle-room": ("uniform", 5, 20, "volume", 0.6, 3, 25, "restyle"),
 }
+EYE = {"walkthrough": 0, "boat-ride": 0}  # lead S5a: paths drawn at eye height; other presets 1.6 m
 HEIGHTS = {"walkthrough": (1.6, 1.6), "boat-ride": (1.0, 1.0), "drone-flight": (5, 60), "city-overview": (50, 300)}
 
 
@@ -31,6 +32,7 @@ def test_preset_matches_table_with_every_key(name):
     assert (p.display, p.gsd_min_mm, p.gsd_max_mm, p.primitive.kind, p.overlap, p.min_views, p.side_angle_deg,
             p.mode) == TABLE[name]
     assert p.primitive.height_m == HEIGHTS.get(name)
+    assert p.viewer.eye_height_m == EYE.get(name, 1.6)
 
 
 @pytest.mark.parametrize("key", ["display", "mode", "gsd_min_mm", "overlap"])
