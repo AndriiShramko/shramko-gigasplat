@@ -25,6 +25,23 @@ An interactive mode in the Gigasplat Blender panel that works like the World Lab
    that everything along the walked path gets the most detail; the walk frames are reused as context anchors and as
    reconstruction input, never thrown away.
 
+## Existing official tool: reuse before building
+
+World Labs publishes a Blender extension, **Atlas 0.1.4** (`https://cdn.atlas.worldlabs.ai/showcase/blender/worldlabs_atlas-0.1.4.zip`,
+SHA-256 `227aa6cce448d9aa86e3037cf1803c74ea5d240b7e690075ca789851564ae4da`, Apache-2.0, Blender 5.3+, about 5,900 lines of
+Python), and a skill `atlas-blender` in `github.com/worldlabsai/skills` (Apache-2.0). It already does the core of this mode:
+
+- `pose`: images to posed cameras with depth; `project.import`: posed frames (also downloaded operations) to cameras with
+  their images and point clouds, offline, no key;
+- `camera.create` (also `fromView=True`, the current viewport), `camera.set` (Blender Z-up or API Y-up matrix);
+- `generate` from named target cameras, using every visible depth-ready camera as context, **context plus targets ≤ 128**
+  (`cameras.py:159`); `chisel`; `splat` imported as a native splat object; job submit, status, import, cancel, resume.
+
+It calls the API with its own key and has no budget, journal or idempotency of ours. The lane decides, after reading its
+code, whether walk mode drives this extension (our panel adds step guidance, budget and journal around its calls) or
+reuses its modules (frame format, conventions, import) inside our own client. Default: reuse its import and camera code,
+send paid calls through our client so D19–D26 hold.
+
 ## Money
 
 Each "Generate" is one paid call, started by his own click (that click is the approval for that step, D26). The panel
@@ -36,7 +53,7 @@ call to the journal with an idempotency key (D19–D25). "Plan the rest" shows i
 The web app (operation surface "NOVA") made 49 `atlasGenerate` steps on the maintainer's account: one target per
 request, HFOV 144° on 47 steps and 113° on 2, 1280×720, coordinate system "rub", 16 to 63 context frames per request,
 each with pose, intrinsics and depth; one `posedImages2Splats` at the end. The design should match these where the API
-allows; the "≤ 11 context frames" limit in our notes is being rechecked.
+allows; our earlier "≤ 11 context frames" was wrong: the official extension allows context plus targets ≤ 128.
 
 ## Status
 
