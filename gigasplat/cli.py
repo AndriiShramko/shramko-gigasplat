@@ -36,6 +36,8 @@ def estimate(
     strategy: Optional[str] = typer.Option(None, help="anchored-batches | long-rollout | chisel-depth | all"),
     field_only: bool = typer.Option(False, "--field-only", help="Detail field only: area, GSD, splats per tier."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+    requests: bool = typer.Option(False, "--requests", help="Also list every request in sending order, with its "
+                                  "targets, context, slots, credits and documented limits."),
 ) -> None:
     """Free estimate: table per level (cameras, requests, slots, chunks, splats, credits, USD)."""
     import json
@@ -51,7 +53,7 @@ def estimate(
         except ValueError as e:
             typer.echo(f"gigasplat estimate: {e}", err=True)
             raise typer.Exit(code=1)
-        typer.echo(json.dumps(est, indent=2, default=str) if as_json else format_estimate(est))
+        typer.echo(json.dumps(est, indent=2, default=str) if as_json else format_estimate(est, requests=requests))
         if est["refused"]:
             raise typer.Exit(code=1)
         return

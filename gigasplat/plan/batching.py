@@ -44,6 +44,7 @@ class Request:
     slots_unverified: bool = False
     return_depth: bool = False
     chunk_id: str | None = None
+    refine: bool | None = None  # posedImages2Splats: refined (True) or draft (False); set by ``price_request``
 
     def to_json(self) -> dict:
         return {k: getattr(self, k) for k in ("id", "task", "level", "targets", "context", "slots", "credits_est",
@@ -137,6 +138,7 @@ def price_request(req: Request, backend: str = "atlas", refine: bool = True) -> 
               refine=refine)
     req.slots, req.slots_unverified = sc.n, sc.unverified
     req.credits_est, req.price_known = q.credits, q.known
+    req.refine = refine if req.task == "posedImages2Splats" else None
     return req
 
 
