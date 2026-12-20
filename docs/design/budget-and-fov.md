@@ -36,8 +36,9 @@ code, a measurement, or a published method. Each claim is marked **documented**,
   ties quality to FOV, and none names 120° as a limit.
   - **Documented.** World Labs' own Blender extension gives a horizontal-FOV slider with a soft range of 10–120° (hard
     1–179°).
-  - **Measured.** Their web app generated 47 of 49 steps today at 144° horizontal (= 120° vertical) and 2 at 113.3°
-    horizontal (= 120° diagonal), all at 1280×720.
+  - **Measured.** One web-app walk today: 1 `images2PosedRGBD`, 64 `atlasGenerate` steps with one target each, and 1
+    refined `posedImages2Splats` of 2,000,000 splats from 64 posed frames. Of the 49 steps whose intrinsics we hold,
+    47 were at 144° horizontal (= 120° vertical) and 2 at 113.3° horizontal (= 120° diagonal), all at 1280×720.
   - **Documented (input photos only).** "Keep one lens and zoom setting across a photo set", "prefer 1×", use 0.5×
     throughout for a tight room, keep straight edges away from the outer frame.
 - **Is wide worse?**
@@ -54,13 +55,14 @@ code, a measurement, or a published method. Each claim is marked **documented**,
 - **Wide vs narrow for detail (prototype).** On flat ground the pixel footprint at a given GSD is the same for any
   FOV. Under our GSD gate (spec §4.3), however, the greedy chose the 40° "narrow and far" cameras for most detail
   views. Wide FOV wins for the zero-hole floor: sky, far background, all directions from a viewer. There the
-  mixed-FOV floor needs 3–5× fewer views than the fixed 60° floor (§4.1).
+  mixed-FOV floor needs 2.4–4.9× fewer views than the fixed 60° floor, and B_min drops by 37–38 % (§4.1).
 - **Budget method.**
   1. Cover every direction a viewer can see at minimum cost first. That cost is B_min, the minimum budget for zero
      holes. Below B_min the planner refuses.
   2. Spend the rest on detail levels in value order (Funkhouser & Séquin 1993), keeping overlap fixed and
      coarsening GSD. Each refined recon run (5,000 credits) is filled before a new one is opened. The shipped
-     ×2-per-tier relaxation spends as little as 41 % of the budget (§4.3).
+     ×2-per-tier relaxation spends as little as 37 % of the budget (drone, 40 k); the fill leaves less than one
+     more run (§4.3).
   3. Default order: the focus keeps its levels longest and the background loses them first (`tiered`); `uniform`
      coarsens everything in proportion.
   4. Draft budget: L0, the floor and coarse levels with draft recon. Final budget: refined recon of the same frames
@@ -99,7 +101,7 @@ The FOV formula is documented: `hfov = 2·atan(width / (2·fx))`, "A 1280-wide c
 | Official Blender extension Atlas 0.1.4 (`panels.py`, Apache-2.0) | `atlas_ui_view_fov`: "Horizontal field of view when generating from free view". Soft range 10–120°, hard range 1–179°. Targets are always 1280×720. | documented (code) |
 | Atlas paper (worldlabs.ai/blog/atlas-paper) | The RICE camera encoding "handles arbitrary cameras". It was tested on "varying aspect ratio, resolution, per-view focal length, barrel distortion, and fisheye lenses". Production training uses 128 views at 1280×720. No quality-vs-FOV numbers. | documented (architecture) |
 | Marble docs (record.md, image-prompt.md, multi-image-prompt.md) | The record tool changes FOV with `[` and `]`, with no values given. Multi-image prompts need one aspect and resolution. | documented, no numbers |
-| World Labs web app, operation metadata surface "NOVA" | 49 `atlasGenerate` steps. 47 at hfov 144.0° (vfov 120.0°, diagonal 148.4°) and 2 at 113.3° (diagonal 120.3°). All 1280×720, `rub`, one target per request, 16–63 context frames each with depth. | **measured** 2026-12-20 |
+| World Labs web app, operation metadata surface "NOVA" | One walk: 1 `images2PosedRGBD`, 64 `atlasGenerate` (one target each, 16–63 context frames each with pose, intrinsics and depth), 1 refined `posedImages2Splats` of 2,000,000 splats from 64 posed frames. Of the 49 steps in our per-step table: 47 at hfov 144.0° (vfov 120.0°, diagonal 148.4°) and 2 at 113.3° (diagonal 120.3°), all 1280×720, `rub`. | **measured** 2026-12-20 |
 | Searches of Atlas docs, Marble docs, skills repo, press | No 120° limit and no statement that wide FOV lowers quality | not found |
 
 Where "120°" comes from: the extension's slider soft maximum is 120° horizontal. The web app's 144° horizontal is
@@ -143,7 +145,9 @@ Where "120°" comes from: the extension's slider soft maximum is 120° horizonta
   (`cameras.py` `validate_generation`). The `atlas-blender` skill says "One `generate` call takes at most 128
   views, context plus targets". atlas-generate.md also says the target capacity depends on context ("with 8 context
   frames, about 1,500") and that oversized requests can exceed the generation budget.
-- **What the web app does (measured).** 16–63 context frames per request.
+- **What the web app does (measured).** 16–63 context frames per request, one target each, 64 requests in one walk.
+  The walk ends in a single refined run: 2,000,000 splats from the 64 posed frames, which matches the documented
+  default "fit at 2,000,000 splats".
 - **What we use.**
   - Context 16: the `atlas-blender` skill says "16 or more for a larger scene".
   - Up to 112 targets, so 128 views per request.
@@ -152,7 +156,10 @@ Where "120°" comes from: the extension's slider soft maximum is 120° horizonta
 - **Price under the unknown-price rule (U2, 40 credits per slot, slots = targets + context, U4).** 45.7 credits per
   view at 16 + 112, against 53.75 at 11 + 32.
 - **U4 is doubtful (inferred).** At 16–63 context frames per single target, the web app's steps would cost 680–2,560
-  credits each under U4. That is implausible for a consumer app, so U4 probably overstates the cost of context.
+  credits each under U4 (mean 1,630 over the 49 steps), about 64 × 1,630 ≈ 104 k credits for one walk before its
+  5,000-credit recon. That is
+  implausible for a consumer app, so U4 probably overstates the cost of context. One priced web walk (credits before
+  and after) would settle it; until then the prototype keeps U2/U4 as the upper bound.
 
 ## 2. General evidence on FOV for reconstruction
 - **Agisoft Metashape 2.0 manual, §2 Equipment.**
@@ -211,8 +218,8 @@ Where "120°" comes from: the extension's slider soft maximum is 120° horizonta
   - Expected splats: `E_l = Σ k·area/G_l²`.
   - Views: `≈ α_l · E_l / (k·W·H)`. α is the views per image-load of the level, measured by the v2 greedy at about
     6–12 (§4.2).
-  - Each refined chunk of 800 k splats costs 5,000. The views that feed it cost about α·0.87·45.7 ≈ 300–500. So
-    detail credits are about 90 % reconstruction. GSD, not the view count, is the lever.
+  - Each refined chunk of 800 k splats costs 5,000. The views that feed it cost about α·0.87·45.7 ≈ 300–500. In the
+    prototype's full plans detail credits are 81–84 % reconstruction (§4.2). GSD, not the view count, is the lever.
 
 ### 3.3 Zero-hole floor and B_min
 - **Universe.** Viewer probes from `view-planning-v2b`:
@@ -279,6 +286,19 @@ Where "120°" comes from: the extension's slider soft maximum is 120° horizonta
      its level's generation credits.
   3. Otherwise it opens a new run, if the budget allows.
   4. Otherwise it is skipped. Later items may still fill runs that are already open.
+- **Relaxed fields (proposed).** On the fixed ladder the last level of a tier can only halve G, so the fill alone
+  cannot stop between rungs. The allocation therefore runs on a short sequence of relaxed requests:
+  1. Multiply the requested G by √2 in policy order (`tiered`: the coarsest tier that still has level work;
+     `uniform`: every sample) until the fast cost model of §3.2 fits the budget. This is the spec §4.5 loop with √2
+     instead of ×2.
+  2. Run the fill on the request, on every field where the focus tier changed, on every 4th field, on the last, and
+     on the field the shipped ×2 rule reaches.
+  3. Keep the result with the best objective. `tiered`: mean shortfall per tier in levels, `log2(achieved /
+     requested)` clipped at 0, compared finest tier first. `uniform`: mean shortfall over all samples.
+
+  Because the ×2 field is one of the candidates, the result is never worse than the shipped rule on the policy's own
+  objective. In the prototype the whole budget part (4 budgets × 2 FOV modes × 3 allocations + splits) takes
+  16–53 s per scene.
 - **Policies are priority orders.** The benefit of a level is the importance the user painted into the detail field:
   a small G means important.
   - **`tiered` (default).** Order by (tier, level), ascending. The focus tier gets every level before the next tier
@@ -287,9 +307,11 @@ Where "120°" comes from: the extension's slider soft maximum is 120° horizonta
     same number of levels: everything is "proportionally" coarser, including the focus.
 - **Why not the shipped ×2 rule (`plan/relax.py`).** One step of it is a whole level for a whole tier, while a run
   is a 5,000-credit step. So it overshoots both ways (§4.3):
-  - On hero-boat at 15 k it buys 4 views for 13 samples (5,800 credits) and leaves the focus at its L0 GSD; the fill
-    order brings the focus from 16.7 to 8.3 mm (60°) or 4.2 mm (mixed).
-  - On drone, which has one tier, it spends 16,620 of 40,000 and 53,020 of 90,000. The fill order spends 99–100 %.
+  - On hero-boat at 15 k it buys 4 views for 13 samples (5,800 credits) and leaves the focus at its L0 GSD of
+    16.7 mm. The fill brings the focus to 8.3 mm (60°) or 4.2 mm (mixed FOV).
+  - On drone, which has one tier, it spends 16,620 of 40,000 (60°) and 14,960 (mixed), and 53,020 of 90,000. The fill
+    spends 88–100 % and reaches 30–46 mm instead of 54 mm at 40 k, and 19 mm instead of 27 mm at 90 k.
+  - On canal-ride at 40 k the ×2 rule reaches 12.4 mm at the focus and the fill 10.0 mm.
 - **Which is standard.** Value-per-cost ordering is the standard: Funkhouser & Séquin for LOD, Shoham & Gersho for bit
   allocation. Uniform scaling is optimal only when every region's benefit per credit is the same.
   - `tiered` is the default because the detail field already encodes importance.
@@ -326,9 +348,18 @@ Where "120°" comes from: the extension's slider soft maximum is 120° horizonta
   - The final pass runs the same allocation under B_f with refined runs, and adds finer items.
   - Every level of the final field is reconstructed refined. `recon.quality: auto` keeps a level draft where a finer
     level refines its whole region.
+- **Unspent draft credits roll over.** `B_f` is the total minus what the draft actually spent. A draft budget that
+  buys only the floor (it is below B_min plus one draft run) therefore loses nothing.
 - **What the split costs.** The draft recon credits: 500 per run of ≤ 32 frames, so drafts need many runs. Nothing
-  generated is thrown away. On hero-boat at 90 k, the split 22.5 k + 67.5 k ends with 78 % of samples at their
-  requested GSD, against 100 % for one refined pass (§4.3).
+  generated is thrown away. In the prototype (§4.4):
+  - at 15 k the split ends where one refined pass does, and at 40 k on hero-boat and canal-ride at the same focus GSD;
+  - at 90 k on hero-boat, 22.5 k + 67.5 k ends with 78–79 % of samples at their requested GSD against 100 % for one
+    pass, because the 12 draft runs (6,000 credits) are what the background's last level needed;
+  - at 90 k on canal-ride the focus ends at 6.7 mm against 6.2 mm.
+- **The final starts from the draft.** Every draft level stays in the world until a refined level replaces it, so the
+  final is never coarser than the draft. On drone at 40 k the prototype's final alone (refined items only) reaches
+  46.1 mm while its draft reached 42.6 mm: a 500-credit draft run is cheaper per frame while levels need few
+  frames. B5 must count kept draft levels as achieved when it allocates the final.
 - **Below its own floor.** A draft budget below B_min is refused like any budget.
 
 ### 3.7 Interfaces (spec)
@@ -353,7 +384,144 @@ Where "120°" comes from: the extension's slider soft maximum is 120° horizonta
 
 ## 4. Prototype results (labelled: estimates from `vp_budget_proto.py`, not the planner)
 
-PROTOTYPE_TABLES
+**Inputs.**
+- The three synthetic scenes `examples/egypt-canal/{hero-boat,canal-ride,drone}.yaml`.
+- Prices as in §3.2: 40 credits per slot (U2), 16 context + ≤ 112 targets per request, refined 5,000 per run of
+  ≤ 800 k splats and ≤ 512 frames, draft 500 per run of ≤ 32 frames.
+- Detail candidates: fixed 60°, or the mixed family {40, 60, 90, 120}. Floor: fixed 60°, or {60, 90, 120, 144}.
+- GSD columns are medians of the achieved GSD over focus-tier and background-tier samples. "At request" is the share of
+  all samples whose achieved GSD is within 0.1 % of the requested G. "Shortfall" is the mean of `log2(achieved /
+  requested)`, clipped at 0, in levels. "R ≥ 2" is the share of samples with bought levels whose best view pair has
+  pair reconstructability R ≥ 2 (the v2 parallax test).
+- View counts per FOV are estimated per level from the full-request plan, so a mix may not add up exactly.
+
+Reproduce (the floor and detail part takes minutes; `--from-json` redoes only the budget part, 16–53 s per scene):
+```
+python -X utf8 scripts/proto/vp_budget_proto.py examples/egypt-canal/hero-boat.yaml --out work/vpb/hero-boat.json
+python -X utf8 scripts/proto/vp_budget_proto.py examples/egypt-canal/hero-boat.yaml \
+  --from-json work/vpb/hero-boat.json --out work/vpb/hero-boat.json
+```
+
+### 4.1 Zero-hole floor and B_min
+| Scene | Viewer probes | L0-only hole share (sky, surface) | Fixed 60° floor: views, B_min | Mixed floor: views (FOV mix), B_min | Holes after |
+|---|---|---|---|---|---|
+| hero-boat | 9 (input + ring of 8) | 49.2 % (92.2 %, 9.0 %) | 35, 4,180 | 8 (60°:1, 120°:2, 144°:5), 2,600 | 0 % / 0 % |
+| canal-ride | 22 (input + 21 zone) | 80.8 % (93.2 %, 70.8 %) | 86, 6,720 | 36 (60°:9, 120°:4, 144°:23), 4,220 | 0 % / 0 % |
+| drone | 64 (input + 63 volume) | 89.0 % (88.3 %, 91.5 %) | 34, 4,140 | 7 (144°:7), 2,560 | 0 % / 0 % |
+
+- L0 alone leaves half to nine tenths of what a viewer can see without any view; most of it is sky.
+- The wide family covers the same directions with 2.4–4.9× fewer views, and B_min drops by 37–38 %. The cover picks
+  144° for most floor views.
+- canal-ride at 5 k with the fixed 60° floor is **refused** (B_min 6,720). With the mixed floor it gets a "floor only"
+  warning, like hero-boat and drone at 5 k.
+
+### 4.2 Detail at the full request: fixed 60° against the mixed family
+| Scene | Fixed 60°: views, credits | Mixed: views, credits | Mixed detail FOV share (40° / 60° / 90° / 120°) | R ≥ 2 fixed / mixed |
+|---|---|---|---|---|
+| hero-boat | 283, 88,700 | 275, 86,800 | 83 % / 14 % / 1.5 % / 2 % | 0.906 / 0.925 |
+| canal-ride | 1,868, 552,960 | 1,707, 544,020 | 86 % / 13 % / 1 % / <1 % | 0.945 / 0.943 |
+| drone | 862, 219,380 | 794, 215,080 | 85 % / 13 % / 1 % / 1 % | 0.942 / 0.943 |
+
+hero-boat per level (median camera range by hfov in the mixed plan):
+
+| Level | Samples | Fixed views | Mixed views (40° / 60° / 90° / 120°) | Median range m, 40° / 60° / 90° / 120° |
+|---|---|---|---|---|
+| L1 | 52,117 | 130 | 123 (108 / 14 / 1 / 0) | 91.8 / 71.7 / 46.2 / – |
+| L2 | 26,458 | 94 | 92 (77 / 15 / 0 / 0) | 88.8 / 51.8 / – / – |
+| L3 | 417 | 53 | 55 (40 / 7 / 3 / 5) | 9.5 / 5.9 / 2.4 / 1.5 |
+| L4 | 13 | 4 | 4 (3 / 1 / 0 / 0) | 4.7 / 3.0 / – / – |
+
+- Under the GSD gate the greedy takes 40° "narrow and far" for 83–86 % of detail views. Wide-and-close (90–120°)
+  appears mostly at the finest levels, a few metres from the surface (hero-boat L3: 2.4 m at 90°, 1.5 m at 120°).
+- Mixing saves 3–9 % of detail views but only 1.6–2.1 % of the full cost, because 81–84 % of detail credits are
+  reconstruction runs. The FOV choice matters most for the floor.
+- Overlap is the same in both modes (R ≥ 2 on 0.91–0.95 of samples).
+
+### 4.3 Budgets: shipped ×2 rule against the proposed fill
+hero-boat (focus 127 samples asked 3.46 mm, L0 16.68 mm; background 37,591 samples asked 50 mm, L0 112 mm):
+
+| Budget | FOV | Allocation | Credits | Detail views (FOV mix) | Runs | GSD focus / bg mm | At request | Shortfall mean / focus | R ≥ 2 |
+|---|---|---|---|---|---|---|---|---|---|
+| 5 k | fixed | any | 4,180 | 0 (warn: floor only) | 0 | 16.68 / 112 | 0.053 | 1.016 / 2.46 | – |
+| 5 k | mixed | any | 2,600 | 0 (warn: floor only) | 0 | 16.68 / 112 | 0.053 | 1.016 / 2.46 | – |
+| 15 k | fixed | ×2 (spec §4.5) | 9,980 | 4 (60°) | 1 | 16.68 / 112 | 0.053 | 1.016 / 2.445 | 0.91 |
+| 15 k | fixed | tiered fill | 10,860 | 26 (60°) | 1 | 8.34 / 112 | 0.053 | 0.987 / 1.46 | 0.91 |
+| 15 k | fixed | uniform fill | 10,860 | 26 (60°) | 1 | 8.34 / 85 | 0.053 | 0.809 / 1.46 | 0.91 |
+| 15 k | mixed | ×2 | 14,200 | 8 (40°:7, 60°:1) | 2 | 13.48 / 112 | 0.053 | 1.015 / 1.979 | 0.93 |
+| 15 k | mixed | tiered fill | 15,000 | 28 (40°:24, 60°:4) | 2 | **4.17** / 112 | 0.053 | 0.996 / 0.481 | 0.93 |
+| 15 k | mixed | uniform fill | 15,000 | 28 (40°:24, 60°:3) | 2 | 6.63 / 85 | 0.053 | 0.809 / 0.939 | 0.93 |
+| 40 k | fixed | ×2 | 29,180 | 61 (60°) | 4 | 3.46 / 112 | 0.055 | 0.996 / 0 | 0.91 |
+| 40 k | fixed | tiered fill | 36,020 | 107 (60°) | 5 | 3.46 / 112 | 0.064 | 0.972 / 0 | 0.91 |
+| 40 k | fixed | uniform fill | 39,980 | 97 (60°) | 6 | 3.46 / 71 | 0.055 | 0.526 / 0.118 | 0.91 |
+| 40 k | mixed | ×2 | 27,600 | 61 (40°:48, 60°:9, 90°:2, 120°:3) | 4 | 3.46 / 112 | 0.055 | 0.996 / 0 | 0.93 |
+| 40 k | mixed | tiered fill | 39,880 | 118 (40°:96, 60°:17, 90°:2, 120°:3) | 6 | 3.46 / 112 | 0.076 | 0.967 / 0 | 0.92 |
+| 40 k | mixed | uniform fill | 39,200 | 117 (40°:99, 60°:15, 90°:1, 120°:1) | 6 | 4.89 / 71 | 0.053 | 0.463 / 0.5 | 0.93 |
+| 90 k | fixed | any | 88,700 | 283 (60°) | 14 | 3.46 / 50 | 1.0 | 0 / 0 | 0.91 |
+| 90 k | mixed | any | 86,800 | 275 (40°:229, 60°:37, 90°:4, 120°:5) | 14 | 3.46 / 50 | 1.0 | 0 / 0 | 0.93 |
+
+canal-ride (focus asked 3.12 mm, L0 60.7 mm; the background is already at its request at L0) and drone (one tier,
+asked 13.5 mm, L0 85.2 mm). Each cell: credits, focus GSD mm, mean shortfall in levels.
+
+| Scene | Budget | FOV | ×2 (spec §4.5) | Tiered fill | Uniform fill |
+|---|---|---|---|---|---|
+| canal-ride | 5 k | fixed / mixed | refused (B_min 6,720) / warn 4,220 | – | – |
+| canal-ride | 15 k | fixed | 12,520, 60.7, 1.39 | 13,200, 30.3, 1.34 | 13,200, 30.3, 1.12 |
+| canal-ride | 15 k | mixed | 10,020, 60.7, 1.39 | 10,620, 30.3, 1.34 | 10,620, 30.3, 1.12 |
+| canal-ride | 40 k | fixed | 31,200, 12.4, 1.28 | 37,200, 10.0, 1.27 | 38,400, 9.8, 0.88 |
+| canal-ride | 40 k | mixed | 28,500, 12.4, 1.28 | 39,620, 9.9, 1.26 | 39,980, 11.7, 0.84 |
+| canal-ride | 90 k | fixed | 73,200, 6.2, 1.22 | 89,600, 6.2, 1.22 | 90,000, 6.3, 0.65 |
+| canal-ride | 90 k | mixed | 69,940, 6.2, 1.22 | 86,260, 6.2, 1.22 | 87,860, 6.3, 0.64 |
+| drone | 5 k | fixed / mixed | warn 4,140 / warn 2,560 | – | – |
+| drone | 15 k | fixed | 9,940, 85.2, 2.17 | 10,660, 51.9, 1.86 | 10,780, 51.2, 1.70 |
+| drone | 15 k | mixed | 14,960, 54.0, 1.66 | 14,960, 54.0, 1.66 | 15,000, 45.1, 1.62 |
+| drone | 40 k | fixed | 16,620, 54.0, 1.66 | 35,340, 46.1, 1.39 | 36,180, 28.7, 1.05 |
+| drone | 40 k | mixed | 14,960, 54.0, 1.66 | 39,360, 30.1, 1.23 | 40,000, 27.7, 0.91 |
+| drone | 90 k | fixed | 53,020, 27.0, 0.91 | 89,780, 19.1, 0.57 | 89,980, 19.7, 0.47 |
+| drone | 90 k | mixed | 50,880, 27.0, 0.91 | 87,120, 19.1, 0.57 | 89,080, 19.4, 0.44 |
+
+Full request for comparison: canal-ride 552,960 / 544,020 (92 runs), drone 219,380 / 215,080 (35 runs).
+
+- The ×2 rule leaves up to 63 % of the budget unspent (drone 40 k mixed: 14,960 of 40,000). The fill spends 71–100 %;
+  what it leaves is always less than one more run (5,000 credits plus its views).
+- The fill is never worse than the ×2 rule on its own objective, and better in 15 of the 18 cells where there is a
+  choice. On hero-boat at 15 k mixed it brings the focus from 13.5 to 4.2 mm for 800 more credits.
+- `tiered` holds the focus longest: at 40 k on hero-boat it is at its request in both modes while the background
+  stays at L0. `uniform` trades focus for background: focus 4.9 mm, background 71 mm.
+- On one-tier drone, `uniform` gives the lower mean shortfall at every budget; `tiered` only matters where the detail
+  field has tiers.
+- Overlap does not degrade with the budget: R ≥ 2 stays at 0.91–0.97 in every row.
+
+### 4.4 Draft and final budgets
+Tiered fill. The draft budget is max(25 % of the total, B_min); unspent draft credits roll over to the final.
+
+| Scene | Total | FOV | Draft: spent, runs, focus mm | Final: budget, spent, runs, new / reused views, focus mm, at request | Total spent | One refined pass: focus mm, at request |
+|---|---|---|---|---|---|---|
+| hero-boat | 15 k | fixed | 4,180 (floor only), 0, 16.68 | 10,820, 6,680, 1, 26 / 0, 8.34, 0.053 | 10,860 | 8.34, 0.053 |
+| hero-boat | 15 k | mixed | 2,600 (floor only), 0, 16.68 | 12,400, 12,400, 2, 28 / 0, 4.17, 0.053 | 15,000 | 4.17, 0.053 |
+| hero-boat | 40 k | fixed | 10,000, 3, 3.46 | 30,000, 29,440, 5, 47 / 60, 3.46, 0.064 | 39,440 | 3.46, 0.064 |
+| hero-boat | 40 k | mixed | 10,000, 4, 3.46 | 30,000, 28,320, 5, 35 / 70, 3.46, 0.064 | 38,320 | 3.46, 0.076 |
+| hero-boat | 90 k | fixed | 22,500, 12, 3.46 | 67,500, 67,480, 13, 30 / 244, 3.46 (bg 50), 0.777 | 89,980 | 3.46 (bg 50), 1.0 |
+| hero-boat | 90 k | mixed | 22,000, 12, 3.46 | 68,000, 67,440, 13, 29 / 239, 3.46 (bg 50), 0.793 | 89,440 | 3.46 (bg 50), 1.0 |
+| canal-ride | 40 k | fixed | 10,000, 2, 25.3 | 30,000, 29,640, 5, 68 / 21, 10.0 | 39,640 | 10.0 |
+| canal-ride | 40 k | mixed | 9,780, 4, 15.2 | 30,220, 28,960, 5, 51 / 31, 10.0 | 38,740 | 9.9 |
+| canal-ride | 90 k | fixed | 22,340, 11, 6.8 | 67,660, 67,560, 13, 32 / 188, 6.7 | 89,900 | 6.2 |
+| canal-ride | 90 k | mixed | 22,500, 14, 6.7 | 67,500, 65,000, 13, 0 / 202, 6.7 | 87,500 | 6.2 |
+| drone | 40 k | fixed | 9,860, 4, 42.6 | 30,140, 28,560, 5, 57 / 66, 46.1 | 38,420 | 46.1 |
+| drone | 40 k | mixed | 9,980, 5, 41.1 | 30,020, 28,080, 5, 45 / 70, 46.1 | 38,060 | 30.1 |
+| drone | 90 k | fixed | 22,040, 11, 23.1 | 67,960, 67,800, 13, 54 / 246, 19.1 | 89,840 | 19.1 |
+| drone | 90 k | mixed | 22,480, 14, 19.1 | 67,520, 65,800, 13, 4 / 270, 19.1 | 88,280 | 19.1 |
+
+At 15 k on canal-ride and drone the draft budget buys only the floor, and the split ends where one pass does (canal
+30.3 mm; drone 51.9 mm fixed, 54.0 mm mixed).
+
+- The draft is a full world without holes at coarse detail; the final reuses its frames (21–270 reused views at
+  40–90 k).
+- The split costs the draft recon credits. It costs nothing at 15 k, almost nothing at the focus at 40 k on
+  hero-boat and canal-ride, and the background's last level on hero-boat at 90 k (78–79 % at request against 100 %).
+- **Draft levels can be finer than the final's refined ones** (drone 40 k: draft 42.6 mm, final 46.1 mm; mixed: one
+  pass 30.1 mm, split 46.1 mm). A 500-credit draft run of 32 frames is cheaper per frame than a refined run while
+  levels need few frames. The prototype counts only the final's refined items; the product keeps every draft level the
+  final does not replace (`recon.quality: auto`, §3.6), so the final is never coarser than the draft.
 
 ## 5. Tests that prove it
 Fixtures: the three synthetic scenes, `examples/box_room.py`, `examples/tilted_plane.py`, and a new open-ground
@@ -378,6 +546,7 @@ fixture with sky. New files: `tests/test_floor.py`, `tests/test_budget.py`, `tes
    - For budgets 5k / 15k / 40k / 90k the planned total is ≤ the budget.
    - Unspent credits are smaller than the cheapest item still unbought (with its run if it needs one). The ×2 rule
      fails this on drone at 40 k (23,380 left).
+   - On the policy's objective the result is never worse than the shipped ×2 rule on the same budget.
    - The mean number of levels short of the request never grows as the budget grows.
    - `tiered`: no item of a coarser tier is bought while an item of a finer tier that would fit is skipped.
    - `uniform`: the levels short of the request differ by at most one between any two samples.
@@ -388,7 +557,7 @@ fixture with sky. New files: `tests/test_floor.py`, `tests/test_budget.py`, `tes
 6. **Draft and final.**
    - Draft total + final total ≤ B_d + B_f.
    - No frame is generated twice when its level target is unchanged (journal keys).
-   - Final GSD ≤ draft GSD for every sample.
+   - Final GSD ≤ draft GSD for every sample, counting the draft levels the final keeps (§3.6).
    - The final plan contains every draft frame.
 7. **Request size and depth path** (`test_batching.py`).
    - No request exceeds 128 views.
@@ -451,6 +620,11 @@ fixture with sky. New files: `tests/test_floor.py`, `tests/test_budget.py`, `tes
   credits here are "≥" upper bounds.
 - **Draft vs refined recon quality is unknown (E2).** A draft preview may look worse than the final for reasons other
   than detail.
+- **Run size drives the budget.** Runs are 81–84 % of detail credits, and the spec caps a run at 800 k splats
+  (0.8 · roi_share 0.5 · 2 M). The web app fitted one refined run of 2 M splats from 64 frames for a whole world
+  (measured). If our chunks can hold 2.5× more, a level's recon credits drop up to 2.5× while a level costs 4× the
+  one before, so a budget buys up to about 0.66 level finer (inferred). E2 should measure quality against splats per
+  run before B4 fixes the cap.
 - **Sky as splats.** Escaping directions get views, but how far content is reconstructed (splats at finite depth or a
   background model) belongs to v2b and the merge step. Sky views are cheap; sky floaters are the risk.
 - **The prototype's floor has limits.**
