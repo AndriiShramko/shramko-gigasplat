@@ -188,7 +188,7 @@ class AtlasClient:
 
     def upload(self, asset: LocalAsset) -> str:
         """create → createUploadUrl → PUT bytes (no key) → completeUpload; cached per profile by sha256."""
-        cached = self.asset_cache.get(self.profile, asset.sha256) if self.asset_cache else None
+        cached = self.asset_cache.get(self.profile, asset.sha256, backend=self.backend) if self.asset_cache else None
         if cached:
             self.asset_hashes[cached] = asset.sha256
             return cached
@@ -210,7 +210,7 @@ class AtlasClient:
         if done.state != "READY":
             raise AtlasError(f"asset {created.id} is {done.state} after completeUpload")
         if self.asset_cache:
-            self.asset_cache.put(self.profile, asset.sha256, created.id, asset.content_type)
+            self.asset_cache.put(self.profile, asset.sha256, created.id, asset.content_type, backend=self.backend)
         self.asset_hashes[created.id] = asset.sha256
         return created.id
 

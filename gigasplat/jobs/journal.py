@@ -44,8 +44,12 @@ def canonical(body: Any, asset_hashes: dict[str, str] | None = None) -> str:
                       ensure_ascii=False)
 
 
-def idem_key(task: str, body: Any, asset_hashes: dict[str, str] | None = None) -> str:
-    return hashlib.sha256((task + "\n" + canonical(body, asset_hashes)).encode("utf-8")).hexdigest()
+def idem_key(task: str, body: Any, asset_hashes: dict[str, str] | None = None, *, backend: str,
+             profile: str | None) -> str:
+    """``sha256(backend + "\\n" + profile + "\\n" + task + "\\n" + canonical(body))``: the backend id and the profile
+    name (never the key) are part of every key, so mock work can never satisfy a paid run (review B1)."""
+    head = f"{backend}\n{profile or ''}\n{task}\n"
+    return hashlib.sha256((head + canonical(body, asset_hashes)).encode("utf-8")).hexdigest()
 
 
 def retry_key(key: str, attempt: int) -> str:
@@ -154,7 +158,7 @@ class TaskRequest:
 
     @property
     def key(self) -> str:
-        return idem_key(self.task, self.body, self.asset_hashes)
+        return idem_key(self.task, self.body, self.asset_hashes, backend=self.backend, profile=self.profile)
 
     def line_fields(self, key: str) -> dict:
         return dict(project=self.project, scene=self.scene, level=self.level, request_id=self.request_id,

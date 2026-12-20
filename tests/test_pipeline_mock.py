@@ -105,7 +105,7 @@ def test_one_l0_per_input_image(runs, tmp_path):
     for name in ("hero-boat", "canal-ride", "drone"):
         scene = hero(name, file=HERO.parent / f"{name}.yaml")
         prep = plan_pipeline.prepare(scene, splats)
-        keys.add(l0_key(scene, prep, splats)[0])
+        keys.add(l0_key(scene, prep, splats, "mock", "mock")[0])
         rigs.add(prep.l0.canonical())
     assert len(rigs) == 1 and keys == {runs["a"].state["l0_hash"]}
     mock = new_mock(splats)

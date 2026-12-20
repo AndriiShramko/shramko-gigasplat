@@ -50,7 +50,7 @@ Merge stats, UNVERIFIED used, Licence.
 
 ## 2. Pipeline on Atlas (Appendix C has every body)
 
-**L0, a project artifact** (D21) [F4, A14, F5]. `l0_hash = sha256(input bytes + canonical L0 plan)[:16]`; scenes of one
+**L0, a project artifact** (D21) [F4, A14, F5]. `l0_hash = sha256(input bytes + canonical L0 plan + backend + profile)[:16]`; scenes of one
 project with the same input reuse it; journal keys make a second payment impossible.
 1. Upload the input; `tasks:images2PosedRGBD` with `targetResolution: [1280, 720]` (so intrinsics match the image) →
    input camera, linear depth, `centroidWorld`.
@@ -260,7 +260,8 @@ YAML `backend: atlas` is a validation error; MCP `run` refuses `atlas` [B1, F1, 
   context); atlasGenerate `targets + context` (U4); images2PosedRGBD and compose = frames. `spent_*` sums `credits_est`
   of lines in submitting, submitted, succeeded and failed.
 - **Journal** [A13, C11, F6, F9]: `work/<project>/journal.jsonl`, append + flush + fsync per line.
-  `idem_key = sha256(task + "\n" + canonical(body))` hex (64 chars), canonical = `json.dumps(sort_keys=True,
+  `idem_key = sha256(backend + "\n" + profile + "\n" + task + "\n" + canonical(body))` hex (64 chars; backend
+  and profile name since S10, review B1: mock work never satisfies a paid run), canonical = `json.dumps(sort_keys=True,
   separators=(",", ":"), ensure_ascii=False)` after replacing every `assetId` value with `sha256:<file hash>`. States:
   planned → **submitting (fsynced before the POST)** → submitted (op_id, fsynced after 201) → succeeded | failed;
   refused. Header `Idempotency-Key: <idem_key>`. Resume, by the last state per key: succeeded → reuse outputs;

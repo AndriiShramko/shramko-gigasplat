@@ -69,19 +69,34 @@ def scene_hash(scene, strategy: str) -> str:
 
 
 def l0_hash(input_bytes: bytes, plan_canonical: str, prompt: str, quality: str, metres_per_unit: float,
-            extent_m: float) -> str:
+            extent_m: float, backend: str, profile: str | None) -> str:
     h = hashlib.sha256(input_bytes)
     h.update(("\n" + canonical({"plan": plan_canonical, "prompt": prompt, "quality": quality,
-                                "metres_per_unit": metres_per_unit, "extent_m": extent_m})).encode())
+                                "metres_per_unit": metres_per_unit, "extent_m": extent_m, "backend": backend,
+                                "profile": profile or ""})).encode())
     return h.hexdigest()[:16]
 
 
-def l0_key(scene, prep, splats) -> tuple[str, bytes]:
+def l0_key(scene, prep, splats, backend: str, profile: str | None) -> tuple[str, bytes]:
     """(l0_hash, input bytes) of a scene with an L0 rig: input image, prompt, l0.quality, scale hint and L0 extent
-    (the rig is planned on the extent's voxel, never on the finest GSD or the level count: lead, S7b)."""
+    (the rig is planned on the extent's voxel, never on the finest GSD or the level count: lead, S7b), backend id and
+    profile name (review B1: a mock L0 never feeds a paid run)."""
     img = input_bytes(scene, prep, splats)
     return l0_hash(img, prep.l0.canonical(), scene.prompt, scene.l0.quality, prep.params.factor,
-                   prep.l0_extent_m), img
+                   prep.l0_extent_m, backend, profile), img
+
+
+def check_artifact_backend(path, backend: str) -> None:
+    """A paid run refuses an input made by another backend: a ``manifest.json`` beside the file or one folder up
+    (``master/tiles/x.ply`` → ``master/manifest.json``) must name ``backend`` (review B1)."""
+    if backend != "atlas":
+        return
+    p = Path(path).resolve()
+    for d in (p.parent, p.parent.parent):
+        m = read_json(d / "manifest.json")
+        if m is not None and m.get("backend") != backend:
+            raise RunError(f"{path}: its manifest ({d / 'manifest.json'}) names backend {m.get('backend')!r}; "
+                           f"a {backend} run refuses another backend's output")
 
 
 def read_json(path) -> dict | None:
@@ -167,7 +182,8 @@ def cache_frames(session, frames) -> None:
             sha = session.client.asset_hashes.get(aid) if aid else None
             if sha and p is not None:
                 cache.put(session.client.profile, sha, aid, CONTENT_TYPES.get(Path(p).suffix.lower(),
-                                                                              "application/octet-stream"))
+                                                                              "application/octet-stream"),
+                          backend=session.client.backend)
 
 
 # ---------------------------------------------------------------- plan files
@@ -247,11 +263,15 @@ def run_l0(session, scene, prep, splats, l0reqs, project_dir: Path, log) -> tupl
     from gigasplat.geometry.spz import read_spz
     from gigasplat.plan.batching import INPUT_FRAME
 
-    h, img = l0_key(scene, prep, splats)
+    backend, profile = session.client.backend, session.client.profile
+    h, img = l0_key(scene, prep, splats, backend, profile)
     d = project_dir / "L0" / h
     session.work = d
     cams = {INPUT_FRAME: prep.l0.input_camera} | dict(prep.l0.cameras)
     st = read_json(d / "state.json")
+    if st and (st.get("backend"), st.get("profile")) != (backend, profile):
+        raise RunError(f"{d}: L0 made by backend {st.get('backend')!r} profile {st.get('profile')!r}; a {backend} run "
+                       f"with profile {profile!r} refuses it")
     if st and st.get("state") == "done":
         load_frames(d / "frames.json", session)
         session.prompt = st["prompt"]
@@ -260,7 +280,7 @@ def run_l0(session, scene, prep, splats, l0reqs, project_dir: Path, log) -> tupl
         return h, d / "l0.ply", cams
     d.mkdir(parents=True, exist_ok=True)
     (d / "input.png").write_bytes(img)
-    write_json(d / "state.json", {"state": "running", "l0_hash": h})
+    write_json(d / "state.json", {"state": "running", "l0_hash": h, "backend": backend, "profile": profile})
     inp = session.pose_input(d / "input.png")
     cams[INPUT_FRAME] = inp.camera
     session.compose(inp.image_asset, scene.prompt)
@@ -277,7 +297,8 @@ def run_l0(session, scene, prep, splats, l0reqs, project_dir: Path, log) -> tupl
     frames = [session.frames.get(i) for i in session.frames.ids()]
     save_frames(d / "frames.json", frames)
     write_json(d / "cameras.json", [camera_json(c) for c in cams.values()])
-    write_json(d / "state.json", {"state": "done", "l0_hash": h, "prompt": session.prompt, "frames": len(frames)})
+    write_json(d / "state.json", {"state": "done", "l0_hash": h, "backend": backend, "profile": profile,
+                                  "prompt": session.prompt, "frames": len(frames)})
     log(f"L0 {h}: {len(frames)} frames, l0.ply")
     return h, d / "l0.ply", cams
 
@@ -371,6 +392,7 @@ def run_scene(scene, *, work=Path("work"), backend: str | None = None, profile: 
             state["l0_hash"] = h
         else:
             l0_path = Path(scene.l0.ply if scene.l0.source == "ply" else scene.inputs.scan)
+            check_artifact_backend(l0_path, backend)
             state["l0_hash"] = ""
             cams = {}
         write_json(wd / "state.json", state)

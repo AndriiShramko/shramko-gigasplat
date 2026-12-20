@@ -129,16 +129,8 @@ def test_r1b_retry_failed_does_not_repay_recon_in_flight(tmp_path):
 
 # ---------------------------------------------------------------- R2: a mock L0 feeds a paid run
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="R2: an atlas run reuses the L0 a mock run left in the same project (l0_hash and journal "
-                          "keys ignore backend and profile)")
-def test_r2_atlas_run_does_not_reuse_mock_l0(tmp_path, monkeypatch):
-    splats = reduced_canal(40.0, 2.0)
-    a = run_scene(hero("scene-a"), work=tmp_path, mock=new_mock(splats), splats=splats, until="L0")
-    if a.stopped or a.state["backend"] != "mock":
-        pytest.fail("precondition: mock run of scene-a finishes L0")
-    paid = new_mock(splats)  # stands in for api.atlas.worldlabs.ai
-
+def _paid_client(monkeypatch, paid):
+    """``make_client`` of an atlas run, with the mock standing in for api.atlas.worldlabs.ai."""
     def make_client(backend, profile, scene, project_dir, mock=None, splats=None):
         if backend != "atlas":
             pytest.fail("precondition: atlas backend")
@@ -147,9 +139,32 @@ def test_r2_atlas_run_does_not_reuse_mock_l0(tmp_path, monkeypatch):
         return client, None, profile, "paid"
 
     monkeypatch.setattr(pipeline, "make_client", make_client)
+
+
+def test_r2_atlas_run_does_not_reuse_mock_l0(tmp_path, monkeypatch):
+    splats = reduced_canal(40.0, 2.0)
+    a = run_scene(hero("scene-a"), work=tmp_path, mock=new_mock(splats), splats=splats, until="L0")
+    if a.stopped or a.state["backend"] != "mock":
+        pytest.fail("precondition: mock run of scene-a finishes L0")
+    paid = new_mock(splats)
+    _paid_client(monkeypatch, paid)
     run_scene(hero("scene-b"), work=tmp_path, backend="atlas", profile="main", budget=1e6, splats=splats, until="L0")
     # a paid run must build (and pay for) its own L0, not build paid levels on mock output
     assert paid.posts_by_task["images2PosedRGBD"] == 1
+
+
+def test_r2_atlas_run_refuses_a_mock_master_as_input(tmp_path, monkeypatch):
+    splats = reduced_canal(40.0, 2.0)
+    a = run_scene(hero("scene-a"), work=tmp_path, mock=new_mock(splats), splats=splats, until="L0")
+    tiles = sorted((a.workdir / "master" / "tiles").glob("*.ply"))
+    if a.stopped or not tiles:
+        pytest.fail("precondition: mock run of scene-a writes master tiles")
+    paid = new_mock(splats)
+    _paid_client(monkeypatch, paid)
+    scene = hero("scene-c").model_copy(update={"l0": hero().l0.model_copy(update={"source": "ply", "ply": tiles[0]})})
+    with pytest.raises(pipeline.RunError, match="names backend 'mock'"):
+        run_scene(scene, work=tmp_path, backend="atlas", profile="main", budget=1e6, splats=splats, until="L1")
+    assert sum(paid.posts_by_task.values()) == 0
 
 
 # ---------------------------------------------------------------- R3: refused hides a possibly paid POST

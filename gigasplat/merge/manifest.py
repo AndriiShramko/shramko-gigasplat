@@ -25,7 +25,7 @@ SCHEMA = {
     "type": "object",
     "additionalProperties": False,
     "required": ["schema_version", "scene", "project", "frame", "transform", "units", "metres_per_unit",
-                 "scale_unverified", "tiles", "licence"],
+                 "scale_unverified", "tiles", "licence", "backend"],
     "properties": {
         "schema_version": {"const": SCHEMA_VERSION},
         "scene": {"type": "string", "minLength": 1},
@@ -48,6 +48,7 @@ SCHEMA = {
                 "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}}},
         "licence": {"type": "object", "additionalProperties": False, "required": ["code", "outputs"],
                     "properties": {"code": {"const": CODE_LICENCE}, "outputs": {"type": "string", "minLength": 1}}},
+        "backend": {"enum": ["mock", "local", "atlas"]},
     },
 }
 
@@ -79,6 +80,7 @@ def build_manifest(scene, tiles, backend: str, access_tier: str | None = None, f
                    "bbox_max": t.bbox_max, "count": t.kept, "sh_degree": t.sh_degree, "sha256": t.sha256}
                   for t in tiles if t.file],
         "licence": {"code": CODE_LICENCE, "outputs": output_licence(backend, access_tier)},
+        "backend": backend,  # a paid run refuses an input whose manifest names another backend (review B1)
     }
 
 
