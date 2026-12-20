@@ -78,6 +78,7 @@ def _session(mock, scene, work, retry_failed):
                    render_downscale=DOWNSCALE, retry_failed=retry_failed)
 
 
+@pytest.mark.slow  # whole mock runs: in the -m slow run (default suite <= 45 s); unit check below runs by default
 def test_r1a_retry_failed_does_not_repay_succeeded_l0_batch(tmp_path, capsys):
     scene, splats = hero(), reduced_canal(40.0, 2.0)
     prep, l0reqs = _l0_two_batches(scene, splats)
@@ -100,6 +101,7 @@ def test_r1a_retry_failed_does_not_repay_succeeded_l0_batch(tmp_path, capsys):
     assert "L0-G0001: frozen: body changed, not resent" in capsys.readouterr().err
 
 
+@pytest.mark.slow  # whole mock runs: in the -m slow run (default suite <= 45 s); unit check below runs by default
 def test_r1b_retry_failed_does_not_repay_recon_in_flight(tmp_path):
     scene, splats = hero(), reduced_canal(40.0, 2.0)
     prep, l0reqs = _l0_two_batches(scene, splats)
@@ -177,6 +179,7 @@ def test_r2_atlas_run_does_not_reuse_mock_l0(tmp_path, monkeypatch):
     assert paid.posts_by_task["images2PosedRGBD"] == 1
 
 
+@pytest.mark.slow  # whole mock runs: in the -m slow run (default suite <= 45 s); unit check below runs by default
 def test_r2_atlas_run_refuses_a_mock_master_as_input(tmp_path, monkeypatch):
     splats = reduced_canal(40.0, 2.0)
     a = run_scene(hero("scene-a"), work=tmp_path, mock=new_mock(splats), splats=splats, until="L0")
@@ -194,6 +197,7 @@ def test_r2_atlas_run_refuses_a_mock_master_as_input(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- M3: unknown prices are bounds, not prices
 
+@pytest.mark.slow  # whole mock runs: in the -m slow run (default suite <= 45 s); unit check below runs by default
 def test_m3_atlas_run_with_unknown_prices_needs_explicit_acceptance(tmp_path, monkeypatch):
     splats = reduced_canal(40.0, 2.0)
     paid = new_mock(splats)
@@ -243,6 +247,7 @@ def test_m3_4xx_on_a_repost_needs_check_and_is_never_resent(tmp_path):
     assert line["state"] == "needs_check" and posts == [req.key]  # never resent, not even with --retry-failed
 
 
+@pytest.mark.slow  # whole mock runs: in the -m slow run (default suite <= 45 s); unit check below runs by default
 def test_m1_resume_polls_submitted_operations_before_any_budget_check(tmp_path, monkeypatch):
     """Scene A dies while its first L1 request is in flight (journal: submitted); scene B of the same project is then
     refused by the budget at its first POST. The run must have polled A's operation first."""
@@ -321,6 +326,7 @@ def test_m6_client_errors_are_scrubbed_of_the_key_and_its_format():
 
 # ---------------------------------------------------------------- m4: one lock file per project
 
+@pytest.mark.slow  # whole mock runs: in the -m slow run (default suite <= 45 s); unit check below runs by default
 def test_m4_one_process_per_project_and_stale_locks_are_taken_over(tmp_path):
     import json
     import platform
@@ -381,6 +387,7 @@ def test_r5_module_fixtures_run_inside_the_guards(module_env):
 
 # ---------------------------------------------------------------- R6: the budget is granted again on every run
 
+@pytest.mark.slow  # whole mock runs: in the -m slow run (default suite <= 45 s); unit check below runs by default
 def test_r6_rerun_with_same_budget_does_not_spend_more_than_it(tmp_path):
     splats, budget = reduced_canal(40.0, 2.0), 1200.0
     mock = new_mock(splats)

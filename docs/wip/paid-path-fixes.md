@@ -17,7 +17,9 @@ Each fix removes its xfail mark (or adds a test where the review had none) and h
 - [x] m4 one lock file per project (new test: live pid refused, dead pid taken over; NEG OK)
 - [x] m5 expired operation: `expired`, charge unknown, run stops (new test, step wait and resume poll; NEG OK)
 - [x] m6 client error text scrubbed of the key (new test: 400 and 5xx echoes; NEG OK)
-- [ ] whole suite (default and `-m slow`), STATUS.md line, push
+- [ ] whole suite (default and `-m slow`), STATUS.md line, push. First default run: 348 passed, 2 skipped in 53.2 s
+  (> 45 s: the review's whole-run tests cost ~17 s), so the 7 tests that run whole mock scenes are `slow` and
+  `tests/review/test_paid_path_units.py` checks B1, M1, M2, M3, m4 at unit level by default (NEG OK vs 5258835).
 
 ## Choices
 
