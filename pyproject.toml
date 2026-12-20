@@ -43,4 +43,5 @@ addopts = "-p no:cacheprovider -m \"not slow\""
 markers = [
     "live: talks to the real Atlas API; runs only with GIGASPLAT_LIVE=1 and --budget",
     "slow: plans the full Egypt canal (minutes); deselected by default, run with -m slow",
+    "blender: starts a background Blender (skips when none is found)",
 ]

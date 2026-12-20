@@ -251,7 +251,7 @@ def depth(
 @app.command()
 def export(
     workdir: Path = typer.Argument(..., help="Scene work directory."),
-    to: str = typer.Option(..., help="spz | sog | rad"),
+    to: str = typer.Option(..., help="ply | spz | sog | rad"),
     frame: str = typer.Option("atlas", help="atlas | blender"),
 ) -> None:
     """Export the master tiles."""
@@ -259,10 +259,12 @@ def export(
 
     from gigasplat.export import ExportToolMissing
 
-    if to not in ("spz", "sog", "rad") or frame not in ("atlas", "blender"):
-        typer.echo("gigasplat export: --to spz|sog|rad, --frame atlas|blender", err=True)
+    if to not in ("ply", "spz", "sog", "rad") or frame not in ("atlas", "blender"):
+        typer.echo("gigasplat export: --to ply|spz|sog|rad, --frame atlas|blender", err=True)
         raise typer.Exit(code=2)
-    if to == "spz":
+    if to == "ply":
+        from gigasplat.export import merged_ply as fn
+    elif to == "spz":
         from gigasplat.export.spz import export_spz as fn
     elif to == "sog":
         from gigasplat.export.sog import export_sog as fn
@@ -290,6 +292,35 @@ def doctor(profile: Optional[str] = typer.Option(None, help="Profile for the aut
     for line in result.lines:
         typer.echo(line)
     raise typer.Exit(code=result.exit_code)
+
+
+@app.command()
+def studio(
+    scene: Optional[Path] = typer.Argument(None, help="Scene YAML to open (optional)."),
+    work: Path = typer.Option(Path("work"), help="Work root."),
+    install_addon: bool = typer.Option(False, "--install-addon",
+                                       help="Install the add-on into your Blender for good, then exit."),
+    print_command: bool = typer.Option(False, "--print-command", help="Print the Blender command, start nothing."),
+) -> None:
+    """Open Blender with the Gigasplat sidebar tab (key N): scene, world, detail, plan, run, export by clicking."""
+    from gigasplat.blender.run import BlenderError, BlenderNotFound
+    from gigasplat.studio import launch
+
+    try:
+        if install_addon:
+            res = launch.install_addon()
+            typer.echo(f"installed {res['file']} and enabled it in Blender {res['blender']}; "
+                       f"open Blender, press N, tab Gigasplat")
+            return
+        cmd, env = launch.studio_command(scene, work)
+        if print_command:
+            typer.echo(" ".join(f'"{c}"' if " " in c else c for c in cmd))
+            return
+        proc = launch.launch(cmd, env, work)
+    except (BlenderNotFound, BlenderError, OSError) as e:
+        typer.echo(f"gigasplat studio: {e}", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(f"Blender started (pid {proc.pid}); press N in the 3D view and click the Gigasplat tab")
 
 
 @app.command()
