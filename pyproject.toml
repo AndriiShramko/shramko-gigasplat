@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shramko-gigasplat"
+version = "0.1.0.dev0"
+description = "Orchestrator that turns one image or a 3DGS scan into a large, detail-controlled Gaussian-splat world via the World Labs Atlas API and Blender."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Andrii Shramko" }]
+# Python pin (spec §0, D14): built and tested on CPython 3.13; 3.12 is the floor for missing wheels.
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "pydantic>=2",
+    "pyyaml",
+    "httpx",
+    "typer",
+    "mcp",
+    "Pillow",
+    "OpenEXR",
+    "zstandard",  # SPZ v4 streams (D22 extended to v4 by the lead)
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "jsonschema"]
+
+[project.scripts]
+gigasplat = "gigasplat.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["gigasplat*"]
+
+[tool.setuptools.package-data]
+gigasplat = ["data/*.json", "presets/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-p no:cacheprovider -m \"not slow\""
+markers = [
+    "live: talks to the real Atlas API; runs only with GIGASPLAT_LIVE=1 and --budget",
+    "slow: plans the full Egypt canal (minutes); deselected by default, run with -m slow",
+]

@@ -1,0 +1,20 @@
+[
+  {"file": "gigasplat/geometry/ply.py", "test": "tests/test_ply.py", "kind": "write quaternion xyzw",
+   "old": "            rec[f\"rot_{i}\"] = s.quat[:, i]  # rot_0 = w",
+   "new": "            rec[f\"rot_{i}\"] = s.quat[:, [1, 2, 3, 0][i]]  # xyzw"},
+  {"file": "gigasplat/geometry/spz.py", "test": "tests/test_spz.py", "kind": "drop one position byte",
+   "old": "    fixed = p[:, :, 0] | (p[:, :, 1] << 8) | (p[:, :, 2] << 16)",
+   "new": "    fixed = p[:, :, 0] | (p[:, :, 1] << 8)"},
+  {"file": "gigasplat/examples/synthetic_canal.py", "test": "tests/test_canal.py", "kind": "wall height 5",
+   "old": "WALL_HEIGHT_M = 4.0",
+   "new": "WALL_HEIGHT_M = 5.0"},
+  {"file": "gigasplat/geometry/normals.py", "test": "tests/test_normals.py", "kind": "largest axis",
+   "old": "    axis = np.argmin(ls, axis=1)",
+   "new": "    axis = np.argmax(ls, axis=1)"},
+  {"file": "gigasplat/geometry/proxy.py", "test": "tests/test_proxy.py", "kind": "area = v²",
+   "old": "area=np.full(m, s * s)",
+   "new": "area=np.full(m, v * v)"},
+  {"file": "gigasplat/geometry/render.py", "test": "tests/test_render.py", "kind": "ray distance instead of z",
+   "old": "    z = -pc[:, 2]",
+   "new": "    z = np.linalg.norm(pc, axis=1)"}
+]

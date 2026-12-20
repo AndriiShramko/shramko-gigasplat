@@ -70,10 +70,11 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | Architecture, decisions D1–D24, detail presets v0.1, build spec v0.2 | **built** (documents) |
 | World Labs Atlas API facts, checked against the official docs on 2026-12-20 | **built** ([docs/research](docs/research/)) |
 | Blender 5.3.1 reads a 2,000,000-splat World Labs PLY headless in 0.2 s | **measured** on the maintainer's laptop |
-| Detail field, presets in YAML, free cost estimate | being built (Phase 1) |
-| Camera planner, batching within API slot limits, chunking | being built (Phase 1) |
-| Job journal with idempotency keys, hard budget cap, mock API | being built (Phase 1) |
-| Blender preview and depth renders, merge into a tiled master, MCP server | being built (Phase 1) |
+| Detail field, presets in YAML, free cost estimate | **built**, tested offline (Phase 1) |
+| Camera planner, batching within API slot limits, chunking | **built**, tested offline (Phase 1) |
+| Job journal with idempotency keys, hard budget cap, mock Atlas API checked against the official OpenAPI | **built**, tested offline (Phase 1) |
+| Blender preview and depth renders, merge into a tiled master, export PLY / SPZ / SOG / RAD, MCP server | **built**, tested offline (Phase 1) |
+| 360 tests and 58 negative controls, all offline; mock run of the Egypt "boat inscription" scene: 913,438 splats in 15 tiles, 82 s | **measured** (mock, not World Labs output) |
 | First live runs on paid credits (E0–E3), each with a hard credit cap | next |
 | Web page with clicks on a splat viewer | later |
 | Local trainer backend for 200–500M splats (own or rented GPU) | later |
@@ -116,8 +117,9 @@ Interfaces in order: command line, a thin MCP server for AI agents, then a web p
 
 ## Quick start
 
-Not yet. Phase 1 adds the commands here (`gigasplat estimate`, `gigasplat run --backend mock`, all offline
-and free). Until then, read the docs above or pick a task below.
+Free, offline, no API key: [docs/quickstart.md](docs/quickstart.md), with copy-paste prompts for your AI agent
+or the plain commands (`gigasplat estimate`, `plan`, `preview`, `run --backend mock`, `doctor`).
+Blender (driven headless by the tool, or live through an MCP): [docs/blender.md](docs/blender.md).
 
 ## Build it with us
 

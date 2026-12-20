@@ -1,0 +1,11 @@
+[
+  {"file": "gigasplat/detail/field.py", "test": "tests/test_field.py", "kind": "combine by max",
+   "old": "        comb = np.min(np.stack(gs), axis=0) if gs else np.full(len(x), np.inf)",
+   "new": "        comb = np.max(np.stack(gs), axis=0) if gs else np.full(len(x), np.inf)"},
+  {"file": "gigasplat/scene.py", "test": "tests/test_scene.py", "kind": "no backend validator",
+   "old": "        if v == \"atlas\":",
+   "new": "        if v == \"never\":"},
+  {"file": "gigasplat/detail/presets.py", "test": "tests/test_presets.py", "kind": "default display when missing",
+   "old": "    display: Display\n",
+   "new": "    display: Display = \"quest3\"\n"}
+]

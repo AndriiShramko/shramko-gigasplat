@@ -1,0 +1,17 @@
+# Preset (spec §4.2): an FPV or drone flight through a volume of air.
+name: drone-flight
+description: Drone flight; detail falls off with distance from the flight volume.
+display: quest3
+mode: enhance
+gsd_min_mm: 10
+gsd_max_mm: 200
+primitive:
+  kind: volume
+  reference: ground
+  height_m: [5, 60]
+  note: Box of air the drone flies in, 5 to 60 m above the ground.
+overlap: 0.6
+min_views: 3
+side_angle_deg: 25
+viewer:
+  eye_height_m: 1.6

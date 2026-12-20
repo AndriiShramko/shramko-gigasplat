@@ -1,0 +1,20 @@
+[
+  {"file": "gigasplat/plan/gsd.py", "test": "tests/test_gsd.py", "kind": "tan without /2",
+   "old": "    return math.tan(math.radians(hfov_deg) / 2.0)",
+   "new": "    return math.tan(math.radians(hfov_deg))"},
+  {"file": "gigasplat/plan/l0.py", "test": "tests/test_l0.py", "kind": "no dolly in batch 2",
+   "old": "    for b, g in enumerate(groups):",
+   "new": "    for b, g in enumerate(groups[:1]):"},
+  {"file": "gigasplat/plan/levels.py", "test": "tests/test_levels.py", "kind": "2^l for 2^(l-1)",
+   "old": "/ 2.0 ** (level - 1) >",
+   "new": "/ 2.0 ** level >"},
+  {"file": "gigasplat/plan/visibility.py", "test": "tests/test_visibility.py", "kind": "ignore occupancy",
+   "old": "        free[need] = ~segment_blocked(occ, start, np.broadcast_to(c, start.shape), occ.v / 2.0)",
+   "new": "        free[need] = True"},
+  {"file": "gigasplat/plan/cover.py", "test": "tests/test_cover.py", "kind": "stop at 1 view",
+   "old": "np.sum(views[s] < min_views)",
+   "new": "np.sum(views[s] < 1)"},
+  {"file": "gigasplat/plan/candidates.py", "test": "tests/test_cover.py", "kind": "occupied centres kept",
+   "old": "    reasons = {\"occupied\": occ_near.at(centres)}",
+   "new": "    reasons = {\"occupied\": np.zeros(len(centres), bool)}"}
+]

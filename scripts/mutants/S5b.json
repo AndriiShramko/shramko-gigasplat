@@ -1,0 +1,37 @@
+[
+ {
+  "file": "gigasplat/gen/chisel.py",
+  "test": "tests/test_strategies.py",
+  "kind": "chisel 31 targets",
+  "old": "        if n_t > self.limits.max_targets:",
+  "new": "        if n_t > 31:"
+ },
+ {
+  "file": "gigasplat/gen/base.py",
+  "test": "tests/test_strategies.py",
+  "kind": "enhancePrompt true",
+  "old": "ENHANCE_PROMPT = False",
+  "new": "ENHANCE_PROMPT = True"
+ },
+ {
+  "file": "gigasplat/gen/anchored.py",
+  "test": "tests/test_strategies.py",
+  "kind": "anchored context = input only",
+  "old": "        return [f for f in super().context_frames(session, req, cameras) if f.depth_asset]",
+  "new": "        return [f for f in super().context_frames(session, req, cameras)[:1] if f.depth_asset]"
+ },
+ {
+  "file": "gigasplat/gen/rollout.py",
+  "test": "tests/test_strategies.py",
+  "kind": "skip the rollout preflight",
+  "old": "        aspect = targets[0].width / targets[0].height",
+  "new": "        return"
+ },
+ {
+  "file": "gigasplat/gen/restyle.py",
+  "test": "tests/test_strategies.py",
+  "kind": "restyle always sends renders",
+  "old": "            elif self.send_rgb:",
+  "new": "            elif True:"
+ }
+]

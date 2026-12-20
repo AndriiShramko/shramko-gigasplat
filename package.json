@@ -1,0 +1,10 @@
+{
+  "name": "shramko-gigasplat-tools",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local splat tools for Shramko Gigasplat tests and exports (not part of the Python package).",
+  "license": "MIT",
+  "devDependencies": {
+    "@playcanvas/splat-transform": "^3.13.1"
+  }
+}

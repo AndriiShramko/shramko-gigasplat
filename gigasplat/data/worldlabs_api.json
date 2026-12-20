@@ -1,0 +1,547 @@
+{
+  "schema_version": 1,
+  "checked": "2026-12-20",
+  "source": [
+    "docs/research/worldlabs_api_facts.json",
+    "docs/research/atlas-openapi.json"
+  ],
+  "base_url": "https://api.atlas.worldlabs.ai/api/v2",
+  "auth_header": "WLT-Api-Key",
+  "credits_per_usd": 1000,
+  "endpoints": {
+    "health": {
+      "method": "GET",
+      "path": "/health",
+      "request_schema": null,
+      "response_schema": null
+    },
+    "assets.create": {
+      "method": "POST",
+      "path": "/assets",
+      "request_schema": "CreateAssetRequest",
+      "response_schema": "CreateAssetResponse"
+    },
+    "assets.get": {
+      "method": "GET",
+      "path": "/assets/{asset}",
+      "request_schema": null,
+      "response_schema": "Asset"
+    },
+    "assets.createUploadUrl": {
+      "method": "POST",
+      "path": "/assets/{asset}:createUploadUrl",
+      "request_schema": "CreateUploadUrlRequest",
+      "response_schema": "CreateUploadUrlResponse"
+    },
+    "assets.completeUpload": {
+      "method": "POST",
+      "path": "/assets/{asset}:completeUpload",
+      "request_schema": "CompleteUploadRequest",
+      "response_schema": "Asset"
+    },
+    "assets.createReadUrl": {
+      "method": "POST",
+      "path": "/assets/{asset}:createReadUrl",
+      "request_schema": null,
+      "response_schema": "CreateReadUrlResponse"
+    },
+    "operations.list": {
+      "method": "GET",
+      "path": "/operations",
+      "request_schema": null,
+      "response_schema": "ListedOperationsResponse"
+    },
+    "operations.get": {
+      "method": "GET",
+      "path": "/operations/{operation}",
+      "request_schema": null,
+      "response_schema": "Operation"
+    },
+    "operations.wait": {
+      "method": "POST",
+      "path": "/operations/{operation}:wait",
+      "request_schema": null,
+      "response_schema": "Operation"
+    },
+    "operations.cancel": {
+      "method": "POST",
+      "path": "/operations/{operation}:cancel",
+      "request_schema": null,
+      "response_schema": "Operation"
+    },
+    "images2PosedRGBD": {
+      "method": "POST",
+      "path": "/tasks:images2PosedRGBD",
+      "request_schema": "Images2PosedRGBDRequest",
+      "response_schema": "Images2PosedRGBDResponseOperation"
+    },
+    "atlasComposePrompt": {
+      "method": "POST",
+      "path": "/tasks:atlasComposePrompt",
+      "request_schema": "AtlasComposePromptRequest",
+      "response_schema": "AtlasComposePromptResponseOperation"
+    },
+    "atlasGenerate": {
+      "method": "POST",
+      "path": "/tasks:atlasGenerate",
+      "request_schema": "AtlasGenerateRequest",
+      "response_schema": "AtlasGenerateResponseOperation"
+    },
+    "atlasChisel": {
+      "method": "POST",
+      "path": "/tasks:atlasChisel",
+      "request_schema": "AtlasChiselRequest",
+      "response_schema": "AtlasChiselResponseOperation"
+    },
+    "posedImages2Splats": {
+      "method": "POST",
+      "path": "/tasks:posedImages2Splats",
+      "request_schema": "PosedImages2SplatsRequest",
+      "response_schema": "PosedImages2SplatsResponseOperation"
+    }
+  },
+  "free": [
+    "health",
+    "assets.*",
+    "operations.*"
+  ],
+  "limits": {
+    "chisel_max_slots": 128,
+    "chisel_resolution": [
+      1280,
+      720
+    ],
+    "compose_frames": [
+      1,
+      32
+    ],
+    "default_resolution": [
+      1280,
+      720
+    ],
+    "generate_depth_forbidden_resolution": [
+      720,
+      1280
+    ],
+    "generate_depth_max_context": 11,
+    "generate_depth_max_targets": 32,
+    "generate_targets_8_context_approx": 1500,
+    "idempotency_key_max": 128,
+    "images2posed_frames": [
+      1,
+      64
+    ],
+    "long_rollout_max_views": 128,
+    "recon_frames_draft": [
+      2,
+      32
+    ],
+    "recon_frames_refined": [
+      2,
+      512
+    ],
+    "resolutions": [
+      [
+        1280,
+        720
+      ],
+      [
+        720,
+        1280
+      ],
+      [
+        960,
+        720
+      ],
+      [
+        528,
+        704
+      ]
+    ],
+    "roi_max_boxes": 16,
+    "splats_per_run": 2000000,
+    "wait_timeout_s": 30
+  },
+  "slots": {
+    "atlasChisel": {
+      "target_with_depth_or_image": 4,
+      "target_camera_only": 1,
+      "context": 1,
+      "max": 128
+    },
+    "atlasGenerate": {
+      "formula": "targets+context",
+      "unverified": true
+    },
+    "images2PosedRGBD": {
+      "per_frame": 1,
+      "unverified": true
+    },
+    "atlasComposePrompt": {
+      "per_frame": 1,
+      "unverified": true
+    }
+  },
+  "prices": {
+    "posedImages2Splats.refined": {
+      "credits": 5000,
+      "unit": "run",
+      "known": true,
+      "confidence": "high",
+      "source": "https://docs.atlas.worldlabs.ai/posed-images-to-splats.md"
+    },
+    "posedImages2Splats.draft": {
+      "credits": 500,
+      "unit": "run",
+      "known": true,
+      "confidence": "high",
+      "source": "https://docs.atlas.worldlabs.ai/posed-images-to-splats.md"
+    },
+    "atlasGenerate": {
+      "credits": null,
+      "unit": "request",
+      "known": true,
+      "confidence": "low-medium",
+      "source": "https://www.deeplearning.ai/the-batch/amds-world-model-arrives",
+      "credits_first": 40,
+      "credits_each_next": 8
+    },
+    "atlasGenerate.returnDepth": {
+      "credits": null,
+      "unit": "slot",
+      "known": false,
+      "confidence": "none",
+      "source": "https://docs.atlas.worldlabs.ai/billing.md",
+      "note": "unpublished: per-task prices are only in the signed-in platform (U2)"
+    },
+    "atlasChisel": {
+      "credits": null,
+      "unit": "slot",
+      "known": false,
+      "confidence": "none",
+      "source": "https://docs.atlas.worldlabs.ai/billing.md",
+      "note": "unpublished: per-task prices are only in the signed-in platform (U2)"
+    },
+    "images2PosedRGBD": {
+      "credits": null,
+      "unit": "slot",
+      "known": false,
+      "confidence": "none",
+      "source": "https://docs.atlas.worldlabs.ai/billing.md",
+      "note": "unpublished: per-task prices are only in the signed-in platform (U2)"
+    },
+    "atlasComposePrompt": {
+      "credits": null,
+      "unit": "slot",
+      "known": false,
+      "confidence": "none",
+      "source": "https://docs.atlas.worldlabs.ai/billing.md",
+      "note": "unpublished: per-task prices are only in the signed-in platform (U2)"
+    }
+  },
+  "unknown_price_rule": {
+    "credits_per_slot": 40,
+    "basis": "atlasGenerate first frame, highest known generation price per view"
+  },
+  "mock_prices": {
+    "posedImages2Splats.refined": {
+      "credits": 5000,
+      "unit": "mock_credit",
+      "known": true,
+      "confidence": "high",
+      "source": "https://docs.atlas.worldlabs.ai/posed-images-to-splats.md"
+    },
+    "posedImages2Splats.draft": {
+      "credits": 500,
+      "unit": "mock_credit",
+      "known": true,
+      "confidence": "high",
+      "source": "https://docs.atlas.worldlabs.ai/posed-images-to-splats.md"
+    },
+    "atlasGenerate": {
+      "credits": null,
+      "unit": "mock_credit",
+      "known": true,
+      "confidence": "low-medium",
+      "source": "https://www.deeplearning.ai/the-batch/amds-world-model-arrives",
+      "credits_first": 40,
+      "credits_each_next": 8
+    },
+    "atlasGenerate.returnDepth": {
+      "credits": null,
+      "unit": "mock_credit",
+      "known": false,
+      "confidence": "none",
+      "source": "https://docs.atlas.worldlabs.ai/billing.md",
+      "note": "unpublished: per-task prices are only in the signed-in platform (U2)"
+    },
+    "atlasChisel": {
+      "credits": null,
+      "unit": "mock_credit",
+      "known": false,
+      "confidence": "none",
+      "source": "https://docs.atlas.worldlabs.ai/billing.md",
+      "note": "unpublished: per-task prices are only in the signed-in platform (U2)"
+    },
+    "images2PosedRGBD": {
+      "credits": null,
+      "unit": "mock_credit",
+      "known": false,
+      "confidence": "none",
+      "source": "https://docs.atlas.worldlabs.ai/billing.md",
+      "note": "unpublished: per-task prices are only in the signed-in platform (U2)"
+    },
+    "atlasComposePrompt": {
+      "credits": null,
+      "unit": "mock_credit",
+      "known": false,
+      "confidence": "none",
+      "source": "https://docs.atlas.worldlabs.ai/billing.md",
+      "note": "unpublished: per-task prices are only in the signed-in platform (U2)"
+    }
+  },
+  "calibration": {
+    "k_splats_per_px2": 0.25,
+    "roi_share": 0.5,
+    "source": "product default"
+  },
+  "sources": {
+    "base_url": {
+      "url": "https://docs.atlas.worldlabs.ai/api-reference/atlas-generate.md",
+      "checked": "2026-12-20",
+      "inherited": false
+    },
+    "auth_header": {
+      "url": "https://docs.atlas.worldlabs.ai/api-reference/atlas-generate.md",
+      "checked": "2026-12-20",
+      "inherited": false
+    },
+    "credits_per_usd": {
+      "url": "https://docs.atlas.worldlabs.ai/billing.md",
+      "checked": "2026-12-20",
+      "inherited": false
+    },
+    "limits.resolutions": {
+      "url": "https://docs.atlas.worldlabs.ai",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.default_resolution": {
+      "url": "https://docs.atlas.worldlabs.ai/atlas-generate.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.chisel_resolution": {
+      "url": "https://docs.atlas.worldlabs.ai/depth-guided-generation.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.generate_depth_max_context": {
+      "url": "https://docs.atlas.worldlabs.ai/atlas-generate.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.generate_depth_max_targets": {
+      "url": "https://docs.atlas.worldlabs.ai/atlas-generate.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.generate_depth_forbidden_resolution": {
+      "url": "https://docs.atlas.worldlabs.ai/atlas-generate.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.generate_targets_8_context_approx": {
+      "url": "https://docs.atlas.worldlabs.ai/atlas-generate.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.long_rollout_max_views": {
+      "url": "https://www.worldlabs.ai/blog/atlas-paper",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.chisel_max_slots": {
+      "url": "https://docs.atlas.worldlabs.ai/depth-guided-generation.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.recon_frames_refined": {
+      "url": "https://docs.atlas.worldlabs.ai",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.recon_frames_draft": {
+      "url": "https://docs.atlas.worldlabs.ai",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.roi_max_boxes": {
+      "url": "https://docs.atlas.worldlabs.ai/posed-images-to-splats.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.splats_per_run": {
+      "url": "https://docs.atlas.worldlabs.ai/scene-to-splats.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.images2posed_frames": {
+      "url": "https://docs.atlas.worldlabs.ai",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.compose_frames": {
+      "url": "https://api.atlas.worldlabs.ai/api/v2/openapi.json",
+      "checked": "2026-12-20",
+      "inherited": false
+    },
+    "limits.idempotency_key_max": {
+      "url": "https://docs.atlas.worldlabs.ai/api-reference/atlas-generate.md",
+      "checked": "2026-12-20",
+      "inherited": false
+    },
+    "slots.atlasChisel.target_with_depth_or_image": {
+      "url": "https://docs.atlas.worldlabs.ai/depth-guided-generation.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "slots.atlasChisel.target_camera_only": {
+      "url": "https://docs.atlas.worldlabs.ai/depth-guided-generation.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "slots.atlasChisel.context": {
+      "url": "https://docs.atlas.worldlabs.ai/depth-guided-generation.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "slots.atlasChisel.max": {
+      "url": "https://docs.atlas.worldlabs.ai/depth-guided-generation.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "prices.posedImages2Splats.refined.credits": {
+      "url": "https://docs.atlas.worldlabs.ai/posed-images-to-splats.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "prices.posedImages2Splats.draft.credits": {
+      "url": "https://docs.atlas.worldlabs.ai/posed-images-to-splats.md",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "prices.atlasGenerate": {
+      "url": "https://www.deeplearning.ai/the-batch/amds-world-model-arrives",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "prices.atlasGenerate.returnDepth.credits": {
+      "url": "https://www.deeplearning.ai/the-batch/amds-world-model-arrives",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "prices.atlasChisel.credits": {
+      "url": "https://docs.atlas.worldlabs.ai",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "prices.images2PosedRGBD.credits": {
+      "url": "https://docs.atlas.worldlabs.ai",
+      "checked": "2026-12-20",
+      "inherited": true
+    },
+    "limits.wait_timeout_s": {
+      "url": "product default",
+      "checked": "2026-12-20",
+      "inherited": false
+    },
+    "calibration": {
+      "url": "product default",
+      "checked": "2026-12-20",
+      "inherited": false
+    }
+  },
+  "unverified": [
+    {
+      "id": "U1",
+      "what": "images2PosedRGBD output is metric (default scale_hint.factor 1.0)",
+      "experiment": "E1"
+    },
+    {
+      "id": "U2",
+      "what": "API prices of atlasGenerate with depth, atlasChisel, images2PosedRGBD, atlasComposePrompt; enhancePrompt false bills nothing extra (default 40 x slots, printed >=)",
+      "experiment": "E0, E1"
+    },
+    {
+      "id": "U3",
+      "what": "atlasGenerate press price 40 + 8 (known, low-medium)",
+      "experiment": "E1"
+    },
+    {
+      "id": "U4",
+      "what": "atlasGenerate slot formula targets + context",
+      "experiment": "E1"
+    },
+    {
+      "id": "U5",
+      "what": "roi_share 0.5 and whether ROI densifies the box",
+      "experiment": "E2"
+    },
+    {
+      "id": "U6",
+      "what": "k splats per px^2 = 0.25",
+      "experiment": "E2"
+    },
+    {
+      "id": "U7",
+      "what": "ROI halfExtents in metres vs world units when factor != 1",
+      "experiment": "E2"
+    },
+    {
+      "id": "U8",
+      "what": "Atlas SPZ axes and version vs the camera frame (read v2-v3, as stored)",
+      "experiment": "E1"
+    },
+    {
+      "id": "U9",
+      "what": "Refined output splat count ~2,000,000",
+      "experiment": "E2"
+    },
+    {
+      "id": "U10",
+      "what": "Renders of the previous level accepted and useful as context",
+      "experiment": "E1, E3"
+    },
+    {
+      "id": "U11",
+      "what": "long-rollout automatic depth step beyond 32 targets; long_rollout_max_views 128",
+      "experiment": "E1"
+    },
+    {
+      "id": "U12",
+      "what": "EXR channel name of Atlas depth (Z, else the only channel)",
+      "experiment": "E1"
+    },
+    {
+      "id": "U13",
+      "what": "GET /operations and /assets are free",
+      "experiment": "E0"
+    },
+    {
+      "id": "U14",
+      "what": "Idempotency-Key retention time (journal is the source of truth)",
+      "experiment": "not tested live"
+    },
+    {
+      "id": "U15",
+      "what": "Blender Z pass on splat point clouds (voxel-mesh fallback)",
+      "experiment": "S6"
+    },
+    {
+      "id": "U16",
+      "what": "Blender Lab MCP URL and version",
+      "experiment": "S8 docs"
+    }
+  ]
+}

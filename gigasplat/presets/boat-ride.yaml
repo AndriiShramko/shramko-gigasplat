@@ -1,0 +1,17 @@
+# Preset (spec §4.2): a ride on a boat along a river or canal.
+name: boat-ride
+description: Boat ride; detail falls off with distance from the eye line above the water.
+display: quest3
+mode: enhance
+gsd_min_mm: 2
+gsd_max_mm: 100
+primitive:
+  kind: path
+  reference: water
+  height_m: [1.0, 1.0]
+  note: Polyline drawn at eye height (so viewer.eye_height_m is 0), 1.0 m above the water; add tiers for one bank.
+overlap: 0.6
+min_views: 3
+side_angle_deg: 25
+viewer:
+  eye_height_m: 0

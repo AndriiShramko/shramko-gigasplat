@@ -1,0 +1,5 @@
+[
+  {"file": "gigasplat/detail/field.py", "test": "tests/test_field.py", "kind": "tier side flipped",
+   "old": "    side = tan[:, 2] * rel[:, 0] - tan[:, 0] * rel[:, 2]  # y component of tan × rel",
+   "new": "    side = tan[:, 0] * rel[:, 2] - tan[:, 2] * rel[:, 0]  # flipped"}
+]

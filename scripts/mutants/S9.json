@@ -1,0 +1,9 @@
+[
+ {
+  "file": "gigasplat/doctor.py",
+  "test": "tests/test_doctor.py",
+  "kind": "S9: doctor client allows POST",
+  "old": "        if request.method != \"GET\":",
+  "new": "        if request.method not in (\"GET\", \"POST\"):"
+ }
+]

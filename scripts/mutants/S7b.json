@@ -1,0 +1,23 @@
+[
+ {
+  "file": "gigasplat/pipeline.py",
+  "test": "tests/test_pipeline_mock.py::test_one_l0_per_input_image",
+  "kind": "S7b 1: finest GSD back in the L0 key",
+  "old": "                   prep.l0_extent_m), img",
+  "new": "                   (prep.l0_extent_m, prep.field.g_min_mm)), img"
+ },
+ {
+  "file": "gigasplat/jobs/journal.py",
+  "test": "tests/test_pipeline_mock.py::test_resume_half_done_level_after_kill",
+  "kind": "S7b 2: no journal lookup on resume",
+  "old": "    last = journal.last_by_key()\n    key, attempt, line = current_attempt(last, req.key)",
+  "new": "    last = {}\n    key, attempt, line = current_attempt(last, req.key)"
+ },
+ {
+  "file": "gigasplat/export/rad.py",
+  "test": "tests/test_export.py::test_rad_with_build_lod",
+  "kind": "S7b 4: the merged PLY passed off as the RAD",
+  "old": "    os.replace(produced, out)",
+  "new": "    os.replace(src, out)"
+ }
+]

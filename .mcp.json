@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "gigasplat": {
+      "type": "stdio",
+      "command": "gigasplat",
+      "args": ["mcp"]
+    }
+  }
+}

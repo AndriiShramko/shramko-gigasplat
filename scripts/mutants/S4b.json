@@ -1,0 +1,17 @@
+[
+  {"file": "gigasplat/plan/slots.py", "test": "tests/test_slots.py", "kind": "3 per chisel target",
+   "old": "rule[\"target_with_depth_or_image\"] * targets",
+   "new": "3 * targets"},
+  {"file": "gigasplat/plan/batching.py", "test": "tests/test_batching.py", "kind": "limit 33",
+   "old": "        max_targets = int(lim[\"generate_depth_max_targets\"])",
+   "new": "        max_targets = 33"},
+  {"file": "gigasplat/plan/chunks.py", "test": "tests/test_chunks.py", "kind": "ignore roi_share",
+   "old": "    return SPLIT_FRACTION * data[\"calibration\"][\"roi_share\"] * data[\"limits\"][\"splats_per_run\"]",
+   "new": "    return SPLIT_FRACTION * data[\"limits\"][\"splats_per_run\"]"},
+  {"file": "gigasplat/plan/relax.py", "test": "tests/test_relax.py", "kind": "relax finest",
+   "old": "        tier = int(t[work].max())",
+   "new": "        tier = int(t[work].min())"},
+  {"file": "gigasplat/plan/estimate.py", "test": "tests/test_estimate.py", "kind": "USD = credits/1250",
+   "old": "    return credits / float(api_data()[\"credits_per_usd\"])",
+   "new": "    return credits / 1250.0"}
+]

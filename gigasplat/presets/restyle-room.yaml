@@ -1,0 +1,17 @@
+# Preset (spec §4.2): restyle an existing room scan (needs inputs.scan and restyle.style_prompt).
+name: restyle-room
+description: Restyle a scanned room; uniform detail inside the room box.
+display: uniform
+mode: restyle
+gsd_min_mm: 5
+gsd_max_mm: 20
+primitive:
+  kind: volume
+  reference: room
+  height_m: null
+  note: Box of the room interior.
+overlap: 0.6
+min_views: 3
+side_angle_deg: 25
+viewer:
+  eye_height_m: 1.6

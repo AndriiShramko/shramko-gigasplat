@@ -5,8 +5,10 @@ then the stage you continue. Update this file in the same commit as your step.
 
 ## Now
 
-Phase 0 done (research and design). Phase 1 (offline prototype) is specified in `docs/build-spec.md` v0.2 and is
-built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5b, S6, S7, S8, S9).
+Phase 0 (research and design) and Phase 1 (offline prototype) are done and merged into `main` on 2026-12-20:
+360 tests pass offline (333 default in ~42 s, 27 `slow`), 58 negative controls, no paid call made. `gigasplat doctor`
+without a key: Atlas health 200, outcome "no key, endpoints reachable". Next: an independent money-safety review of
+the paid path, then live experiment E0 with one paid key (see Next).
 
 ## Done
 
@@ -30,18 +32,118 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
 
 ## In progress
 
-- [~] Phase 1 build (branch build-v01).
+- [x] 2026-12-20 Phase 1 build (branch build-v01, merged into main; lane file `docs/wip/build-v01.md`): S1–S9 plus lead-fix rounds S4c and S7b.
+- [x] 2026-12-20 S1 skeleton: package, CLI stubs, `units.py`, `tools/build_api_data.py` → `gigasplat/data/worldlabs_api.json`
+      (29 table rows; U1–U16 flagged in its `unverified`), profiles, write-ahead journal, budget, test guards. Python pin
+      3.13.3. 70 passed, 1 skipped (live) / 71. NEG OK units, NEG OK build_api_data, NEG OK profiles, NEG OK journal,
+      NEG OK budget, NEG OK guards.
+- [x] 2026-12-20 S2 geometry: `Splats`, streamed INRIA PLY, SPZ codec (read v2/v3, write v2), `Camera`, normals, proxy
+      (occupancy + samples), numpy render oracle + `RenderedFrame`, EXR depth IO, synthetic canal (+ tilted-plane
+      fixture). 26 passed, 1 skipped / 27 (whole suite 96 passed, 2 skipped). NEG OK ply, NEG OK spz, NEG OK canal,
+      NEG OK normals, NEG OK proxy, NEG OK render. Canal at 100 splats/m², s = 0.25 m: sample area 13,904 m² (−0.83 %).
+      splat-transform 3.13.1 reads our SPZ v2 identically; it writes SPZ v4 (zstd), which D22's reader (v2, v3) refuses.
+- [x] 2026-12-20 lead addition: SPZ reader extended to v4 (zstd streams, `zstandard` wheel); writer stays v2.
+      `tests/test_spz.py` 8 passed / 8 (cross-check with splat-transform v4 output no longer skips). NEG OK spz-v4.
+- [x] 2026-12-20 S3 detail + scene: detail field (D23), 6 presets, SceneSpec (Appendix A), Egypt scenes
+      `examples/egypt-canal/{hero-boat,canal-ride,drone}.yaml`, `estimate --field-only`. 52 passed / 52 (whole suite
+      152 passed, 1 skipped). NEG OK field (max), NEG OK field (tier side), NEG OK scene, NEG OK presets. Field-only
+      splats (canal at 20/m², proxy area 13,754.8 m²): drone 16.9 M, hero-boat 7.1 M, canal-ride 52.5 M (k = 0.25, U).
+- [x] 2026-12-20 S4a planner core: `gigasplat/plan/{gsd,l0,levels,candidates,visibility,cover}.py` (L0 rig 36 + 3,
+      batches ≤ 32 with ≥ 2 centres, §4.3 levels, §4.4 candidates, visibility march, lazy greedy cover; `plan_cover`
+      per level for S4b). 20 passed / 20. NEG OK gsd, NEG OK l0, NEG OK levels, NEG OK visibility, NEG OK cover,
+      NEG OK candidates. hero-boat canal (20/m², v 0.1, s 0.5, 55,019 samples): L0 keeps 13/39 (1 batch), D 19.41 m,
+      0.3 s; L0 visibility 3.1 s, n_levels 4. Finding: at 20/m² and v 0.1 only 254,124 voxels are occupied, so the
+      march leaks through mock surfaces (lane file).
+- [x] 2026-12-20 S4b slots, chunks, estimate: `gigasplat/plan/{slots,batching,chunks,relax,estimate,pipeline}.py`,
+      commands `estimate` and `plan`; lead decision: visibility marches on the occupancy dilated over 6 face neighbours
+      (cached per proxy). Whole suite 214 passed, 1 skipped (live), 1 failed / 216 (the S3 stub check of `estimate`; rewritten, test_field 14 passed). NEG OK visibility (undilated), NEG OK slots,
+      NEG OK batching, NEG OK chunks, NEG OK relax, NEG OK estimate. `estimate` (anchored-batches, Atlas prices, ≥ =
+      unknown at 40/slot, U2): hero-boat 468 cameras, 56 chunks, 11.7 M splats, ≥ 301,380 credits (≥ $301.38);
+      canal-ride 2,220 / 313 / 89.7 M / ≥ 1,681,100; drone 496 / 75 / 28.8 M / ≥ 397,940. Findings (lane file): the
+      6-dilated grid still leaks 36.5 % of perpendicular rays through a density-20 wall; bank-top normals point down
+      (all L0 centres below the banks), so most bank tops are uncovered.
+- [x] 2026-12-20 S4c lead fixes of the S4b findings: kd chunks (cut at floor(n/2)/n of the expected splats), scene
+      `recon.quality: refined | draft | auto` (draft vs refined quality UNVERIFIED until E2), viewer zones (samples no
+      eye-height probe sees drop the zone primitives), normals to the empty side / nearest seeing L0 camera / up,
+      visibility voxel max(v, 2 × median splat spacing) 26-dilated, `slow` marker + reduced-canal snapshots. Default
+      run 228 passed, 1 skipped, 6 deselected in 51.8 s; `-m slow` 6 passed. NEG OK visibility, orient, viewer, chunks,
+      quality. `estimate` (anchored-batches, refined | auto): hero-boat 324 cameras, 15 chunks, 11.7 M splats,
+      ≥ 88,860 | ≥ 79,860 credits; canal-ride 1,938 / 103 / 74.9 M / ≥ 615,420 | ≥ 538,920; drone 821 / 38 / 28.8 M /
+      ≥ 230,780 | ≥ 217,280.
+- [x] 2026-12-20 S5a client + mock: `gigasplat/api/{models,convert,assets,client,mock}.py`. Models named as the
+      OpenAPI schemas (fields checked against properties and `required`); pose IO rub ↔ CoordinateFrame xyzw (rdf read
+      back); client upload flow, Idempotency-Key = journal key, wait loop, 402/401/403 stop, 429 same key, 422 no retry,
+      5xx backoff; in-process mock validating every body against `atlas-openapi.json`. 66 passed / 66; default run 295
+      passed, 1 skipped, 6 deselected in 39.9 s. NEG OK openapi_names, convert, client, mock. Lead: no double eye height
+      (boat-ride, walkthrough presets `viewer.eye_height_m: 0`; canal-ride ≥ 598,540 | ≥ 526,540 credits, was ≥ 615,420).
+- [x] 2026-12-20 S5b strategies: `gigasplat/gen/{base,anchored,rollout,chisel,restyle}.py` — plan request → body →
+      local limit check → journaled task → accepted frames (downloaded); posed input, compose once per project and
+      prompt, level l−1 renders (RGB, depth, mask) for context and chisel targets, per-chunk recon. `test_strategies`
+      8 passed / 8 in ~9 s; default run 303 passed, 1 skipped, 6 deselected in 48.3 s. NEG OK limits (chisel 31
+      targets), enhancePrompt true, anchored context = input only, rollout preflight skipped, restyle always sends.
+- [x] 2026-12-20 S6 Blender: `gigasplat/blender/{run,axes,bl,render_depth,build_preview}.py`, `gigasplat/workdir.py`;
+      commands `preview`, `depth` (`plan` also writes `plan/samples.npz` and the L0). Blender 5.3.1 headless (laptop,
+      not skipped): `tests/test_{axes,blender}.py -rs` 12 passed / 12 in 7.0 s; default run 315 passed, 1 skipped, 6
+      deselected in 51.8 s. NEG OK axes (x, z, y), depth (splat rotation ignored = plane without the tilt), no voxel
+      fallback, preview colours linear in GSD. U15 measured: the imported 3DGS point cloud's Z pass hits 36 % of the
+      plane; depth comes from one 3σ quad per splat (plane z exact to 1e-6 m). hero-boat L1: 147 depth frames
+      1280×720 in 127 s (0.8 s each, 4 Blender runs of 40); 2M-splat World Labs PLY: 11.4 s for one frame.
+- [x] 2026-12-20 S7 merge, master, driver: `gigasplat/merge/{ownership,master,manifest}.py`, `gigasplat/export/`,
+      `gigasplat/pipeline.py`; commands `run`, `status`, `journal`, `export`; `preview` shows `master/tiles`, `depth
+      --level ≥ 2` renders them. 20 passed, 1 skipped (no Spark build-lod) / 21; `-m slow` full hero-boat 4 passed in
+      59.9 s; default run 335 passed, 2 skipped in 78.4 s (S6 set alone 72.4 s today, 51.8 s at S6: slower CPU). NEG OK
+      merge (coarse kept in core), manifest (MIT outputs), pipeline (scene name in L0 key), export (blender frame),
+      depth level 2 from L0, preview without master. `gigasplat run hero-boat.yaml --backend mock`: 30 requests,
+      ≥ 88,860 mock credits (= estimate), master 909,428 splats in 15 tiles, 50.9 MB, 98.0 s; second run 0 requests.
+      Not verified: atlas path of `run` (no live calls), RAD export (build-lod absent), `l0.source generate` (refused).
+- [x] 2026-12-20 S7b lead fixes: one L0 per input image (rig on the extent voxel; hero-boat, canal-ride, drone share one
+      key; canal-ride full ≥ 574,540 credits, hero-boat full ≥ 88,900); resume after a killed process (0 duplicate POSTs,
+      master equal to the uninterrupted run); default test run 78.0 s → 42.6 s (slowest tests to `-m slow`); RAD export
+      through Spark v2.4.0 build-lod built locally (pin `tools/spark-build-lod.pin.json`). Default 324 passed, 1 skipped
+      (live); `-m slow` 27 passed in 245.3 s; NEG OK ×3 (`scripts/mutants/S7b.json`).
+- [x] 2026-12-20 S8 MCP + docs: `gigasplat mcp` (stdio, official `mcp` SDK 2.4.0) with the 8 tools of spec §8, each
+      running its CLI command in-process; MCP `run` refuses `atlas` (D19). `.mcp.json`, `docs/blender.md` (headless
+      bridge; live Blender MCP options), `docs/quickstart.md` (agent prompts for non-coders, commands with real output).
+      `test_mcp` 1 passed / 1; NEG OK mcp (atlas accepted). Default run 325 passed, 1 skipped (live) in 41.9 s. Every
+      quickstart command run once: mock hero-boat master 913,438 splats, 15 tiles, 51.2 MB, 83 s (mock numbers); fresh
+      clone install 61 s. Not verified: U16 Blender Lab MCP URL and version (no web access; checks listed in
+      `docs/blender.md`), Linux and macOS, how agent apps prompt for a project `.mcp.json`.
+- [x] 2026-12-20 S9 live check: `gigasplat doctor` (GET only: its transport refuses any other method before sending;
+      `GET /health` without a key, then with a profile one free `GET /operations?pageSize=1` = E0; the key is never
+      printed, error text scrubbed). `test_doctor` 8 passed / 8; NEG OK doctor (POST allowed). Live outcome, run once on
+      the laptop 18:52 UTC: **no key, endpoints reachable** (health 200 in 0.6 s, auth skipped: no profile, exit 3).
+      The output names the single next step: one paid World Labs key in `~/.gigasplat/profiles.toml`, then
+      `python -X utf8 -m gigasplat doctor --profile main`. Not verified: 401 / 403 REGION_NOT_DECLARED / ok against the
+      live API (no key here; covered by the mock tests only), U13 (GET reads free) needs a balance check with a key.
+
+## Phase 1 build report (spec §12, 2026-12-20, branch `build-v01`)
+
+- Stages S1–S9 done, plus lead-fix rounds S4c and S7b; commits per stage in `docs/wip/build-v01.md` "## Status".
+- Tests, whole suite once at the end: default 333 passed, 1 skipped (live) in 41.7 s; `-m slow` 27 passed in 240.4 s;
+  360 passed / 361, offline (sockets blocked by `tests/conftest.py`).
+- Negative controls: 58 NEG OK = 52 mutants in `scripts/mutants/*.json` (S1 6, S2 6, S3 4, S4a 6, S4b 6, S5a 4, S5b 5,
+  S6 4, S7 6, S7b 3, S8 1, S9 1) + 6 lead-fix controls (S4c 5, S5a eye height 1); each test kind fails on its mutant.
+- Estimate of the three Egypt scenes (anchored-batches, refined, Atlas prices; `≥` = unknown price at 40 per slot):
+  hero-boat 325 cameras, 30 requests, 15 chunks, 11.7 M splats, ≥ 88,900 credits; canal-ride 1,916 / 160 / 95 /
+  73.8 M / ≥ 574,540; drone 821 / 69 / 38 / 28.8 M / ≥ 230,780. Planning 19.9 / 38.4 / 40.3 s (S4c, laptop).
+- Mock run hero-boat: master 913,438 splats in 15 tiles, 51.2 MB, 83 s; second run 0 POSTs. Blender depth level 1:
+  147 frames 1280×720 in 127 s; 2M-splat World Labs PLY import + one frame 11.4 s. `GIGASPLAT_SAMPLE_PLY` not wired.
+- `doctor` live: no key, endpoints reachable (health 200, 0.6 s). `gigasplat mcp` lists its 8 tools.
+- UNVERIFIED touched: U1–U14 stay defaults in data and `estimate` (no paid call made); U15 checked on Blender 5.3.1
+  (splat quads give a Z pass, plane z within 2e-3, voxel fallback tested); U16 docs only.
+- Open for contributors: run E0–E2 with a capped paid key (prices U2–U4, `k` U6, ROI U5/U7, axes U8); planner timing
+  on `GIGASPLAT_SAMPLE_PLY`; Linux and macOS check of the quickstart; Blender Lab MCP URL (U16); `local` backend.
 
 ## Next
 
-- [ ] Phase 1 build: stages S1–S9 of `docs/build-spec.md` §10, all tests green offline, no paid calls.
+- [ ] Independent review of the paid path (journal, budget, guards, client retries, resume, CLI flags) before E1.
 - [ ] Live experiments, run by the lead with the maintainer's paid credits, each with a hard credit cap:
       - E0 health + auth (free);
       - E1 Egypt image → L0 draft world, then one focus point (boat inscription) with each generation strategy
         (D16), same cameras, compare consistency and readable detail;
       - E2 one chunk reconstructed with `regionOfInterest`, splat count vs. estimate (calibrates `k`);
       - E3 restyle: a scan rendered from planned cameras, depth-only vs. depth + RGB context.
-- [ ] Project page on a subdomain of flyreelstudio.eu.
+- [x] 2026-12-20 Project page <https://gigasplat.flyreelstudio.eu> (source in `web/`).
 
 ## Blockers
 

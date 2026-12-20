@@ -1,0 +1,17 @@
+# Egypt canal: the boat inscription readable up close (spec Appendix A, preset hero-object).
+# Coordinates are the synthetic canal of spec §4.1 (gigasplat/examples/synthetic_canal.py, Y-up, metres).
+# The real Egypt L0 replaces the canal after experiment E1; the primitives are then re-placed in the Blender preview.
+schema_version: 1
+name: hero-boat
+project: egypt-canal
+preset: hero-object
+prompt: ""
+l0:
+  source: synthetic
+water_plane_y_m: 0
+detail:
+  primitives:
+    - kind: point
+      name: inscription
+      at_m: [24, 0.6, -1.0]
+      viewer_zone: false  # the point marks the object to read, not where the viewer stands

@@ -1,0 +1,25 @@
+{
+ "tool": "build-lod (Spark LoD builder, writes .rad)",
+ "why_not_npm": "@sparkjsdev/spark@2.4.0 on npm has no bin and no build-lod binary; GitHub releases have no assets. The official route is the repo script `npm run build-lod` = `cargo run --manifest-path rust/build-lod/Cargo.toml --release --`.",
+ "source": {
+  "url": "https://github.com/sparkjsdev/spark/archive/refs/tags/v2.4.0.tar.gz",
+  "version": "2.4.0",
+  "npm_git_head": "ffe210dc0a45d0515a06c9235878108112827d61",
+  "sha256": "1d9371ce10ac37ad5082839c362e29307d9545f338a7592c6972f9ca1ee326aa"
+ },
+ "rust": {
+  "rustup_init_url": "https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe",
+  "rustup_init_sha256": "0dc87b5146cae6cc2f7dd73ba0c44d5937cdbb50b3937d6a5bb3b9a8f303876b",
+  "toolchain": "1.92.0",
+  "install": "RUSTUP_HOME=work/tools/rust/rustup CARGO_HOME=work/tools/rust/cargo rustup-init.exe -y --no-modify-path --profile minimal --default-toolchain 1.92.0",
+  "linker": "MSVC 14.29 (Visual Studio 2019) and Windows SDK 10.0.19041 already on the machine"
+ },
+ "build": "work/tools/rust/cargo/bin/cargo build --locked --release --no-default-features --manifest-path work/tools/spark-src/spark-2.4.0/rust/build-lod/Cargo.toml --target-dir work/tools/spark-build",
+ "build_notes": "--no-default-features drops the `gpu` feature (wgpu SH clustering, only used with --cluster-sh); --locked uses the repo's rust/Cargo.lock.",
+ "install": "copy work/tools/spark-build/release/build-lod.exe to work/tools/bin/ (found by gigasplat.export.find_tool), or set GIGASPLAT_BUILD_LOD",
+ "built_on_this_laptop": {
+  "date": "2026-12-20",
+  "build_seconds": 86,
+  "build_lod_exe_sha256": "b843e80412fe4a2fc6386b6775d3852ff4736f4ddac50cb197cfcf714f64e62c"
+ }
+}

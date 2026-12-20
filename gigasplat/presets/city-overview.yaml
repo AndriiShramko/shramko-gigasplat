@@ -1,0 +1,17 @@
+# Preset (spec §4.2): a city seen from high above, on a monitor.
+name: city-overview
+description: City overview; uniform detail inside a high flight volume.
+display: uniform
+mode: enhance
+gsd_min_mm: 100
+gsd_max_mm: 500
+primitive:
+  kind: volume
+  reference: ground
+  height_m: [50, 300]
+  note: Box of air 50 to 300 m above the ground.
+overlap: 0.6
+min_views: 3
+side_angle_deg: 25
+viewer:
+  eye_height_m: 1.6

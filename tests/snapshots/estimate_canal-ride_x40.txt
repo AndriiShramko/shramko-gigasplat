@@ -1,0 +1,38 @@
+Estimate: canal-ride (project egypt-canal, preset boat-ride, mode enhance, L0 synthetic, Atlas prices)
+voxel 0.100 m, sample spacing 0.500 m, k 0.25 splats/px^2, splats_per_run 2,000,000, roi_share 0.5, caps max_splats None max_credits None
+
+Strategy anchored-batches
+level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  chunks      splats  cloud ceiling    credits       USD  binding cap
+   L0   11,063          -  2,765.8      5.39-41.46       13         4     16       1   2,150,455      2,000,000    ≥ 1,140    ≥ 1.14            -
+    1    4,157         11  1,039.2      2.72-20.73      108         9    152       5   3,216,810     10,000,000   ≥ 31,080   ≥ 31.08            -
+    2    3,332         13    833.0      2.70-12.27      162        14    228       8   5,686,739     16,000,000   ≥ 49,120   ≥ 49.12            -
+    3    1,429          3    357.2       2.70-9.28      124        11    168       7   5,305,521     14,000,000   ≥ 41,720   ≥ 41.72            -
+    4      200          0     50.0       2.70-3.75       37         4     59       2   1,488,625      4,000,000   ≥ 12,360   ≥ 12.36            -
+total   11,063         27  2,765.8      2.70-20.73      444        42    623      23  17,848,150     46,000,000  ≥ 135,420  ≥ 135.42         none
+Recon quality (scene: refined): refined ≥ 135,420 credits (≥ 135.42 USD) | auto ≥ 117,420 credits (≥ 117.42 USD), 4 of 22 level chunks draft; draft vs refined quality UNVERIFIED (E2)
+Relaxations: none
+
+Strategy long-rollout
+level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  chunks      splats  cloud ceiling    credits       USD  binding cap
+   L0   11,063          -  2,765.8      5.39-41.46       13         4     16       1   2,150,455      2,000,000    ≥ 1,140    ≥ 1.14            -
+    1    4,157         11  1,039.2      2.72-20.73      108         6    117       5   3,216,810     10,000,000   ≥ 29,680   ≥ 29.68            -
+    2    3,332         13    833.0      2.70-12.27      162        10    180       8   5,686,739     16,000,000   ≥ 47,200   ≥ 47.20            -
+    3    1,429          3    357.2       2.70-9.28      124         9    142       7   5,305,521     14,000,000   ≥ 40,680   ≥ 40.68            -
+    4      200          0     50.0       2.70-3.75       37         3     46       2   1,488,625      4,000,000   ≥ 11,840   ≥ 11.84            -
+total   11,063         27  2,765.8      2.70-20.73      444        32    501      23  17,848,150     46,000,000  ≥ 130,540  ≥ 130.54         none
+Recon quality (scene: refined): refined ≥ 130,540 credits (≥ 130.54 USD) | auto ≥ 112,540 credits (≥ 112.54 USD), 4 of 22 level chunks draft; draft vs refined quality UNVERIFIED (E2)
+Relaxations: none
+
+Strategy chisel-depth
+level  samples  uncovered  area m2  GSD mm min-max  cameras  requests  slots  chunks      splats  cloud ceiling    credits       USD  binding cap
+   L0   11,063          -  2,765.8      5.39-41.46       13         4     16       1   2,150,455      2,000,000    ≥ 1,140    ≥ 1.14            -
+    1    4,157         11  1,039.2      2.72-20.73      108         9    464       5   3,216,810     10,000,000   ≥ 43,560   ≥ 43.56            -
+    2    3,332         13    833.0      2.70-12.27      162        14    696       8   5,686,739     16,000,000   ≥ 67,840   ≥ 67.84            -
+    3    1,429          3    357.2       2.70-9.28      124        12    536       7   5,305,521     14,000,000   ≥ 56,440   ≥ 56.44            -
+    4      200          0     50.0       2.70-3.75       37         4    164       2   1,488,625      4,000,000   ≥ 16,560   ≥ 16.56            -
+total   11,063         27  2,765.8      2.70-20.73      444        43  1,876      23  17,848,150     46,000,000  ≥ 185,540  ≥ 185.54         none
+Recon quality (scene: refined): refined ≥ 185,540 credits (≥ 185.54 USD) | auto ≥ 167,540 credits (≥ 167.54 USD), 4 of 22 level chunks draft; draft vs refined quality UNVERIFIED (E2)
+Relaxations: none
+≥ = unknown price (U2): 40 credits per slot (atlasGenerate first frame, highest known generation price per view)
+Viewer zones: 1 (eye height 0 m, 41 probes); 6,906 of 11,063 zone-detailed samples are seen by no probe and drop the zones (base 100 mm unless another primitive is finer)
+UNVERIFIED used: U1 images2PosedRGBD output is metric (default scale_hint.factor 1.0); U2 API prices of atlasGenerate with depth, atlasChisel, images2PosedRGBD, atlasComposePrompt; enhancePrompt false bills nothing extra (default 40 x slots, printed >=); U3 atlasGenerate press price 40 + 8 (known, low-medium); U4 atlasGenerate slot formula targets + context; U5 roi_share 0.5 and whether ROI densifies the box; U6 k splats per px^2 = 0.25; U9 Refined output splat count ~2,000,000; U11 long-rollout automatic depth step beyond 32 targets; long_rollout_max_views 128
