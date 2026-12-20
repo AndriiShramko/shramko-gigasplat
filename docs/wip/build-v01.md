@@ -72,7 +72,21 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
   frame, 4 runs of 40, 22–34 s each); numpy oracle 6.7 s per frame. 2M-splat `splats-1.ply`: import + quads + one frame
   11.4 s, 98.1 % of pixels with depth. API for S7: `render_depth(plys, cameras, out_dir, rgb=False, method="auto")` →
   `RenderedFrame`s (source blender), `build_preview(workdir)`, `workdir.{l0_ply, level_cameras, world_plys}`.
-- [ ] S7 merge, master, driver
+- [x] S7 merge, master, driver — 7ab5ea0 (code), 367293c (negative controls) + this commit;
+  `gigasplat/merge/{ownership,master,manifest}.py`, `gigasplat/export/{__init__,spz,sog,rad}.py`, `gigasplat/pipeline.py`
+  (driver), `gigasplat/jobs/ledger.py`, commands `run`, `status`, `journal`, `export`; S6 gaps closed: `preview` imports
+  `master/tiles`, `depth --level 2` renders them (tested). 5 test files 20 passed, 1 skipped (no Spark build-lod) / 21
+  in 8.7 s; `-m slow` full hero-boat at density 2: 4 passed in 59.9 s; default run 335 passed, 2 skipped, 10 deselected
+  in 78.4 s (over 60 s: the S6 set alone took 72.4 s today vs 51.8 s at S6, CPU at 2.3 GHz without turbo). NEG OK merge
+  (coarse kept in the core: 4 failed), manifest (MIT for outputs: 1), pipeline (scene name in the L0 key: 1), export
+  (blender frame unrotated: 2), depth level 2 from L0: 2, preview without master: 1 (`scripts/mutants/S7.json`).
+  `run hero-boat.yaml --backend mock` (density 20, 200,000 splats per run): plan 27.8 s, 4 levels, 311 cameras,
+  14 chunks + L0, 30 requests, ≥ 88,860 mock credits (= the S4c estimate); master 909,428 splats in 15 tiles, 50.9 MB;
+  98.0 s; second run 0 requests (1 s wall); `export` spz 1.5 MB (1 s), sog 0.7 MB (3 s), rad exit 3 (skipped);
+  `preview` with the master: 15 tiles, 909,428 points imported, Blender 5.1 s. API for S8: `pipeline.run_scene(...)`
+  → `RunResult` (`workdir, state, stats, seconds, skipped, stopped, notes, master_splats, master_bytes`),
+  `pipeline.status_text(workdir)`, `jobs.ledger.ledger(work, profile)` / `format_ledger`, `export.{spz,sog,rad}.export_*`
+  (`ExportToolMissing`), `RunError` for refusals.
 - [ ] S8 MCP + docs
 - [ ] S9 live check
 
@@ -412,3 +426,8 @@ Where the spec was silent; the simplest deterministic option.
   media type and parts, point clouds ignoring a colour attribute in Cycles: 4 probe runs and 3 preview reruns). A
   one-page "Blender 5.x API facts" note (importer output, EXR settings, what Cycles draws) in the spec would have saved
   ~6 turns; the depth code and tests passed on the first run once the probe had answered.
+- S7 (about 30 replies): most turns went to reading the S1–S6 APIs before designing the driver (plan pipeline, gen
+  base, workdir, cli, chunks, estimate, mock, client: 7 reads) and to the default-run time budget (two full-suite
+  runs to separate today's slower CPU from the new tests); code and 6 negative controls passed on the first run except
+  one test tolerance (SPZ-quantised quaternions). A per-stage seconds budget for the default run and one "machine
+  speed" reference test would have saved the two full runs.

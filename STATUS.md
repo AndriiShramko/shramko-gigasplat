@@ -26,7 +26,7 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
 
 ## In progress
 
-- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S6 done, next S7 merge, master, driver.
+- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S7 done, next S8 MCP + docs.
 - [x] 2026-12-20 S1 skeleton: package, CLI stubs, `units.py`, `tools/build_api_data.py` → `gigasplat/data/worldlabs_api.json`
       (29 table rows; U1–U16 flagged in its `unverified`), profiles, write-ahead journal, budget, test guards. Python pin
       3.13.3. 70 passed, 1 skipped (live) / 71. NEG OK units, NEG OK build_api_data, NEG OK profiles, NEG OK journal,
@@ -82,6 +82,14 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
       fallback, preview colours linear in GSD. U15 measured: the imported 3DGS point cloud's Z pass hits 36 % of the
       plane; depth comes from one 3σ quad per splat (plane z exact to 1e-6 m). hero-boat L1: 147 depth frames
       1280×720 in 127 s (0.8 s each, 4 Blender runs of 40); 2M-splat World Labs PLY: 11.4 s for one frame.
+- [x] 2026-12-20 S7 merge, master, driver: `gigasplat/merge/{ownership,master,manifest}.py`, `gigasplat/export/`,
+      `gigasplat/pipeline.py`; commands `run`, `status`, `journal`, `export`; `preview` shows `master/tiles`, `depth
+      --level ≥ 2` renders them. 20 passed, 1 skipped (no Spark build-lod) / 21; `-m slow` full hero-boat 4 passed in
+      59.9 s; default run 335 passed, 2 skipped in 78.4 s (S6 set alone 72.4 s today, 51.8 s at S6: slower CPU). NEG OK
+      merge (coarse kept in core), manifest (MIT outputs), pipeline (scene name in L0 key), export (blender frame),
+      depth level 2 from L0, preview without master. `gigasplat run hero-boat.yaml --backend mock`: 30 requests,
+      ≥ 88,860 mock credits (= estimate), master 909,428 splats in 15 tiles, 50.9 MB, 98.0 s; second run 0 requests.
+      Not verified: atlas path of `run` (no live calls), RAD export (build-lod absent), `l0.source generate` (refused).
 
 ## Next
 

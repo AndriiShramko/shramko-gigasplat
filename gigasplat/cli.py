@@ -183,6 +183,7 @@ def preview(workdir: Path = typer.Argument(..., help="Scene work directory.")) -
     cams = ", ".join(f"{k} {v}" for k, v in res["levels"].items())
     typer.echo(f"{res['blend']}: L0 {res['l0_splats']:,} splats, {res['samples']:,} samples (target GSD "
                f"{res['gsd_mm'][0]:.1f}-{res['gsd_mm'][1]:.1f} mm, {res['uncovered']:,} uncovered), cameras {cams}; "
+               f"master {res['master_splats']:,} splats in {res['master_tiles']} tiles; "
                f"Blender {res['blender']} {res['wall_seconds']:.1f} s")
     for p in res["thumbs"]:
         typer.echo(p)
