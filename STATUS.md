@@ -26,7 +26,7 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
 
 ## In progress
 
-- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S7 done, next S8 MCP + docs.
+- [~] Phase 1 build (branch build-v01; lane file `docs/wip/build-v01.md`): S1–S7 and S7b (lead fixes) done, next S8 MCP + docs.
 - [x] 2026-12-20 S1 skeleton: package, CLI stubs, `units.py`, `tools/build_api_data.py` → `gigasplat/data/worldlabs_api.json`
       (29 table rows; U1–U16 flagged in its `unverified`), profiles, write-ahead journal, budget, test guards. Python pin
       3.13.3. 70 passed, 1 skipped (live) / 71. NEG OK units, NEG OK build_api_data, NEG OK profiles, NEG OK journal,
@@ -90,6 +90,11 @@ built on branch `build-v01`, one worker per stage (S1, S2, S3, S4a, S4b, S5a, S5
       depth level 2 from L0, preview without master. `gigasplat run hero-boat.yaml --backend mock`: 30 requests,
       ≥ 88,860 mock credits (= estimate), master 909,428 splats in 15 tiles, 50.9 MB, 98.0 s; second run 0 requests.
       Not verified: atlas path of `run` (no live calls), RAD export (build-lod absent), `l0.source generate` (refused).
+- [x] 2026-12-20 S7b lead fixes: one L0 per input image (rig on the extent voxel; hero-boat, canal-ride, drone share one
+      key; canal-ride full ≥ 574,540 credits, hero-boat full ≥ 88,900); resume after a killed process (0 duplicate POSTs,
+      master equal to the uninterrupted run); default test run 78.0 s → 42.6 s (slowest tests to `-m slow`); RAD export
+      through Spark v2.4.0 build-lod built locally (pin `tools/spark-build-lod.pin.json`). Default 324 passed, 1 skipped
+      (live); `-m slow` 27 passed in 245.3 s; NEG OK ×3 (`scripts/mutants/S7b.json`).
 
 ## Next
 

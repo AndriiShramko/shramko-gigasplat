@@ -87,7 +87,9 @@ Worktree `C:\dev\gigasplat-wt\build-v01`, branch `build-v01`, BASE = main. One s
   → `RunResult` (`workdir, state, stats, seconds, skipped, stopped, notes, master_splats, master_bytes`),
   `pipeline.status_text(workdir)`, `jobs.ledger.ledger(work, profile)` / `format_ledger`, `export.{spz,sog,rad}.export_*`
   (`ExportToolMissing`), `RunError` for refusals.
-- [ ] S7b lead fixes of the S7 report (inserted between S7 and S8), one commit each:
+- [x] S7b lead fixes of the S7 report (inserted between S7 and S8) — e1a1c42, d4d3901, 9e83792, 7f9aab0 + this
+  commit; whole suite: default 324 passed, 1 skipped (live), 27 deselected in 42.6 s; `-m slow` 27 passed in 245.3 s.
+  One commit each:
   - [x] 1 one L0 per input image (D21): the L0 rig is planned on a voxel of the L0 extent, the key holds input, prompt,
     l0.quality, scale hint and extent; `test_one_l0_per_input_image` (hero-boat, canal-ride, drone: one key, one rig;
     canal-ride after hero-boat in a fresh mock: 0 POSTs) 7 passed in `test_pipeline_mock.py`; NEG OK (finest GSD in
@@ -411,7 +413,7 @@ Where the spec was silent; the simplest deterministic option.
   without tier free|paid → error.
 - S7 export: `<workdir>/export/<scene>[.<frame>].{spz,sog,rad}`; SOG and RAD read a streamed merged PLY
   `<scene>.<frame>.ply`; `--frame blender` rotates positions and quaternions, refused for `sh_degree > 0` (SH rotation
-  not built); missing tool → exit 3 "skipped"; Spark `build-lod`'s command line UNVERIFIED (not installed here).
+  not built); missing tool → exit 3 "skipped"; Spark `build-lod` command line verified at S7b (lead (S7b 4)).
 - S7 ledger (`jobs/ledger.py`): last line per key (a key's history is not new spend), by profile, task, state.
 - S7 preview: master tiles go into a `master` collection (hidden in the thumbnails like L0); `preview.json` adds
   `master_tiles`, `master_splats`, `master_points`. `depth --level ≥ 2` reads the tiles (S6 code), now tested.
@@ -474,3 +476,7 @@ Where the spec was silent; the simplest deterministic option.
   runs to separate today's slower CPU from the new tests); code and 6 negative controls passed on the first run except
   one test tolerance (SPZ-quantised quaternions). A per-stage seconds budget for the default run and one "machine
   speed" reference test would have saved the two full runs.
+- S7b (about 40 replies): most turns went to the per-item commit + negative-control loop (make_mutants needs the code
+  committed first, so each item cost commit, control, lane edit) and to one stray `cat` that hung a command for 120 s;
+  the RAD build itself was cheap (86 s cargo in the background). A `neg_control --mutant` mode that applies one
+  old/new pair to the working tree would save the commit-before-control step and about 6 replies.
