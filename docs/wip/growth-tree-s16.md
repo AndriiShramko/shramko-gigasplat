@@ -205,6 +205,81 @@ The plan is virtual: nothing is spent until the generation. So:
   - Report the views for 0.5, 0.7 and 0.8 (reached or not), and the b120 coverage of each pair.
 - **L4 Plan time.** Profile the 4 m run and bring it to ≤ 5 s by caching or vectorising, not by changing results. If that is impossible, report the floor and where the time goes.
 
+## Decisions S17 (lead, 2026-12-21): spreading AND photogrammetry. This supersedes the node model of S14–S16.
+
+The maintainer rejected work/maintainer/tree_s16w_b120. His words are in the vault brief, «равномерно по всей сцене и по принципам фотограмметрии». The lead measured the faults (scratchpad cluster_diag.py):
+- views 7 and 8 sit on N2 (ring 1, up tier) and 37 and 39 on N10 (ring 2), only 7.5 m apart;
+- 28 and 31 are N7 and N8 at the same XY, 2.5 m apart vertically: the up tier was a copy of the ground node;
+- 37 nodes carry 4 views each ("heaps");
+- the nearest node in XY is at minimum 0 m and median 8.8 m over an 85 × 80 m extent;
+- the highest node is 6 m above ground, and 93 of 120 views are horizontal;
+- coverage is 0.23.
+
+He said: «Кроме расползания по всей сцене, тебе нужно придерживаться принципов фотограмметрии.»
+
+The photogrammetry method already exists, with sources, in the vault note `01 - Projects/Shramko Gigasplat/research/05 — методики съёмки и планирование ракурсов.md` (sections «Метод v2», «Что откуда», «v2b»), and in code on branch view-planning-v2b (worktree C:\dev\gigasplat-wt\view-planning-v2b, `docs/design/view-planning-v2.md` §2.12–2.14 and §3.1, commit b59bd65). It covers:
+- pair-of-views scoring (Smith 2018: parallax 11.25°/45°);
+- incidence 15–75° (Koch 2019);
+- 75/60 overlap and the spacing formula (Pix4D, QGroundControl `CameraCalc.cc`);
+- nadir plus 4 × −45° (DJI Terra);
+- height layers no more than double (Pix4D);
+- the Atlas rule that a frame is ≥ 50 % known (vault note 04).
+
+The S16 work brings the spreading:
+- the geodesic field;
+- the wave order and `check_order`;
+- tiers;
+- ground and clearance rules;
+- the Blender contract v3.
+
+S17 joins the two. Nothing new is invented where a published rule exists.
+
+### R: the maintainer's requirements
+They accumulate; every plan is checked against all of them by code and reported as a table.
+
+| R | Requirement (his message) | Check in code |
+|---|---|---|
+| R1 | never in walls, under ground or inside objects (msg 7) | `inside_occupied` 0, clearance ≥ `clearance`, above walkable |
+| R2 | grows from the photo like mould, through every gap, never back (msg 3, 8+) | `check_order` (a)–(d), Spearman ≥ 0.95 |
+| R3 | close numbers only behind a wall (21.12) | visible station pairs closer than b differ by ≤ 1 band |
+| R4 | every new view tied to what is already generated (msg 3) | each view ≥ 50 % known at its turn (Atlas) |
+| R5 | the whole scene covered (msg 7) | coverage of lattice-visible cells, uncapped ≥ 0.8 |
+| R6 | as few views as possible (msg 7, 20.12) | views for 0.5 / 0.8; compare with his web world, 65 frames (web-import work/web) |
+| R7 | evenly over the whole scene, no heaps (21.12) | stations: nearest-neighbour ≥ 0.5 b(D), CV of NN/b ≤ 0.35; views per station ≤ 3 (trunk excepted) |
+| R8 | tops of objects seen from above (21.12) | share of up-facing covered cells ≥ 0.8; aerial layers present |
+| R9 | photogrammetry: overlap and parallax (20.12, 21.12) | share of covered cells with a good pair (Smith R ≥ 2) ≥ 0.8; neighbours in order overlap ≥ 30 % |
+| R10 | trunk: narrow only the photo (+1–3), rest wide (21.12) | trunk narrow count ≤ `trunk_narrow` |
+| R11 | up and down layers with own density, settable (21.12) | settings exist, the panel reads them |
+| R12 | per-station min/max views settable (21.12) | settings exist |
+
+### Method S17
+- **S1 The unit is a view, placed at a station.** A station is a 3D position. A station carries 1–3 views in different directions; only the trunk carries a wider set (R10). No full sphere per station.
+- **S2 Stations by photogrammetric spacing.**
+  - The local baseline is b(D) = (1 − o_side) · 2 · D · tan(φ/2), with o_side = 0.6 (Pix4D 75/60), φ the schedule FOV and D the median depth seen from the spot (from the probe lattice).
+  - Candidate stations are a Poisson-disk sample of the valid free lattice, with radius b(D) in 3D, on every height layer.
+  - Never place two stations closer than 0.5 · b(D) when they see each other (R3, R7).
+- **S3 Height layers as in aerial photogrammetry.**
+  - Layer 0: eye height, 1.6 m above walkable ground.
+  - Upper layers: up to "above the tallest structure within D + margin". Each layer is no more than double the previous height above ground (Pix4D). Upper-layer views are oblique −45° and nadir (DJI Terra).
+  - Lower layers: over drops, by the same spacing.
+  - The upper and lower layer counts and density are the tier settings (R11).
+  - Upper stations are NOT copies of ground stations; the S2 spacing applies in 3D.
+- **S4 View directions per station** come from a candidate set: 8 yaw × pitch {+30, 0, −45, −90}, FOV by schedule. They are scored as in v2:
+  - new cells weighted by incidence 15–75°, plus pair gain: cells that get their first good parallax partner (11.25–45°, Smith 2018).
+  - A view looking from the same spot at the same surface gains nothing, which kills heaps by construction.
+- **S5 Atlas gate.** A view enters only if ≥ 50 % of its pixels are already known at its turn (R4).
+- **S6 Mould order.**
+  - The front is a band of geodesic distance [g, g + b̄] from the trunk, where b̄ is the median local baseline.
+  - Inside the band, choose views by lazy greedy (Minoux) on the S4 score, subject to S5, until the band's best gain drops under `min_new_cells`.
+  - Number the chosen views by a continuous azimuth sweep around the trunk, then advance the band.
+  - The band spans all azimuths at once, so the front spreads evenly in all directions and never returns (R2). `check_order` stays.
+- **S7 Budget** counts kept views after pruning (K1) and cuts at band boundaries. Pruning (H10) stays.
+- **S8 Reuse.**
+  - Take the v2 scoring and candidate code from view-planning-v2b by import or by copying functions with attribution in the module docstring; do not merge that branch.
+  - Take the S16 geodesic field, `check_order`, tiers, grid and contract from growth-planner.
+  - The new planner is `gigasplat/plan/mould_plan.py`. `tree_plan.plan()` gets `method="mould"` as the default and keeps `"wave"` and `"greedy"` callable.
+- **S9 Output** stays contract v3. Each node is a station and has `tier`, `ring` = band, `geo_dist`; views have per-view FOV.
+
 ## Status
 - [x] Lead evidence and decisions
 - [x] P1 E1 up axis, with picture. Code: `gigasplat/plan/tree_plan.py` (`detect_up`, `frame_fix_from_up`, `check_up`, `UpAxisError`); CLI `scripts/proto/growth_tree_s16.py up` -> `work/tree/up.json`, `work/tree/show/s16_up.png`.
