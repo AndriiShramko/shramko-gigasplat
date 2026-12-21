@@ -472,21 +472,23 @@ def set_slider(scene, tree, tree_path, meta, view, step):
 
 
 def clear_tree():
-    """Remove the tree (views, branches, skipped views) and its data; the scene points stay."""
+    """Remove the tree (views, branches, skipped views) and its data; the scene points stay. One ``batch_remove``
+    per pass (S16 C3: removing ~5000 objects one by one took most of a 16 s live rebuild in the window)."""
+    ids = []
     for name in (TREE_C, SKIP_C):
         c = bpy.data.collections.get(name)
         if c is None:
             continue
         colls = [c, *c.children_recursive]
-        for cc in colls:
-            for o in list(cc.objects):
-                bpy.data.objects.remove(o, do_unlink=True)
-        for cc in reversed(colls):
-            bpy.data.collections.remove(cc)
-    for coll in (bpy.data.cameras, bpy.data.curves, bpy.data.meshes, bpy.data.materials, bpy.data.images):
-        for x in list(coll):
-            if x.users == 0:
-                coll.remove(x)
+        ids += list({o for cc in colls for o in cc.objects}) + colls
+    if ids:
+        bpy.data.batch_remove(ids)
+    for _ in range(3):  # objects -> their data -> materials -> images: each pass frees the next level
+        orphans = [x for coll in (bpy.data.cameras, bpy.data.curves, bpy.data.meshes, bpy.data.materials,
+                                  bpy.data.images) for x in coll if x.users == 0]
+        if not orphans:
+            break
+        bpy.data.batch_remove(orphans)
 
 
 def rebuild(tree_path, step=None, frustum_m=None) -> dict:
@@ -501,12 +503,17 @@ def rebuild(tree_path, step=None, frustum_m=None) -> dict:
 
     up = None if tree.get("up") is not None or scene.get("gs_up") is None else list(scene["gs_up"])
     tree = reframe_tree(tree, display_rotation(tree, bool(scene.get("gs_flip_up", False)), up))
+    import time
+
+    t = time.perf_counter()
     clear_tree()
+    t_clear = time.perf_counter() - t
     d, yaw, _, _, view = tree_view(tree, frustum_m)
     meta, cams, _, n_skip = build_tree(scene, tree, tree_path.parent, d, yaw)
     set_slider(scene, tree, tree_path, meta, view, step or len(meta))
     scene.camera = cams[0]
-    return dict(views=len(meta), skipped=n_skip, frustum_m=round(d, 3), view=view)
+    return dict(views=len(meta), skipped=n_skip, frustum_m=round(d, 3), view=view, clear_s=round(t_clear, 2),
+                build_s=round(time.perf_counter() - t - t_clear, 2))
 
 
 def fill_images() -> int:

@@ -96,7 +96,7 @@ class GIGASPLAT_PT_growth(bpy.types.Panel):
         scale = max(5.0, 0.6 * (context.region.width - 1.6 * unit) / unit)
         box.template_icon(icon_value=pv.icon_id, scale=scale)  # a square button: squeezing it shrinks the picture
         if "gs_file" in img:  # a planned view before render: its colour placeholder
-            box.label(text="Картинка ещё не нарисована (заглушка)", icon="TIME")
+            box.label(text="Картинки ещё нет (заглушка)", icon="TIME")
         box.label(text="Белая рамка — новейшая картинка")
 
 
@@ -151,7 +151,7 @@ def _draw_overlay():
     _draw_small_numbers(ctx, scene, region, ui, blf)
     v = views(scene).get(int(scene[STEP]))
     img = bpy.data.images.get(v["image"]) if v else None
-    if img is None or not img.size[0]:
+    if img is None or not img.size[0] or "gs_file" in img:  # no picture yet: no large placeholder over the scene
         return
     try:
         tex = gpu.texture.from_image(img)
@@ -375,7 +375,8 @@ def live_apply(lp) -> dict:
     res = set_step(int(bpy.context.scene["gs_n"]))
     rebuild_s = round(time.monotonic() - t, 2)
     _LIVE.update(summary=None, summary_key=None)
-    timing = dict(plan_s=lp.seconds, grid_s=lp.grid_s, rebuild_s=rebuild_s, views=r["views"], skipped=r["skipped"],
+    timing = dict(plan_s=lp.seconds, grid_s=lp.grid_s, rebuild_s=rebuild_s, clear_s=r.get("clear_s"),
+                  build_s=r.get("build_s"), views=r["views"], skipped=r["skipped"],
                   shown=res.get("views_shown"), change_to_rebuilt_s=round(time.monotonic() - _LIVE["t_change"], 2)
                   if _LIVE["t_change"] else None, change_to_drawn_s=None)
     _LIVE.update(timing=timing, await_draw=timing)
@@ -451,11 +452,11 @@ class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
         sch = tp.from_fields(fields(scene))["fov_schedule"]
         live = tp.is_v3(scene.get("gs_tree", ""))
         num = live_numbers(scene) if live else None
-        if num:
-            for i, ln in enumerate(_wrap(tp.summary_line(num), 52)):
+        if num:  # short lines: the sidebar cuts a long label in the middle («видо...о 760»)
+            for i, ln in enumerate(_wrap(tp.summary_line(num), 30)):
                 layout.label(text=ln, icon="OUTLINER_OB_CAMERA" if i == 0 else "BLANK1")
-            layout.label(text="По уровням (сгенерировано / пропущено):")
-            for ln in tp.levels_detail(num["levels"]):
+            layout.label(text="Уровень: сгенер. / пропущ.")
+            for ln in tp.levels_detail(num["levels"], 3):
                 layout.label(text=ln)
         else:
             layout.label(text=tp.levels_line(json.loads(scene.get("gs_levels", "[]"))))
@@ -475,12 +476,13 @@ class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
             elif _LIVE["due"] is not None:
                 box.label(text="пересчёт через секунду после правки", icon="TIME")
             elif _LIVE["error"]:
-                for i, ln in enumerate(_wrap(_LIVE["error"], 52)):
+                for i, ln in enumerate(_wrap(_LIVE["error"], 30)):
                     box.label(text=ln, icon="ERROR" if i == 0 else "BLANK1")
             elif tm:
                 drawn = tm.get("change_to_drawn_s")
-                box.label(text=f"план {tm['plan_s']:.1f} с · камеры {tm['rebuild_s']:.1f} с · от правки до экрана "
-                               f"{drawn if drawn is not None else tm['change_to_rebuilt_s']} с", icon="CHECKMARK")
+                box.label(text=f"план {tm['plan_s']:.1f} с · камеры {tm['rebuild_s']:.1f} с", icon="CHECKMARK")
+                box.label(text=f"от правки до экрана {drawn if drawn is not None else tm['change_to_rebuilt_s']} с",
+                          icon="BLANK1")
             else:
                 box.label(text="правка поля пересчитывает план сама (через 1 с)", icon="INFO")
         msgs = []
