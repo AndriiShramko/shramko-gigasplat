@@ -653,6 +653,41 @@ They accumulate; every plan is checked against all of them by code and reported 
   - [ ] 3 L4 plan time at 4 m <= 5 s, tree.json hashes equal before / after (timing fields aside)
   - [ ] 4 L3 sweep `ring_m` {4, 6} x `prune_min_cells` {20, 40, 80} (`work/tree/s16i_sweep.log`), default by the rule
   - [ ] 5 Three plans with the default (work/tree_s16h, _b120, _120_b120), check_order, Spearman, pictures
+- Stage S17a (planner worker, 21.12.2026), the mould planner:
+  - [x] 1 `check_requirements(tree, grid)` in `gigasplat/plan/tree_requirements.py` (shared rules in
+    `gigasplat/plan/photogrammetry.py`: Smith pair term, Koch incidence, Pix4D baseline, `local_depth`, view casting);
+    CLI `scripts/proto/s17_requirements.py tree|web`. Definitions the table leaves open are in the module docstring
+    (covered = a generated view's ray within max_dist at incidence <= 75; D = median depth over elevations -60..+20;
+    tops = column top cells 1-30 m over the walkable ground; R9 order overlap = with the view just before).
+    Rejected tree `growth-tree-360-blend/work/maintainer/tree_s16w_b120` (grid `work/tree/grid_e3841e927e63.npz`,
+    check 1.3 s, peak 0.81 GB; `work/s17/req_rejected.json`): FAILS R1 R2 R4 R5 R6 R7 R8 R9 (R5, R7, R8, R9 as required).
+
+    | R | | measured |
+    |---|---|---|
+    | R1 | FAIL | inside 0, clearance >= 0.5 all (min 0.62), 2 not above the walkable ground (the tier -1 station, 1.4 m under it) |
+    | R2 | FAIL | check_order (a)-(d) 0 / 0 / 0 / 0, Spearman 0.93 < 0.95 |
+    | R3 | PASS | 13 visible pairs closer than b, none > 1 band apart |
+    | R4 | FAIL | 57 of 120 views < 50 % known at their turn, p10 0.14 |
+    | R5 | FAIL | 0.234 of 127,824 lattice-visible cells (capped at 120) |
+    | R6 | FAIL | 0.5 and 0.8 never reached in 120 views (web world 65) |
+    | R7 | FAIL | 4 visible pairs < 0.5 b, min NN/b 0.17, CV 0.98, 4 views per station on 18 stations (b median 7.5 m) |
+    | R8 | FAIL | 0.018 of 46,807 top cells seen from above; 9 aerial views |
+    | R9 | FAIL | 0.006 of covered cells with R >= 2; consecutive overlap >= 30 % for 0.04 |
+    | R10 | PASS | 1 narrow trunk view (setting 1) |
+    | R11 | PASS | tiers_up / down, tier_density_up / down in settings; the panel CLI (`growth_tree_s16.py` in the blend lane) reads all four |
+    | R12 | PASS | node_views_min / max in settings |
+
+    Measures: 37 stations (tiers -1 / 0 / 1: 1 / 26 / 10, median height 1.6 m and 4.1 m), views per station 1:3 2:3
+    3:12 4:18, NN 3D min / median / max 2.5 / 9.3 / 14.1 m (XY 0 / 8.8 / 14.1), pitch up 10, level 93, oblique 8,
+    nadir 9.
+    Web world (`web-import/work/web/cameras.json`, read-only, y up, quaternion x y z w): 65 frames at 65 stations (one
+    view each), hfov 81, NN 3D min / median / max 2.9 / 8.1 / 24.6 m (XY 0.06 / 4.4 / 20.8), heights 6-44 m (median
+    21), path step 12.2 m, pitch 64 level and 1 at -14. So the web world spaces single views about as densely as the
+    rejected tree's stations (8 m) but puts one view per station, climbs through 37 m of height, and keeps all views
+    level; with 65 views it is the bar R6 compares against.
+  - [ ] 2 `mould_plan.py` S1-S7, default `method="mould"`; tests (tall block R8, R7 pair, heap killer, S5 gate, check_order)
+  - [ ] 3 Real runs work/tree_s17 and work/tree_s17_b120 with R-tables and measures
+  - [ ] 4 Diagnose any R failing on the uncapped plan
 
 ## Cost notes
 - S16f stage-9 planner worker: most turns went to L1. It took three real-grid probes to learn that the NE "plateau" is level ground behind a barrier that no outside height sees, and four tries to build a synthetic scene where only an up-tier node sees the plateau (the lip height, then the up tier over the plateau eating the food). Probe 3's one question (can any point at +0..+10 m outside see the parentless spots?) asked first would have settled L1 in one run. Checking first whether the old code already allows the rule (it did) would have planned the mutation control from the start. Steps 3-5 did not fit.

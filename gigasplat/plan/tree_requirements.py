@@ -1,0 +1,326 @@
+"""S17: the maintainer's requirements R1-R12 (docs/wip/growth-tree-s16.md, "Decisions S17", table R) checked by
+code on a tree.json (contract v3) and its grid. ``check_requirements(tree, grid)`` re-casts every generated view on
+the grid (48 x 27 rays to ``max_dist``) and returns one row per R with pass / fail and the measured numbers, plus
+``measures`` (views, stations per layer, views per station, nearest-neighbour stats, pitch mix, coverage curve).
+
+Definitions that the table leaves open (ours, stated here and in the rows' ``how``):
+- lattice-visible cells (R5, R6): reachable cells (``Grid.reach``) seen within ``max_dist`` at incidence below
+  ``max_incidence`` from a valid 2 m probe of ``Grid.lat`` (the S16h diag's denominator);
+- covered: hit by a generated view's ray within ``max_dist`` at incidence <= ``max_incidence``;
+- b(D) (R3, R7): ``photogrammetry.baseline`` at the station's FOV with D = ``local_depth`` at the station;
+- known (R4): the share of a view's rays that hit something whose cell an earlier view (by order) hit; rays with no
+  surface within ``max_dist`` are left out; a view with < 5 % hits is sky and passes; the photo view (order 1) is the
+  source;
+- tops (R8): the cell of each column's top voxel (``Grid.ground``) standing ``TOP_MIN_M``..``TOP_MAX_M`` above the
+  walkable ground; seen from above = covered by a ray pointing >= 10 deg down; aerial = a station >= 2 x
+  ``cam_height`` over its ground with a view pitched <= -40 deg;
+- neighbours in order (R9): the share of a view's hit cells that the view just before it in order also hit."""
+import math
+import time
+from collections import Counter
+
+import numpy as np
+
+from gigasplat.plan import photogrammetry as pg
+from gigasplat.plan import tree_plan as tp
+
+TOP_MIN_M, TOP_MAX_M = 1.0, 30.0
+SKY_HITS = 0.05
+WEB_FRAMES = 65          # the maintainer's web world (web-import work/web/cameras.json)
+SPEARMAN_R2 = 0.95
+CV_MAX = 0.35
+NN_MIN_B = 0.5
+VIEWS_PER_STATION_MAX = 3
+LAYER_KEYS = ("tiers_up", "tiers_down", "tier_density_up", "tier_density_down")
+STATION_KEYS = ("node_views_min", "node_views_max")
+
+
+def _row(r, ok, value, how):
+    return {"R": r, "pass": None if ok is None else bool(ok), "value": value, "how": how}
+
+
+def lattice_visible(grid, S):
+    """Reachable cells seen from a valid lattice probe within max_dist (bool over the coverage cells)."""
+    P = tp._Planner(grid, S)
+    L = grid.lat
+    lv = P.validate(L["pos"].astype(np.float64))[0]
+    m = lv[L["pp"]] & (L["pt"].astype(np.float32) <= S["max_dist"]) & grid.reach[L["pc"]]
+    vis = np.zeros(len(grid.surf), bool)
+    vis[L["pc"][m].astype(np.int64)] = True
+    return vis & grid.reach
+
+
+def top_cells(grid):
+    """Cells holding a column's top voxel TOP_MIN_M..TOP_MAX_M over the walkable ground (sorted unique)."""
+    gz, wz = grid.ground, grid.walk
+    h = gz - wz
+    ok = np.isfinite(h) & (h >= TOP_MIN_M) & (h <= TOP_MAX_M)
+    I, J = np.nonzero(ok)
+    K = np.floor((gz[I, J] - grid.origin[2]) / grid.vox + 1e-6).astype(np.int64) - 1
+    m = (K >= 0) & (K < grid.shape[2])
+    f = (I[m] * grid.shape[1] + J[m]) * grid.shape[2] + K[m]
+    c = np.unique(grid.cell_of(f))
+    return c[grid.surf[c]]
+
+
+def pitch_of(c2w):
+    f = -np.asarray(c2w, np.float64)[:3, 2]
+    return math.degrees(math.asin(float(np.clip(f[2], -1, 1))))
+
+
+def pitch_mix(pitches):
+    p = np.asarray(pitches, np.float64)
+    return {"up >+10": int((p > 10).sum()), "level": int((np.abs(p) <= 10).sum()),
+            "oblique -10..-60": int(((p < -10) & (p >= -60)).sum()), "nadir <-60": int((p < -60).sum())}
+
+
+def nn_stats(P):
+    P = np.asarray(P, np.float64)
+    if len(P) < 2:
+        return {"n": len(P)}
+    out = {"n": len(P)}
+    for name, Q in (("3d", P), ("xy", P[:, :2])):
+        d = np.linalg.norm(Q[:, None] - Q[None], axis=2)
+        np.fill_diagonal(d, np.inf)
+        nn = d.min(1)
+        out[name] = {"min": round(float(nn.min()), 2), "median": round(float(np.median(nn)), 2),
+                     "max": round(float(nn.max()), 2)}
+    return out
+
+
+def check_requirements(tree, grid, settings=None, panel_src=None, field=None) -> dict:
+    """R1-R12 on ``tree`` (tree.json dict) over ``grid``. ``panel_src``: text of the panel source(s) for R11 (None:
+    the panel part is not checked). Returns {"rows", "ok", "failed", "measures", "check_s"}."""
+    t0 = time.perf_counter()
+    S = tp.normalize_settings(dict(tree.get("settings") or {}, **(settings or {})))
+    md, mi = S["max_dist"], S["max_incidence"]
+    nodes = tree["nodes"]
+    nid = {n["id"]: k for k, n in enumerate(nodes)}
+    gen = sorted((v for v in tree["views"] if v.get("order")), key=lambda v: v["order"])
+    C2W = [np.asarray(v["c2w"], np.float64) for v in gen]
+    O = np.array([c[:3, 3] for c in C2W])
+    R = [c[:3, :3] for c in C2W]
+    FOV = [float(v["fov_h_deg"]) for v in gen]
+    order = np.array([v["order"] for v in gen], np.int64)
+    cell, valid, cosv, dirs = pg.cast_views(grid, O, R, FOV, md, mi)
+    nv, nr = cell.shape
+    rows, M = [], {}
+
+    # ---------------------------------------------------------------- R1 placement
+    pos = np.array([n["position"] for n in nodes], np.float64)
+    st_gen = Counter(v["node"] for v in gen)
+    stations = [k for k, n in enumerate(nodes) if st_gen.get(n["id"], 0) > 0]
+    SP = pos[stations]
+    occ_st = int(grid.occupied(SP).sum())
+    occ_cam = int(grid.occupied(O).sum()) if nv else 0
+    clr = grid.clearance(SP, cap=S["clearance_m"] + 0.25)
+    low_clr = int((clr < S["clearance_m"] - 1e-6).sum())
+    wz = grid.walk_at(np.r_[SP, O])
+    under = int((~(np.r_[SP, O][:, 2] > wz)).sum())
+    rows.append(_row("R1", occ_st + occ_cam + low_clr + under == 0,
+                     {"inside_occupied": occ_st + occ_cam, "stations_clearance_lt": low_clr,
+                      "min_clearance_m": round(float(clr.min()), 3) if len(clr) else None,
+                      "not_above_walkable": under},
+                     f"stations and camera origins not occupied and above the walkable ground; station clearance >= "
+                     f"{S['clearance_m']:g} m"))
+
+    # ---------------------------------------------------------------- R2 order
+    from gigasplat.plan.tree_order import check_order, los_free
+    rep = check_order(tree, grid, field=field, settings=S)
+    rho = rep["e"]["spearman"]
+    rows.append(_row("R2", rep["ok"] and rho >= SPEARMAN_R2,
+                     {"a_split": rep["a"]["nodes_split"], "b_late": rep["b"]["views_after_a_higher_ring_started"],
+                      "c_ring_gap": rep["c"]["ring_gap_gt_1"], "d_not_farther": rep["d"]["children_not_farther"],
+                      "spearman": rho}, f"check_order (a)-(d) ok and Spearman >= {SPEARMAN_R2}"))
+
+    # ---------------------------------------------------------------- b(D) per station
+    fov_st = np.array([float(nodes[k].get("fov_h_deg") or 90.0) for k in stations])
+    Dst = pg.local_depth(grid, SP, md)
+    b = pg.baseline(Dst, fov_st)
+    dd = np.linalg.norm(SP[:, None] - SP[None], axis=2)
+    np.fill_diagonal(dd, np.inf)
+    bij = 0.5 * (b[:, None] + b[None])
+    ring = np.array([int(nodes[k]["ring"]) if nodes[k].get("ring") is not None else -1 for k in stations])
+
+    def visible_pairs(mask):
+        I, J = np.nonzero(np.triu(mask, 1))
+        if not len(I):
+            return I, J
+        vis = los_free(grid, SP[I], SP[J])
+        return I[vis], J[vis]
+
+    # ---------------------------------------------------------------- R3 close numbers only behind a wall
+    I, J = visible_pairs(dd < bij)
+    bad3 = int((np.abs(ring[I] - ring[J]) > 1).sum()) if len(I) else 0
+    rows.append(_row("R3", bad3 == 0, {"visible_pairs_closer_than_b": int(len(I)), "band_gap_gt_1": bad3},
+                     "visible station pairs closer than b(D) differ by <= 1 band (ring)"))
+
+    # ---------------------------------------------------------------- R4 Atlas: half known at its turn
+    seen = np.zeros(len(grid.surf), bool)
+    kfrac, sky, bad4 = [], 0, []
+    for k in range(nv):
+        c = cell[k]
+        h = c >= 0
+        if k == 0 or h.mean() < SKY_HITS:
+            sky += int(k > 0)
+            kfrac.append(1.0)
+        else:
+            kfrac.append(float(seen[c[h]].mean()))
+            if kfrac[-1] < 0.5:
+                bad4.append(gen[k]["id"])
+        seen[c[h]] = True
+    kf = np.array(kfrac)
+    rows.append(_row("R4", not bad4, {"views_below_half_known": len(bad4), "min_known": round(float(kf.min()), 3)
+                                      if nv else None, "p10_known": round(float(np.percentile(kf, 10)), 3) if nv else
+                                      None, "sky_views": sky, "examples": bad4[:6]},
+                     "every view >= 50 % known at its turn (the photo view is the source)"))
+
+    # ---------------------------------------------------------------- R5 / R6 coverage
+    LV = lattice_visible(grid, S)
+    n_lv = int(LV.sum())
+    # cumulative coverage of the lattice-visible cells, by order
+    cov2 = np.zeros(len(grid.surf), bool)
+    cum, n_cov = [], 0
+    for k in range(nv):
+        c = np.unique(cell[k][valid[k] & (cell[k] >= 0)])
+        new = c[LV[c] & ~cov2[c]]
+        cov2[new] = True
+        n_cov += len(new)
+        cum.append(n_cov / max(1, n_lv))
+    cum = np.array(cum)
+    cov_lv = float(cum[-1]) if nv else 0.0
+    vfor = {x: (int(np.argmax(cum >= x)) + 1 if nv and (cum >= x).any() else None) for x in (0.5, 0.8)}
+    capped = S["max_views"] > 0
+    rows.append(_row("R5", cov_lv >= 0.8, {"coverage_lattice_visible": round(cov_lv, 4), "lattice_visible": n_lv,
+                                           "capped": capped},
+                     "coverage of the lattice-visible cells >= 0.8 (the bar is for the uncapped plan)"))
+    rows.append(_row("R6", vfor[0.8] is not None,
+                     {"views": nv, "views_for_0.5": vfor[0.5], "views_for_0.8": vfor[0.8], "web_world": WEB_FRAMES},
+                     "views for 0.5 / 0.8 of the lattice-visible cells; passes when 0.8 is reached at all"))
+
+    # ---------------------------------------------------------------- R7 evenly, no heaps
+    nn = dd.min(1) if len(SP) > 1 else np.array([np.inf])
+    ratio = nn / np.maximum(b, 1e-6)
+    cvr = float(ratio.std() / ratio.mean()) if len(SP) > 1 else 0.0
+    I7, J7 = visible_pairs(dd < NN_MIN_B * bij)
+    trunk_id = next(n["id"] for n in nodes if n.get("parent") is None)
+    per_st = [st_gen[nodes[k]["id"]] for k in stations if nodes[k]["id"] != trunk_id]
+    vmax = max(per_st) if per_st else 0
+    rows.append(_row("R7", len(I7) == 0 and cvr <= CV_MAX and vmax <= VIEWS_PER_STATION_MAX,
+                     {"visible_pairs_closer_than_half_b": int(len(I7)),
+                      "min_nn_over_b": round(float(ratio.min()), 3) if len(SP) > 1 else None,
+                      "cv_nn_over_b": round(cvr, 3), "max_views_per_station": vmax,
+                      "b_median_m": round(float(np.median(b)), 2) if len(b) else None},
+                     f"no visible station pair closer than {NN_MIN_B} b(D); CV of NN / b <= {CV_MAX}; <= "
+                     f"{VIEWS_PER_STATION_MAX} views per station (trunk excepted)"))
+
+    # ---------------------------------------------------------------- R8 tops from above
+    tops = top_cells(grid)
+    down = valid & (cell >= 0) & (dirs[..., 2] < -math.sin(math.radians(10)))
+    above = np.zeros(len(grid.surf), bool)
+    above[cell[down]] = True
+    share8 = float(above[tops].mean()) if len(tops) else 1.0
+    hag = {k: float(pos[k, 2] - grid.walk_at(pos[k][None])[0]) for k in stations}
+    aerial_views = sum(1 for k, v in enumerate(gen)
+                       if hag.get(nid[v["node"]], 0.0) >= 2 * S["cam_height"] - 1e-6 and pitch_of(C2W[k]) <= -40)
+    rows.append(_row("R8", share8 >= 0.8 and aerial_views > 0,
+                     {"tops_seen_from_above": round(share8, 4), "top_cells": int(len(tops)),
+                      "aerial_views": aerial_views},
+                     f"share of the object tops ({TOP_MIN_M:g}-{TOP_MAX_M:g} m over the walkable ground) covered by "
+                     f"a downward ray >= 0.8; aerial views (>= 2 x cam_height, pitch <= -40) present"))
+
+    # ---------------------------------------------------------------- R9 pairs and overlap in order
+    oc, ok_, ou, oq = pg.observations(cell, valid, cosv, dirs, order)
+    m = LV[oc]
+    pc_, Rv = pg.pair_R(oc[m], ok_[m], ou[m], oq[m])
+    covered_lv = cov2 & LV
+    good = float((Rv >= pg.R_STAR).sum() / max(1, int(covered_lv.sum())))
+    ov = []
+    prev = None
+    for k in range(nv):
+        c = np.unique(cell[k][cell[k] >= 0])
+        if prev is not None and len(c):
+            ov.append(len(np.intersect1d(c, prev, assume_unique=True)) / len(c))
+        prev = c
+    ov = np.array(ov) if ov else np.zeros(0)
+    ov_ok = float((ov >= 0.3).mean()) if len(ov) else 1.0
+    rows.append(_row("R9", good >= 0.8 and ov_ok >= 0.8,
+                     {"covered_with_R_ge_2": round(good, 4), "median_R": round(float(np.median(Rv)), 3) if len(Rv)
+                      else 0.0, "consecutive_overlap_ge_0.3": round(ov_ok, 4),
+                      "consecutive_overlap_median": round(float(np.median(ov)), 3) if len(ov) else None},
+                     "share of covered lattice-visible cells with Smith R >= 2 >= 0.8; >= 80 % of consecutive views "
+                     "overlap >= 30 %"))
+
+    # ---------------------------------------------------------------- R10 trunk narrow
+    tgen = [v for v in gen if v["node"] == trunk_id]
+    narrow = sum(1 for v in tgen if float(v["fov_h_deg"]) < S["trunk_fill_fov"] - 0.5)
+    rows.append(_row("R10", narrow <= S["trunk_narrow"],
+                     {"trunk_narrow_views": narrow, "trunk_views": len(tgen), "trunk_narrow_setting": S["trunk_narrow"]},
+                     "trunk views narrower than trunk_fill_fov <= trunk_narrow"))
+
+    # ---------------------------------------------------------------- R11 / R12 settings
+    raw = tree.get("settings") or {}
+    have11 = [k for k in LAYER_KEYS if k in raw]
+    panel = None if panel_src is None else [k for k in LAYER_KEYS if k in panel_src]
+    rows.append(_row("R11", len(have11) == len(LAYER_KEYS) and (panel is None or len(panel) == len(LAYER_KEYS)),
+                     {"settings": have11, "panel_reads": panel if panel is not None else "not checked"},
+                     "up / down layer count and density are settings (and the panel reads them)"))
+    have12 = [k for k in STATION_KEYS if k in raw]
+    rows.append(_row("R12", len(have12) == len(STATION_KEYS), {"settings": have12},
+                     "per-station min / max views are settings"))
+
+    # ---------------------------------------------------------------- measures
+    tiers = Counter(int(nodes[k].get("tier", 0)) for k in stations)
+    hist = Counter(per_st)
+    M = {"views": nv, "stations": len(stations), "stations_per_layer": dict(sorted(tiers.items())),
+         "layer_height_median_m": {t: round(float(np.median([hag[k] for k in stations
+                                                              if int(nodes[k].get("tier", 0)) == t])), 2)
+                                   for t in sorted(tiers)},
+         "views_per_station": dict(sorted(hist.items())), "trunk_views": len(tgen), "nn": nn_stats(SP),
+         "pitch_mix": pitch_mix([pitch_of(c) for c in C2W]), "coverage_lattice_visible": round(cov_lv, 4),
+         "views_for_0.5": vfor[0.5], "views_for_0.8": vfor[0.8],
+         "D_median_m": round(float(np.median(Dst)), 2) if len(Dst) else None}
+    failed = [r["R"] for r in rows if r["pass"] is False]
+    return {"rows": rows, "ok": not failed, "failed": failed, "measures": M, "check_s": round(time.perf_counter() - t0, 2)}
+
+
+def table(rep):
+    """Markdown table of the rows."""
+    out = ["| R | pass | measured |", "|---|---|---|"]
+    for r in rep["rows"]:
+        v = r["value"]
+        txt = ", ".join(f"{k} {v[k]}" for k in v if k != "examples") if isinstance(v, dict) else str(v)
+        out.append(f"| {r['R']} | {'PASS' if r['pass'] else 'FAIL' if r['pass'] is False else '-'} | {txt} |")
+    return "\n".join(out)
+
+
+def camera_set_stats(P, F, up):
+    """Spacing and pitch mix of a plain camera set (positions P, forward unit vectors F, ``up`` unit vector):
+    stations = positions merged within 0.5 m."""
+    P, F, up = np.asarray(P, np.float64), np.asarray(F, np.float64), np.asarray(up, np.float64)
+    st, lab = [], np.zeros(len(P), np.int64)
+    for i, p in enumerate(P):
+        for j, s in enumerate(st):
+            if np.linalg.norm(p - s) < 0.5:
+                lab[i] = j
+                break
+        else:
+            lab[i] = len(st)
+            st.append(p)
+    S_ = np.array(st)
+    h = S_ @ up
+    flat = S_ - np.outer(h, up)
+    e1 = np.cross(up, [1.0, 0, 0] if abs(up[0]) < 0.9 else [0, 1.0, 0])
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(up, e1)
+    XY = np.c_[flat @ e1, flat @ e2]
+    pitch = np.degrees(np.arcsin(np.clip(F @ up, -1, 1)))
+    d = np.linalg.norm(XY[:, None] - XY[None], axis=2)
+    np.fill_diagonal(d, np.inf)
+    return {"frames": len(P), "stations": len(S_), "views_per_station": dict(sorted(Counter(Counter(lab).values()).items())),
+            "nn": nn_stats(np.c_[XY, h]), "extent_m": np.round(XY.max(0) - XY.min(0), 1).tolist(),
+            "height_m": {"min": round(float(h.min()), 2), "median": round(float(np.median(h)), 2),
+                         "max": round(float(h.max()), 2)}, "pitch_mix": pitch_mix(pitch),
+            "pitch_deg": {"min": round(float(pitch.min()), 1), "median": round(float(np.median(pitch)), 1),
+                          "max": round(float(pitch.max()), 1)},
+            "path_step_m": round(float(np.median(np.linalg.norm(np.diff(P, axis=0), axis=1))), 2)}
