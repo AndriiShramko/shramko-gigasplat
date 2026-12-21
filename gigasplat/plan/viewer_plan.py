@@ -270,11 +270,8 @@ class ViewerMould(mp.MouldPlanner):
                 Q = np.array(miss[a:a + 64], np.float64)
                 # S18b: rays stop at the farthest distance any target can be resolved at (exact: a target further
                 # than the first hit is hidden either way, and none passes the GSD test beyond vis_tmax)
-                h, t = g.march(np.repeat(Q, D, 0), np.tile(dirs, (len(Q), 1)),
-                               tmax=getattr(self, "vis_tmax", VIEW_TMAX), maxit=vc.MAXIT)
-                self.rays += len(Q) * D
-                depth = np.where(h >= 0, t, np.inf).reshape(len(Q), D)
-                for j, q in enumerate(Q):
+                pre = []
+                for q in Q:
                     rel = self.tpos - q
                     dist = np.linalg.norm(rel, axis=1)
                     c = np.flatnonzero((GPX_FLOOR * dist <= self.tneed) & (dist > 1e-6))   # cheap tests first
@@ -282,7 +279,17 @@ class ViewerMould(mp.MouldPlanner):
                     geo = (self.tflat[c] | (-np.einsum("ij,ij->i", r, self.tnrm[c]) >= cos_inc * d)
                            | (np.einsum("ij,ij->i", r, self.tvd[c]) >= cos_los * d))
                     c, r, d = c[geo], r[geo], d[geo]
-                    vis = d <= depth[j, vc.cube_index(r / d[:, None], VIS_N)] + VIS_TOL_VOX * g.vox + VIS_TOL_REL * d
+                    ti = vc.cube_index(r / d[:, None], VIS_N)
+                    pre.append((c, r, d, ti, np.unique(ti)))
+                # S18b: only the cube texels that hold a candidate target are cast (the others are never looked up)
+                nt = [len(p[4]) for p in pre]
+                h, t = g.march(np.repeat(Q, nt, 0), dirs[np.concatenate([p[4] for p in pre])],
+                               tmax=getattr(self, "vis_tmax", VIEW_TMAX), maxit=vc.MAXIT)
+                self.rays += int(sum(nt))
+                depth = np.split(np.where(h >= 0, t, np.inf), np.cumsum(nt)[:-1])
+                for j, (c, r, d, ti, ut) in enumerate(pre):
+                    dep = depth[j][np.searchsorted(ut, ti)]
+                    vis = d <= dep + VIS_TOL_VOX * g.vox + VIS_TOL_REL * d
                     self.vis_cache[miss[a + j]] = (c[vis], r[vis].astype(np.float32), d[vis].astype(np.float32))
         out = [self.vis_cache[k] for k in keys]
         if len(self.vis_cache) > CACHE_MAX:
@@ -304,19 +311,38 @@ class ViewerMould(mp.MouldPlanner):
         for ks in groups.values():
             ids, rel, dist = vis[ks[0]]
             ks = np.array(ks)
-            loc = np.einsum("vnd,vde->vne", rel[None].astype(np.float64) - (O[ks] - st[ks])[:, None], Rm[ks])
+            Rk = Rm[ks]
+            loc = (rel.astype(np.float64) @ Rk.transpose(1, 0, 2).reshape(3, -1)).reshape(len(ids), len(ks), 3)
+            loc -= np.einsum("vd,vde->ve", O[ks] - st[ks], Rk)[None]          # (targets, views, 3), one BLAS product
             z = -loc[..., 2]
-            t = th[ks][:, None]
+            t = th[ks][None]
             m = (z > 1e-6) & (np.abs(loc[..., 0]) <= t * (1 - vc.BORDER) * z) \
                 & (np.abs(loc[..., 1]) <= t * (1 - vc.BORDER) * vc.ATLAS_H / vc.ATLAS_W * z) \
-                & (2 * t / vc.ATLAS_W * dist[None] <= self.tneed[ids][None])
+                & (2 * t / vc.ATLAS_W * dist[:, None] <= self.tneed[ids][:, None])
+            m = np.ascontiguousarray(m.T)
             for i, k in enumerate(ks):
                 out[k] = ids[m[i]]
         return out
 
     # ---------------------------------------------------------------- V1 gain on the targets
     def cast_rays(self, O, R, FOV, w, h):
-        A = super().cast_rays(O, R, FOV, w, h)
+        if (w, h) == (mp.LO_W, mp.LO_H) and len(FOV) > 1 and getattr(self, "share_coarse", True):
+            # S18b: coarse rays only feed the gate (known_frac; the viewer gain counts targets): the FOV variants of
+            # one direction share the cast of the widest one; the chosen view's own full cast decides admit()
+            O = np.asarray(O, np.float64).reshape(-1, 3)
+            key = [(tuple(np.round(o, 4)), tuple(np.round(np.asarray(r)[:, 2], 6))) for o, r in zip(O, R)]
+            wide = {}
+            for i, k in enumerate(key):
+                if k not in wide or FOV[i] > FOV[wide[k]]:
+                    wide[k] = i
+            u = list(wide.values())
+            pos = {k: j for j, k in enumerate(wide)}
+            A0 = super().cast_rays(O[u], [R[i] for i in u], [FOV[i] for i in u], w, h)
+            rep = np.array([pos[k] for k in key], np.int64)
+            A = {k: v[rep] for k, v in A0.items()}
+            self.coarse_shared = getattr(self, "coarse_shared", 0) + len(O) - len(u)
+        else:
+            A = super().cast_rays(O, R, FOV, w, h)
         A["o"] = np.asarray(O, np.float64).reshape(-1, 3)
         A["tc"] = self.view_targets(A["o"], R, FOV)
         return A
@@ -432,5 +458,6 @@ class ViewerMould(mp.MouldPlanner):
                     pair_share_plan=round(float(self.tW[self.tpair].sum()), 4) if len(self.tW) else 0.0,
                     views_for_plan={"0.5": first(0.5), "0.6": first(0.6)}, gain_units=GAIN_UNITS,
                     stations_skipped_by_bound=int(getattr(self, "skipped_stations", 0)),
+                    coarse_casts_shared=int(getattr(self, "coarse_shared", 0)),
                     measure="planning approximation (station cube visibility, target sample); R5 / R8 / R9 use "
                             "viewer_cover.tree_measure")
