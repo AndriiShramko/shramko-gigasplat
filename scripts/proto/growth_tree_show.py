@@ -301,7 +301,7 @@ def node_check(tree, tree_path, R=None, grid=None, radius=NODE_RADIUS) -> dict:
             wa = N[:, 2] - grid.walk_at(N)
             out.update(above_walkable=int(np.sum(np.isfinite(wa) & (wa > 0))),
                        walk_height_min_m=round(float(np.nanmin(wa)), 3))
-        out["bad"] = [ids[i] for i in np.flatnonzero(~(np.isfinite(hag) & (hag > 0)) | occ)][:10]
+        out["no_ground_or_inside"] = [ids[i] for i in np.flatnonzero(~(np.isfinite(hag) & (hag > 0)) | occ)][:10]
     return out
 
 

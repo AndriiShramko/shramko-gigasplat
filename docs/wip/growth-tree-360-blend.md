@@ -106,6 +106,27 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     Blender ran (the maintainer's window was not open at the time).
   - C2b done. Next for the lead: the S16 planner's v3 tree (corrected frame, nodes above ground) through the
     same build; KIRI (b) still not tried.
+- [ ] C3 v3 trees and the live panel (worker, 21.12.2026)
+  - [x] 1. growth-planner merged (no-ff, S16 P4-P5). Tests: show + scene points 30 passed; planner (`test_tree_plan_s16`,
+    `test_growth_tree_plan`, `test_growth_tree`) 46 passed. v3 reader (`growth_tree_show`): `validate` accepts v3
+    (v2 fields + `up`, `frame_fix`; `ply` optional, `photo` a dict); `display_rotation` is identity for v3 (nodes and
+    c2w as stored); `ply_frame` = frame_fix for the PLY / discs only; gate on points.npz with +Z; `--up` refused for
+    v3; `tree_ply` = tree["ply"] or the grid's meta `ply`; `find_grid` = tree grid path or `grid_<key>.npz` in the
+    tree folder, `../tree`, work/tree; `node_check` (grid: ground under, own voxel, clearance; points.npz splats
+    within 0.3 m). A plan before render: each missing picture is a 32 × 18 placeholder in the view's dimmed colour
+    (`gs_file`; `fill_images` turns it into the picture), with a preview, and the panel says «Картинка ещё не
+    нарисована». Skipped label «ничего нового». Test `test_v3_tree_*` (2): negative control against efd170e: NEG OK.
+    Real trees copied to `work/c3/tree_s16`, `work/c3/tree_s16_120` (grid copy `work/c3/tree/grid_bee5cfd01fc6.npz`),
+    built headless under memguard (peak committed 1.09 GB, 2.0 / 2.3 s in Blender, 2M PLY points, frustum 0.08 m):
+    default 93 nodes, 376 views, 620 skipped: above the walkable ground 93/93 (min 1.6 m); above the first occupied
+    voxel under them 77, no occupied voxel under 16, under one 0; inside an occupied voxel 0; clearance min 0.627 m;
+    nodes with a points.npz splat within 0.3 m 0. `120:*`: 120 nodes, 441 views, 760 skipped: walkable 120/120 (min
+    1.6 m); above a voxel 93, none under 27, under 0; inside 0; clearance min 0.571 m; splats within 0.3 m 0.
+    check_up on the points (plane only, no grid) warns for 13 / 18 nodes at or under the global plane (terrain falls
+    away under it; the walkable ground is the planner's measure).
+  - [ ] 2. live panel (tree_plan.plan in a thread, cached grid, debounce 1 s, budget `max_views`)
+  - [ ] 3. own Studio window proof (default -> `120:*`, shots above / eye height)
+  - [ ] 4. ready command for the maintainer's window
 - [~] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view). Try 2 done,
   builder default = discs (see «Try 2» below); left: merge + check_up gate, grey point cloud in tree.blend, KIRI.
   Tools: `scripts/proto/scene_quality_study.py` (steps quat,discs,tri,points,sheet; report `work/scene_study/report.json`,
