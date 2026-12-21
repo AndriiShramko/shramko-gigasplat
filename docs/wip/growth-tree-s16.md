@@ -1378,8 +1378,26 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
         3.2 to 11.8 m, and no station stands between 0 and 12 m from the trunk.
       - `s18_vps.png`: 87 x 1, 13 x 2, 2 x 3 (trunk excluded); no station carries more than 3 views, and the doubles
         are mostly in layers 2, 3 and -1.
+  - [x] 3 splats-1 uncapped (`work/tree_s18`; `s18_run.py splats1`, no settings; memguard peak 1.72 GB, 181 s in
+    all; no pictures, as briefed). The plan stopped by itself ("no stations beyond band 33").
+    - R-table: R1 pass; R2 pass (Spearman gen 0.975, order 0.973); R3 pass (34 visible pairs closer than r, 0 gaps
+      > 1); **R4 FAIL** (0 under the gate, min known 0.250, median 0.431 < 0.5; 103 views under half known); R5 pass
+      0.899; R6 pass (0.5 in 42, 0.6 in 61, as b120: same order); R7 pass (0 pairs < 0.5 b, min NN / b 0.502, max 3
+      views, X1 0.262); R8 report 0.843; R9 pass 0.798; R10-R12 pass.
+    - Stats: 170 views at 151 stations; views per station 1 x 134, 2 x 15, 3 x 2; FOV 144 x 72, 120 x 74, 90 x 23,
+      60 x 1; pitch -45 x 99, 0 x 32, +30 x 36, -90 x 3; stations per layer t-1 19, t0 44, t1 16, t2 34, t3 38;
+      31 generations; plan 121 s, check 59 s. (The b120 plan's 471 s ran beside the mexica re-check and is not a
+      clean timing.)
+    - Left for the lead: R4's median known fails on splats-1 at both budgets (0.495 at b120, 0.431 uncapped) while
+      every view clears the 0.25 gate; R2's Spearman fails only at b120 (0.930), where the budget cut keeps 2 of 8
+      views of band 16 and drops later bands; W4 on mexica fails R7's X1 by 0.018 (ground layer CV 0.402).
 
 ## Cost notes
+- S18d planner worker (about 45 calls): most turns went to waiting on background runs in 170 s foreground loops (the
+  mexica re-check twice, because the lead's X2 amendment arrived after the first re-check had started, and the
+  splats-1 plan, whose R check was lost when the session closed) and to redoing X2 after the amendment. Making
+  `s18_run.py` write tree.json and req.json in separate steps from the start (now `--check-only`), and waiting for a
+  pending lead decision before starting a 2-minute check that depends on it, would have saved 4-5 turns.
 - S18c planner worker (about 40 calls): most turns went to reading the mould planner and requirement code to find where
   the gate, b and generations live (6 slices), and to one wasted mexica run that died on `tp.plan`'s node gate after
   92 s. Running the new planner once on the hall or bridge test scene through `tp.plan` (which applies the node gate)
