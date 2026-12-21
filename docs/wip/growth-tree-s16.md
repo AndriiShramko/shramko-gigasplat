@@ -1349,7 +1349,13 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
       are 4 x 18, 3 x 12, 2 x 3, 1 x 3, so R7's <= 3 views clause fails it.
     - Test `tests/test_r7_evenness_s18d.py`: a heap (3 pairs at 0.55 b plus 6 stations >= 2 b apart) has X1 0.57 and
       fails 0.35; an even 5 x 5 lattice at 1 b plus one station 18 b away has X1 0.19 and passes (old CV 2.3); two even
-      layers at 1.2 b and 0.7 b give X1 0.
+      layers at 1.2 b and 0.7 b give X1 0. 1 passed; NEG OK against 65dbca5 (failed with the old
+      `tree_requirements.py`).
+    - Re-check of the existing `work/s18/mexica_b65` tree (no re-plan; `s18_compare.py`, memguard peak 0.99 GB,
+      119 s): every row as in S18c (coverage 0.911, 0.5 in 9, R5 in 15) except R7, which reads 0 visible pairs closer
+      than 0.5 b, min NN / b 0.391, max 3 views per station, **X1 0.368 > 0.35** (ground 24 stations CV 0.402, tier 2
+      7 / 0.371, tier 3 15 / 0.311; tiers -1 and 1 have one station each). **W4 verdict: FAIL, on R7's X1 clause
+      only** (0.018 over; the ground layer carries it). By the X2 amendment: continue to step 2.
 
 ## Cost notes
 - S18c planner worker (about 40 calls): most turns went to reading the mould planner and requirement code to find where
