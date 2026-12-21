@@ -53,7 +53,7 @@ def room():
     return make_grid(room_points())
 
 
-ROOM_S = {"min_gain_cells": 20}   # the 50-cell default floor is sized for real scenes; this room has ~1,260 cells
+ROOM_S = {"min_gain_cells": 20, "min_new_cells": 10}   # the 50-cell and 40-cell floors are sized for real scenes (130 k cells); this room has ~1,260
 
 
 @pytest.fixture(scope="module")
@@ -125,7 +125,7 @@ def test_nodes_do_not_stand_on_table_plate():
     cam_height (the walkable ground is the floor, not the plate)."""
     plate = _plane(3.0, 7.5, 1.0, 4.5, 0.1, lambda a, b: np.c_[a, b, np.full(len(a), 0.8)])
     g = make_grid(np.concatenate([room_points(pillars=()), plate]))
-    t = tp.plan(g, {"max_nodes": 12, "min_gain_cells": 5}, {"position": [1.6, 2.5, 1.6], "heading": 0.0, "pitch": 0.0, "hfov": 60.0})
+    t = tp.plan(g, {"max_nodes": 12, "min_gain_cells": 5, "min_new_cells": 5}, {"position": [1.6, 2.5, 1.6], "heading": 0.0, "pitch": 0.0, "hfov": 60.0})
     P = np.array([n["position"] for n in t["nodes"]])
     over = (P[:, 0] > 3.0) & (P[:, 0] < 7.5) & (P[:, 1] > 1.0) & (P[:, 1] < 4.5)
     assert over.any(), P                                                 # the test reaches the plate
@@ -150,10 +150,10 @@ def test_views_minimal_rules(room_plan):
     S = room_plan["settings"]
     for v in room_plan["views"]:
         if v["order"] and not (v["node"] == "N0" and v["dir"] == "F"):
-            assert v["new_frac"] >= S["min_new"] - 1e-9
+            assert v["new_frac"] >= S["min_new"] - 1e-9 and v["new_cells"] >= S["min_new_cells"]   # S16b F3
             assert v["empty"] <= 0.97
         if v["skip_reason"] == "nothing new":
-            assert v["new_frac"] < S["min_new"]
+            assert v["new_frac"] < S["min_new"] or v["new_cells"] < S["min_new_cells"]
     assert any(v["skip_reason"] == "sky" for v in room_plan["views"])      # the open top is sky
 
 
@@ -182,3 +182,87 @@ def test_speed_on_1_5m_voxels():
     print(f"speed: {n} voxels, {len(t['nodes'])} nodes, {len(t['views'])} candidate views, "
           f"{t['n_generated']} generated, {dt:.2f} s, coverage {t['coverage_total']}, {t['stop_reason']}")
     assert dt < 5.0
+
+
+# ------------------------------------------------------------------------------------------------ S16b (stage 3)
+def hall_points(L=40.0, W=12.0, H=3.0, step=0.1):
+    """A free hall: floor z = 0 and four walls, open top."""
+    z0 = np.zeros
+    P = [_plane(0, L, 0, W, step, lambda a, b: np.c_[a, b, z0(len(a))])]
+    for x in (0.0, L):
+        P.append(_plane(0, W, 0, H, step, lambda a, b: np.c_[np.full(len(a), x), a, b]))
+    for y in (0.0, W):
+        P.append(_plane(0, L, 0, H, step, lambda a, b: np.c_[a, np.full(len(a), y), b]))
+    return np.concatenate(P)
+
+
+@pytest.fixture(scope="module")
+def hall():
+    return make_grid(hall_points())
+
+
+def _cell_x(g):
+    ci = np.unravel_index(np.arange(int(np.prod(g.cshape))), g.cshape)[0]
+    return g.origin[0] + (ci + 0.5) * g.cell * g.vox
+
+
+KNOWN_X = 11.0     # F1 test: cells with x below this count as registered
+
+
+def test_f1_longest_valid_step_and_overlap_limit(hall):
+    """S16b F1: along a free hall the longest step (10 m) is taken; when only the cells with x < KNOWN_X are
+    registered, a step whose sphere would overlap < min_overlap is rejected and the longest step that still overlaps
+    is taken. A whole plan in the hall takes long steps (stage 2 stepped at most 3 m)."""
+    pl = tp._Planner(hall, tp.normalize_settings({}))
+    p = np.array([4.0, 6.0, 1.6])
+    pl.nodes = [{"pos": p}]
+    pl.known[:] = True
+    info = pl.step_choice(p, 0.0)
+    assert info["chosen"] is not None and info["chosen"]["step"] == 10.0, [(r["step"], r["reason"]) for r in info["rows"]]
+    pl.known[:] = _cell_x(hall) < KNOWN_X
+    info = pl.step_choice(p, 0.0)
+    rows = {r["step"]: r for r in info["rows"]}
+    print({s: (r["reason"], round(r["overlap"], 3)) for s, r in rows.items()})
+    assert rows[10.0]["reason"] == "overlap"
+    ch = info["chosen"]
+    assert ch is not None and ch["step"] < 10.0 and ch["overlap"] >= 0.4
+    assert all(rows[s]["reason"] == "overlap" for s in rows if s > ch["step"])
+    t = tp.plan(hall, {"max_views": 40, "min_new_cells": 10}, {"position": [3.0, 6.0, 1.6], "heading": 0.0,
+                                                                "pitch": 0.0, "hfov": 60.0})
+    assert max(n["step_m"] or 0.0 for n in t["nodes"]) >= 8.0, [n["step_m"] for n in t["nodes"]]
+
+
+def test_f2_curve_never_decreases_and_budget_respected(room):
+    """S16b F2: the curve has one entry per generated view and never decreases; max_views stops the plan there, and
+    the budget only cuts the same greedy sequence (its curve is the start of the uncapped one)."""
+    S = dict(ROOM_S, fov_schedule="120:*")
+    full = tp.plan(room, S, PHOTO)
+    cf = full["curve"]
+    assert [v for v, _ in cf] == list(range(1, full["n_generated"] + 1))
+    assert all(b >= a for (_, a), (_, b) in zip(cf, cf[1:])) and abs(cf[-1][1] - full["coverage_total"]) < 1e-3
+    n0 = sum(1 for v in full["views"] if v["order"] and v["node"] == "N0")
+    k = n0 + 2                                                             # binds after the trunk sphere
+    assert full["n_generated"] > k
+    t = tp.plan(room, dict(S, max_views=k), PHOTO)
+    assert t["n_generated"] == k and t["stop_reason"] == f"view budget {k}", t["stop_reason"]
+    assert t["curve"] == cf[:k]
+    assert len({v["node"] for v in t["views"] if v["order"]}) > 1          # the budget is spent across nodes
+
+
+V3_VIEW_FIELDS = {"id", "node", "dir", "order", "skipped", "skip_reason", "known", "empty", "new_frac",
+                  "overlap_frac", "fov_h_deg", "w", "h", "c2w", "image", "color", "level", "yaw_deg", "pitch_deg",
+                  "covers"}
+
+
+def test_binding_budget_every_view_has_v3_fields(room):
+    """Blender lane 21.12.2026: max_views=100 crashed with KeyError 'overlap_frac' (views cut by the budget were
+    never measured). With a budget that binds inside the trunk sphere and inside the tree, every view carries every
+    v3 field as a number."""
+    for S in (dict(ROOM_S, max_views=5), dict(ROOM_S, fov_schedule="120:*", max_views=10)):
+        t = tp.plan(room, S, PHOTO)
+        assert t["n_generated"] == S["max_views"]
+        assert any(v["skip_reason"] == "view cap" for v in t["views"])
+        for v in t["views"]:
+            assert not V3_VIEW_FIELDS - set(v), (v["id"], V3_VIEW_FIELDS - set(v))
+            for f in ("new_frac", "overlap_frac", "empty", "known", "covers"):
+                assert isinstance(v[f], float), (v["id"], f, v[f])

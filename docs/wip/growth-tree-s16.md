@@ -91,6 +91,15 @@ Report counts per level, coverage, stop reason, plan time and grid time.
 - Never touch Blender windows or the worktree `growth-tree-360-blend`.
 - Commit and push after every step; Status in this file.
 
+## Decisions S16b (lead, stage 3): as few cameras as possible
+Stage 2: default 93 nodes, 376 generated views (about 15,000 credits at about 40 per view), coverage 0.26; `120:*` 441 views, coverage 0.34; long single chains with 3 m steps, about 4 views per node; plan 21 s (the live panel needs <= 5 s).
+- **F1 Long steps.** A child goes as far as possible along a generated horizontal view of its parent. Candidate steps 2, 4, 6, 8, 10 m (`step_m`). Take the longest valid step whose new sphere still overlaps >= `min_overlap` with the views already generated: registration limits the step, not a fixed 3 m. Free path and ground rules as in E2.
+- **F2 Budget and the cost curve.** Greedy, best-first by new reachable surface per generated view, across all frontier candidates of the whole tree (never per node in BFS order). Record the coverage after every generated view. Settings `max_views` (a budget; 0 = until no gain) and `target_coverage`. tree.json v3 gains `"curve": [[views, coverage], ...]`. Picture `s16_curve.png`: coverage against generated views, default and `120:*` on one chart, credits (40 per view) on a second axis.
+- **F3 Sky and tiny views.** A view must add >= `min_new_cells` (absolute, e.g. 40) besides `min_new` (fraction). Views that only add far ground (> `max_dist`) count as nothing.
+- **F4 Speed.** Profile `plan`, bring it to <= 5 s on the real grid for the default settings (vectorised ray marching per node, cached per-view hit sets, lazy-greedy priority queue: gains only shrink). Report the time before and after.
+- **F5 Keep** the gate, ground rules, contract v3 and the existing tests. New tests, each with a negative control: F1 (synthetic room: the longest valid step is taken; a step that would lose overlap is rejected); F2 (the curve never decreases; `max_views` is respected).
+- Real runs: default and `120:*` with `max_views=0` (work/tree_s16/, work/tree_s16_120/) and with `max_views=120` (work/tree_s16_b120/, work/tree_s16_120_b120/); pictures top, side, coverage for both b120 plans and the curve chart, each checked by eye; render the default b120 plan detached with a log.
+
 ## Status
 - [x] Lead evidence and decisions
 - [x] P1 E1 up axis, with picture. Code: `gigasplat/plan/tree_plan.py` (`detect_up`, `frame_fix_from_up`, `check_up`, `UpAxisError`); CLI `scripts/proto/growth_tree_s16.py up` -> `work/tree/up.json`, `work/tree/show/s16_up.png`.
@@ -121,7 +130,39 @@ Report counts per level, coverage, stop reason, plan time and grid time.
   1. Coverage is low (0.26 / 0.34) and the default plan stops at 93 nodes. On flat terrain a camera 1.6 m up covers ground only within about 6 m (75 deg incidence), so a 3 m step adds about 2 x 6 x 3 m = 36 m2 = 100 cells. That is below the 130-cell floor (0.1 % of 129,912). The reachable surface spans the whole 120 x 110 m terrain, which needs several hundred nodes at this rule. Options: (a) add longer steps (5, 8 m) along ring views whose path is free; (b) lower the floor to 0.05 %; (c) raise `max_nodes` / `max_views` for the real scene. Choose one and measure it.
   2. Plan time is 21–22 s at 1,000–1,200 views plus candidate scoring, against the 5 s target for about 300 views (speed test: 1.35 s on 1.7 M voxels). Profile `score` and `validate` (`clearance` uses a 23^3 window per point).
   3. Cosmetics: the level legend in `s16_top.png` overflows past about 43 levels, and the 8 level colours repeat.
+- Stage 3 (S16b, planner worker):
+  - [x] S16b decisions written into this brief
+  - [x] F1-F3 planner: long steps (longest valid step whose sphere overlaps >= min_overlap), one lazy-greedy queue by view over the whole tree, `curve`, `max_views` budget (0 = until no gain, safety cap 1,500), `min_new_cells` 40, far ground (> max_dist) = empty. Trunk: the sphere still closes, but its ring views now also wait for overlap (with min_new_cells a skipped ring view left the next one at overlap 0).
+  - [x] F4 speed. Real grid, default settings (uncapped, `max_views` 0), fresh Python without a profiler: 4.2 s, 337 views (log `work/tree/s16c_time_0.log`); `max_views` 120: 1.6 s. Before: 21.6 s (stage 2). What it took, in order of effect: views capped at `max_dist` (rays no longer run 100 m); the queue (sphere estimate -> coarse 16 x 9 rank with a running scale to 48 x 27 -> full 48 x 27 only near the top, cached hit sets, gains recounted against `covered` without marching); batched march calls (per node, plus the next 4 queue entries); one gather per step (occupied <=> dist 0) and a step table (1 voxel where dist >= 2: no occupied 26-neighbour, so nothing is skipped); the longest step's sphere alone first; clearance window capped at clearance_m + 0.25 m; 64 march steps per planner ray (rays still grazing a surface count as no hit). Profiling showed the cost is per march call and per step, not per ray (numpy overhead on ~1-15 k rays).
+  - Plate test now pins `min_new_cells` 5 (with 10 the greedy order covered the plate from elsewhere and no node stood over it; the ground rule itself is unchanged).
+  - [x] F5 tests, each NEG OK against ba1e066: `test_f1_longest_valid_step_and_overlap_limit` (hall 40 x 12 m: all known -> 10 m; known x < 11 m -> 10 m overlap 0.17 and 8 m 0.34 rejected, 6 m taken at 0.69; a hall plan takes a >= 8 m step), `test_f2_curve_never_decreases_and_budget_respected` (budget = trunk views + 2: stops there, its curve is the start of the uncapped curve), `test_binding_budget_every_view_has_v3_fields` (Blender-lane bug: `max_views` that binds crashed with KeyError 'overlap_frac' at the old tree_plan.py:1371; now every view carries every v3 field). The room tests pin `min_new_cells` 10 (the 40 floor is sized for 130 k cells; the room has 1,260). 14 pass, 4.7 s.
+  - [x] Memory (Blender lane, target <= 0.8 GB added by `load_grid` + one `plan()`): `Grid` no longer keeps the bool occupancy (occupied <=> dist 0; `Grid.occ` is an on-demand property for build-time code), `load_grid` does not unpack it. Fresh Python on the real grid (Windows peak working set / peak private bytes over the after-import baseline): before 0.542 / 0.577 GB, after 0.299 / 0.333 GB (uncapped) and 0.278 / 0.314 GB (`max_views` 100); same plan (325 views, coverage 0.3656). Logs `work/tree/s16c_mem_before.log`, `s16c_mem_after_0.log`, `s16c_mem_after_100.log`.
+  - [x] Real runs (4), pictures, curve chart (log `work/tree/s16c_runs.log`; old `settings.json` of stage 2 deleted first, it pinned step 1-3 m)
+
+    | run | out | nodes | generated | coverage | stop | plan |
+    |---|---|---|---|---|---|---|
+    | default, max_views 0 | `work/tree_s16` | 130 | 337 | 0.3812 | no view adds >= 40 new cells (0 wait) | 4.0 s |
+    | `120:*`, max_views 0 | `work/tree_s16_120` | 121 | 308 | 0.3588 | same | 3.5 s |
+    | default, max_views 120 | `work/tree_s16_b120` | 53 | 120 | 0.2024 | view budget 120 | 1.5 s |
+    | `120:*`, max_views 120 | `work/tree_s16_120_b120` | 58 | 120 | 0.2088 | view budget 120 | 1.5 s |
+
+    Coverage at 40 / 80 / 120 views: default 0.068 / 0.148 / 0.202, `120:*` 0.080 / 0.156 / 0.209 (b120 curves equal the
+    uncapped ones up to 120). Mean branch step 5.8-6.4 m (stage 2: 2 m); b120 default steps 2 m x5, 4 x10, 6 x18,
+    8 x8, 10 x11. Stage 2 for comparison (same 129,912 reachable cells): default needed 376 views for 0.261, now 174; `120:*`
+    needed 441 views for 0.335, now 256. Pictures: `work/tree_s16_b120/show/`,
+    `work/tree_s16_120_b120/show/` (s16_top, s16_side, s16_coverage), chart `work/tree_s16/show/s16_curve.png`
+    (credits axis at 40 per view, budget line at 120). Looked at all seven: nodes stand 1.6 m over their ground,
+    branches run along the walkable valley, green coverage follows the tree, the far terrain stays red (beyond 20 m
+    of any walkable node). The curve is near linear to ~150 views (~0.0017 per view), then flattens; `120:*` leads by
+    0.01 up to 120 views and ends lower (fewer nodes: wider views make the overlap rule pass less often for children).
+    The legend now caps at 30 levels and lists branch-step counts.
+  - [x] Render of the default b120 plan (detached, log `work/tree_s16_b120/render.log`): 120 views of 480 x 270 in
+    `work/tree_s16_b120/views/`, mean 5.3 s, max 16.6 s per view, 638 s in all; `render_log.json` written; memguard
+    exit 0, peak committed 2.80 GB of the 3 GB limit (the PLY render, not the planner). The rendered pictures were
+    not looked at one by one.
+  - Plan time before (stage-2 code, real grid, default, cProfile): 21.63 s, 4.38 M rays, `march` 14.1 s, `clearance` 2.0 s (log `work/tree/s16c_prof_before.log`).
 
 ## Cost notes
 - S16 stage 2 worker: most turns went to the synthetic-room stall. The reach fix the lead suggested did not change it (reach was already all 1,258 surface cells). The cause was the 26-neighbour normal on one-voxel floors. One diagnostic script printing uncovered cells by z bin and the normal per hit at the start would have found it in one turn. One turn was lost to a stray `cat > /dev/null` that blocked a background run on stdin.
 - S16 planner worker: most turns went to the E1 gate, whose lead thresholds failed on the real scene: 4 measuring runs (global, per radius, per tile, photo scan). Computing all candidate statistics for both frames in one script at the start would have saved ~3 turns; the 4-minute photo scan should have run at 128 px from the start.
+- S16b planner worker: most turns went to F4 speed (about 10 profiling rounds of march and queue variants, one context reset). Per-ray tricks gave little; the time was per march call and per step (numpy overhead on 1-15 k rays). A first profile counting calls x iterations, not rays, plus a knob script (`prof_plan.py` with module constants from JSON) from the start would have saved ~5 turns. The Blender-lane bug and memory request cost ~4 more; a binding-budget test in F5 would have caught the `overlap_frac` crash.
