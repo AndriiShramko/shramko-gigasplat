@@ -394,8 +394,9 @@ def run(args: dict) -> dict:
     tree_path = Path(args["tree"])
     root = tree_path.parent
     tree = json.loads(tree_path.read_text(encoding="utf-8"))
-    from growth_tree_show import display_rotation, reframe_tree
+    from growth_tree_show import display_rotation, drop_cut_views, reframe_tree
 
+    cut_views = drop_cut_views(tree)  # S16e: skipped views of nodes the budget cut, not part of the tree
     R = display_rotation(tree, args.get("flip_up"), args.get("up"))  # --up / v3 "up" / --flip-up: ground down
     tree = reframe_tree(tree, R)
     n = tree["n_generated"]
@@ -464,7 +465,8 @@ def run(args: dict) -> dict:
                 if space.type == "VIEW_3D":
                     set_view(space, view)
     bpy.ops.wm.save_as_mainfile(filepath=args["blend"], compress=True)
-    res = {"blend": args["blend"], "views": n, "skipped": n_skip, "points": int(len(C)), "points_all": n_all,
+    res = {"blend": args["blend"], "views": n, "skipped": n_skip, "cut_views": cut_views, "points": int(len(C)),
+           "points_all": n_all,
            "point_radius": r, "frustum_m": round(d, 3), "preview": previews[0], "view": view}
     if args.get("check_steps"):
         res["check"] = check(args["blend"], args["check_steps"], args.get("probe"))

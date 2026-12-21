@@ -364,6 +364,27 @@ def test_v3_tree_read_in_corrected_frame(tmp_path):
     assert nc["nodes"] == len(tree["nodes"]) and nc["points"] == 20000 and "splats_near_zero" in nc
 
 
+def test_v3_wave_plan_budget_cut_views_dropped(tmp_path):
+    """S16e wave plan: the view budget cuts whole nodes from ``nodes`` but leaves their skipped views (order null).
+    The display drops them (load_tree, panel numbers); a generated view of a missing node is still an error."""
+    from gigasplat.studio import tree_plan as tp
+
+    path, tree = _as_v3(tmp_path)
+    before = tp.summary(tree)
+    src = [v for v in tree["views"] if not v["skipped"]][:3]
+    cut = [dict(v, id=f"N99-{v['dir']}", node="N99", skipped=True, skip_reason="budget", order=None, image=None)
+           for v in src]
+    path.write_text(json.dumps(dict(tree, views=tree["views"] + cut)), encoding="utf-8")
+    loaded = gts.load_tree(path, allow_missing_images=True)
+    assert len(loaded["views"]) == len(tree["views"]) and not {v["node"] for v in loaded["views"]} - {
+        n["id"] for n in tree["nodes"]}
+    assert tp.summary(dict(tree, views=tree["views"] + cut)) == before
+    bad = dict(tree, views=tree["views"] + [dict(cut[0], skipped=False, order=999, image=src[0]["image"])])
+    path.write_text(json.dumps(bad), encoding="utf-8")
+    with pytest.raises(SystemExit, match="N99"):
+        gts.load_tree(path, allow_missing_images=True)
+
+
 def test_v3_tree_in_blender_cameras_as_stored_ply_turned(tmp_path):
     from gigasplat.blender.run import find_blender
     from gigasplat.geometry.ply import write_ply

@@ -226,10 +226,26 @@ def validate(tree, root=None, allow_missing_images=False) -> list[str]:
     return errs
 
 
+def drop_cut_views(tree) -> int:
+    """v3 wave plan (S16e): the view budget cuts whole nodes from ``nodes`` but leaves their views, all skipped and
+    without an order, in ``views``. Those belong to no node of the tree: drop them (in place) and return how many.
+    A generated view of a missing node stays and fails the contract check."""
+    if not isinstance(tree, dict) or tree.get("version") != 3 or not isinstance(tree.get("views"), list):
+        return 0
+    ids = {n.get("id") for n in tree.get("nodes") or [] if isinstance(n, dict)}
+    keep = [v for v in tree["views"] if not (isinstance(v, dict) and v.get("node") not in ids and v.get("skipped")
+                                             and v.get("order") is None)]
+    cut = len(tree["views"]) - len(keep)
+    tree["views"] = keep
+    return cut
+
+
 def load_tree(path, allow_missing_images=False) -> dict:
-    """tree.json after the contract check; SystemExit listing every error otherwise."""
+    """tree.json after the contract check (skipped views of nodes the budget cut are dropped first, see
+    ``drop_cut_views``); SystemExit listing every error otherwise."""
     path = pathlib.Path(path)
     tree = json.loads(path.read_text(encoding="utf-8"))
+    drop_cut_views(tree)
     errs = validate(tree, path.parent, allow_missing_images)
     if errs:
         raise SystemExit(f"{path}: not a valid tree.json v1/v2/v3 ({len(errs)} errors):\n  " + "\n  ".join(errs[:40]))

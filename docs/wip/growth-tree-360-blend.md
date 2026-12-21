@@ -340,6 +340,13 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
       scripts/proto/growth_tree.py render --out work/maintainer/tree_s16w_b120 --force`, retried every 30 s while
       refused (`render_tries.log`); log `work/maintainer/tree_s16w_b120/render.log`. The S16 b120 run took 638 s,
       peak 2.80 GB. If it died: rerun the same command without `--force` (it skips pictures already drawn).
+    - [x] First build refused the wave plan: 130 views of nodes N37–N49 «not in nodes». The S16e budget cut removes
+      whole nodes from `nodes` but leaves their views (all skipped, order null: node max views 46, budget 33, nothing
+      new 23, pruned 10, no overlap 8, sky 5, view cap 5). Display fix: `growth_tree_show.drop_cut_views` drops such
+      views in `load_tree`, in the Blender builder (`cut_views` in its result) and in the panel's numbers
+      (`tree_plan.summary`); a generated view of a missing node still fails. New
+      `test_v3_wave_plan_budget_cut_views_dropped`; negative control against c24c1da: NEG OK. (Planner side, for
+      growth-planner: either keep the cut nodes or drop their views; not changed here.)
     - [ ] Blend: `python -X utf8 scripts/proto/growth_tree_show.py blend --tree work/maintainer/tree_s16w_b120/tree.json
       --scene-style points` (builder under memguard; node checks in `blender_logs/tree_blend.result.json`).
   - [ ] 4. Headless shots of the candidate blend in `work/maintainer/tree_s16w_b120/show/`.

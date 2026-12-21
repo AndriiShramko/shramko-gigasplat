@@ -320,6 +320,8 @@ def summary(tree) -> dict:
 
     from gigasplat.studio.tree_nav import tier_counts
 
+    tree = dict(tree, views=list(tree["views"]))
+    gts.drop_cut_views(tree)  # S16e: skipped views of budget-cut nodes are not in the tree's counts
     lv = gts.views_per_level(tree)
     n = int(tree["n_generated"])
     pruned = sum(bool(v.get("skipped")) and v.get("skip_reason") == "pruned" for v in tree["views"])
