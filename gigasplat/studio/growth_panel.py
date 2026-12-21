@@ -10,7 +10,6 @@ pictures in the Solid view (colour type TEXTURE, flat light). Without the add-on
 from __future__ import annotations
 
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -21,7 +20,6 @@ STEP = "gs_step"
 CAM_SIZE = "gs_cam_size"  # «Размер камер» (growth_tree_blend.pivot_at_apex): frusta, pictures, numbers × this
 LABEL_MIN_PX = 13  # a number smaller than this on screen is drawn again by the overlay at this size
 TAB = "Gigasplat"
-DIR_RU = {"F": "вперёд", "R": "вправо", "L": "влево", "U": "вверх", "D": "вниз", "B": "назад"}
 _CACHE: dict = {}
 
 
@@ -36,15 +34,9 @@ def views(scene) -> dict:
     return _CACHE["views"]
 
 
-_ROW = re.compile(r"^([UD])(\d+)([FRLB]\d*)$")  # v2 rows above / below the ring: U1R2 = row 1 up, right 2
-
-
 def dir_ru(d: str) -> str:
-    m = _ROW.match(d)
-    if m:
-        return f"{DIR_RU[m.group(1)]} {m.group(2)} · {dir_ru(m.group(3))}"
-    base = d.rstrip("0123456789")
-    return DIR_RU.get(base, base) + (f" {d[len(base):]}" if d[len(base):] else "")
+    """Where the view looks, in words («смотрит вниз, назад»); arrows stay for the tier (C5, lead's note)."""
+    return _nav().look_ru(d)
 
 
 def caption(v: dict) -> str:

@@ -324,7 +324,13 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     is open); `test_replan_job_runs_plan_then_render`, `test_panel_replan_rebuilds_tree_in_blender`,
     `test_flip_up_in_blender` NOT re-verified for that reason. Negative control for the round trip against 60c05e9:
     NEG OK.
-  - [ ] 2. View words «смотрит вниз / вверх / назад» on the label and card; arrows only for the tier.
+  - [x] 2. View words. `tree_nav.look_ru` is the one source: «смотрит вперёд», «смотрит вправо 2», «смотрит вниз,
+    назад» (D1B), «смотрит вверх (ряд 2), вперёд» (U2F), «… (широкий)» for the trunk's W views (WL2 used to read
+    «WL 2»); the window label / panel card (`growth_panel.caption` via `dir_ru`) and the stub picture card
+    (`growth_tree_show.dir_ru`) use it; arrows stay only in «ярус ↑2». New `test_view_words_say_where_it_looks`;
+    negative control against e4a5077: NEG OK. `test_tree_nav.py` + `test_growth_tree_show.py`: 50 passed, 2 failed
+    (`test_panel_replan_rebuilds_tree_in_blender`, `test_flip_up_in_blender`), both memguard refusals «only 1.8 GB
+    free, need 2.0 GB», not re-verified.
   - [ ] 3. Candidate `work/maintainer/tree_s16w_b120/` (wave plan, 120 views): render, 2M-point blend, node checks.
   - [ ] 4. Headless shots of the candidate blend in `work/maintainer/tree_s16w_b120/show/`.
 

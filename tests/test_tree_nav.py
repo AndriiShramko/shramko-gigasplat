@@ -94,6 +94,19 @@ def test_colours_and_labels():
     assert nav.tier_line(counts) == "Ярусы, узлов: ↓1 1 · 0 2 · ↑1 1"
 
 
+def test_view_words_say_where_it_looks():
+    """C5 lead note: the view's direction is words («смотрит вниз, назад»), never «вниз 1» next to «ярус ↑2»; the
+    picture card of the stub renderer says the same."""
+    cases = {"F": "смотрит вперёд", "R2": "смотрит вправо 2", "B": "смотрит назад", "U": "смотрит вверх",
+             "D": "смотрит вниз", "D1B": "смотрит вниз, назад", "U1L2": "смотрит вверх, влево 2",
+             "U2F": "смотрит вверх (ряд 2), вперёд", "WL2": "смотрит влево 2 (широкий)",
+             "WD1F": "смотрит вниз, вперёд (широкий)", "X7": "X7"}
+    assert {d: nav.look_ru(d) for d in cases} == cases
+    assert gts.dir_ru("D1B") == "смотрит вниз, назад"
+    for d in cases:
+        assert not set("↑↓") & set(nav.look_ru(d))
+
+
 def test_tier_fields_grey_until_planner_has_them(monkeypatch):
     s = json.loads(json.dumps(tp.DEFAULTS))
     monkeypatch.setitem(tp._PD, "d", {"overlap": 0.5})  # a planner without the S16d keys

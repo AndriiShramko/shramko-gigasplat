@@ -367,18 +367,11 @@ def yaw_of(f):
     return math.degrees(math.atan2(-f[0], f[1]))
 
 
-DIR_RU = {"F": "вперёд", "R": "вправо", "L": "влево", "U": "вверх", "D": "вниз", "B": "назад"}
-
-
-ROW_RE = re.compile(r"^([UD])(\d+)([FRLB]\d*)$")
-
-
 def dir_ru(d):
-    m = DIR_RE.match(d)
-    if m:
-        return DIR_RU[m.group(1)] + (f" {m.group(2)}" if m.group(2) else "")
-    m = ROW_RE.match(d)
-    return f"{DIR_RU[m.group(1)]} {m.group(2)} · {dir_ru(m.group(3))}" if m else d
+    """Where the view looks, in words («смотрит вниз, назад»), as on the Blender label (tree_nav.look_ru)."""
+    from gigasplat.studio.tree_nav import look_ru
+
+    return look_ru(d)
 
 
 def _font(size):

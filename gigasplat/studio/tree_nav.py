@@ -8,6 +8,7 @@ all tier 0.
 from __future__ import annotations
 
 import colorsys
+import re
 
 # ------------------------------------------------------------------------------------------------------- keys
 # (action, Blender key, shown key). Every key needs Alt; with Shift as well the view also looks through the camera.
@@ -115,6 +116,26 @@ def tier_mark(tier: int) -> str:
 def label_text(order: int, tier: int) -> str:
     """The number on a view's label: «57», or «57 ↑1» / «88 ↓1» when its tier is not 0."""
     return f"{order} {tier_mark(tier)}" if int(tier or 0) else str(order)
+
+
+# ---------------------------------------------------------------------------------------------- view words
+# Where a view looks, in words only: arrows and bare row numbers belong to the height tier («ярус ↑2»).
+LOOK_RU = {"F": "вперёд", "R": "вправо", "L": "влево", "U": "вверх", "D": "вниз", "B": "назад"}
+_LOOK = re.compile(r"^(W)?(?:([UD])(\d+))?([FRLBUD])(\d*)$")  # W = trunk fill (wide), U1 / D1 = row, R2 = 2nd right
+
+
+def look_ru(d: str) -> str:
+    """«смотрит вперёд», «смотрит вправо 2», «смотрит вниз, назад» (D1B), «смотрит вверх (ряд 2), влево» (U2L),
+    «… (широкий)» for the trunk's wide fill views (W…). An unknown code is returned as it is."""
+    m = _LOOK.match(d or "")
+    if not m or (m.group(2) and m.group(4) in "UD"):
+        return d
+    wide, row, n_row, base, n = m.groups()
+    parts = []
+    if row:
+        parts.append(LOOK_RU[row] + (f" (ряд {n_row})" if n_row != "1" else ""))
+    parts.append(LOOK_RU[base] + (f" {n}" if n else ""))
+    return "смотрит " + ", ".join(parts) + (" (широкий)" if wide else "")
 
 
 def label_width(text: str) -> float:
