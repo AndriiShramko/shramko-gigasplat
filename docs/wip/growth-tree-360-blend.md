@@ -335,7 +335,8 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     - [x] Copied `tree.json`, `settings.json`, `points.npz`, `coverage.npz` from growth-planner `work/tree_s16_b120`
       (its `views/` are from the greedy plan of 14:38, older than the wave tree.json of 15:57, so not copied).
       `ply` (`…/v02/best/splats-1.ply`) and `grid.path` (growth-planner `work/tree/grid_e3841e927e63.npz`) exist.
-    - [ ] Render: `python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- python -X utf8
+    - [x] Render done: 120 views, mean 5.1 s, max 17.9 s, memguard exit 0, peak committed 2.91 GB, 615 s.
+      Command: `python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- python -X utf8
       scripts/proto/growth_tree.py render --out work/maintainer/tree_s16w_b120 --force`, retried every 30 s while
       refused (`render_tries.log`); log `work/maintainer/tree_s16w_b120/render.log`. The S16 b120 run took 638 s,
       peak 2.80 GB. If it died: rerun the same command without `--force` (it skips pictures already drawn).
