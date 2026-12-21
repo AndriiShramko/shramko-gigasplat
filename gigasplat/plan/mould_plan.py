@@ -341,6 +341,24 @@ class MouldPlanner(tp._Planner):
         self.trunk_info, self.prune_info, self.pruned_nodes, self.budget_cut = {}, {}, [], None
         self.generations = []
         self.gen_cnt = 0                           # F1 / F2: generations formed so far in growth
+        self.prefilter_spacing = False             # S18c W2 (viewer planner): rule spacing out before scoring
+
+    # ---------------------------------------------------------------- hooks (the viewer planner overrides them)
+    def commit_known(self):
+        """The cells of the views generated so far become 'known' for the gate of later views."""
+        self.known_prev |= self.known
+
+    def spacing_b(self, P, hag, fov):
+        """b(D) of stations ``P`` (S17b D4) for the spacing rules."""
+        return pg.spacing(self.station_depth(P, hag), fov)
+
+    def phase(self, g):
+        """The generation number the F1 rule compares (the viewer planner collapses the trunk phase, S18c W3)."""
+        return np.asarray(g)
+
+    def fill_hits(self, e):
+        """(cells, ray counts, rays hit, known of a view with too few hits) of view ``e`` for the E5 budget gate."""
+        return e["hu"], e["hcnt"], e["nhit"], 1.0
 
     # ---------------------------------------------------------------- validity
     def valid(self, P):
@@ -573,7 +591,7 @@ class MouldPlanner(tp._Planner):
         self.emit(st, st["heading"], pitch, hfov, A, 0, float(self.gains(A, [0])[0]), 1.0, 1.0, 0, photo=True)
         st["views"][-1]["order"] = 1
         st["views"][-1]["g0"] = self.gen_cnt = 1          # F2: the photo is generation 1
-        self.known_prev |= self.known
+        self.commit_known()
         hit0 = A["c"][0] >= 0
         D_photo = float(np.median(A["t"][0][hit0])) if hit0.sum() >= SKY_HITS * hit0.size else None
         left = np.ones(len(lay), bool)
@@ -602,7 +620,7 @@ class MouldPlanner(tp._Planner):
             self.gen_cnt += 1
             e["g0"] = self.gen_cnt                      # F2: each gated trunk view its own generation
             e["dir"] = f"W{int(round(y)) % 360}P{int(round(p))}" if kd == "wide" else f"N{int(round(y)) % 360}"
-            self.known_prev |= self.known
+            self.commit_known()
         st["generated"] = len(st["views"])
         self.trunk_info = {"trunk_views": len(st["views"]), "narrow": narrow, "photo_depth_m":
                            None if D_photo is None else round(D_photo, 2)}
@@ -633,8 +651,7 @@ class MouldPlanner(tp._Planner):
         if not len(P):
             return
         hag = P[:, 2] - g.walk_at(P)
-        Dst = self.station_depth(P, hag)
-        bst = pg.spacing(Dst, fill)
+        bst = self.spacing_b(P, hag, fill)
         turn = TURN_FRAC * hfov
         yl = [h + s * j * turn for j in (0, 1, 2) for s in ((1,) if j == 0 else (-1, 1))]
         pl = sorted({round(float(pitch), 3), -45.0})
@@ -683,7 +700,7 @@ class MouldPlanner(tp._Planner):
                 e["order"] = self.n_gen
                 self.gen_cnt += 1
                 e["g0"] = self.gen_cnt                  # F2
-                self.known_prev |= self.known
+                self.commit_known()
 
     # ---------------------------------------------------------------- S6 bands, D1 rounds
     def run(self, photo_pose):
@@ -700,11 +717,11 @@ class MouldPlanner(tp._Planner):
         self.photo_position, self.trunk_how, self.photo_hfov = p0, how, hfov
         self.log.append(f"trunk: {how}; moved {self.trunk_moved:.2f} m")
         self.field = geo_field(self.g, pos, S)
-        D_t = float(self.station_depth(pos[None], [S["cam_height"]])[0])
+        b_t = float(np.asarray(self.spacing_b(pos[None], [S["cam_height"]], hfov)).reshape(-1)[0])
         trunk = {"id": "N0", "parent": None, "depth": 0, "via_view": None, "pos": pos, "heading": heading,
                  "fov": hfov, "hag": hag, "step": None, "real": True, "tier": 0, "ring": 0,
                  "geo": float(self.field.at(pos)[0]), "clearance": float(self.g.clearance(pos[None])[0]),
-                 "views": [], "b": float(pg.spacing(D_t, hfov)), "g0": 1}
+                 "views": [], "b": b_t, "g0": 1}
         self.nodes.append(trunk)
         self.grow_trunk_mould(trunk, (pitch, hfov))
         C = self.candidates(pos, hfov)
@@ -748,6 +765,11 @@ class MouldPlanner(tp._Planner):
                     g_r = self.gen_cnt + 1                  # F1: the generation this round would form
                     kf, _ = self.known_frac(A, allv)
                     wgt = np.minimum(1.0, kf / GATE_TARGET)
+                    if self.prefilter_spacing:      # S18c W2: spacing rules a station out before it is scored
+                        for s in np.unique(vst[~used & ~dead[vst] & ~closed[vst]]):
+                            if not real[s] and not self.spacing_ok(C, int(s), real, g_r):
+                                dead[s] = True
+                                info["spacing_killed"] += 1
                     gate = (kf >= GATE) & ~used & ~dead[vst] & ~closed[vst]
                     gn = self.gains(A, allv)
                     heap = [(-float(gn[i] * wgt[i]), int(i)) for i in np.flatnonzero(gate & (gn >= need))]
@@ -804,7 +826,7 @@ class MouldPlanner(tp._Planner):
                     self.number_band(chosen)
                     if chosen:
                         self.gen_cnt = g_r
-                    self.known_prev |= self.known
+                    self.commit_known()
                     info["rounds"].append([int(gate.sum()), len(chosen)])
                     for e in chosen:
                         closed[e["node"]["ci"]] = True
@@ -845,7 +867,7 @@ class MouldPlanner(tp._Planner):
         d = np.linalg.norm(Q - p, axis=1)
         far = (d < np.maximum(bb, self.band_w or 0.0)) & (rg < band - 1)
         if gen is not None:
-            far |= (d < bb) & (g0 <= gen - F1_GAP)
+            far |= (d < bb) & (self.phase(g0) <= self.phase(gen) - F1_GAP)
         close = np.flatnonzero((d < NN_MIN * bb) | far)
         if not len(close):
             return True
@@ -926,7 +948,7 @@ class MouldPlanner(tp._Planner):
             part = [j for j in range(n_keep, len(kgen)) if unit[j] == unit[n_keep]]
             known = np.zeros(len(self.covered), bool)
             for e in kgen[:n_keep]:
-                known[e["hu"]] = True
+                known[self.fill_hits(e)[0]] = True
             sky = SKY_HITS * tp.RAYS_W * tp.RAYS_H
             take = []
             for j in sorted(part, key=lambda j: (not kgen[j]["photo"], -float(score(kgen[j]["new_cells"],
@@ -934,7 +956,8 @@ class MouldPlanner(tp._Planner):
                 if n_keep + len(take) >= mv:
                     break
                 e = kgen[j]
-                kf = 1.0 if e["nhit"] < sky else float(e["hcnt"][known[e["hu"]]].sum()) / max(1, e["nhit"])
+                hu, hcnt, nhit, ksky = self.fill_hits(e)
+                kf = ksky if nhit < sky else float(hcnt[known[hu]].sum()) / max(1, nhit)
                 if e["photo"] or kf >= GATE - 1e-9:
                     take.append(j)
             take = set(take)

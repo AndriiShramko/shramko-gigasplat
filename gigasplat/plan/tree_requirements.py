@@ -94,6 +94,19 @@ def nn_stats(P):
 VIEWER_R5, VIEWER_R9 = 0.60, 0.35      # S18 V3 (calibration M5: his 0.703 / 0.447 minus 0.10)
 
 
+def trunk_phase_gens(tree):
+    """S18c W3: T, the generations of the trunk phase (band 0: the photo, then the trunk steps); None for a tree
+    without generations."""
+    gs = [int(g["gen"]) for g in (tree.get("generations") or []) if int(g.get("band", -1)) == 0]
+    return max(gs) if gs else None
+
+
+def phase_of(g, T):
+    """S18c W3: generations 1..T count as one phase (1); generation T + 1 is phase 2, and so on."""
+    g = np.asarray(g, np.float64)
+    return g if T is None else np.where(g <= T, 1.0, g - T + 1.0)
+
+
 def check_requirements(tree, grid, settings=None, panel_src=None, field=None, viewer=True, ref=None,
                        viewer_report=None) -> dict:
     """R1-R12 on ``tree`` (tree.json dict) over ``grid``. ``panel_src``: text of the panel source(s) for R11 (None:
@@ -145,6 +158,8 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
     vgen = np.array([float(v["gen"]) if v.get("gen") is not None else float(v.get("ring") or 0) for v in gen])
     vgeo = np.array([float(v["geo_dist"]) if v.get("geo_dist") is not None else np.nan for v in gen])
     fin = np.isfinite(vgeo)
+    T = trunk_phase_gens(tree)                     # S18c W3: R2 and R3 on the collapsed numbering
+    vgen = phase_of(vgen, T)
     rho = round(spearman(vgen[fin], vgeo[fin]), 4) if fin.any() else 0.0
     rows.append(_row("R2", rep["ok"] and rho >= SPEARMAN_R2,
                      {"a_split": rep["a"]["nodes_split"], "b_late": rep["b"]["views_after_a_higher_ring_started"],
@@ -177,9 +192,11 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
     sgen = np.array([int(nodes[k]["gen"]) if nodes[k].get("gen") is not None
                      else vg.get(nodes[k]["id"], ring[j]) for j, k in enumerate(stations)])
     I, J = visible_pairs(dd < bij)
-    far3 = np.abs(sgen[I] - sgen[J]) > 1 if len(I) else np.zeros(0, bool)
+    sph = phase_of(sgen, T)
+    far3 = np.abs(sph[I] - sph[J]) > 1 if len(I) else np.zeros(0, bool)
     rows.append(_row("R3", not far3.any(),
                      {"visible_pairs_closer_than_r": int(len(I)), "gen_gap_gt_1": int(far3.sum()),
+                      "trunk_phase_gens": T,
                       "band_gap_gt_1": int((np.abs(ring[I] - ring[J]) > 1).sum()) if len(I) else 0,
                       "examples": [[nodes[stations[i]]["id"], nodes[stations[j]]["id"], int(sgen[i]), int(sgen[j]),
                                     round(float(dd[i, j]), 2)] for i, j in zip(I[far3][:8], J[far3][:8])]},

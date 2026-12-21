@@ -25,7 +25,18 @@ s17-calib, M1-M3). ``tree_plan.plan`` uses it when ``growth`` is "mould" and ``o
   weight while that cost is under ``prune_min_weight``, recount the views that share its targets, repeat; the photo
   stays; a view whose removal would drop a later view under the Atlas gate stays for good (F3, H10 rule (ii)).
   Pairs are checked among the first ``PRUNE_PAIR_CAP`` covering views of a target (by order).
-The Atlas gate (known share of a view's rays, S17b D2) stays on grid cells, cast to ``VIEW_TMAX`` (not max_dist).
+The Atlas gate (known share of a view's rays, S17b D2) of the coarse candidate casts stays on grid cells cast to
+``VIEW_TMAX``; it only pre-filters and ranks.
+
+S18c (docs/wip/growth-tree-s16.md, "Decisions S18c"):
+- W1 a view enters only if its known share >= ``mp.GATE`` computed as R4 computes it (``pg.cast_views`` to max_dist,
+  RAYS_W x RAYS_H, the share of hitting rays whose cell an earlier view hit), except that a view with fewer than
+  ``SKY_HITS`` hitting rays (mostly sky) gets known 0 and never enters. Growth compares against the views of earlier
+  rounds only (a subset of its predecessors in the final order, so R4's value is never lower); pruning keeps the gate
+  on the same cells; a last exact pass in the final order drops any view still under it.
+- W2 spacing uses R7's b: ``pg.spacing`` of ``pg.station_depth`` on the original walk map (not the M1 zone), and the
+  spacing rules (E3 0.5 b, F1) rule a station out before its views are scored, each round.
+- W3 F1 compares phases: the trunk phase (generations 1..T) is phase 1, the first band generation phase 2.
 """
 import copy
 import math
@@ -34,7 +45,9 @@ import time
 import numpy as np
 
 from gigasplat.plan import mould_plan as mp
+from gigasplat.plan import photogrammetry as pg
 from gigasplat.plan import tree_plan as tp
+from gigasplat.plan import tree_requirements as tr
 from gigasplat.plan import viewer_cover as vc
 
 VIEW_FOVS = (90.0, 120.0, 144.0)      # V2
@@ -209,6 +222,75 @@ class ViewerMould(mp.MouldPlanner):
         self.vis_cache = {}
         self.vinfo = {}
         self.tW = np.zeros(0)
+        self.g0 = grid                                # the original walk map: R7's b (S18c W2)
+        self.known4 = np.zeros(len(grid.surf), bool)  # W1: cells hit by R4's casts of the generated views
+        self.known4_prev = np.zeros(len(grid.surf), bool)
+        self.trunk_T = None                           # W3: generations of the trunk phase (set when it ends)
+        self.prefilter_spacing = True                 # W2
+        self.exact_gate_dropped = 0
+
+    # ---------------------------------------------------------------- S18c W1 gate as R4, W2 spacing as R7, W3 phases
+    def r4_known(self, c, prev):
+        """R4's known share of each row of cells ``c`` (n, RAYS_W x RAYS_H) against the known cells ``prev``; a row
+        with fewer than R4's SKY_HITS hitting rays (mostly sky) gets 0 (W1), not R4's 1."""
+        c = np.atleast_2d(c)
+        h = c >= 0
+        n = h.sum(1)
+        k = (prev[np.where(h, c, 0)] & h).sum(1)
+        return np.where(n < tr.SKY_HITS * c.shape[1], 0.0, k / np.maximum(n, 1))
+
+    def known_frac(self, A, idx):
+        kf, hf = super().known_frac(A, idx)
+        if "c4" not in A:                             # coarse candidate casts: pre-filter and rank only
+            return kf, hf
+        return self.r4_known(A["c4"][np.atleast_1d(idx)], self.known4_prev), hf
+
+    def commit_known(self):
+        super().commit_known()
+        self.known4_prev |= self.known4
+
+    def fill_hits(self, e):
+        return e["hu4"], e["hcnt4"], e["nhit4"], 0.0
+
+    def spacing_b(self, P, hag, fov):
+        """R7's b: ``pg.spacing`` at ``pg.station_depth`` with the height over the original walk map (``hag`` is
+        ignored; the planner's own hag is over the M1 zone)."""
+        G = self.g0
+        P = np.atleast_2d(np.asarray(P, np.float64))
+        D = pg.station_depth(G, P, P[:, 2] - G.walk_at(P), self.S["cam_height"], self.S["max_dist"])
+        return pg.spacing(D, fov)
+
+    def phase(self, g):
+        g = np.asarray(g)
+        if self.trunk_T is None:
+            return np.ones_like(g)
+        return np.where(g <= self.trunk_T, 1, g - self.trunk_T + 1)
+
+    def candidates(self, trunk_pos, trunk_fov):
+        self.trunk_T = int(self.gen_cnt)              # the trunk phase is over when the band stations are laid
+        C = super().candidates(trunk_pos, trunk_fov)
+        if len(C["pos"]):
+            C["b"] = self.spacing_b(C["pos"], None, C["fov"])   # = R7's b at every FOV >= 73.7 (clamped to 0.6 D)
+        return C
+
+    def exact_gate(self, gen, kept):
+        """W1 in the final order: drop the first non-photo view under the gate, recount, repeat."""
+        while True:
+            seen = np.zeros(len(self.known4), bool)
+            drop = None
+            for j in np.flatnonzero(kept):
+                e = gen[j]
+                if not e["photo"]:
+                    kf = 0.0 if e["nhit4"] < tr.SKY_HITS * tp.RAYS_W * tp.RAYS_H else \
+                        float(e["hcnt4"][seen[e["hu4"]]].sum()) / max(1, e["nhit4"])
+                    if kf < mp.GATE:
+                        drop = j
+                        break
+                seen[e["hu4"]] = True
+            if drop is None:
+                return kept
+            kept[drop] = False
+            self.exact_gate_dropped += 1
 
     # ---------------------------------------------------------------- V1 zone and targets
     def zone_source(self, p0):
@@ -344,6 +426,9 @@ class ViewerMould(mp.MouldPlanner):
         else:
             A = super().cast_rays(O, R, FOV, w, h)
         A["o"] = np.asarray(O, np.float64).reshape(-1, 3)
+        if (w, h) == (tp.RAYS_W, tp.RAYS_H):          # W1: the cast R4 makes of this view
+            A["c4"] = pg.cast_views(self.g, A["o"], [np.asarray(r, np.float64) for r in R], [float(f) for f in FOV],
+                                    self.S["max_dist"], self.S["max_incidence"])[0]
         A["tc"] = self.view_targets(A["o"], R, FOV)
         return A
 
@@ -384,11 +469,17 @@ class ViewerMould(mp.MouldPlanner):
     def observe(self, A, i):
         r = super().observe(A, i)
         self.observe_targets(A["tc"][i], A["o"][i])
+        if "c4" in A:
+            c = A["c4"][i]
+            self.known4[c[c >= 0]] = True
         return r
 
     def emit(self, st, yaw, pitch, fov, A, i, gain, kf, hits, grown, photo=False):
         e = super().emit(st, yaw, pitch, fov, A, i, gain, kf, hits, grown, photo=photo)
         e["tc"] = np.asarray(A["tc"][i], np.int64)
+        c = A["c4"][i]
+        e["hu4"], e["hcnt4"] = np.unique(c[c >= 0], return_counts=True)
+        e["nhit4"] = int((c >= 0).sum())
         return e
 
     def coverage(self):
@@ -431,8 +522,10 @@ class ViewerMould(mp.MouldPlanner):
         t0 = time.perf_counter()
         kept, info = prune_viewer([e["tc"] for e in gen], [e["o"] for e in gen], self.tpos, self.tW,
                                   S["prune_min_weight"], fixed=[j for j, e in enumerate(gen) if e["photo"]],
-                                  hits=[(e["hu"], e["hcnt"]) for e in gen], nhit=[e["nhit"] for e in gen])
-        self.prune_info.update(info, views_pruned=int((~kept).sum()), seconds=round(time.perf_counter() - t0, 1))
+                                  hits=[(e["hu4"], e["hcnt4"]) for e in gen], nhit=[e["nhit4"] for e in gen])
+        kept = self.exact_gate(gen, kept)
+        self.prune_info.update(info, views_pruned=int((~kept).sum()), exact_gate_dropped=self.exact_gate_dropped,
+                               seconds=round(time.perf_counter() - t0, 1))
         return kept
 
     def finalize_mould(self):
@@ -459,5 +552,6 @@ class ViewerMould(mp.MouldPlanner):
                     views_for_plan={"0.5": first(0.5), "0.6": first(0.6)}, gain_units=GAIN_UNITS,
                     stations_skipped_by_bound=int(getattr(self, "skipped_stations", 0)),
                     coarse_casts_shared=int(getattr(self, "coarse_shared", 0)),
+                    trunk_phase_generations=self.trunk_T, exact_gate_dropped=self.exact_gate_dropped,
                     measure="planning approximation (station cube visibility, target sample); R5 / R8 / R9 use "
                             "viewer_cover.tree_measure")

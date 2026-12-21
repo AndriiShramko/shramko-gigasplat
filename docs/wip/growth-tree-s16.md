@@ -1246,6 +1246,26 @@ The viewer planner lost rules that the mould planner had. Decisions:
   - [ ] 3 splats-1 runs (b120 into work/tree_s18_b120/, uncapped into work/tree_s18/). Not started.
   - [ ] 4 pictures. Not started; `scripts/proto/s18_show.py` is written (s17d_show plus the viewer-zone outline,
     height over the zone ground, R3 printout) but not run. Grid for splats-1: the path in work/tree/grid.json.
+- Stage S18c (planner worker, 21.12.2026): W1-W3 in code, W4 re-plan of mexica b65, then splats-1 b120.
+  - [x] 1 W1-W3 in code (hooks in `mould_plan.py`: `commit_known`, `spacing_b`, `phase`, `fill_hits`,
+    `prefilter_spacing`; base behaviour unchanged).
+    - W1 (`viewer_plan.py`): every full-resolution cast also gets R4's cast (`pg.cast_views` to max_dist, 48 x 27);
+      the admission gate is R4's known share against the cells of the views of earlier rounds (a subset of its
+      predecessors in the final order, so R4's value at its turn is never lower), and a view with < 5 % hitting rays
+      gets known 0, so a sky view never enters. Pruning's gate rule uses the same cells; a last exact pass in the final
+      order (`exact_gate`) drops any view still under 0.25; the E5 budget fill uses the same cells.
+    - W2: the spacing b is R7's: `pg.spacing(pg.station_depth(...))` with the height over the original walk map, not
+      the M1 zone (for every FOV >= 73.7 deg b = 0.6 D, so the station's FOV does not change it). The trunk, its steps
+      and the band stations use it. E3 (0.5 b) and F1 are tested on each not-yet-real station of a band at the start of
+      every round, before scoring; the pop-time test stays for stations made real within the round.
+    - W3: F1 compares phases (trunk generations 1..T = phase 1); `tree_requirements.trunk_phase_gens` / `phase_of`
+      give R2's Spearman and R3's gap on the collapsed numbering; R3's examples keep the real numbers.
+    - Tests `tests/test_planner_gate_s18c.py` (bridge deck over a valley): W1 a straight-up view gets known 0 and is
+      refused, and the gate equals R4's known exactly; W2 the candidates' b equals R7's b and a visible point 2 m from
+      a real station (< 0.5 b = 2.88 m) is ruled out; W3 a tree with N0 gen 1, trunk step gen 2, ring-1 station gen 3
+      5 m from N0 passes R3. 3 passed; NEG OK against 8984b0e (3 failed with the old `mould_plan.py`,
+      `viewer_plan.py`, `tree_requirements.py`). With test_viewer_plan_s18, test_order_zone_s18, test_mould_s17:
+      29 passed (130 s).
 
 ## Cost notes
 - S18b planner worker: most turns went to waiting on 10-minute profiled mexica plans (3 runs, each 3-4 polls of the
