@@ -7,7 +7,7 @@ maintainer. Now a Studio window has only a backstop hard limit (``memguard.STUDI
 and this watchdog:
 
 - once a second it reads the system's available memory and the window's private bytes;
-- below 2 GB available (or above 6 GB private, before the backstop) it asks Blender through the agent bridge to save
+- below 1 GB available (or above 6 GB private, before the backstop) it asks Blender through the agent bridge to save
   a copy to ``<blend>.autosave.blend`` and quit;
 - it kills the window only if that has not finished within 20 s;
 - every action, and the peak private bytes and minimum available memory, go to ``<work>/studio.log``.
@@ -26,8 +26,8 @@ from pathlib import Path
 from gigasplat import memguard
 
 GB = memguard.GB
-LOW_AVAILABLE = 2 * GB   # below this the window saves and quits
-WARN_AVAILABLE = 3 * GB  # logged, nothing done
+LOW_AVAILABLE = 1 * GB   # below this the window saves and quits (the laptop idles near 2 GB: the window must survive that)
+WARN_AVAILABLE = 2 * GB  # logged, nothing done
 SOFT_PRIVATE = 6 * GB    # the window alone: save and quit before the 8 GB backstop crashes it
 GRACE_S = 20.0           # kill only when save-and-quit has not finished by then
 

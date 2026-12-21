@@ -18,9 +18,10 @@ GB = memguard.GB
 
 @pytest.mark.parametrize("available, private, asked_s, action", [
     (8 * GB, 1 * GB, None, "ok"),
-    (2.5 * GB, 1 * GB, None, "warn"),                 # low, logged only
-    (1.9 * GB, 1 * GB, None, "save_quit"),            # below 2 GB available: save a copy and quit
-    (1.9 * GB, None, None, "save_quit"),              # private unknown: the machine still comes first
+    (2.5 * GB, 1 * GB, None, "ok"),
+    (1.9 * GB, 1 * GB, None, "warn"),                 # the laptop idles near 2 GB: logged only, the window stays
+    (0.9 * GB, 1 * GB, None, "save_quit"),            # below 1 GB available: save a copy and quit
+    (0.9 * GB, None, None, "save_quit"),              # private unknown: the machine still comes first
     (6 * GB, 6.5 * GB, None, "save_quit"),            # the window alone runs away, before the 8 GB backstop
     (1.0 * GB, 3 * GB, 5.0, "wait"),                  # asked 5 s ago: give it time to save
     (1.0 * GB, 3 * GB, 20.0, "kill"),                 # still open 20 s after the request
