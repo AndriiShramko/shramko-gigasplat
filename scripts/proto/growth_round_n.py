@@ -403,11 +403,13 @@ def verdict_words(a, fa):
         return (f"совпало {a['agree'] * 100:.0f} %, противоречит {a['contradict'] * 100:.0f} %, новое "
                 f"{a['new'] * 100:.0f} % (противоречий {a['contra_ratio'] * 100:.0f} % при пороге "
                 f"{fa['threshold'] * 100:.0f} %)")
-    how = "по глубине" if a["mode"] == "depth" else f"глубины мало (< {fa['e_min'] * 100:.0f} %), новое — по краям"
-    lock = "встаёт на своё место" if a["dD"] > fa["dD_min"] else "не держит своё место"
     edges = (f"края {'совпадают' if a['dE'] > fa['dE_min'] else 'не совпадают'} ({a['E']:+.2f})"
              if a.get("cover") and a["cover"] >= fa["c_min"] else "сравнить не с чем")
-    return (f"проверено {a['checked_share_of_frame'] * 100:.0f} % кадра, {how}; противоречий "
+    if a["mode"] != "depth":
+        return (f"по глубине проверено {a['checked_share_of_frame'] * 100:.0f} % кадра (< {fa['e_min'] * 100:.0f} %): "
+                f"это новое; {edges}")
+    lock = "встаёт на своё место" if a["dD"] > fa["dD_min"] else "не держит своё место"
+    return (f"по глубине проверено {a['checked_share_of_frame'] * 100:.0f} % кадра; противоречий "
             f"{a['contra_ratio'] * 100:.0f} % (потолок {fa['threshold'] * 100:.0f} %), глубина {lock}; {edges}")
 
 
@@ -487,9 +489,14 @@ def pictures(n, src, show, fa, nx):
             f"со всеми {len(nx['acc'])} принятыми кадрами ≥ {nx['credits']} кредитов", fill=(30, 30, 30), font=font(16))
     d2.text((30, 90), "Фон: зелёное — открытое пространство по вашим и принятым кадрам, серое — поверхности, белое — "
             "неизвестно", fill=(90, 90, 90), font=font(15))
-    how = "глубина встаёт на место и края совпадают" if fa.get("check") == "S13e" else "проверка пустого пространства"
+    if fa.get("check") == "S13e":
+        why = {a["name"]: ("новое, края совпадают" if a["mode"] != "depth" else "глубина и края на месте")
+               for a in fa["real"]}
+        how = "; ".join(f"{v} — {why.get(v, '')}" for v in kept_n) or "ничего не встало на место"
+    else:
+        how = "проверка пустого пространства"
     gone = sorted(f"{k:03d}" for k in fa.get("dropped_his", []))
-    d2.text((30, 112), f"Раунд {n}: принято {len(kept_n)} из {len(mine)} ({how}, r{n}_04); отброшенные перечёркнуты"
+    d2.text((30, 112), f"Раунд {n}: принято {len(kept_n)} из {len(mine)} ({how}; r{n}_04); отброшенные перечёркнуты"
             + (f"; ваш кадр {', '.join(gone)} не принят: его поза расходится с остальными" if gone else ""),
             fill=(150, 30, 30), font=font(15, True))
     img.save(show / f"r{n}_02_top_real.png")
