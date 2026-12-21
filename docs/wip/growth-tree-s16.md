@@ -1356,6 +1356,28 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
       than 0.5 b, min NN / b 0.391, max 3 views per station, **X1 0.368 > 0.35** (ground 24 stations CV 0.402, tier 2
       7 / 0.371, tier 3 15 / 0.311; tiers -1 and 1 have one station each). **W4 verdict: FAIL, on R7's X1 clause
       only** (0.018 over; the ground layer carries it). By the X2 amendment: continue to step 2.
+  - [x] 2 splats-1 b120 (`work/tree_s18_b120`; `s18_run.py splats1 --set max_views=120`, memguard). The session
+    closed after the plan wrote tree.json (complete: 120 views, plan 471 s) and before its R check; the check ran on
+    that tree with the new `s18_run.py --check-only` (70 s, peak 1.53 GB). No re-plan.
+    - R-table: R1 pass (0 occupied, min clearance 0.53 m); **R2 FAIL** (check_order (a)-(d) 0 / 0 / 0 / 0, but
+      Spearman gen 0.930 < 0.95, order 0.925; T = 1 trunk generation); R3 pass (18 visible pairs closer than r, 0
+      gaps > 1); **R4 FAIL** (0 under the gate, min known 0.251, but median 0.495 < 0.5; 60 views under half known);
+      R5 pass 0.790 (zone 7,727 m2); R6 pass (no reference: 0.5 in 42, 0.6 in 61); R7 pass (0 visible pairs < 0.5 b,
+      min NN / b 0.521, max 3 views per station, X1 0.204: t-1 16 / 0.204, t0 21 / 0.091, t1 12 / 0.035, t2 28 /
+      0.329, t3 26 / 0.238; old all-station CV 0.814); R8 report 0.716; R9 pass 0.690; R10-R12 pass.
+    - Stats: 120 views at 103 stations; views per station 1 x 88 (trunk included), 2 x 13, 3 x 2; FOV 144 x 49,
+      120 x 54, 90 x 16, 60 x 1 (photo); pitch -45 x 78, 0 x 23, +30 x 18, -90 x 1; stations per layer t-1 16, t0
+      21, t1 12, t2 28, t3 26; 19 generations; views to 0.5 / 0.6: 42 / 61; pair share 0.690; plan 471 s, check 69 s.
+    - Pictures (`work/tree_s18_b120/show/`):
+      - `s18_top.png`: 0 visible pairs closer than r more than 1 generation apart (18 within 1); one heap where layers
+        -1 / 1 / 2 / 3 stack on the same spot at (-15..-7, 10..19) (gens 2-5, e.g. 2.2 / 3.3 near (-13, 12) and
+        3.1 / 10.1 near (-7, 18)); large areas with no station: the open centre around the trunk (nothing within
+        about 12 m of it), the north-west (x < -30, y > 10) and the north (y > 25, two stations), all inside the zone.
+      - `s18_side.png`: the layers sit at fixed heights (layer 3 at 12.8 m spans 17-44 m from the trunk in gens 3-18,
+        layer 2 at 6.4 m is densest at 18-22 m with about 12 stations of gens 3-8), the down layer -1 scatters from
+        3.2 to 11.8 m, and no station stands between 0 and 12 m from the trunk.
+      - `s18_vps.png`: 87 x 1, 13 x 2, 2 x 3 (trunk excluded); no station carries more than 3 views, and the doubles
+        are mostly in layers 2, 3 and -1.
 
 ## Cost notes
 - S18c planner worker (about 40 calls): most turns went to reading the mould planner and requirement code to find where

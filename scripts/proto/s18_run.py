@@ -81,6 +81,7 @@ def main():
     ap.add_argument("scene", choices=("mexica", "splats1", "his"))
     ap.add_argument("--out", required=True)
     ap.add_argument("--set", nargs="*", default=[], help="settings key=value (JSON values)")
+    ap.add_argument("--check-only", action="store_true", help="check <out>/tree.json without planning")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -99,6 +100,8 @@ def main():
     if a.scene == "his":
         tree = his
         tree.pop("_field", None)
+    elif a.check_only:                                # S18d: the R check of a finished <out>/tree.json, no re-plan
+        tree = json.loads((out / "tree.json").read_text(encoding="utf-8"))
     else:
         tree = tp.plan(grid, S, pose)
         tree["photo_pose"] = {k: (np.asarray(v).round(6).tolist() if isinstance(v, np.ndarray) else v)
