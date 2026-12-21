@@ -92,7 +92,8 @@ def set_step(step: int) -> dict:
         for area in win.screen.areas if win.screen else []:
             area.tag_redraw()
     tc = bpy.data.collections.get("Дерево генерации")
-    shown = sum(any(o.visible_get() for o in c.objects) for c in tc.children if c.name.startswith("#")) if tc else -1
+    shown = sum(any(o.visible_get() for o in c.objects if o.name.endswith("картинка")) for c in tc.children
+                if c.name.startswith("#")) if tc else -1
     return {"step": int(scene[STEP]), "views_shown": shown, "n": int(scene.get("gs_n", 0))}
 
 

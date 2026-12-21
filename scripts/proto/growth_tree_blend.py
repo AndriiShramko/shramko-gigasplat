@@ -362,9 +362,9 @@ def check(blend, steps):
         dg = bpy.context.evaluated_depsgraph_get()
         vis = {o.name for o in dg.objects}
         out[str(k)] = dict(
-            views_dg=sum(any(o.name in vis for o in c.objects) for c in vcs),
-            views_hide=sum(any(not o.hide_viewport for o in c.objects) for c in vcs),
-            views_visible_get=sum(any(o.visible_get() for o in c.objects) for c in vcs),
+            views_dg=sum(any(o.name in vis for o in c.objects if o.name.endswith("картинка")) for c in vcs),
+            views_hide=sum(any(not o.hide_viewport for o in c.objects if o.name.endswith("картинка")) for c in vcs),
+            views_visible_get=sum(any(o.visible_get() for o in c.objects if o.name.endswith("картинка")) for c in vcs),
             newest=[int(c.name[1:4]) for c in vcs if any(o.name.endswith("выделение") and o.name in vis
                                                           for o in c.objects)],
             branch=sum(o.name in vis for o in branch))
