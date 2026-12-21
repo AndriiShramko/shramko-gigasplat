@@ -519,13 +519,124 @@ def up_rotation(up) -> np.ndarray:
     return np.eye(3) + K + K @ K * ((1.0 - c) / float(v @ v))
 
 
-def display_rotation(tree, flip_up=False):
-    """World -> display rotation, or None when nothing changes. ``tree["up"]`` (contract v3, the planner's corrected
-    up axis) goes to +Z; ``flip_up`` adds a half turn about X on top. The builder never picks the axis itself."""
-    R = up_rotation(tree["up"]) if tree.get("up") is not None else np.eye(3)
+def display_rotation(tree, flip_up=False, up=None):
+    """World -> display rotation, or None when nothing changes. ``up`` (given), else ``tree["up"]`` (contract v3),
+    goes to +Z the way the planner corrects its frame (``tree_plan.frame_fix_from_up``: up on the -Z side is a half
+    turn about X first, then the smallest tilt), so the display is the planner's corrected frame; ``flip_up`` adds
+    a half turn about X on top. The builder never picks the axis itself."""
+    from gigasplat.plan.tree_plan import frame_fix_from_up
+
+    u = up if up is not None else tree.get("up")
+    R = frame_fix_from_up(u)[:3, :3] if u is not None else np.eye(3)
     if flip_up:
         R = np.diag([1.0, -1.0, -1.0]) @ R
     return None if np.allclose(R, np.eye(3)) else R
+
+
+def read_up(path) -> list[float]:
+    """The planner's up.json (``detect.up``, tree frame) or a JSON file with ``up``."""
+    j = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    return [float(x) for x in (j["detect"]["up"] if "detect" in j else j["up"])]
+
+
+def resolve_up(tree, tree_path, up=None):
+    """The up axis the tree is shown with -> (up or None, source): ``up`` given (a vector, "x,y,z", or a path to an
+    up.json) > tree.json v3 ``"up"`` > the planner's ``up.json`` beside tree.json > none (the tree's +Z as stored)."""
+    if up is not None:
+        if isinstance(up, str) and up.count(",") == 2:
+            return [float(x) for x in up.split(",")], "argument"
+        if isinstance(up, (str, pathlib.Path)):
+            return read_up(up), str(pathlib.Path(up))
+        return [float(x) for x in up], "argument"
+    if tree.get("up") is not None:
+        return [float(x) for x in tree["up"]], "tree.json v3"
+    beside = pathlib.Path(tree_path).parent / "up.json"
+    if beside.is_file():
+        return read_up(beside), str(beside)
+    return None, "none"
+
+
+SIDE_SLICE = "side_slice.png"
+
+
+def up_gate(tree, tree_path, R, source="none"):
+    """S16 hard gate on load: ``tree_plan.check_up`` on the tree's points with the up the display will put on +Z
+    (``R.T @ +Z``). The nodes are checked too, but only reported (``node_warnings``): the S15 v2 trunk stands at the
+    origin, 1.8 m under the corrected ground. A failing scene raises ``UpAxisError`` after writing
+    ``<tree dir>/show/side_slice.png`` (side slice of the scene as it would be shown, the ground plane and the reason)."""
+    from gigasplat.plan.tree_plan import UpAxisError, check_up
+
+    root = pathlib.Path(tree_path).parent
+    with np.load(root / tree["points"]) as z:
+        P, C = z["P"].astype(np.float64), z["C"]
+    Rm = np.eye(3) if R is None else np.asarray(R, float)
+    eff = (Rm.T @ [0.0, 0.0, 1.0]).tolist()
+    rep = check_up(P, up=eff)
+    nodes = [nd["position"] for nd in tree["nodes"]]
+    nrep = check_up(P, up=eff, nodes=nodes, base=rep)
+    out = dict(ok=rep["ok"], up=[round(x, 4) for x in eff], source=source, problems=rep["problems"],
+               up_share=rep["up_share"], deep_share=rep["deep_share"], far_up_share=rep["far_up_share"],
+               node_warnings=[p for p in nrep["problems"] if p.startswith("node ")])
+    if not rep["ok"]:
+        png = side_slice(P, C, Rm, rep, nodes, root / "show" / SIDE_SLICE, source)
+        raise UpAxisError(f"{tree_path}: the up axis {out['up']} ({source}) failed check_up, the tree is not opened "
+                          f"(picture {png}): " + "; ".join(rep["problems"]))
+    return out
+
+
+def side_slice(P, C, R, rep, nodes, png, source, size=(960, 480), slab=0.75):
+    """Side slice |y - y_tree| < ``slab`` of the scene in the display frame (x right, z up as it would be shown), the
+    check_up ground plane as a red line, the nodes as black dots, the reason above it."""
+    from PIL import Image, ImageDraw
+
+    D = P @ R.T
+    N = np.asarray(nodes, float) @ R.T
+    cy = float(N[:, 1].mean())
+    m = np.abs(D[:, 1] - cy) < slab
+    p, c = D[m], np.asarray(C, float)[m]
+    xr = np.percentile(D[:, 0], [0.5, 99.5]) + np.array([-0.05, 0.05]) * np.ptp(np.percentile(D[:, 0], [0.5, 99.5]))
+    zr = np.percentile(D[:, 2], [0.5, 99.5]) + np.array([-0.08, 0.08]) * np.ptp(np.percentile(D[:, 2], [0.5, 99.5]))
+    w, h = size
+    u0 = ((p[:, 0] - xr[0]) / (xr[1] - xr[0]) * (w - 1)).astype(int)
+    v0 = ((zr[1] - p[:, 2]) / (zr[1] - zr[0]) * (h - 1)).astype(int)
+    cnt = np.zeros(w * h)
+    acc = np.zeros((w * h, 3))
+    for du, dv in ((0, 0), (1, 0), (0, 1), (1, 1)):  # 2 x 2 pixels per point: a sparse slice still reads
+        u, v = u0 + du, v0 + dv
+        ok = (u >= 0) & (u < w) & (v >= 0) & (v < h)
+        pix = v[ok] * w + u[ok]
+        cnt += np.bincount(pix, minlength=w * h)
+        for ch in range(3):
+            acc[:, ch] += np.bincount(pix, weights=c[ok, ch], minlength=w * h)
+    img = np.full((w * h, 3), 255.0)
+    has = cnt > 0
+    img[has] = acc[has] / cnt[has, None] * 0.85
+    head = 30 + 24 * (3 + len(rep["problems"]))
+    canvas = Image.new("RGB", (w, h + head), (250, 250, 250))
+    canvas.paste(Image.fromarray(np.uint8(img.reshape(h, w, 3))), (0, head))
+    dr = ImageDraw.Draw(canvas)
+    n = R @ np.asarray(rep["plane_normal"], float)  # plane n.x + d = 0 in the display frame
+    if abs(n[2]) > 1e-6:
+        xs = np.array(xr)
+        zs = -(n[0] * xs + n[1] * cy + rep["plane_d"]) / n[2]
+        pts = [(float((x - xr[0]) / (xr[1] - xr[0]) * (w - 1)), head + float((zr[1] - z) / (zr[1] - zr[0]) * (h - 1)))
+               for x, z in zip(xs, zs)]
+        dr.line(pts, fill=(220, 0, 0), width=3)
+    for x, _, z in N:
+        a, b = (x - xr[0]) / (xr[1] - xr[0]) * (w - 1), head + (zr[1] - z) / (zr[1] - zr[0]) * (h - 1)
+        dr.ellipse([a - 4, b - 4, a + 4, b + 4], fill=(0, 0, 0))
+    f, fs = _font(20), _font(16)
+    dr.text((10, 6), "Дерево не открыто: ось «вверх» не прошла проверку (check_up)", fill=(180, 0, 0), font=f)
+    dr.text((10, 32), f"вверх на экране = {np.round(R.T @ [0, 0, 1], 3).tolist()} из «{source}»; задайте ось: "
+                      f"--up up.json", fill=(0, 0, 0), font=fs)
+    dr.text((10, 56), f"срез сбоку |y − y дерева| < {slab} м, как было бы показано; красная линия: земля по "
+                      f"check_up; чёрные точки: узлы", fill=(0, 0, 0), font=fs)
+    for i, line in enumerate(rep["problems"]):
+        dr.text((10, 80 + 24 * i), "• " + line, fill=(0, 0, 0), font=fs)
+    png = pathlib.Path(png)
+    png.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(png)
+    return png
 
 
 def reframe_tree(tree, R):
@@ -625,18 +736,23 @@ def views_per_level(tree) -> list[tuple[int, int, int]]:
 
 # --------------------------------------------------------------------------------------------- blend + Studio
 def build_blend(tree_path, frustum_m=None, max_points=STUDIO_POINTS, check_steps=None, script=None, timeout_s=600.0,
-                flip_up=False, scene_style=SCENE_STYLE, probe=None):
+                flip_up=False, scene_style=SCENE_STYLE, probe=None, up=None, gate=True):
     """Validate, then build ``<tree dir>/tree.blend`` headless in Blender under the memory guard (3 GB, stop below
     2 GB free). ``check_steps``: after saving, reopen the file and count the visible views at each step.
     ``scene_style``: «points» (the splats of ``tree["ply"]`` as Blender's PLY point cloud, default), «discs» (flat
     1-sigma ellipses, at most DISC_MAX) or «triangles» (points.npz as camera-facing triangles); without the PLY
-    file it falls back to «triangles». ``probe`` ({c2w, fov, res}): the check renders the scene alone (Solid)."""
+    file it falls back to «triangles». ``probe`` ({c2w, fov, res}): the check renders the scene alone (Solid).
+    ``up`` (vector, "x,y,z" or an up.json; see ``resolve_up``) puts the scene's up on +Z; the S16 gate ``up_gate``
+    then refuses a tree whose shown scene fails ``check_up`` (UpAxisError, ``show/side_slice.png``); ``gate=False``
+    only for the --flip-up mechanics test."""
     from gigasplat.blender.run import run_script
 
     os.environ["GIGASPLAT_MEM_LIMIT_GB"] = str(MEM_LIMIT_GB)
     os.environ["GIGASPLAT_MIN_FREE_GB"] = str(MIN_FREE_GB)
     tree_path = pathlib.Path(tree_path).resolve()
     tree = load_tree(tree_path)
+    up, up_source = resolve_up(tree, tree_path, up)
+    up_rep = up_gate(tree, tree_path, display_rotation(tree, flip_up, up), up_source) if gate else None
     blend = tree_path.parent / "tree.blend"
     if scene_style not in SCENE_STYLES:
         raise ValueError(f"scene_style {scene_style!r} not in {SCENE_STYLES}")
@@ -645,7 +761,7 @@ def build_blend(tree_path, frustum_m=None, max_points=STUDIO_POINTS, check_steps
         scene_style = "triangles"
     args = dict(tree=str(tree_path), blend=str(blend), frustum_m=frustum_m, max_points=int(max_points),
                 check_steps=list(check_steps or []), flip_up=bool(flip_up), scene_style=scene_style, ply=ply,
-                probe=probe)
+                probe=probe, up=up)
     if scene_style == "discs":
         args["discs"] = str(tree_path.parent / "scene_discs.npz")
         scene_discs(ply, args["discs"])
@@ -653,6 +769,7 @@ def build_blend(tree_path, frustum_m=None, max_points=STUDIO_POINTS, check_steps
                    timeout_s=timeout_s, tag="tree_blend")
     r["n"] = tree["n_generated"]
     r["scene_style"] = scene_style
+    r["up"] = up_rep if up_rep is not None else dict(up=up, source=up_source, gate="off")
     return r
 
 
@@ -704,6 +821,8 @@ def main(argv=None):
     ap.add_argument("--max-points", type=int, default=STUDIO_POINTS, help="blend: scene points shown (random subsample)")
     ap.add_argument("--flip-up", action="store_true", help="blend: show the scene and cameras upside down (a half turn about X), until tree.json v3 carries the planner's up axis")
     ap.add_argument("--scene-style", choices=SCENE_STYLES, default=SCENE_STYLE, help="blend: how the scene is shown: points (the splats as Blender point cloud, default), discs, triangles")
+    ap.add_argument("--up", help="blend: the scene's up axis, 'x,y,z' or the planner's up.json (default: tree.json v3 "
+                                 "'up', else up.json beside tree.json); a tree failing check_up is not opened")
     a = ap.parse_args(argv)
     if a.cmd == "synth":
         a.out = a.out or "work/tree_synth"
@@ -727,9 +846,15 @@ def main(argv=None):
         print(f"{a.tree}: valid tree.json v{tree['version']}, {tree['n_generated']} generated views, "
               f"{len(tree['nodes'])} nodes")
     else:
-        r = build_blend(a.tree, a.frustum_m, a.max_points, flip_up=a.flip_up, scene_style=a.scene_style)
+        from gigasplat.plan.tree_plan import UpAxisError
+
+        try:
+            r = build_blend(a.tree, a.frustum_m, a.max_points, flip_up=a.flip_up, scene_style=a.scene_style, up=a.up)
+        except UpAxisError as e:
+            raise SystemExit(f"blend refused: {e}") from None
         print(f"blend: {r['blend']} ({r['views']} views, {r['skipped']} skipped, {r['points']} points, frustum "
-              f"{r['frustum_m']} m, {r['seconds']} s in Blender)")
+              f"{r['frustum_m']} m, {r['seconds']} s in Blender); up {r['up']['up']} from {r['up']['source']}, "
+              f"node warnings {len(r['up'].get('node_warnings', []))}")
         if a.open:
             studio_show(r["blend"], r["n"], pathlib.Path(a.tree).parent / "show")
 

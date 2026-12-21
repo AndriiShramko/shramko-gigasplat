@@ -270,7 +270,7 @@ def test_flip_up_in_blender(tree_120):
     path, tree = tree_120
     n = tree["n_generated"]
     a = gts.build_blend(path, check_steps=[n], timeout_s=110)["check"]
-    b = gts.build_blend(path, check_steps=[n], timeout_s=110, flip_up=True)["check"]
+    b = gts.build_blend(path, check_steps=[n], timeout_s=110, flip_up=True, gate=False)["check"]  # upside down
     assert a["nodes_pos"].keys() == b["nodes_pos"].keys() and len(a["nodes_pos"]) == len(tree["nodes"])
     for k, (x, y, z) in a["nodes_pos"].items():
         assert b["nodes_pos"][k] == pytest.approx([x, -y, -z], abs=1e-3), k
@@ -284,3 +284,42 @@ def test_blend_refuses_broken_tree(synth_tree, tmp_path):
     bad.write_text(json.dumps(_broken(tree, "duplicate order")), encoding="utf-8")
     with pytest.raises(SystemExit, match="not a valid tree.json"):
         gts.build_blend(bad)
+
+
+def _upside_down(tmp_path):
+    """The synth tree stored upside down (as the S15 v2 real tree was): points, nodes and cameras turned about X."""
+    path = gts.synth(tmp_path / "t", n_points=20000)
+    tree = json.loads(path.read_text(encoding="utf-8"))
+    F = np.diag([1.0, -1.0, -1.0])
+    path.write_text(json.dumps(gts.reframe_tree(tree, F)), encoding="utf-8")
+    with np.load(path.parent / tree["points"]) as z:
+        P, C = z["P"], z["C"]
+    np.savez(path.parent / tree["points"], P=(P @ F.T).astype(np.float32), C=C)
+    return path, json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_up_gate_refuses_upside_down_tree_and_passes_with_up(tmp_path):
+    """S16 gate on load: no up -> not opened, show/side_slice.png with the reason; up given (argument, or the
+    planner's up.json beside tree.json) -> the gate passes and the tree is shown in the corrected frame."""
+    from gigasplat.blender.run import find_blender
+    from gigasplat.plan.tree_plan import UpAxisError
+
+    path, tree = _upside_down(tmp_path)
+    with pytest.raises(UpAxisError, match="failed check_up"):
+        gts.build_blend(path, timeout_s=110)
+    assert (path.parent / "show" / gts.SIDE_SLICE).stat().st_size > 10_000
+    assert not (path.parent / "tree.blend").exists()
+    (path.parent / "up.json").write_text(json.dumps({"detect": {"up": [0.0, 0.0, -1.0]}}), encoding="utf-8")
+    up, src = gts.resolve_up(tree, path)
+    assert up == [0.0, 0.0, -1.0] and src.endswith("up.json")
+    g = gts.up_gate(tree, path, gts.display_rotation(tree, False, up), src)
+    assert g["ok"] and g["up"] == [0.0, 0.0, -1.0] and g["node_warnings"] == []
+    (path.parent / "up.json").unlink()
+    if find_blender() is None:
+        pytest.skip("no Blender")
+    r = gts.build_blend(path, check_steps=[1], timeout_s=110, up="0,0,-1")
+    assert r["up"]["ok"] and r["up"]["source"] == "argument"
+    orig = gts.synth(tmp_path / "plain", n_points=20000)
+    a = gts.build_blend(orig, check_steps=[1], timeout_s=110)["check"]
+    for k, xyz in a["nodes_pos"].items():  # shown in the corrected frame = as the tree was before it was turned
+        assert r["check"]["nodes_pos"][k] == pytest.approx(xyz, abs=1e-3), k

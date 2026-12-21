@@ -375,7 +375,7 @@ def run(args: dict) -> dict:
     tree = json.loads(tree_path.read_text(encoding="utf-8"))
     from growth_tree_show import display_rotation, reframe_tree
 
-    R = display_rotation(tree, args.get("flip_up"))  # v3 "up" and/or --flip-up: ground down in Blender
+    R = display_rotation(tree, args.get("flip_up"), args.get("up"))  # --up / v3 "up" / --flip-up: ground down
     tree = reframe_tree(tree, R)
     n = tree["n_generated"]
     mid = (n + 1) // 2
@@ -427,6 +427,8 @@ def run(args: dict) -> dict:
     scene_point_controls(po, scene)
     scene["gs_tree_centre"] = [float(c) for c in centre]
     scene["gs_flip_up"] = bool(args.get("flip_up"))
+    if args.get("up") is not None:  # the panel's rebuild keeps it (a v3 tree's own "up" wins there)
+        scene["gs_up"] = [float(x) for x in args["up"]]
     scene["gs_scene_style"] = style
 
     meta, cams, previews, n_skip = build_tree(scene, tree, root, d, yaw)
@@ -490,7 +492,8 @@ def rebuild(tree_path, step=None, frustum_m=None) -> dict:
     scene = bpy.context.scene
     from growth_tree_show import display_rotation, reframe_tree
 
-    tree = reframe_tree(tree, display_rotation(tree, bool(scene.get("gs_flip_up", False))))
+    up = None if tree.get("up") is not None or scene.get("gs_up") is None else list(scene["gs_up"])
+    tree = reframe_tree(tree, display_rotation(tree, bool(scene.get("gs_flip_up", False)), up))
     clear_tree()
     d, yaw, _, _, view = tree_view(tree, frustum_m)
     meta, cams, _, n_skip = build_tree(scene, tree, tree_path.parent, d, yaw)
