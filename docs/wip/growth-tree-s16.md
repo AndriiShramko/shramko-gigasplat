@@ -807,8 +807,51 @@ Our hard 50 % was stricter than the source. Decisions:
     trunk kept only the photo (no 120 deg view centred near it is 25 % known: the photo covers about 1/3 x 0.4 of its
     frame); 3 stepped stations at 5.5 m (1/3 of the photo's 16.5 m median depth) opened band 1. b120 is cut after
     band 7 round 1 (100 views): band 8 round 1 is 127 views, so 20 views of budget stay unused.
+  - [x] 3 Diagnosis (`scripts/proto/s17b_diag.py`, one memguard run of 180 s, peak 1.08 GB, log
+    `work/s17/s17b_diag.log`; the same 1,457 grown views, pruned at three settings; uncapped):
+
+    | prune | views | R5 | R7 CV NN/r | R8 tops | R9 R >= 2 (median R) | R4 median | views for 0.5 |
+    |---|---|---|---|---|---|---|---|
+    | prune_min_cells 80 (default, kept) | 326 | 0.504 | 0.608 | 0.188 | 0.043 (0.0) | 0.538 | 323 |
+    | 40 | 455 | 0.601 | 0.447 | 0.248 | 0.067 (0.006) | 0.619 | 365 |
+    | 20 | 713 | 0.677 | 0.457 | 0.285 | 0.161 (0.19) | 0.754 | 506 |
+    | off | 1,457 | 0.723 | 0.374 | 0.309 | 0.419 (1.23) | 0.903 | 1,093 |
+
+    No band ends at the gate: all 23 end at the gain floor (`min_new_cells` 40), and from band 3 on almost every
+    candidate passes the 0.25 gate in round 1. What limits the plan is no longer S5 but three other rules. (1) R9:
+    S4's pair term pays only for a cell's first good partner (`paired`), so the growth aims at R of about 1. Even
+    unpruned the median R is 1.23, while R9 needs R >= 2. H10 pruning then counts only uniquely covered cells and
+    drops the partners, so R9 falls from 0.42 to 0.04. (2) R5: unpruned coverage stops at 0.72; 35,397 of 127,824
+    lattice-visible cells remain, each band's last round has thousands of gated views under 40 cells, and pruning
+    costs 0.05 to 0.22 more. (3) R7: the CV is 0.37 unpruned and 0.45 to 0.61 pruned. Besides, each layer is
+    Poisson-sampled on its own on the shared 2 m lattice, so up stations stand straight above ground stations (XY NN
+    min 0.0 m), against S3's "spacing applies in 3D". R8 rises only from 0.19 to 0.31 with 1,040 aerial views; its
+    limit was not isolated. The parameter cannot fix any of them; it trades views for coverage. All three values are
+    recorded above, and the default stays 80 because D5 keeps pruning and R6 wants few views. RULE CHANGES NEEDED
+    (lead's call, not made): (a) S4 pair gain until R(s) reaches R* = 2 (v2 §2.5), not only for the first partner;
+    (b) H10 for the mould counts a view's pair contribution (cells whose R would fall under 2), not only its unique
+    cells; (c) Poisson sampling across layers in 3D (S2/S3), seeding each layer with the stations below it.
+  - [x] 4 Pictures, `scripts/proto/s17b_show.py <plan dir> <grid>` (matplotlib from the system Python; the shared
+    venv has none), of tree_s17 (uncapped, prune 80):
+    - `work/tree_s17/show/s17b_top.png`: the bands spread evenly in every direction from the trunk, dark blue in the
+      centre and red at the rim 60-70 m out, and the numbers grow outward. Close numbers sit next to each other in
+      the open at (-8, -37), where 127-131 and 156-159 stand within about 3 m, joined by red R3 lines, in bands 8
+      and 9; at (-3, 12) with 25-28 and 43; and at (23, 17) with 212-215 and 234. There are also vertical stacks at
+      one XY: 107/108 at (24, -23), 105/106 at (6, -31) and 323/324 at (-69, 6).
+    - `work/tree_s17/show/s17b_side.png`: four layers at 1.6, 3.2, 6.4 and 12.8 m over the walkable ground, each
+      spread from about 5 to 75 m out; layer 1 starts 8 m out, the 12.8 m layer is densest 25-60 m out, and there
+      is one down station at 2.7 m.
+    - `work/tree_s17/show/s17b_vps.png`: 196 stations carry 1 view, 45 carry 2 and 13 carry 3 (mostly the ground
+      layer); none carries more, and the trunk carries 1.
+  - LEFT: rule changes (a)-(c) above, then re-run step 2. Also open: the b120 cut at a round boundary leaves 20 of
+    120 views unused (cut inside the round by azimuth, as the wave's K1); the trunk itself keeps only the photo
+    (a 120 deg view near a 60 deg photo is about 13 % known on the real scene: 1/3 of the width x 0.4 of the height).
 
 ## Cost notes
+- S17b planner worker: most turns went to step 1 (reading the 520-line planner, the H10 port and two contrast fixes
+  in the S17a test that D4 broke) and to two failed real-run starts (the node gate, a wrong path to tree.json). A
+  diag script that prints the R rows for several prune settings in one run saved 3 runs; checking `check_up`'s
+  per-node rule against the candidates before the first real run would have saved one.
 - S17a planner worker: most turns went to reading the S16 planner, order check and grid API (about 10 slices) before writing; the code, tests and real runs took one command each. The first real run showed the S5 starvation in 7 s; a scratch run of the S5 gate on the photo alone (share of trunk and band-1 views >= 50 % known) before building the bands would have found the rule conflict in one turn.
 - S16f stage-9 planner worker: most turns went to L1. It took three real-grid probes to learn that the NE "plateau" is level ground behind a barrier that no outside height sees, and four tries to build a synthetic scene where only an up-tier node sees the plateau (the lip height, then the up tier over the plateau eating the food). Probe 3's one question (can any point at +0..+10 m outside see the parentless spots?) asked first would have settled L1 in one run. Checking first whether the old code already allows the rule (it did) would have planned the mutation control from the start. Steps 3-5 did not fit.
 - S16h stage-8 planner worker: most turns went to finding why the wave ran out of candidates (3 diag runs and a scratch check before the exact-column `ground_below` rule showed up; printing per-filter pass counts of `build_candidates` against the valid lattice in the first diag would have found it in one run) and to memguard refusals ("only 2.0 GB free", one retry loop each). The `--set` override in the diag made each setting experiment one command; the stage did not fit 30 replies (steps 2b-4 left).
