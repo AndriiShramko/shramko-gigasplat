@@ -44,4 +44,4 @@ smaller steps. If the keep rate rises, that becomes the default.
   - **Rehearsal** (`rehearse --round 3 --budget 2440`, mock transport, dummy key, copy of the real journal): 1 POST for two runs; a cap of 2439 is refused before any POST. It then runs the check, the round-4 plan (window 0.6–0.8: k 61, 67, 62, 72 %), the three pictures and `round3/rehearsal/round3_result.blend` headless.
   - **The mock's verdicts are not a forecast.** The mock renders his walk points as blobs up to 2 m wide, so its depth likely sits in front of the surfaces. R3-1, R3-3 and R3-4 lock (depth lock +4, +4, +9; edges +0.06, +0.11, +0.28) but fail the 58 % ceiling at 70, 59 and 60 %. R3-2 is kept as new content. Worth watching on the real answer: whether the ceiling, set on his horizontal frames, is tight for views looking down 60°.
   - The first rehearsal stopped at the checks on the RAM guard: 2.0 GB free, with the Studio window and another lane's Blender (pid 4200) open. The second passed (peak 0.89 GB).
-- [ ] 5 pushed
+- [x] 5 pushed: `growth-planner` at 3ebcb04, ae39d86, 3cbfb9e, the step-4 commit and this one; not merged to main; nothing sent.
