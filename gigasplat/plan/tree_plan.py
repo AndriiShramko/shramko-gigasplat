@@ -373,13 +373,14 @@ class Grid:
         t = np.zeros(n, np.float32)
         tm = np.float32(min(tmax * inv, 3.0e38))
 
-        three, two, half = np.float32(3), np.float32(2), np.float32(0.5)
+        one, two, half = np.float32(1), np.float32(2), np.float32(0.5)
         for _ in range(maxit):
             if not idx.size:
                 break
             q = np.floor(P).astype(np.intp)
+            qu = q.view(np.uintp)                  # negative -> huge: one comparison per axis
+            ok = (qu[:, 0] < s0) & (qu[:, 1] < s1) & (qu[:, 2] < s2)
             q0, q1, q2 = q[:, 0], q[:, 1], q[:, 2]
-            ok = (q0 >= 0) & (q0 < s0) & (q1 >= 0) & (q1 < s1) & (q2 >= 0) & (q2 < s2)
             if not ok.all():
                 out = ~ok
                 tout[idx[out]] = t[out] * vox
@@ -393,7 +394,8 @@ class Grid:
                 fr = ~oc
                 idx, P, D, t, f, kk = idx[fr], P[fr], D[fr], t[fr], f[fr], kk[fr]
             k = kk.astype(np.float32)
-            step = np.where(k >= three, k - two, half)
+            # dist >= 2: no occupied voxel among the 26 neighbours, so a 1-voxel step cannot skip one (S16b F4)
+            step = np.where(k >= two, np.maximum(k - two, one), half)
             t += step
             P += D * step[:, None]
             live = t <= tm
@@ -1037,11 +1039,16 @@ CALIB_ON, CALIB = False, []   # profiling switch (scripts set CALIB_ON = True)
 _BASE_RAYS = {}
 
 
-def _base_rays(fov):
-    """view_rays of a camera looking -Z (identity rotation), cached per FOV."""
-    k = round(float(fov), 4)
+LO_W, LO_H = 16, 9       # S16b F4: the coarse ray grid that ranks views in the queue (48 x 27 decides and counts)
+LO_SCALE0 = 3.0          # first guess of new cells at 48 x 27 per new cell at 16 x 9 (then the running median)
+PREFETCH = 12            # queue entries looked at to fill one march batch
+
+
+def _base_rays(fov, w=RAYS_W, h=RAYS_H):
+    """view_rays of a camera looking -Z (identity rotation), cached per FOV and grid."""
+    k = (round(float(fov), 4), w, h)
     if k not in _BASE_RAYS:
-        _BASE_RAYS[k] = view_rays(np.eye(3), fov)
+        _BASE_RAYS[k] = view_rays(np.eye(3), fov, w, h)
     return _BASE_RAYS[k]
 
 
@@ -1069,7 +1076,8 @@ class _Planner:
         self.heap, self.waiting, self.seq = [], [], 0
         self.need = min_gain_cells(S, grid.n_reach)
         self.photo_hfov = 60.0
-        self.calib = CALIB if CALIB_ON else None   # profiling: (estimate, exact new cells) of marched child views
+        self.calib = CALIB if CALIB_ON else None   # profiling: (coarse rank, exact new cells) of marched views
+        self.lo_scale, self.lo_ratios, self.n_lo = LO_SCALE0, [], 0
 
     # ---------------------------------------------------------------- rays
     def cast(self, o, d, tmax=np.inf):
@@ -1191,40 +1199,61 @@ class _Planner:
             E.append({"i": i, "dir": d, "yaw": yaw, "pitch": pitch, "fov": fov, "R": R,
                       "o": node["pos"] + (0.0 if ph else OFFSET) * (-R[:, 2]), "covers": covers, "photo": ph,
                       "ring": is_ring_dir(d) and abs(pitch) < 1e-9, "node": node, "order": None, "reason": None,
-                      "marched": False, "queued": False, "est": None, "kv": -1})
+                      "marched": False, "lo_marched": False, "queued": False, "est": None, "kv": -1})
         node["coverage"] = float(seen.mean())
         node["views"] = E
         return E
 
-    def march_views(self, E):
-        """All not yet marched views of ``E`` in one batch (F4): unique hit cells and coverage-valid cells, cached."""
-        E = [e for e in E if not e["marched"]]
+    def march_views(self, E, lo=False):
+        """All not yet marched views of ``E`` in one batch (F4): unique hit cells and coverage-valid cells, cached.
+        ``lo``: the coarse 16 x 9 grid (keys ``lo_*``) that only ranks views in the queue."""
+        p, w, h = ("lo_", LO_W, LO_H) if lo else ("", RAYS_W, RAYS_H)
+        E = [e for e in E if not e[p + "marched"] and not (lo and e["marched"])]
         if not E:
             return
-        nr = RAYS_W * RAYS_H
+        nr = w * h
         o = np.repeat(np.array([e["o"] for e in E]), nr, 0)
-        d = np.concatenate([_base_rays(e["fov"]) @ e["R"].T for e in E])
+        d = np.concatenate([_base_rays(e["fov"], w, h) @ e["R"].T for e in E])
         cell, t, valid = self.cast(o, d, tmax=self.S["max_dist"])
         cell, valid = cell.reshape(len(E), nr), valid.reshape(len(E), nr)
         for k, e in enumerate(E):
             c, v = cell[k], valid[k]
             hit = c >= 0
-            e["nhit"] = int(hit.sum())
-            e["empty"] = 1.0 - e["nhit"] / nr          # F3: no hit within max_dist counts as empty (sky, far ground)
-            e["hu"], e["hcnt"] = np.unique(c[hit], return_counts=True)
-            e["cu"], e["ccnt"] = np.unique(c[v], return_counts=True)
-            e["marched"] = True
-            if e["est"] is not None and self.calib is not None:
-                self.calib.append((e["est"], int((~self.covered[e["cu"]]).sum())))
-        self.n_marched += len(E)
+            e[p + "nhit"] = int(hit.sum())
+            e[p + "empty"] = 1.0 - e[p + "nhit"] / nr  # F3: no hit within max_dist counts as empty (sky, far ground)
+            e[p + "hu"], e[p + "hcnt"] = np.unique(c[hit], return_counts=True)
+            e[p + "cu"], e[p + "ccnt"] = np.unique(c[v], return_counts=True)
+            e[p + "marched"] = True
+            if not lo and e["lo_marched"]:         # calibrate the coarse ranking against the full grid
+                lo_new = int((~self.covered[e["lo_cu"]]).sum())
+                full = int((~self.covered[e["cu"]]).sum())
+                if lo_new >= 5:
+                    self.lo_ratios.append(full / lo_new)
+                    if len(self.lo_ratios) >= 5:
+                        self.lo_scale = float(np.median(self.lo_ratios[-200:]))
+                if self.calib is not None:
+                    self.calib.append((lo_new * self.lo_scale, full))
+        if lo:
+            self.n_lo += len(E)
+        else:
+            self.n_marched += len(E)
+
+    def lo_gain(self, e):
+        """Queue rank of a view marched only on the coarse grid: its new coarse cells x the running scale."""
+        return float((~self.covered[e["lo_cu"]]).sum()) * self.lo_scale
 
     def measure(self, e):
         """new_cells (unique new reachable cells), new_frac (share of the rays on them), overlap_frac (share of the
-        hits on cells the generated views already hit); returns new_cells."""
-        newm = ~self.covered[e["cu"]]
-        e["new_cells"] = int(newm.sum())
-        e["new_frac"] = float(e["ccnt"][newm].sum()) / (RAYS_W * RAYS_H)
-        e["overlap_frac"] = float(e["hcnt"][self.known[e["hu"]]].sum()) / max(1, e["nhit"])
+        hits on cells the generated views already hit); returns new_cells. A view never marched on the full grid is
+        measured on the coarse one (new_cells scaled, ``res`` "16x9")."""
+        p, nr = ("", RAYS_W * RAYS_H) if e["marched"] else ("lo_", LO_W * LO_H)
+        newm = ~self.covered[e[p + "cu"]]
+        n = int(newm.sum())
+        e["new_cells"] = n if not p else int(round(n * self.lo_scale))
+        e["new_frac"] = float(e[p + "ccnt"][newm].sum()) / nr
+        e["overlap_frac"] = float(e[p + "hcnt"][self.known[e[p + "hu"]]].sum()) / max(1, e[p + "nhit"])
+        e["empty"] = e[p + "empty"]
+        e["res"] = f"{RAYS_W}x{RAYS_H}" if not p else f"{LO_W}x{LO_H}"
         return e["new_cells"]
 
     def rule(self, e, overlap=True):
@@ -1311,18 +1340,25 @@ class _Planner:
                     r["reason"] = str(wy)
                 elif len(NP) and np.linalg.norm(NP - r["pos"], axis=1).min() < S["min_node_gap"] * r["step"] - 1e-9:
                     r["reason"] = "gap"
-        idx = [k for k, r in enumerate(rows) if "pos" in r and not r["reason"]]
-        if idx:
-            cell, t, valid = self.sphere(np.array([rows[k]["pos"] for k in idx]))
-            for j, k in enumerate(idx):
+        idx = sorted((k for k, r in enumerate(rows) if "pos" in r and not r["reason"]), key=lambda k: -rows[k]["step"])
+        chosen = None
+        for batch in (idx[:1], idx[1:]):           # F4: the longest valid step alone first, then the rest at once
+            if chosen is not None or not batch:
+                continue
+            cell, t, valid = self.sphere(np.array([rows[k]["pos"] for k in batch]))
+            for j, k in enumerate(batch):
                 c = cell[j]
                 hit = c >= 0
                 ov = float(self.known[c[hit]].mean()) if hit.any() else 0.0
                 rows[k].update(overlap=ov, cell=c, t=t[j], valid=valid[j])
                 if ov < S["min_overlap"]:
                     rows[k]["reason"] = "overlap"
-        good = [r for r in rows if "cell" in r and not r["reason"]]
-        return {"rows": rows, "chosen": max(good, key=lambda r: r["step"]) if good else None}
+                elif chosen is None:
+                    chosen = rows[k]
+        for k in idx:
+            if rows[k] is not chosen and not rows[k]["reason"]:
+                rows[k]["reason"] = "shorter" if "cell" not in rows[k] else "shorter (also usable)"
+        return {"rows": rows, "chosen": chosen}
 
     def spawn_child(self, node, e):
         """F1: the candidate child along the generated horizontal view ``e`` of the real node ``node``; its views
@@ -1373,12 +1409,12 @@ class _Planner:
         nd["id"], nd["real"] = f"N{len(self.nodes)}", True
         nd["clearance"] = float(self.g.clearance(nd["pos"][None])[0])
         self.nodes.append(nd)
-        self.march_views(nd["views"])               # views whose estimate was too low to queue: exact now
+        self.march_views(nd["views"], lo=True)      # views whose estimate was too low to queue: coarse rank now
         for v in nd["views"]:
             if not v["queued"] and not v["order"] and not v["reason"]:
-                self.measure(v)
-                if not self.rule(v, overlap=False):
-                    self.push(v, v["new_cells"])
+                pr = self.measure(v) if v["marched"] else self.lo_gain(v)
+                if pr * EST_SAFETY >= self.S["min_new_cells"]:
+                    self.push(v, pr)
 
     def coverage(self):
         return float(self.n_cov / max(1, self.g.n_reach))
@@ -1431,16 +1467,34 @@ class _Planner:
             nd = e["node"]
             if nd.get("dead") or e["order"] or e["reason"]:
                 continue
-            if not e["marched"]:                   # an estimate: refresh it (cheap) before marching anything
-                self.refresh_est(nd)
-                if e["est"] * EST_SAFETY < S["min_new_cells"]:
-                    e["queued"] = False            # dropped unmarched; measured exactly if its node becomes real
+            if not e["marched"]:                   # ranked by an estimate: refresh it (cheap) before marching
+                if e["lo_marched"]:
+                    pr = self.lo_gain(e)
+                else:
+                    self.refresh_est(nd)
+                    pr = e["est"]
+                if pr * EST_SAFETY < S["min_new_cells"]:
+                    e["queued"] = False            # dropped; measured if its node becomes real
                     continue
-                if self.heap and e["est"] < -self.heap[0][0]:
-                    self.push(e, e["est"])
+                if self.heap and pr < -self.heap[0][0]:
+                    self.push(e, pr)
                     continue
-                self.march_views([v for v in nd["views"] if v["queued"] and not v["marched"]
-                                  and v["est"] * EST_SAFETY >= S["min_new_cells"]])
+                # F4: one march call per batch; the batch also takes the views in the same state among the next
+                # PREFETCH queue entries (in an uncapped plan nearly every queued view is marched sooner or later)
+                top = [it[3] for it in heapq.nsmallest(PREFETCH, self.heap) if not it[3]["node"].get("dead")]
+                if not e["lo_marched"]:            # sphere estimate on top: the queued views of its node, coarse
+                    nds = {id(nd): nd}
+                    nds.update((id(v["node"]), v["node"]) for v in top if not v["lo_marched"] and not v["marched"])
+                    batch = []
+                    for n_ in nds.values():
+                        if n_ is not nd:
+                            self.refresh_est(n_)
+                        batch += [v for v in n_["views"] if v["queued"] and not v["lo_marched"] and not v["marched"]
+                                  and (v["est"] or 0.0) * EST_SAFETY >= S["min_new_cells"]]
+                    self.march_views(batch, lo=True)
+                    self.push(e, self.lo_gain(e))
+                    continue
+                self.march_views([e] + [v for v in top if v["lo_marched"] and not v["marched"]])
             g = self.measure(e)
             r = self.rule(e, overlap=False)
             if r:                                  # sky, or nothing new: final (gains only shrink)
@@ -1501,7 +1555,7 @@ class _Planner:
         tail = ("view cap" if st.startswith("view") else "target reached" if st.startswith("target")
                 else "node cap" if st.startswith("node") else "not picked")
         for nd in self.nodes:
-            self.march_views(nd["views"])
+            self.march_views(nd["views"], lo=True)     # never fully marched: final numbers on the coarse grid
             for e in nd["views"]:
                 if "new_frac" not in e:
                     self.measure(e)
@@ -1566,7 +1620,7 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
                       "image": f"views/{v['order']:03d}_{v['id']}.png" if v["order"] else None,
                       "color": colour_of(v["order"], n) if v["order"] else GREY, "level": v["level"],
                       "yaw_deg": round(float(v["yaw"]), 4), "pitch_deg": round(float(v["pitch"]), 4),
-                      "covers": round(v["covers"], 4), "new_cells": int(v["new_cells"])})
+                      "covers": round(v["covers"], 4), "new_cells": int(v["new_cells"]), "res": v.get("res")})
     nodes = []
     for nd in P.nodes:
         h = math.radians(nd["heading"])
@@ -1591,6 +1645,7 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
             "up_check": {k: gate.get(k) for k in ("ok", "up_share", "deep_share", "far_up_share", "plane_share",
                                                   "ground_level")},
             "summary": {"plan_s": round(t_plan, 2), "gate_s": round(t_gate, 2), "rays": P.rays,
-                        "nodes": len(P.nodes), "generated": n, "marched_views": P.n_marched,
+                        "nodes": len(P.nodes), "generated": n, "marched_views": P.n_marched, "coarse_views": P.n_lo,
+                        "lo_scale": round(P.lo_scale, 3),
                         "children_spawned": P.n_children, "reachable_cells": grid.n_reach,
                         "levels": _level_stats(P), "log": P.log[-400:]}}
