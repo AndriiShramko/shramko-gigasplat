@@ -375,6 +375,34 @@ His views are about 40× more efficient. Causes:
   - FOV schedule sweep {144, 120} × `tiers_up` {0, 2}, on mexica b65 and splats-1 b120.
   - R-tables, plus the table of his 65 vs ours.
 
+### Decisions S18c (lead, 2026-12-21, after S18b)
+
+On mexica, ours at 65 beats his 65 on the exact measure:
+- coverage 0.907 against 0.702;
+- pairs 0.811 against 0.448;
+- 0.5 reached in 12 views against 46.
+
+But four of the maintainer's own rules fail (work/s18/mexica_b65/compare.json):
+- R4: 3 views fall under the gate and min known is 0.0;
+- R3: 32 pairs, all of them shown in the examples are trunk N0 (gen 1) against ring 1 (gen 4);
+- R2: Spearman 0.946;
+- R7: 25 visible pairs closer than 0.5 b, min NN/b 0.18.
+
+The viewer planner lost rules that the mould planner had. Decisions:
+- **W1 Gate in the viewer planner.** A view enters only if known ≥ 0.25, computed exactly as R4 computes it. A view that sees mostly sky gets known 0 and never enters.
+- **W2 Spacing in the viewer planner.**
+  - E3 applies: no two mutually visible stations closer than 0.5 · b(D), with the same b as R7.
+  - F1 applies: no station within r of a visible station 2+ generations older.
+  - Rule out these stations before scoring, not after.
+- **W3 Trunk phase is one step for R2 and R3.**
+  - The trunk's generations 1..T (the photo, then the trunk steps) count as one phase. The first post-trunk generation is adjacent to it.
+  - R2 and R3 compute on the collapsed numbering. The display keeps the real generation numbers.
+  - Reason: the maintainer's msg 3 describes the trunk as one burst around the photo.
+- **W4 Acceptance on mexica b65 (re-plan).**
+  - Every R passes except R8 (report-only).
+  - It still beats his 65: 0.5 in ≤ 46 views and R5 ≥ 0.60 within 65.
+  - If W2 costs coverage, report how much. Coverage may drop as far as 0.75 and still be acceptable.
+
 ## Status
 - [x] Lead evidence and decisions
 - [x] P1 E1 up axis, with picture. Code: `gigasplat/plan/tree_plan.py` (`detect_up`, `frame_fix_from_up`, `check_up`, `UpAxisError`); CLI `scripts/proto/growth_tree_s16.py up` -> `work/tree/up.json`, `work/tree/show/s16_up.png`.
