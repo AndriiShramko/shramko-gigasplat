@@ -223,7 +223,9 @@ def cmd_grid(args):
 ROOT = gt.ROOT
 PLAN_FLAGS = {"fov_schedule": str, "max_nodes": int, "max_views": int, "cam_height": float, "min_gain_cells": int,
               "target_coverage": float, "min_new": float, "min_new_cells": int, "min_overlap": float,
-              "max_dist": float, "step_m": str, "jump_m": float,
+              "max_dist": float, "step_m": str, "jump_m": float, "growth": str, "ring_m": float, "node_gap": float,
+              "cand_step": float, "tiers_up": int, "tiers_down": int, "tier_dz_up": float, "tier_dz_down": float,
+              "tier_density_up": float, "tier_density_down": float,
               "render_w": int, "render_h": int}
 
 
@@ -284,6 +286,11 @@ def cmd_plan(args):
     except tp.UpAxisError as e:
         print(f"UP-AXIS GATE FAILED, nothing planned: {e}", flush=True)
         return 2
+    except RuntimeError as e:
+        if type(e).__name__ != "OrderError":
+            raise
+        print(f"ORDER CHECK FAILED: {e}", flush=True)
+        return 3
     t_plan = time.perf_counter() - t
     tree["photo"] = {"file": pose.get("photo"), "matched": pose.get("matched"), "c2w": np.round(c2w, 7).tolist(),
                      "hfov": ph["hfov"], "pitch_relevelled": ph["pitch"]}
@@ -313,6 +320,22 @@ def cmd_plan(args):
     for d, s in tree["summary"]["levels"].items():
         print(f"  L{d} fov {s['fov']}: nodes {s['nodes']}, views {s['views']}, generated {s['generated']}, skipped "
               f"{s['skipped']} {s['skip_reasons']}")
+    if tree.get("wave"):
+        w, oc = tree["wave"], tree["order_check"]
+        print(f"wave: rings {w['rings']}, nodes per tier {w['nodes_per_tier']}, placed {w['placed_per_tier']}, "
+              f"candidates {w['candidates']}, cut {w['cut']}, surface coverage {w['coverage_surface']}, field "
+              f"{w['field']}")
+        for r in w["ring_stats"]:
+            print(f"  ring {r['ring']}: pool {r['pool']}, admissible {r['admissible']}, placed {r['placed']}, nodes "
+                  f"{r['nodes']} {r['tiers']}, views {r['views']}, dropped {r['dropped']}")
+        print(f"order check: ok {oc['ok']}, (a) {oc['a']['nodes_split']}, (b) {oc['b']['views_after_a_higher_ring_started']}"
+              f", (c) {oc['c']['ring_gap_gt_1']} of {oc['c']['visible_close_pairs']} (max first-order gap "
+              f"{oc['c']['max_first_order_gap']}), (d) {oc['d']['children_not_farther']}, (e) Spearman "
+              f"{oc['e']['spearman']}; {oc['check_s']} s")
+        cv = tree["curve"]
+        for frac in (0.5, 0.8, 0.9):
+            hit = next((v for v, c in cv if c >= frac), None)
+            print(f"  views for coverage {frac}: {hit}")
     print(f"wrote {out / 'tree.json'}, points.npz, coverage.npz")
     return 0
 

@@ -53,7 +53,7 @@ def room():
     return make_grid(room_points())
 
 
-ROOM_S = {"min_gain_cells": 20, "min_new_cells": 10}   # the 50-cell and 40-cell floors are sized for real scenes (130 k cells); this room has ~1,260
+ROOM_S = {"min_gain_cells": 20, "min_new_cells": 10, "growth": "greedy"}   # S16d: these tests pin the S16b/c greedy planner   # the 50-cell and 40-cell floors are sized for real scenes (130 k cells); this room has ~1,260
 
 
 @pytest.fixture(scope="module")
@@ -128,7 +128,7 @@ def test_nodes_do_not_stand_on_table_plate():
     cam_height (the walkable ground is the floor, not the plate)."""
     plate = _plane(3.0, 7.5, 1.0, 4.5, 0.1, lambda a, b: np.c_[a, b, np.full(len(a), 0.8)])
     g = make_grid(np.concatenate([room_points(pillars=()), plate]))
-    t = tp.plan(g, {"max_nodes": 12, "min_gain_cells": 5, "min_new_cells": 5}, {"position": [1.6, 2.5, 1.6], "heading": 0.0, "pitch": 0.0, "hfov": 60.0})
+    t = tp.plan(g, {"max_nodes": 12, "min_gain_cells": 5, "min_new_cells": 5, "growth": "greedy"}, {"position": [1.6, 2.5, 1.6], "heading": 0.0, "pitch": 0.0, "hfov": 60.0})
     P = np.array([n["position"] for n in t["nodes"]])
     over = (P[:, 0] > 3.0) & (P[:, 0] < 7.5) & (P[:, 1] > 1.0) & (P[:, 1] < 4.5)
     assert over.any(), P                                                 # the test reaches the plate
@@ -230,7 +230,7 @@ def test_f1_longest_valid_step_and_overlap_limit(hall):
     ch = info["chosen"]
     assert ch is not None and ch["step"] < 10.0 and ch["overlap"] >= 0.4
     assert all(rows[s]["reason"] == "overlap" for s in rows if s > ch["step"])
-    t = tp.plan(hall, {"max_views": 40, "min_new_cells": 10}, {"position": [3.0, 6.0, 1.6], "heading": 0.0,
+    t = tp.plan(hall, {"max_views": 40, "min_new_cells": 10, "growth": "greedy"}, {"position": [3.0, 6.0, 1.6], "heading": 0.0,
                                                                 "pitch": 0.0, "hfov": 60.0})
     assert max(n["step_m"] or 0.0 for n in t["nodes"]) >= 8.0, [n["step_m"] for n in t["nodes"]]
 

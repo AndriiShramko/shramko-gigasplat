@@ -20,6 +20,7 @@ import time
 import numpy as np
 
 GEO_MARGIN_M = 1.0      # the band reaches this far above the top tier's camera height
+WALK_FILL_M = 4.0       # columns without walkable ground within this of one that has it take its height (over drops)
 SPEARMAN_MIN = 0.9      # H6 (e)
 
 
@@ -37,8 +38,8 @@ class GeoField:
     """Geodesic distance (m) from the source through the free cells of the band. ``at(P)``: per point, the smallest
     (cell value + distance to that cell's centre) over the 27 cells around it; inf where none is reached."""
 
-    def __init__(self, corner, cs, shape, D, src, info):
-        self.corner, self.cs, self.shape, self.D, self.src, self.info = corner, cs, shape, D, src, info
+    def __init__(self, corner, cs, shape, D, src, info, W=None):
+        self.corner, self.cs, self.shape, self.D, self.src, self.info, self.W = corner, cs, shape, D, src, info, W
         n = np.array(shape) + 2
         self.st = np.array([n[1] * n[2], n[2], 1], np.int64)
 
@@ -59,6 +60,31 @@ class GeoField:
         return best
 
 
+    def walk_at(self, P):
+        """The band's walkable ground (filled over drops, ``WALK_FILL_M``) at each point's column; NaN = none."""
+        P = np.atleast_2d(np.asarray(P, np.float64))
+        q = np.floor((P[:, :2] - self.corner[:2]) / self.cs).astype(np.int64)
+        ok = (q >= 0).all(1) & (q[:, 0] < self.W.shape[0]) & (q[:, 1] < self.W.shape[1])
+        out = np.full(len(P), np.nan)
+        out[ok] = self.W[q[ok, 0], q[ok, 1]]
+        return out
+
+
+def fill_walk(W, n):
+    """NaN columns next to walkable ground take the highest neighbour, ``n`` rings outward (8-neighbours)."""
+    W = W.copy()
+    for _ in range(n):
+        nan = ~np.isfinite(W)
+        if not nan.any():
+            break
+        P = np.pad(W, 1, constant_values=np.nan)
+        sx, sy = W.shape
+        m = np.fmax.reduce([P[1 + dx:1 + dx + sx, 1 + dy:1 + dy + sy] for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                            if dx or dy])
+        W[nan] = m[nan]
+    return W
+
+
 def geo_field(grid, src, settings=None):
     """H1: label-correcting Dijkstra from ``src`` (the trunk) over the free cells of the camera band."""
     t0 = time.perf_counter()
@@ -68,7 +94,7 @@ def geo_field(grid, src, settings=None):
     sx, sy, sz = grid.shape
     cx, cy = sx // c, sy // c
     lo_rel, hi_rel = band_of(S)
-    W = grid.walk[c // 2::c, c // 2::c][:cx, :cy].astype(np.float64)
+    W = fill_walk(grid.walk[c // 2::c, c // 2::c][:cx, :cy].astype(np.float64), int(math.ceil(WALK_FILL_M / cs)))
     fin = np.isfinite(W)
     if not fin.any():
         raise ValueError("the grid has no walkable ground")
@@ -140,7 +166,7 @@ def geo_field(grid, src, settings=None):
             "free_cells": int(free.sum()), "reached_cells": int(reached.sum()), "rounds": rounds, "updates": relax,
             "max_m": round(float(D[reached].max()), 2), "build_s": round(t1 - t0, 2),
             "dijkstra_s": round(time.perf_counter() - t1, 2)}
-    return GeoField(corner, cs, shape, D, np.asarray(src, np.float64), info)
+    return GeoField(corner, cs, shape, D, np.asarray(src, np.float64), info, W)
 
 
 def _rank(x):

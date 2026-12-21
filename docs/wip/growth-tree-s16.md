@@ -171,6 +171,11 @@ Greedy "most new first" across the tree (S16b F2, S16c G2) is what made the orde
 
   `plan` fails loudly if (a)–(d) fail.
 - **Keep:** the up gate, ground and clearance rules, `ply` and the grid path in tree.json, plan time ≤ 5 s, memory added ≤ 0.8 GB, and the curve. Coverage and views for 0.5 / 0.8 / 0.9 are reported, but they come second to H1–H6.
+- **H7 Trunk views with mixed FOV** (maintainer: "16 photos at the first level is far too many; one image, maybe 2-3 narrow, all the others at this level already wide"). The trunk generates the photo view at the photo FOV, plus `trunk_narrow` − 1 further narrow views beside it (`trunk_narrow` 1–4, default 1 = the photo only); the rest of its sphere is `sphere_layout(trunk_fill_fov)` (default 120°) with its ring yawed to the photo direction, the usual skip rules measured against what the narrow views already know. Expected about 10 trunk views instead of 36, well under 16 generated. `fov_h_deg` is per view. Both settings in `settings_defaults()`. Tests (negative controls): default trunk generates ≤ 1 narrow view; `trunk_narrow=3` ≤ 3; every other trunk view has FOV `trunk_fill_fov`.
+- **H8 Food-driven placement inside a ring** (slime mould: Nakagaki, Yamada and Tóth, Nature 407:470 (2000); Tero et al., Science 327:439 (2010); food = unseen surface). The candidate lattice points of ring k are scored by the unseen reachable surface they would see; nodes are placed greedily by food with the `node_gap` spacing. No node where the food is below `min_new_cells`, unless it is a relay: needed only so the wave can continue through a corridor to food beyond it; a relay gets one forward view. The order inside a ring stays the azimuth sweep of H3.
+- **H9 Views per node.** Settings `node_views_min` (default 1) and `node_views_max` (default 4); the trunk is governed by H7. Inside a node take views by the most new cells, up to the max. A non-relay node with fewer useful views than the min is not placed.
+- **H10 Retraction (pruning).** After the wave ends, walk the views in reverse order; drop a view if (i) its unique contribution (cells no other kept view sees) is below `prune_min_cells` (default 2 × `min_new_cells`) and (ii) dropping it keeps every later kept view's overlap with the earlier kept views ≥ `min_overlap`. Drop nodes left with no views; re-check that every kept node still stands in space seen by kept views. Re-number the kept views in the same wave order (H6 still passes). Dropped views stay in tree.json with `skip_reason: "pruned"`. Setting `prune` (default on). Report counts and coverage before and after pruning.
+- H8–H10 each need a test with a negative control, on a synthetic maze: a dead-end corridor with no food gets pruned; a corridor leading to a room keeps its relay.
 
 ## Status
 - [x] Lead evidence and decisions
@@ -306,10 +311,52 @@ Greedy "most new first" across the tree (S16b F2, S16c G2) is what made the orde
       higher ring started, 12 of 14 adjacent ring pairs overlap; (c) 0 of 9 visible close pairs > 1 ring apart, but the
       worst order gap is 70: N17 (view 46) and N51 (view 116) stand 2.0 m apart and see each other (the maintainer's
       "113 next to 27"); (d) 9 children nearer the trunk than their parents; (e) Spearman 0.643 < 0.9.
-  - [ ] 2 H2-H4 wave planner in `plan` (default), tests with negative controls
-  - [ ] 3 Real runs (tree_s16, tree_s16_b120, tree_s16_120_b120), check_order, pictures, render b120
+  - [x] 2 H2-H4 + H7 wave planner, default (`growth` "wave"; "greedy" keeps S16b/c for comparison and its tests).
+    `gigasplat/plan/tree_wave.py` `WavePlanner(_Planner)`; `plan` dispatches, runs `check_order` and raises
+    `OrderError` when (a)-(d) fail (wave only); the CLI `plan` exits 3 on it and prints rings / tiers / check.
+    - Candidates: xy lattice `cand_step` (0 = min(ring_m, node_gap) / 2) x tiers; tier 0 at walk + cam_height, up
+      at + k x tier_dz_up, down at - k x tier_dz_down only if the segment down from tier 0 is free (never in the
+      ground); free if distance field >= ceil(clearance / vox); ground below >= height_range[0]; walk NaN columns
+      within 4 m of walkable ground take the field's filled walk (over drops). geo: field (down tiers: tier-0 value
+      + the drop). ring = max(1, floor(geo / ring_m)).
+    - Ring k: same-tier gap `node_gap` / density vs all nodes; (c) guard (no visible node of ring <= k-2 closer than
+      ring_m); parent = node of ring <= k-1 within max_dist, geo(child) >= geo(parent) + ring_m / 2, a generated
+      view's frustum contains the point and the line of sight is free (highest ring first, then nearest; 6 tries);
+      then greedy spacing (closest to the ring's middle first), exact clearance + open_share; sweep by azimuth from
+      the photo heading; views coarse 16x9, then full 48x27 in batches of 8 nodes; a node is placed when a view
+      passes (sky / nothing new, `min_new_cells` / density for tiers != 0) and one passing view overlaps >=
+      min_overlap (the anchor); its views go outward-first. New cells count over every surface cell (up tiers get
+      credit for tops), `coverage_total` stays against `Grid.reach`. Stop: budget (records the cut ring and
+      azimuth), node cap, target, or empty rings spanning max_dist (decision: a ring over already-seen plain adds
+      nothing while the rings behind it may; the brief's "stop at the first empty ring" stopped a test scene at 6 m).
+      NOT done: H2's local shrinking of ring_m for overlap.
+    - H7: `trunk_layout`: photo view + `trunk_narrow` - 1 narrow (NR1, NL1, NR2), then `W*` views of
+      `sphere_views(trunk_fill_fov)`; `fov_h_deg` already per view; the Blender lane reads it per view
+      (`growth-tree-blend/scripts/proto/growth_tree_blend.py` lines 256 and 300). Room: trunk generates 1 narrow +
+      wide views (count in the real re-run, not yet measured on the real grid).
+    - Contract: node `tier`, `ring`, `geo_dist`; view `ring`, `tier`, `geo_dist`; tree `wave` (rings, ring_stats,
+      nodes / placed per tier, gap_m, cut, field, coverage_surface) and `order_check`; settings growth, ring_m,
+      node_gap, cand_step, tiers_up/down, tier_dz_up/down, tier_density_up/down, trunk_narrow, trunk_fill_fov.
+      `check_up(..., tiers=)`: down tiers and nodes over NaN walk stand over the ground below.
+    - Tests `tests/test_tree_wave_s16d.py`: door (rings through the door, geo behind the wall > straight line, far
+      rings only without sight), check_order corruptions (a)-(d), pillar top seen by an up-tier view, density 1.0
+      gap = tier 0 and placed up >= 0.6 x ground, H7 default, H7 trunk_narrow 3. NEG OK: all 6 fail with
+      tree_plan.py of fd84766 (log `work/tree/s16e_neg.log`). OPEN, strict xfail: the cliff test (no down-tier node
+      over the trench; diagnose with a scratch script printing tier -1 candidates, their rings and view rules).
+      Old tests updated: `ROOM_S`, the plate test and the F1 hall plan pin `growth: "greedy"` (they encode F1 steps,
+      F2 budget prefix and greedy door paths). 20 pass, 1 xfail, 8.4 s.
+  - [~] 3 Real runs. One try BEFORE H7 (log `work/tree/s16e_b120_try1.log`, the tree in `work/tree_s16_b120/`
+    is from that code; the old greedy tree is kept as `tree_s16c_greedy.json`): plan 1.74 s, peak committed 1.02 GB
+    (grid included), 33 nodes (tier 0: 24, up: 8, down: 1), 3 rings, 120 views (trunk 16), coverage 0.0935, cut
+    ring 3 at 295 deg; check_order ok, Spearman 0.931, max first-order gap of close visible nodes 40 (old 70).
+    LEFT, in order: (1) re-run the three plans with H7 (`plan --out work/tree_s16`, `--out work/tree_s16_b120`,
+    `--fov-schedule 120:* --out work/tree_s16_120_b120 --max-views 120`), uncapped plan time and memory
+    (`s16c_mem_*` method); (2) pictures: top view numbers coloured by order, side view with tiers (bridge drop,
+    skull tops), curve chart (`growth_tree_s16.py curve`), look at each; (3) render b120 detached with a log.
+  - [ ] 4 H8-H10 (food placement, views per node min/max, retraction), each with a maze test and negative control.
 
 ## Cost notes
+- S16d planner worker: most turns went to reading the 1,900-line planner and to synthetic test scenes failing for scene reasons (grid bounds cut the up tier at 4.1 m in a 3 m hall; a plain before a trench stopped the wave). A scene checklist (bounds cover every tier, the gate passes, the wave reaches the feature) printed by one scratch script before writing the asserts would have saved ~3 turns; two mid-stage requirement additions (H7, H8-H10) took ~4.
 - S16 stage 2 worker: most turns went to the synthetic-room stall. The reach fix the lead suggested did not change it (reach was already all 1,258 surface cells). The cause was the 26-neighbour normal on one-voxel floors. One diagnostic script printing uncovered cells by z bin and the normal per hit at the start would have found it in one turn. One turn was lost to a stray `cat > /dev/null` that blocked a background run on stdin.
 - S16 planner worker: most turns went to the E1 gate, whose lead thresholds failed on the real scene: 4 measuring runs (global, per radius, per tile, photo scan). Computing all candidate statistics for both frames in one script at the start would have saved ~3 turns; the 4-minute photo scan should have run at 128 px from the start.
 - S16 stage 4 planner worker: most turns went to building the jump machinery (grid format 3, lattice, Dijkstra jumps) before checking its premise; the diagnosis's d3 ("joined by the lattice") was joined to any node, not to the trunk, and jumps did not raise coverage. Running the diag on a cheap prototype (jumps from a scratch subclass, no format change) first would have shown that in 2 turns.

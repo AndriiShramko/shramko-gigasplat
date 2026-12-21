@@ -144,7 +144,7 @@ def frame_fix_from_up(up):
     return M
 
 
-def check_up(grid_or_points, up=None, nodes=None, base=None):
+def check_up(grid_or_points, up=None, nodes=None, base=None, tiers=None):
     """Hard gate of the up axis. ``grid_or_points``: a ``Grid`` (corrected frame, ``up`` default +Z) or an N x 3 cloud
     (``up`` in its frame). Checks: a dominant ground plane exists and is perpendicular to up; >= UP_SHARE_MIN of the
     occupied voxels off the plane lie on the up side; <= DEEP_SHARE_MAX lie deeper than 2 m under it; >= FAR_UP_MIN
@@ -195,6 +195,9 @@ def check_up(grid_or_points, up=None, nodes=None, base=None):
             # own walkable ground: terrain that falls away under the global plane is not "under the ground"
             walk = grid.walk is not None
             g = float((grid.walk_at(p[None]) if walk else grid.ground_below(p[None]))[0])
+            if walk and ((tiers is not None and int(tiers[k]) < 0) or not np.isfinite(g)):
+                # S16d H4: down tiers and nodes over a drop stand over the ground below them, not over the walk map
+                g = float(grid.ground_below(p[None])[0])
             row["height_above_ground"] = None if not np.isfinite(g) else round(float(p[2] - g), 3)
             row["clearance"] = round(float(grid.clearance(p[None])[0]), 3)
             bad = (bad and not walk) or not np.isfinite(g) or p[2] - g <= 0 or \
@@ -869,7 +872,13 @@ def settings_defaults() -> dict:
             "render_h": 270, "cam_height": 1.6, "step_m": [2.0, 4.0, 6.0, 8.0, 10.0], "min_node_gap": 0.75,
             "min_new": 0.05, "min_new_cells": 40, "min_overlap": 0.4, "target_coverage": 0.95, "max_dist": 20.0,
             "clearance_m": 0.5, "height_range": [0.4, 3.0], "open_min": 0.6, "min_gain_cells": None,
-            "max_incidence": 75.0, "trunk_search_m": 20.0, "jump_m": 0.0}
+            "max_incidence": 75.0, "trunk_search_m": 20.0, "jump_m": 0.0,
+            # S16d: the wave (H2-H4); "greedy" = the S16b/S16c order, kept for comparison and its tests
+            "growth": "wave", "ring_m": 4.0, "node_gap": 4.0, "cand_step": 0.0, "tiers_up": 1, "tiers_down": 1,
+            "tier_dz_up": 2.5, "tier_dz_down": 3.0, "tier_density_up": 0.5, "tier_density_down": 0.5,
+            # S16d H7: the trunk generates the photo view plus trunk_narrow - 1 narrow views beside it, the rest of
+            # its sphere at trunk_fill_fov
+            "trunk_narrow": 1, "trunk_fill_fov": 120.0}
 
 
 MIN_GAIN_SHARE, MIN_GAIN_FLOOR = 0.001, 50   # auto min_gain_cells = max(50, 0.1 % of the reachable cells)
@@ -887,15 +896,29 @@ def normalize_settings(settings=None) -> dict:
     S["fov_schedule"] = parse_fov_schedule(S["fov_schedule"] if isinstance(S["fov_schedule"], str)
                                            else schedule_text(S["fov_schedule"]))
     for k in ("overlap", "row_overlap", "skip_known", "cam_height", "min_node_gap", "min_new", "min_overlap",
-              "target_coverage", "max_dist", "clearance_m", "open_min", "max_incidence", "trunk_search_m", "jump_m"):
+              "target_coverage", "max_dist", "clearance_m", "open_min", "max_incidence", "trunk_search_m", "jump_m",
+              "ring_m", "node_gap", "cand_step", "tier_dz_up", "tier_dz_down", "tier_density_up", "tier_density_down",
+              "trunk_fill_fov"):
         S[k] = float(S[k])
     mg = S["min_gain_cells"]
     S["min_gain_cells"] = None if mg in (None, 0, "0", "auto", "") else int(float(mg))
-    for k in ("max_depth", "max_nodes", "max_views", "render_w", "render_h", "min_new_cells"):
+    for k in ("max_depth", "max_nodes", "max_views", "render_w", "render_h", "min_new_cells", "tiers_up", "tiers_down",
+              "trunk_narrow"):
         S[k] = int(S[k])
     S["step_m"] = sorted(float(x) for x in (S["step_m"] if isinstance(S["step_m"], (list, tuple))
                                             else str(S["step_m"]).split(",")))
     S["height_range"] = [float(x) for x in S["height_range"]]
+    S["growth"] = str(S["growth"]).lower()
+    if S["growth"] not in ("wave", "greedy"):
+        raise ValueError("growth must be 'wave' or 'greedy'")
+    if not (1 <= S["trunk_narrow"] <= 4 and 1.0 <= S["trunk_fill_fov"] <= 170.0):
+        raise ValueError("trunk_narrow must be 1..4 and trunk_fill_fov 1..170 deg")
+    if not (0 <= S["tiers_up"] <= 3 and 0 <= S["tiers_down"] <= 3):
+        raise ValueError("tiers_up and tiers_down must be 0..3")
+    if not (0.0 < S["tier_density_up"] <= 1.0 and 0.0 < S["tier_density_down"] <= 1.0):
+        raise ValueError("tier densities must be in (0, 1]")
+    if min(S["ring_m"], S["node_gap"], S["tier_dz_up"], S["tier_dz_down"]) <= 0:
+        raise ValueError("ring_m, node_gap and the tier steps must be positive")
     if not (0.0 <= S["overlap"] <= 0.9 and 0.0 <= S["row_overlap"] <= 0.9):
         raise ValueError("overlap and row_overlap must be 0..0.9")
     if not S["step_m"] or min(S["step_m"]) <= 0:
@@ -1327,10 +1350,14 @@ class _Planner:
         e["order"], e["reason"] = self.n_gen, None
         self.curve.append([self.n_gen, round(self.n_cov / max(1, self.n_reach), 5)])
 
+    def trunk_layout(self, node, photo):
+        """The trunk's views: the S15 sphere at the trunk FOV (S16d H7 replaces it in the wave planner)."""
+        return node_layout(node["fov"], self.S, photo)
+
     def grow_trunk(self, node, photo=None):
         """The trunk closes its sphere in the S15 order: only sky and "nothing new" are skipped; views below
         min_overlap wait and go one at a time, the one overlapping the generated set most first."""
-        E = self.make_views(node, node_layout(node["fov"], self.S, photo), photo)
+        E = self.make_views(node, self.trunk_layout(node, photo), photo)
         self.march_views(E)
         deferred = []
         for e in E:
@@ -1814,17 +1841,21 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
     if not gate["ok"]:
         raise UpAxisError("up-axis check failed, nothing planned: " + "; ".join(gate["problems"]))
     t_gate = time.perf_counter() - t0
-    P = _Planner(grid, S).run(photo_pose or {"position": [0.0, 0.0, 0.0], "heading": 0.0, "pitch": 0.0,
-                                             "hfov": 60.0})
+    wave = S["growth"] == "wave"
+    if wave:
+        from gigasplat.plan.tree_wave import WavePlanner
+    P = (WavePlanner if wave else _Planner)(grid, S).run(photo_pose or {"position": [0.0, 0.0, 0.0], "heading": 0.0,
+                                                                        "pitch": 0.0, "hfov": 60.0})
     t_plan = time.perf_counter() - t0 - t_gate
-    node_gate = check_up(grid, nodes=[n["pos"] for n in P.nodes], base=gate)
+    node_gate = check_up(grid, nodes=[n["pos"] for n in P.nodes], base=gate, tiers=[n.get("tier", 0) for n in P.nodes])
     if not node_gate["ok"]:
         raise UpAxisError("planned nodes failed the up-axis check: " + "; ".join(node_gate["problems"][:5]))
     if state is not None:
-        state.update(covered=P.covered.copy(), known=P.known.copy(), reach=P.reach.copy())
+        state.update(covered=P.covered.copy(), known=P.known.copy(), reach=(grid.reach if wave else P.reach).copy())
     gen = sorted((v for v in P.views if v["order"]), key=lambda v: v["order"])
     n = len(gen)
     views = []
+    by_id = {nd["id"]: nd for nd in P.nodes}
     for v in P.views:
         c2w = np.eye(4)
         c2w[:3, :3], c2w[:3, 3] = v["R"], v["o"]
@@ -1837,7 +1868,9 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
                       "image": f"views/{v['order']:03d}_{v['id']}.png" if v["order"] else None,
                       "color": colour_of(v["order"], n) if v["order"] else GREY, "level": v["level"],
                       "yaw_deg": round(float(v["yaw"]), 4), "pitch_deg": round(float(v["pitch"]), 4),
-                      "covers": round(v["covers"], 4), "new_cells": int(v["new_cells"]), "res": v.get("res")})
+                      "covers": round(v["covers"], 4), "new_cells": int(v["new_cells"]), "res": v.get("res"),
+                      "ring": by_id[v["node"]].get("ring"), "tier": by_id[v["node"]].get("tier", 0),
+                      "geo_dist": None if by_id[v["node"]].get("geo") is None else round(by_id[v["node"]]["geo"], 3)})
     nodes = []
     for nd in P.nodes:
         h = math.radians(nd["heading"])
@@ -1850,9 +1883,11 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
                       "est_new": round(float(nd.get("est_new", 0.0)), 1),
                       "step_overlap": None if nd.get("step_overlap") is None else round(nd["step_overlap"], 3),
                       "step_trials": nd.get("step_trials", {}), "jump": bool(nd.get("jump", False)),
+                      "tier": nd.get("tier", 0), "ring": nd.get("ring"),
+                      "geo_dist": None if nd.get("geo") is None else round(nd["geo"], 3),
                       **({"path": np.round(np.array(nd["path"]), 3).tolist()} if nd.get("path") else {})})
     up = grid.meta.get("up", [0.0, 0.0, 1.0])
-    return {"version": VERSION, "frame": "corrected (+Z up) = frame_fix @ S15 Blender frame",
+    tree = {"version": VERSION, "frame": "corrected (+Z up) = frame_fix @ S15 Blender frame",
             "up": up, "frame_fix": grid.meta.get("frame_fix", np.eye(4).tolist()),
             "trunk_moved_m": round(P.trunk_moved, 3), "trunk_moved_xy_m": round(P.trunk_moved_xy, 3),
             "trunk_note": P.trunk_how, "photo_position": np.round(P.photo_position, 4).tolist(),
@@ -1874,3 +1909,15 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
                         "jump_nodes": sum(1 for x in P.nodes if x.get("jump")), "reachable_cells": P.n_reach,
                         "reachable_cells_grid": grid.n_reach,
                         "levels": _level_stats(P), "log": P.log[-400:]}}
+    if wave:
+        from gigasplat.plan.tree_order import OrderError, check_order
+        tree["coverage_of"] = ("reachable surface cells (Grid.reach); a view's new cells count over every surface "
+                               "cell, so up tiers get credit for tops the 1.6 m probes do not see")
+        tree["wave"] = P.info()
+        t1 = time.perf_counter()
+        rep = check_order(tree, grid, field=P.field)
+        tree["order_check"] = rep
+        tree["summary"]["order_check_s"] = round(time.perf_counter() - t1, 2)
+        if not rep["ok"]:
+            raise OrderError("order check failed: " + "; ".join(rep["problems"]))
+    return tree
