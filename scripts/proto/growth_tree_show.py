@@ -32,6 +32,7 @@ for _p in (str(ROOT), str(HERE)):
 
 MAX_POINTS = 900_000  # contract v1: points.npz holds at most 900k points (the Studio window's budget)
 DIR_RE = re.compile(r"^(F|R|L|U|D|B)(\d*)$")
+DIR2_RE = re.compile(r"^[A-Z][A-Za-z0-9_+-]*$")  # v2: rows above and below the ring get longer names (U1R2)
 STUDIO_WORK = ROOT / "work" / "studio_tree"  # the one Studio window of this tool (bridge pointer inside)
 MEM_LIMIT_GB, MIN_FREE_GB = 3, 2
 # Material Preview (EEVEE) needs far more memory than Solid: 900k points as triangles crashed the 3 GB window on
@@ -62,20 +63,25 @@ def _vec(x, n):
     return isinstance(x, list) and len(x) == n and all(_num(c) for c in x)
 
 
-def validate(tree, root=None) -> list[str]:
-    """Every way ``tree`` breaks contract v1, as messages (empty = valid). ``root`` (the folder of tree.json) also
-    checks the files: points.npz (P float (n, 3), C uint8 (n, 3), 0 < n <= 900k) and every generated view's image."""
+def validate(tree, root=None, allow_missing_images=False) -> list[str]:
+    """Every way ``tree`` breaks contract v1 or v2, as messages (empty = valid). ``root`` (the folder of tree.json)
+    also checks the files: points.npz (P float (n, 3), C uint8 (n, 3), 0 < n <= 900k) and every generated view's
+    image (``allow_missing_images``: a planned tree before ``render``). v2 (docs/wip/growth-tree-360.md) adds
+    ``settings``, a node's ``level``/``fov_h_deg``/``coverage`` and a view's ``level``/``yaw_deg``/``pitch_deg``/
+    ``skip_reason``/``covers``."""
     errs: list[str] = []
     if not isinstance(tree, dict):
         return ["tree.json is not a JSON object"]
-    if tree.get("version") != 1:
-        errs.append(f"version is {tree.get('version')!r}, contract v1 expects 1")
+    version = tree.get("version")
+    if version not in (1, 2) or isinstance(version, bool):
+        errs.append(f"version is {version!r}, contract v1/v2 expects 1 or 2")
     for key, typ in (("ply", str), ("photo", str), ("points", str), ("n_generated", int), ("nodes", list),
-                     ("views", list)):
+                     ("views", list)) + ((("settings", dict),) if version == 2 else ()):
         if not isinstance(tree.get(key), typ) or isinstance(tree.get(key), bool):
             errs.append(f"key {key!r} is missing or not {typ.__name__}")
     if errs:
         return errs
+    v2 = version == 2
     nodes: dict = {}
     for i, n in enumerate(tree["nodes"]):
         nid = n.get("id") if isinstance(n, dict) else None
@@ -92,6 +98,13 @@ def validate(tree, root=None) -> list[str]:
             errs.append(f"node {nid}: forward is zero")
         if not isinstance(n.get("depth"), int) or isinstance(n.get("depth"), bool) or n["depth"] < 0:
             errs.append(f"node {nid}: depth is not an integer >= 0")
+        if v2:
+            if n.get("level") != n.get("depth") or isinstance(n.get("level"), bool):
+                errs.append(f"node {nid}: level {n.get('level')!r} is not its depth")
+            if not _num(n.get("fov_h_deg")) or not 0.0 < n["fov_h_deg"] < 180.0:
+                errs.append(f"node {nid}: fov_h_deg is not in (0, 180)")
+            if not _num(n.get("coverage")) or not 0.0 <= n["coverage"] <= 1.0:
+                errs.append(f"node {nid}: coverage is not a number in 0..1")
     roots = [k for k, n in nodes.items() if n.get("parent") is None]
     if len(roots) != 1:
         errs.append(f"{len(roots)} root nodes (parent null), expected exactly 1")
@@ -107,8 +120,20 @@ def validate(tree, root=None) -> list[str]:
         views[vid] = v
         if v.get("node") not in nodes:
             errs.append(f"view {vid}: node {v.get('node')!r} is not in nodes")
-        if not isinstance(v.get("dir"), str) or not DIR_RE.match(v["dir"]):
+        if not isinstance(v.get("dir"), str) or not (DIR2_RE if v2 else DIR_RE).match(v["dir"]):
             errs.append(f"view {vid}: dir {v.get('dir')!r} is not F/R/L/U/D/B with an optional number")
+        if v2:
+            if not isinstance(v.get("level"), int) or isinstance(v.get("level"), bool) or v["level"] < 0:
+                errs.append(f"view {vid}: level is not an integer >= 0")
+            if not _num(v.get("yaw_deg")) or not -360.0 <= v["yaw_deg"] <= 360.0:
+                errs.append(f"view {vid}: yaw_deg is not a number in -360..360")
+            if not _num(v.get("pitch_deg")) or not -90.0 <= v["pitch_deg"] <= 90.0:
+                errs.append(f"view {vid}: pitch_deg is not a number in -90..90")
+            if not _num(v.get("covers")) or not 0.0 <= v["covers"] <= 1.0:
+                errs.append(f"view {vid}: covers is not a number in 0..1")
+            sr = v.get("skip_reason")
+            if not (sr is None or (isinstance(sr, str) and sr)) or (sr is not None) != (v.get("skipped") is True):
+                errs.append(f"view {vid}: skip_reason {sr!r} must be a text exactly when the view is skipped")
         sk, order, image = v.get("skipped"), v.get("order"), v.get("image")
         if not isinstance(sk, bool):
             errs.append(f"view {vid}: skipped is not a bool")
@@ -122,7 +147,7 @@ def validate(tree, root=None) -> list[str]:
                 orders.append(order)
             if not isinstance(image, str) or not image:
                 errs.append(f"view {vid}: generated, so image must be a path")
-            elif root is not None and not (pathlib.Path(root) / image).is_file():
+            elif root is not None and not allow_missing_images and not (pathlib.Path(root) / image).is_file():
                 errs.append(f"view {vid}: image {image} does not exist")
         for key in ("known", "empty"):
             if not _num(v.get(key)) or not 0.0 <= v[key] <= 1.0:
@@ -186,14 +211,45 @@ def validate(tree, root=None) -> list[str]:
     return errs
 
 
-def load_tree(path) -> dict:
+def load_tree(path, allow_missing_images=False) -> dict:
     """tree.json after the contract check; SystemExit listing every error otherwise."""
     path = pathlib.Path(path)
     tree = json.loads(path.read_text(encoding="utf-8"))
-    errs = validate(tree, path.parent)
+    errs = validate(tree, path.parent, allow_missing_images)
     if errs:
-        raise SystemExit(f"{path}: not a tree.json v1 ({len(errs)} errors):\n  " + "\n  ".join(errs[:40]))
+        raise SystemExit(f"{path}: not a valid tree.json v1/v2 ({len(errs)} errors):\n  " + "\n  ".join(errs[:40]))
     return tree
+
+
+def skip_label(v) -> str:
+    """Label of a skipped view: «уже известно 93 %» or «пусто (небо)» (v2 ``skip_reason``; v1: its ``known``)."""
+    sr = v.get("skip_reason") or ""
+    m = re.search(r"(\d+)\s*%", sr)
+    if "empty" in sr or "sky" in sr:
+        return "пусто (небо)"
+    return f"уже известно {m.group(1) if m else round(100 * float(v.get('known', 0.0)))} %"
+
+
+def skip_steps(tree) -> dict:
+    """Slider step at which each skipped view appears: the order of its node's next generated view (tree.json lists
+    a node's views in its planned order); after the node's last picture: that last picture; a node with no picture:
+    the picture it grew from."""
+    views, nodes = tree["views"], {n["id"]: n for n in tree["nodes"]}
+    by_node: dict = {}
+    for v in views:
+        by_node.setdefault(v["node"], []).append(v)
+    orders = {v["id"]: v["order"] for v in views if not v["skipped"]}
+    out = {}
+    for nid, vs in by_node.items():
+        gen = [v["order"] for v in vs if not v["skipped"]]
+        for i, v in enumerate(vs):
+            if not v["skipped"]:
+                continue
+            nxt = next((w["order"] for w in vs[i + 1:] if not w["skipped"]), None)
+            if nxt is None:
+                nxt = max(gen) if gen else orders.get(nodes[nid].get("via_view"), 1)
+            out[v["id"]] = int(nxt)
+    return out
 
 
 # --------------------------------------------------------------------------------------------- synthetic tree
@@ -203,10 +259,13 @@ def look_dir(yaw_deg, pitch_deg):
     return np.array([-math.sin(y) * math.cos(p), math.cos(y) * math.cos(p), math.sin(p)])
 
 
-def c2w_look(pos, d):
-    """Camera-to-world, Blender camera convention: looks along local -Z, +Y up, +X right."""
+def c2w_look(pos, d, up_hint=(0.0, 1.0, 0.0)):
+    """Camera-to-world, Blender camera convention: looks along local -Z, +Y up, +X right. Straight up or down, the
+    picture's top points along ``up_hint`` (the node's forward)."""
     d = np.asarray(d, float) / np.linalg.norm(d)
     x = np.cross(d, [0.0, 0.0, 1.0])
+    if np.linalg.norm(x) < 1e-6:
+        x = np.cross(d, np.asarray(up_hint, float))
     x /= np.linalg.norm(x)
     y = np.cross(x, d)
     M = np.eye(4)
@@ -221,9 +280,15 @@ def yaw_of(f):
 DIR_RU = {"F": "вперёд", "R": "вправо", "L": "влево", "U": "вверх", "D": "вниз", "B": "назад"}
 
 
+ROW_RE = re.compile(r"^([UD])(\d+)([FRLB]\d*)$")
+
+
 def dir_ru(d):
     m = DIR_RE.match(d)
-    return (DIR_RU[m.group(1)] + (f" {m.group(2)}" if m.group(2) else "")) if m else d
+    if m:
+        return DIR_RU[m.group(1)] + (f" {m.group(2)}" if m.group(2) else "")
+    m = ROW_RE.match(d)
+    return f"{DIR_RU[m.group(1)]} {m.group(2)} · {dir_ru(m.group(3))}" if m else d
 
 
 def _font(size):
@@ -275,62 +340,247 @@ def synth_points(n, rng):
     return P.astype(np.float32), np.clip(C, 0, 255).astype(np.uint8)
 
 
-# node: (id, parent, via_view, step_m, fov_h, [(dir, yaw, pitch, skipped)])
-SYNTH = [
-    ("N0", None, None, 0.0, 60.0, [("F", 0, 0, False), ("R", -40, 0, False), ("L", 40, 0, False), ("U", 0, 35, False),
-                                   ("D", 0, -35, False), ("R2", -85, 0, False), ("L2", 85, 0, False),
-                                   ("B", 180, 0, True)]),
-    ("N1", "N0", "N0-F", 3.0, 90.0, [("F", 0, 0, False), ("R", -75, 0, False), ("L", 75, 0, False),
-                                     ("U", 0, 55, False), ("D", 0, -55, False), ("B", 180, 0, True)]),
-    ("N2", "N0", "N0-R", 3.0, 90.0, [("F", 0, 0, False), ("R", -75, 0, False), ("L", 75, 0, False),
-                                     ("U", 0, 55, False), ("D", 0, -55, False), ("B", 180, 0, True)]),
-    ("N3", "N1", "N1-L", 2.5, 90.0, [("F", 0, 0, False), ("R", -75, 0, False), ("L", 75, 0, False),
-                                     ("B", 180, 0, True)]),
-]
+# --------------------------------------------------------------------------------------------- D1 layout, settings
+DEFAULT_SETTINGS = {"fov_schedule": [["photo", 1], [90, 1], [120, None]], "overlap": 0.5, "row_overlap": 0.2,
+                    "skip_known": 0.9, "max_depth": 3, "max_nodes": 15, "max_views": 160, "render_w": 480,
+                    "render_h": 270}
+PHOTO_FOV = 60.0  # the synthetic photo's FOV
+COVER_TOL_DEG = 1.5  # TEMP layout: a direction this close to a frustum edge counts as covered
 
 
-def synth(out, n_points=200_000, w=640, h=360, seed=0) -> pathlib.Path:
-    """Write ``out/tree.json`` (contract v1), ``out/points.npz`` and ``out/views/NNN_<id>.png``; return the json."""
+def load_settings(path=None) -> dict:
+    """``DEFAULT_SETTINGS`` updated from ``path`` (settings.json) when it exists."""
+    s = json.loads(json.dumps(DEFAULT_SETTINGS))
+    if path and pathlib.Path(path).is_file():
+        s.update(json.loads(pathlib.Path(path).read_text(encoding="utf-8")))
+    return s
+
+
+def fov_for_level(schedule, level, photo_fov=PHOTO_FOV) -> float:
+    """D4: the schedule [(fov|"photo", count|None)], the last entry holds for all deeper levels."""
+    left = level
+    for fov, count in schedule:
+        if count is None or left < count:
+            return photo_fov if fov == "photo" else float(fov)
+        left -= count
+    fov = schedule[-1][0]
+    return photo_fov if fov == "photo" else float(fov)
+
+
+def fov_v_deg(fov_h):
+    return math.degrees(2.0 * math.atan(math.tan(math.radians(fov_h) / 2.0) * 9.0 / 16.0))
+
+
+def fib_sphere(n=2000):
+    i = np.arange(n) + 0.5
+    z = 1.0 - 2.0 * i / n
+    r = np.sqrt(1.0 - z * z)
+    phi = math.pi * (3.0 - math.sqrt(5.0)) * i
+    return np.stack([r * np.cos(phi), r * np.sin(phi), z], 1)
+
+
+def view_R(yaw, pitch):
+    """Rotation of a view at (yaw, pitch) relative to a node looking along +Y."""
+    return c2w_look(np.zeros(3), look_dir(yaw, pitch))[:3, :3]
+
+
+def in_view(dirs, R, fov_h, tol=COVER_TOL_DEG):
+    c = dirs @ R  # x right, y up, z back
+    f = -c[:, 2]
+    th = math.tan(math.radians(min(fov_h / 2 + tol, 89.0)))
+    tv = math.tan(math.radians(min(fov_v_deg(fov_h) / 2 + tol, 89.0)))
+    return (f > 1e-9) & (np.abs(c[:, 0]) <= th * f) & (np.abs(c[:, 1]) <= tv * f)
+
+
+def _ring(n, pitch):
+    """D2 order on one row: F, R1, L1, R2, L2 … and B last (positive yaw turns left)."""
+    step = 360.0 / n
+    out = [(0.0, pitch)]
+    for k in range(1, (n + 1) // 2):
+        out += [(-k * step, pitch), (k * step, pitch)]
+    if n % 2 == 0:
+        out.append((180.0, pitch))
+    return out
+
+
+def _sphere_layout_temp(fov_h, overlap=0.5, row_overlap=0.2):
+    """TEMP copy of D1 until worker A commits ``growth_tree_planner.sphere_layout``: ring at pitch 0 with yaw step
+    fov_h·(1 − overlap) (even count, so it holds straight back), then rows at ± k·fov_v·(1 − row_overlap) and U, D,
+    until every direction of a 2,000-point Fibonacci sphere falls in a view. Order: ring, upper rows, U, lower, D."""
+    fv = fov_v_deg(fov_h)
+    n = math.ceil(360.0 / (fov_h * (1.0 - overlap)) - 1e-9)
+    n += n % 2
+    pstep = fv * (1.0 - row_overlap)
+    dirs = fib_sphere()
+    rows = 0
+    while True:
+        up, down = [], []
+        for k in range(1, rows + 1):
+            p = k * pstep
+            m = max(2, math.ceil(n * math.cos(math.radians(p)) - 1e-9))
+            m += m % 2
+            up += _ring(m, p)
+            down += _ring(m, -p)
+        lay = _ring(n, 0.0) + up + [(0.0, 90.0)] + down + [(0.0, -90.0)]
+        cov = np.zeros(len(dirs), bool)
+        for y, p in lay:
+            cov |= in_view(dirs, view_R(y, p), fov_h)
+        if cov.all() or (rows + 1) * pstep >= 90.0:
+            return lay
+        rows += 1
+
+
+def layout_fn():
+    """D1 from the planner module (worker A) when it is there, else the TEMP copy."""
+    try:
+        from growth_tree_planner import sphere_layout
+
+        return sphere_layout
+    except Exception:  # noqa: BLE001 - not merged yet, or the planner cannot load here
+        return _sphere_layout_temp
+
+
+def view_names(layout) -> list[str]:
+    """F, R1, L1 … B on the ring; U1F, U1R1 … on the rows above (D1F … below); U and D at the poles."""
+    mags = sorted({round(abs(p), 3) for _, p in layout if 1e-6 < abs(p) < 89.99})
+    rows: dict = {}
+    for y, p in layout:
+        rows.setdefault(round(p, 3), set()).add(round(abs(((y + 180.0) % 360.0) - 180.0), 3))
+    names: list[str] = []
+    for y, p in layout:
+        if abs(p) >= 89.99:
+            nm = "U" if p > 0 else "D"
+        else:
+            tag = "" if abs(p) <= 1e-6 else ("U" if p > 0 else "D") + str(mags.index(round(abs(p), 3)) + 1)
+            yy = ((y + 180.0) % 360.0) - 180.0
+            side = sorted(rows[round(p, 3)] - {0.0, 180.0})
+            if abs(yy) < 1e-3:
+                nm = tag + "F"
+            elif abs(abs(yy) - 180.0) < 1e-3:
+                nm = tag + "B"
+            else:
+                nm = tag + ("R" if yy < 0 else "L") + str(side.index(round(abs(yy), 3)) + 1)
+        k, base = 2, nm
+        while nm in names:
+            nm, k = f"{base}_{k}", k + 1
+        names.append(nm)
+    return names
+
+
+# --------------------------------------------------------------------------------------------- synthetic tree v2
+# (id, parent, ring view of the parent it walks along, step m); BFS order
+SYNTH_NODES = [("N0", None, None, 0.0), ("N1", "N0", "F", 3.0), ("N2", "N0", "R1", 3.0), ("N3", "N1", "L1", 2.5)]
+
+
+def synth_plan(out, settings=None, n_points=200_000, seed=0, log=print, pause_s=0.0) -> pathlib.Path:
+    """The stub of ``growth_tree.py plan --settings``: ``out/tree.json`` contract v2 (full-sphere layout per node from
+    the settings, skipped views kept with ``skip_reason``) and ``out/points.npz``; no pictures yet."""
     out = pathlib.Path(out)
     (out / "views").mkdir(parents=True, exist_ok=True)
+    s = {**load_settings(), **settings} if isinstance(settings, dict) else load_settings(settings)
     rng = np.random.default_rng(seed)
-    nodes, views, dirs = [], [], {}
-    pos = {"N0": np.zeros(3)}
-    fwd = {"N0": np.array([0.0, 1.0, 0.0])}
-    for nid, parent, via, step, fov, ring in SYNTH:
-        if parent is not None:
-            pos[nid] = pos[parent] + step * dirs[via]
-            fwd[nid] = dirs[via]
-        depth = 0 if parent is None else next(n["depth"] for n in nodes if n["id"] == parent) + 1
-        nodes.append({"id": nid, "parent": parent, "depth": depth, "via_view": via,
-                      "position": pos[nid].round(4).tolist(), "forward": fwd[nid].round(6).tolist()})
-        for d, yaw, pitch, skipped in ring:
-            vd = look_dir(yaw_of(fwd[nid]) + yaw, pitch)
-            dirs[f"{nid}-{d}"] = vd
-            c2w = c2w_look(pos[nid] + 0.3 * vd, vd)
-            views.append({"id": f"{nid}-{d}", "node": nid, "dir": d, "skipped": skipped, "fov_h_deg": fov, "w": w,
-                          "h": h, "c2w": c2w.round(6).tolist(),
-                          "known": float(rng.uniform(0.92, 0.98) if skipped else rng.uniform(0.42, 0.68)),
-                          "empty": float(rng.uniform(0.0, 0.1))})
+    sphere_layout = layout_fn()
+    dirs = fib_sphere()
+    nodes, views, look = [], [], {}
+    for nid, parent, via_dir, step in SYNTH_NODES:
+        if len(nodes) >= int(s["max_nodes"]):
+            break
+        if parent is None:
+            pos, fwd, level, via = np.zeros(3), np.array([0.0, 1.0, 0.0]), 0, None
+        else:
+            par = next((n for n in nodes if n["id"] == parent), None)
+            via = f"{parent}-{via_dir}"
+            via_v = next((v for v in views if v["id"] == via), None)
+            if par is None or via_v is None or via_v["skipped"] or par["level"] + 1 > int(s["max_depth"]):
+                continue
+            fwd, level = look[via], par["level"] + 1
+            pos = np.asarray(par["position"]) + step * fwd
+        fov = fov_for_level(s["fov_schedule"], level)
+        lay = sphere_layout(fov, s["overlap"], s["row_overlap"])
+        log(f"plan: node {nid}, level {level}: {len(lay)} views at {fov:g} deg")
+        cov = np.zeros(len(dirs), bool)
+        yaw0 = yaw_of(fwd)
+        for (yaw, pitch), name in zip(lay, view_names(lay)):
+            vfov = PHOTO_FOV if not views else fov  # view 1 is the photo: its own FOV in every schedule
+            vd = look_dir(yaw0 + yaw, pitch)
+            rel = in_view(dirs, view_R(yaw, pitch), vfov)
+            covers = float((rel & ~cov).mean())
+            cov |= rel
+            if not views:
+                known = 0.0
+            elif level == 0:
+                known = float(rng.uniform(0.2, 0.6))
+            else:  # what the parent already saw: looking back along the walk
+                known = float(np.clip(0.3 + 0.65 * max(float(np.dot(vd, -fwd)), 0.0) ** 1.5 + rng.uniform(-0.03, 0.03),
+                                      0.0, 0.99))
+            empty = 0.985 if pitch >= 89.99 and level >= 2 else float(rng.uniform(0.0, 0.1))
+            reason = None
+            if level > 0 and float(s["skip_known"]) < 1.0:  # D3: the trunk never skips; 1.0 generates everything
+                if empty > 0.97:
+                    reason = "empty (sky)"
+                elif known > float(s["skip_known"]):
+                    reason = f"known {round(100 * known)} %"
+            if reason is None and sum(not v["skipped"] for v in views) >= int(s["max_views"]):
+                reason = f"cap {s['max_views']} views"
+            views.append({"id": f"{nid}-{name}", "node": nid, "dir": name, "level": level,
+                          "yaw_deg": round(float(yaw), 3), "pitch_deg": round(float(pitch), 3),
+                          "skipped": reason is not None, "skip_reason": reason, "fov_h_deg": vfov,
+                          "w": int(s["render_w"]), "h": int(s["render_h"]),
+                          "c2w": c2w_look(pos + 0.3 * vd, vd, up_hint=fwd).round(6).tolist(),
+                          "known": round(known, 4), "empty": round(empty, 4), "covers": round(covers, 4)})
+            look[f"{nid}-{name}"] = vd
+        nodes.append({"id": nid, "parent": parent, "depth": level, "level": level, "via_view": via,
+                      "position": np.asarray(pos).round(4).tolist(), "forward": fwd.round(6).tolist(),
+                      "fov_h_deg": fov, "coverage": round(float(cov.mean()), 4)})
+        if pause_s:
+            time.sleep(pause_s)
     gen = [v for v in views if not v["skipped"]]
     n = len(gen)
     for i, v in enumerate(gen, 1):
-        v["order"] = i
-        v["color"] = [round(c, 4) for c in order_rgb(i, n)]
-        v["image"] = f"views/{i:03d}_{v['id']}.png"
-        if i == 1:
-            v["known"] = 0.0
-        card(out / v["image"], i, v["id"], v["dir"], v["known"], v["color"], w, h)
+        v.update(order=i, color=[round(c, 4) for c in order_rgb(i, n)], image=f"views/{i:03d}_{v['id']}.png")
     for v in views:
         if v["skipped"]:
-            v.update(order=None, image=None, color=[0.5, 0.5, 0.5])
-    P, C = synth_points(n_points, rng)
-    np.savez(out / "points.npz", P=P, C=C)
-    tree = {"version": 1, "ply": "synthetic (growth_tree_show.py synth)", "photo": "synthetic", "points": "points.npz",
-            "n_generated": n, "nodes": nodes, "views": views}
+            v.update(order=None, image=None, color=[0.55, 0.55, 0.55])
+    if not (out / "points.npz").is_file():
+        P, C = synth_points(n_points, rng)
+        np.savez(out / "points.npz", P=P, C=C)
+    tree = {"version": 2, "ply": "synthetic (growth_tree_show.py synth)", "photo": "synthetic", "points": "points.npz",
+            "n_generated": n, "settings": s, "nodes": nodes, "views": views}
     path = out / "tree.json"
     path.write_text(json.dumps(tree, ensure_ascii=False, indent=1), encoding="utf-8")
+    log(f"plan: {len(nodes)} nodes, {n} generated, {len(views) - n} skipped -> {path}")
     return path
+
+
+def synth_render(out, log=print, pause_s=0.0) -> int:
+    """The stub of ``growth_tree.py render``: a numbered card for every generated view of ``out/tree.json``."""
+    out = pathlib.Path(out)
+    tree = json.loads((out / "tree.json").read_text(encoding="utf-8"))
+    gen = sorted((v for v in tree["views"] if not v["skipped"]), key=lambda v: v["order"])
+    for i, v in enumerate(gen, 1):
+        card(out / v["image"], v["order"], v["id"], v["dir"], v["known"], v["color"], v["w"], v["h"])
+        if i % 10 == 0 or i == len(gen):
+            log(f"render: {i}/{len(gen)}")
+            if pause_s:
+                time.sleep(pause_s)
+    return len(gen)
+
+
+def synth(out, n_points=200_000, settings=None, seed=0) -> pathlib.Path:
+    """``synth_plan`` then ``synth_render``: a complete synthetic tree v2; return the tree.json path."""
+    path = synth_plan(out, settings, n_points, seed, log=lambda *_: None)
+    synth_render(out, log=lambda *_: None)
+    return path
+
+
+def views_per_level(tree) -> list[tuple[int, int, int]]:
+    """[(level, generated, skipped)] for the panel line «Видов: ствол N, ветка 1 N, …»."""
+    lv = {n["id"]: n.get("level", n.get("depth", 0)) for n in tree["nodes"]}
+    acc: dict = {}
+    for v in tree["views"]:
+        g, k = acc.get(lv.get(v["node"], 0), (0, 0))
+        acc[lv.get(v["node"], 0)] = (g + (not v["skipped"]), k + bool(v["skipped"]))
+    return [(L, g, k) for L, (g, k) in sorted(acc.items())]
 
 
 # --------------------------------------------------------------------------------------------- blend + Studio
@@ -386,8 +636,12 @@ def studio_show(blend, n, show_dir):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["synth", "validate", "blend"])
+    ap.add_argument("cmd", choices=["synth", "validate", "blend", "plan", "render"],
+                    help="plan/render: the planner's stub for the panel button (synthetic tree v2 in the folder of "
+                         "--settings)")
     ap.add_argument("--out", default="work/tree_synth", help="synth: output folder")
+    ap.add_argument("--settings", help="synth/plan/render: settings.json (plan/render: the tree is its folder)")
+    ap.add_argument("--pause", type=float, default=0.0, help="plan/render: seconds of pause per step (shows progress)")
     ap.add_argument("--points", type=int, default=200_000, help="synth: number of scene points")
     ap.add_argument("--tree", help="validate/blend: path to tree.json")
     ap.add_argument("--open", action="store_true", help="blend: open in the Studio window and take the t5 shots")
@@ -395,12 +649,25 @@ def main(argv=None):
     ap.add_argument("--max-points", type=int, default=STUDIO_POINTS, help="blend: scene points shown (random subsample)")
     a = ap.parse_args(argv)
     if a.cmd == "synth":
-        p = synth(a.out, a.points)
-        errs = validate(json.loads(p.read_text(encoding="utf-8")), p.parent)
-        print(f"synth: {p} ({'valid' if not errs else errs})")
+        st = a.settings or (pathlib.Path(a.out) / "settings.json")
+        p = synth(a.out, a.points, settings=str(st))
+        tree = json.loads(p.read_text(encoding="utf-8"))
+        errs = validate(tree, p.parent)
+        print(f"synth: {p} ({'valid' if not errs else errs}); views per level (generated, skipped): "
+              f"{views_per_level(tree)}")
+    elif a.cmd in ("plan", "render"):
+        if not a.settings:
+            raise SystemExit("plan/render need --settings <tree dir>/settings.json")
+        out = pathlib.Path(a.settings).resolve().parent
+        say = lambda m: print(m, flush=True)  # noqa: E731 - the panel reads progress from this log
+        if a.cmd == "plan":
+            synth_plan(out, a.settings, log=say, pause_s=a.pause)
+        else:
+            synth_render(out, log=say, pause_s=a.pause)
     elif a.cmd == "validate":
         tree = load_tree(a.tree)
-        print(f"{a.tree}: valid tree.json v1, {tree['n_generated']} generated views, {len(tree['nodes'])} nodes")
+        print(f"{a.tree}: valid tree.json v{tree['version']}, {tree['n_generated']} generated views, "
+              f"{len(tree['nodes'])} nodes")
     else:
         r = build_blend(a.tree, a.frustum_m, a.max_points)
         print(f"blend: {r['blend']} ({r['views']} views, {r['skipped']} skipped, {r['points']} points, frustum "

@@ -8,7 +8,8 @@ guard): ``tree.blend`` from tree.json contract v1 plus points.npz, with the orde
   colour, the picture on a plane at the frustum base, a big number on a disc lying flat (readable from above), a
   white thick frustum shown only while the view is the newest; child «Ветви и узлы»: branch lines parent → child in
   the colour of the child's first view and a sphere per node.
-- «Пропущены (уже известны)»: skipped views as thin grey frustums, hidden (eye off).
+- «Пропущены (уже известны)»: skipped views as thin grey frustums labelled «уже известно 93 %» (or «пусто (небо)»),
+  no picture; each appears on the slider with its node's next generated picture (contract v2, S15).
 - The slider is the scene custom property ``gs_step`` (1..N, ui min/max, so it is a slider without any add-on).
   Drivers on ``hide_viewport`` and ``hide_render`` are simple expressions (``s < 7``), so they run with Python
   auto-run off. The Studio add-on's panel (gigasplat/studio/growth_panel.py) shows the slider and the newest picture
@@ -188,25 +189,17 @@ def set_preview(img, w_max=PREVIEW_W):
     return list(pv.image_size)
 
 
-def run(args: dict) -> dict:
-    tree_path = Path(args["tree"])
-    root = tree_path.parent
-    tree = json.loads(tree_path.read_text(encoding="utf-8"))
+def tree_view(tree, frustum_m=None):
+    """Frustum depth ``d`` (from the node spacing) and the overview: from behind the root, along its forward, from
+    above at an angle, framed on the nodes and the frustum bases. Returns (d, yaw, right, up, view)."""
     nodes = {n["id"]: n for n in tree["nodes"]}
     gen = sorted((v for v in tree["views"] if not v["skipped"]), key=lambda v: v["order"])
-    skipped = [v for v in tree["views"] if v["skipped"]]
-    n = len(gen)
-    mid = (n + 1) // 2
-    first = {}
-    for v in gen:
-        first.setdefault(v["node"], v)
     pos = {k: np.asarray(nd["position"], float) for k, nd in nodes.items()}
     edges = [float(np.linalg.norm(pos[k] - pos[nd["parent"]])) for k, nd in nodes.items() if nd["parent"]]
-    d = float(args.get("frustum_m") or np.clip(0.45 * np.median(edges), 0.4, 4.0) if edges else 1.5)
-    if args.get("frustum_m"):
-        d = float(args["frustum_m"])
-
-    # overview: from behind the root, along its forward, from above at an angle; framed on nodes and frustum bases
+    if frustum_m:
+        d = float(frustum_m)
+    else:
+        d = float(np.clip(0.45 * np.median(edges), 0.4, 4.0)) if edges else 1.5
     yaw = math.atan2(-nodes[gen[0]["node"]]["forward"][0], nodes[gen[0]["node"]]["forward"][1])
     rot = Euler((PITCH, 0.0, yaw), "XYZ").to_matrix()
     right, up = np.array(rot.col[0]), np.array(rot.col[1])
@@ -218,7 +211,29 @@ def run(args: dict) -> dict:
     d_span = float(np.ptp(pts @ fwd_h) + 1.2 * d)
     distance = 1.3 * max(0.93 * w_span, 0.81 * d_span * math.cos(PITCH) / 0.66, 3.0)
     centre = (lo + hi) / 2 + right * 0.1 * w_span  # the sidebar covers the right part of the view
-    view = dict(centre=centre.tolist(), distance=distance, euler=[PITCH, 0.0, yaw])
+    return d, yaw, right, up, dict(centre=centre.tolist(), distance=distance, euler=[PITCH, 0.0, yaw])
+
+
+def load_image(path, name, w, h):
+    """The picture, or (planned, not rendered yet) an empty image pointing at its file: ``fill_images`` loads it."""
+    path = Path(path).resolve()
+    if path.is_file():
+        img = bpy.data.images.load(str(path), check_existing=False)
+    else:
+        img = bpy.data.images.new(name, int(w), int(h))
+        img.source = "FILE"
+        img.filepath = str(path)
+    img.name = name
+    return img
+
+
+def run(args: dict) -> dict:
+    tree_path = Path(args["tree"])
+    root = tree_path.parent
+    tree = json.loads(tree_path.read_text(encoding="utf-8"))
+    n = tree["n_generated"]
+    mid = (n + 1) // 2
+    d, yaw, right, up, view = tree_view(tree, args.get("frustum_m"))
 
     bl.clear_scene()
     scene = bpy.context.scene
@@ -241,7 +256,101 @@ def run(args: dict) -> dict:
     pm.materials.append(image_mat("Сцена точки", colour_atlas(pm, C)))
     bl.add_object("Сцена точки", pm, sc)
 
-    # the tree
+    meta, cams, previews, n_skip = build_tree(scene, tree, root, d, yaw)
+    set_slider(scene, tree, tree_path, meta, view, mid)
+    scene.render.resolution_x, scene.render.resolution_y = tree["views"][0]["w"], tree["views"][0]["h"]
+    scene.camera = cams[0]
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            for space in area.spaces:
+                if space.type == "VIEW_3D":
+                    set_view(space, view)
+    bpy.ops.wm.save_as_mainfile(filepath=args["blend"], compress=True)
+    res = {"blend": args["blend"], "views": n, "skipped": n_skip, "points": int(len(C)), "points_all": n_all,
+           "point_radius": round(r, 4), "frustum_m": round(d, 3), "preview": previews[0], "view": view}
+    if args.get("check_steps"):
+        res["check"] = check(args["blend"], args["check_steps"])
+    return res
+
+
+def set_slider(scene, tree, tree_path, meta, view, step):
+    """The slider ``gs_step`` (1..N) and what the panel reads: views by order, the overview, views per level."""
+    from growth_tree_show import views_per_level
+
+    n = len(meta)
+    scene[STEP] = int(min(max(int(step), 1), n))
+    ui = scene.id_properties_ui(STEP)
+    ui.update(min=1, max=n, soft_min=1, soft_max=n, step=1,
+              description="Шаг генерации: показаны картинки #1..#шаг, новейшая выделена белым")
+    scene["gs_n"] = n
+    scene["gs_views"] = json.dumps(meta, ensure_ascii=False)
+    scene["gs_view"] = json.dumps(view)
+    scene["gs_tree"] = str(tree_path)
+    scene["gs_levels"] = json.dumps(views_per_level(tree))
+
+
+def clear_tree():
+    """Remove the tree (views, branches, skipped views) and its data; the scene points stay."""
+    for name in (TREE_C, SKIP_C):
+        c = bpy.data.collections.get(name)
+        if c is None:
+            continue
+        colls = [c, *c.children_recursive]
+        for cc in colls:
+            for o in list(cc.objects):
+                bpy.data.objects.remove(o, do_unlink=True)
+        for cc in reversed(colls):
+            bpy.data.collections.remove(cc)
+    for coll in (bpy.data.cameras, bpy.data.curves, bpy.data.meshes, bpy.data.materials, bpy.data.images):
+        for x in list(coll):
+            if x.users == 0:
+                coll.remove(x)
+
+
+def rebuild(tree_path, step=None, frustum_m=None) -> dict:
+    """In a running window (the panel's «Пересчитать план»): a new tree.json (pictures may not exist yet) replaces
+    the tree; the scene points stay. The slider ends at N (the whole tree)."""
+    from growth_tree_show import load_tree
+
+    tree_path = Path(tree_path)
+    tree = load_tree(tree_path, allow_missing_images=True)
+    scene = bpy.context.scene
+    clear_tree()
+    d, yaw, _, _, view = tree_view(tree, frustum_m)
+    meta, cams, _, n_skip = build_tree(scene, tree, tree_path.parent, d, yaw)
+    set_slider(scene, tree, tree_path, meta, view, step or len(meta))
+    scene.camera = cams[0]
+    return dict(views=len(meta), skipped=n_skip, frustum_m=round(d, 3), view=view)
+
+
+def fill_images() -> int:
+    """After ``render``: load every view picture that now exists and give it its preview; returns how many."""
+    from gigasplat.studio.growth_panel import views
+
+    k = 0
+    for v in views(bpy.context.scene).values():
+        img = bpy.data.images.get(v["image"])
+        if img is None or not Path(bpy.path.abspath(img.filepath)).is_file():
+            continue
+        img.reload()
+        set_preview(img)
+        k += 1
+    return k
+
+
+def build_tree(scene, tree, root, d, yaw):
+    """One collection per generated view, branches and node spheres, and the skipped views (thin grey frusta with
+    «уже известно 93 %», shown from the step of their node's next picture). Returns (meta, cameras, previews,
+    number skipped)."""
+    from growth_tree_show import skip_label, skip_steps
+
+    nodes = {nd["id"]: nd for nd in tree["nodes"]}
+    gen = sorted((v for v in tree["views"] if not v["skipped"]), key=lambda v: v["order"])
+    skipped = [v for v in tree["views"] if v["skipped"]]
+    first = {}
+    for v in gen:
+        first.setdefault(v["node"], v)
+    pos = {k: np.asarray(nd["position"], float) for k, nd in nodes.items()}
     tc = bl.collection(TREE_C)
     tc.color_tag = "COLOR_05"
     white, black = colour_mat("белый", (1.0, 1.0, 1.0)), colour_mat("чёрный", (0.0, 0.0, 0.0))
@@ -265,9 +374,8 @@ def run(args: dict) -> dict:
         cams.append(objs[0])
         cm = colour_mat(f"{tag} цвет", v["color"])
         objs.append(lines(f"{tag} рамка", frustum_segs(hw, hh, d), t_line, cm, vc, M))
-        img = bpy.data.images.load(str((root / v["image"]).resolve()), check_existing=True)
-        img.name = tag
-        previews.append(set_preview(img))
+        img = load_image(root / v["image"], tag, v["w"], v["h"])
+        previews.append(set_preview(img) if (root / v["image"]).is_file() else None)
         objs.append(image_plane(f"{tag} картинка", hw, hh, d, image_mat(f"{tag} картинка", img), vc, M))
         base = c2w[:3, :3] @ [0.0, 0.0, -d] + c2w[:3, 3]
         lp = base + np.array([0.0, 0.0, hh + 0.9 * size])
@@ -295,37 +403,20 @@ def run(args: dict) -> dict:
                        f"s < {o}")
 
     kc = bl.collection(SKIP_C)
-    grey = colour_mat("серый", (0.55, 0.55, 0.55))
+    grey, pale = colour_mat("серый", (0.55, 0.55, 0.55)), colour_mat("светло-серый", (0.8, 0.8, 0.8))
+    steps = skip_steps(tree)
     for v in skipped:
-        fov = math.radians(v["fov_h_deg"])
-        hw = d * math.tan(fov / 2)
-        lines(f"{v['id']} пропущен", frustum_segs(hw, hw * v["h"] / v["w"], d), 0.4 * t_line, grey, kc,
-              Matrix(v["c2w"]))
-    kc.hide_render = True
-    bpy.context.view_layer.layer_collection.children[SKIP_C].hide_viewport = True
-
-    # the slider and what the panel reads
-    scene[STEP] = mid
-    ui = scene.id_properties_ui(STEP)
-    ui.update(min=1, max=n, soft_min=1, soft_max=n, step=1,
-              description="Шаг генерации: показаны картинки #1..#шаг, новейшая выделена белым")
-    scene["gs_n"] = n
-    scene["gs_views"] = json.dumps(meta, ensure_ascii=False)
-    scene["gs_view"] = json.dumps(view)
-    scene["gs_tree"] = str(tree_path)
-    scene.render.resolution_x, scene.render.resolution_y = gen[0]["w"], gen[0]["h"]
-    scene.camera = cams[0]
-    for screen in bpy.data.screens:
-        for area in screen.areas:
-            for space in area.spaces:
-                if space.type == "VIEW_3D":
-                    set_view(space, view)
-    bpy.ops.wm.save_as_mainfile(filepath=args["blend"], compress=True)
-    res = {"blend": args["blend"], "views": n, "skipped": len(skipped), "points": int(len(C)), "points_all": n_all,
-           "point_radius": round(r, 4), "frustum_m": round(d, 3), "preview": previews[0], "view": view}
-    if args.get("check_steps"):
-        res["check"] = check(args["blend"], args["check_steps"])
-    return res
+        c2w = np.asarray(v["c2w"], float)
+        M = Matrix(c2w.tolist())
+        hw = d * math.tan(math.radians(v["fov_h_deg"]) / 2)
+        hh = hw * v["h"] / v["w"]
+        base = c2w[:3, :3] @ [0.0, 0.0, -d] + c2w[:3, 3]
+        objs = [lines(f"{v['id']} пропущен", frustum_segs(hw, hh, d), 0.4 * t_line, grey, kc, M),
+                text(f"{v['id']} пропущен подпись", skip_label(v), base + np.array([0.0, 0.0, 0.5 * size]), yaw,
+                     0.45 * size, pale, kc)]
+        for ob in objs:
+            drive_hide(ob, scene, f"s < {steps[v['id']]}")
+    return meta, cams, previews, len(skipped)
 
 
 def set_view(space, view):
@@ -357,6 +448,7 @@ def check(blend, steps):
     out = {"drivers": len(drivers), "simple": all(d.is_simple_expression for d in drivers),
            "preview": list(bpy.data.images[vcs[0].name].preview.image_size) if bpy.data.images[vcs[0].name].preview
            else None, "skipped_hidden": vl.layer_collection.children[SKIP_C].hide_viewport}
+    skc = bpy.data.collections[SKIP_C]
     for k in steps:
         scene[STEP] = int(k)
         scene.update_tag()
@@ -369,7 +461,8 @@ def check(blend, steps):
             views_visible_get=sum(any(o.visible_get() for o in c.objects if o.name.endswith("картинка")) for c in vcs),
             newest=[int(c.name[1:4]) for c in vcs if any(o.name.endswith("выделение") and o.name in vis
                                                           for o in c.objects)],
-            branch=sum(o.name in vis for o in branch))
+            branch=sum(o.name in vis for o in branch),
+            skipped=sum(o.name in vis for o in skc.objects if o.name.endswith("пропущен")))
     return out
 
 
