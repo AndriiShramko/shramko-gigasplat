@@ -993,7 +993,39 @@ A calibration lane (branch s17-calib, docs/wip/s17-calibration.md) is measuring 
       (mould_plan.py and tree_plan.py swapped): f1 fails (the old `spacing_at` has no generation; at 0.75 r in one
       band it would accept); f2 fails with trunk generations [1, 1, 1, ...]; f3 fails with 105 pruned, 734 R >= 2
       cells and 143 covered cells lost. 21 pass (69.2 s).
-  - [ ] 2 real runs tree_s17 / tree_s17_b120 with R-tables
+  - [x] 2 Real runs at the S17c settings (tiers_up 3, `prune` true = lossless now), `growth_tree_s16.py plan` under
+    memguard into `work/tmp_s17d_*`, then `os.replace` over work/tree_s17[_b120] (runner `run_s17d.py` in the
+    worker's scratchpad; logs `work/s17/plan_s17d_*.log`, R-tables `work/s17/req_s17d_*.json`; no memguard refusal).
+
+    | R | tree_s17 (uncapped) | tree_s17_b120 |
+    |---|---|---|
+    | R1 | PASS inside 0, min clearance 0.50 | PASS min clearance 0.65 |
+    | R2 | PASS (a)-(d) 0, Spearman(gen, geo) 0.998 (order 0.996) | FAIL (a)-(d) 0, Spearman(gen, geo) 0.734 (order 0.674) |
+    | R3 | PASS 243 visible pairs < r, 0 more than 1 generation apart | PASS 6 pairs, 0 |
+    | R4 | PASS min known 0.257, median 0.95 (49 views < 0.5) | PASS min 0.268, median 0.906 |
+    | R5 | FAIL 0.745 of 127,824 lattice-visible cells | FAIL 0.086 (capped) |
+    | R6 | FAIL 2,620 views; 0.5 at 1,893, 0.8 never (web 65) | FAIL 120, 0.5 never |
+    | R7 | PASS no pair < 0.5 r, min NN/r 0.21, CV 0.30, max 3 per station | PASS min NN/r 0.68, CV 0.25, max 3 |
+    | R8 | FAIL 0.325 of 46,807 tops from above; 2,106 aerial views | FAIL 0.023; 80 aerial |
+    | R9 | FAIL 0.538 with R >= 2 (median R 2.37); consecutive overlap >= 30 % 0.33 | FAIL 0.326; 0.30 |
+    | R10-R12 | PASS (trunk: the photo, 1 narrow; 1 stepped station) | PASS |
+
+    Measures (uncapped / b120):
+    - generations 44 / 9; requests 277 / 17, size min / median / max 1 / 11 / 12 and 1 / 9 / 12, singletons 25 / 5;
+      views per generation median 28.5 / 1, max 214 / 48.
+    - pruning (F3, lossless): 2,620 grown, **0 pruned** (every view holds at least one covered cell or one R >= 2 cell
+      no other view holds), R >= 2 cells 59,133 -> 59,133, covered cells 131,688 -> 131,688, 17.4 s. So there is no
+      drop to explain; the cost is that nothing goes: 2,620 views (S17c's lossy E2 at 80 kept 460, R >= 2 60,594 ->
+      9,060). b120 then cuts by generations: 100 whole + 20 of 143 of band 3 round 1 = 120.
+    - stations 1,253 / 57, per layer -1 / 0 / 1 / 2 / 3 = 2 / 205 / 554 / 363 / 129 and 0 / 18 / 24 / 13 / 2.
+    - views per station 1:437 2:263 3:552 and 1:20 2:9 3:27, plus the trunk's 1.
+    - NN 3D min / median 1.60 / 2.62 m and 1.60 / 2.52 m; XY min / median 0.0 / 1.95 m and 0.0 / 1.95 m.
+    - coverage 0.745 / 0.086; views for 0.5 1,893 / never, for 0.8 never / never.
+    - time: plan 126 s / 118 s wall (pruning 17 / 19 s), check 15 / 6 s.
+    - What fails and why: R3 passes now (F1). b120 R2 fails on F2 + D3: the stepped station (5.5 m out, a third of
+      the photo's 16.5 m depth, geodesic band ~3) takes generations 2-4 before band 1, and with 9 generations in 120
+      views that rank error weighs (uncapped, 44 generations: 0.998). R5 / R6 / R8 / R9: lossless pruning keeps all
+      2,620 views, and 0.5 coverage needs 1,893 of them in order.
   - [ ] 3 F4 E6 sweep, default, re-runs
   - [ ] 4 F5 pictures s17d_top / side / vps
 
