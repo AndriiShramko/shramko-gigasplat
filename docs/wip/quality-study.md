@@ -62,8 +62,18 @@ All of this is read-only. Copy what a script needs into this worktree's `work/` 
 - Do not touch work/maintainer, any Blender, or the other worktrees except to read.
 
 ## Status
-- [ ] 1 inventory
-- [ ] 2 mexica quality vs factors
+- [x] 1 inventory. Only one world has both poses and a splat:
+
+  | world | views | FOV mix | splat | gaussians | usable |
+  |---|---|---|---|---|---|
+  | mexica (his, `web-import/work/web`) | 65, 1280 x 720 | 62 x 144 deg, 2 x 113, 1 x 81 (frame 000) | `mexica-splats-1 (2).ply` 112 MB (= `web/splats/refined_2000000_7cc0f05a.spz`) | 2,000,000 | yes |
+  | maze walk (his, `web-import/work/web2`) | 17 | 17 x 68 deg | none | - | no splat: frames, depth, confidence only |
+  | our paid rounds R1 / R2 (`growth-planner/work/growth/round{1,2}/real`, 560 + 920 credits) | 4 + 4 | 68 deg | none (atlasGenerate frames + depth) | - | no world was built |
+  | skull city `splats-1.ply`, `splats-1 (1).ply` | ? | ? | 112 MB each | 2,000,000 | no poses (s17 C1 chose no transform) |
+  | `1scene`, `2scene`, `mexiccascene.ssproj` | - | - | SuperSplat projects | - | no poses |
+
+  So step 3 has no second world; the 1,480 paid credits bought frames, not splats. Q3 is possible: `scripts/proto/growth_tree.py` has a numpy EWA alpha renderer (`alpha_render`, SH0).
+- [ ] 2 mexica quality vs factors. Script `scripts/proto/q_study.py` (stages targets, splat, analyze, render, q3map). Done: `targets` (zone 1,523 m2, 107 eye-level viewpoints, 148,326 targets, 125,782 seen by >= 1 of his views, frame 000 sees 15,935, median 10 views, median 9.4 frame px per viewer degree; 66 s, 1.6 GB). First `splat` run: 98.9 % of gaussians have opacity >= 0.3 and only 4,596 lie in grid-free voxels, so the brief's Q2 (free-space mass) is ~0 everywhere; Q2 redefined as isolated thin first hits (floaters) + plane-fit thickness, Q1 neighbour radius widened 2 -> 10 m. Next: rerun `splat`, then `analyze`, `render`, `q3map`, `analyze`
 - [ ] 3 other worlds
 - [ ] 4 findings
 
