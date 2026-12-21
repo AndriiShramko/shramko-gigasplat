@@ -291,6 +291,23 @@ Greedy "most new first" across the tree (S16b F2, S16c G2) is what made the orde
          step 4 (four real runs, pictures, curve; render b120 only if its node set changed).
   - [ ] 3 Limits (time <= 5 s, memory <= 0.8 GB added, contract v3, tests) for the final defaults
   - [ ] 4 Real runs and pictures
+- Stage 5 restart (S16d, planner worker): the wave replaces the greedy order; stage-4 items 2-4 above are superseded.
+  - [x] 1 H1 + H6. `gigasplat/plan/tree_order.py`: `geo_field(grid, src, S)` (coverage cells 0.6 m, camera band
+    walk .. walk + cam_height + tiers_up x tier_dz_up + 1 m; a cell is free when none of its voxels is occupied; 26
+    moves, Euclidean weights, no corner cutting, so gaps >= 7 voxels = 1.05 m pass; label-correcting Dijkstra),
+    `GeoField.at(P)`, `check_order(tree, grid)` (a)-(e), `spearman`, `los_free`, `OrderError`. CLI
+    `growth_tree_s16.py order --out DIR` -> `DIR/order_check.json`. Real grid: field 0.37 s cells + 0.23 s Dijkstra,
+    202 x 187 x 27 band, 197,513 free cells, 196,612 reached, max 200.8 m; peak committed 0.78 GB (with the grid).
+    - Decision (c): "within max_dist" cannot hold for any wave on open ground (two nodes 16 m apart on one line of
+      sight are 4 rings apart). Geometry guarantees |ring diff| <= 1 only for nodes closer than one ring width, so (c)
+      checks visible pairs closer than `ring_m`; the planner enforces it at placement.
+    - NEGATIVE CONTROL on real data, old `work/tree_s16_b120` (S16c greedy, 53 nodes, 120 views; rings from the field,
+      `ring_m` 4; log `work/tree/s16e_order_old.log`): FAILS. (a) 22 nodes with split views; (b) 73 views come after a
+      higher ring started, 12 of 14 adjacent ring pairs overlap; (c) 0 of 9 visible close pairs > 1 ring apart, but the
+      worst order gap is 70: N17 (view 46) and N51 (view 116) stand 2.0 m apart and see each other (the maintainer's
+      "113 next to 27"); (d) 9 children nearer the trunk than their parents; (e) Spearman 0.643 < 0.9.
+  - [ ] 2 H2-H4 wave planner in `plan` (default), tests with negative controls
+  - [ ] 3 Real runs (tree_s16, tree_s16_b120, tree_s16_120_b120), check_order, pictures, render b120
 
 ## Cost notes
 - S16 stage 2 worker: most turns went to the synthetic-room stall. The reach fix the lead suggested did not change it (reach was already all 1,258 surface cells). The cause was the 26-neighbour normal on one-voxel floors. One diagnostic script printing uncovered cells by z bin and the normal per hit at the start would have found it in one turn. One turn was lost to a stray `cat > /dev/null` that blocked a background run on stdin.

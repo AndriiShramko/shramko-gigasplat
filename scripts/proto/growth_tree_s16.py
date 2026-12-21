@@ -317,6 +317,23 @@ def cmd_plan(args):
     return 0
 
 
+def cmd_order(args):
+    """S16d H6: check_order on <out>/tree.json; writes <out>/order_check.json; exit 1 when (a)-(d) fail."""
+    from gigasplat.plan.tree_order import check_order
+    out = Path(args.out) if args.out else default_out()
+    tree = json.loads((out / "tree.json").read_text(encoding="utf-8"))
+    gpath = args.grid or (tree.get("grid") or {}).get("path") or None
+    grid = load_plan_grid(gpath)
+    rep = check_order(tree, grid)
+    (out / "order_check.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    print(f"{out}: ok {rep['ok']}, spearman {rep['e']['spearman']} (ok {rep['spearman_ok']}); field {rep['field']}")
+    for k in "abcde":
+        print(f"  ({k}) {rep[k]}")
+    for p in rep["problems"]:
+        print("  PROBLEM", p)
+    return 0 if rep["ok"] else 1
+
+
 # ------------------------------------------------------------------------------------------------ P5: pictures
 LEVEL_COLOURS = [(220, 30, 30), (240, 140, 0), (30, 150, 40), (30, 110, 230), (150, 60, 200), (0, 170, 170),
                  (200, 60, 140), (120, 120, 0)]
@@ -601,8 +618,12 @@ def main(argv=None):
     p.add_argument("runs", nargs="+", help="label=plan_dir (tree.json with 'curve')")
     p.add_argument("--png", default=str(ROOT / "work" / "tree_s16" / "show" / "s16_curve.png"))
     p.add_argument("--budget", type=int, default=120)
+    p = sub.add_parser("order")
+    p.add_argument("--out")
+    p.add_argument("--grid")
     a = ap.parse_args(argv)
-    return {"up": cmd_up, "grid": cmd_grid, "plan": cmd_plan, "show": cmd_show, "curve": cmd_curve}[a.cmd](a)
+    return {"up": cmd_up, "grid": cmd_grid, "plan": cmd_plan, "show": cmd_show, "curve": cmd_curve,
+            "order": cmd_order}[a.cmd](a)
 
 
 if __name__ == "__main__":
