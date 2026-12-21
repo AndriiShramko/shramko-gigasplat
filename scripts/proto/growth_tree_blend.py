@@ -584,11 +584,14 @@ def build_tree(scene, tree, root, d, yaw):
     mode = mode if mode in nav.MODES else nav.DEFAULT_MODE
     scene["gs_colour"] = mode
     n_gen = len(gen)
+    gi = nav.gen_info({v["order"]: v for v in gen})  # C6: generations (S17c E4), or None for an older plan
     for v in gen:
         o = v["order"]
         nd = nodes.get(v["node"]) or {}
         tier = nav.view_tier(v, nd)
-        cols = nav.view_colours(o, n_gen, nd.get("level", nd.get("depth", 0)), tier)
+        g = gi["of"][o] if gi else None  # (gen, k, m, request)
+        # colour by generation, the same ramp spread over the generations (older plan: by order)
+        cols = nav.view_colours(g[0] if g else o, gi["n"] if gi else n_gen, nd.get("level", nd.get("depth", 0)), tier)
         rgb = cols[mode]
         tag = f"#{o:03d} {v['id']}"
         vc = bl.collection(tag, tc)
@@ -615,8 +618,8 @@ def build_tree(scene, tree, root, d, yaw):
         lp = lp + side * (hw + 0.9 * size) * c2w[:3, 0]
         objs.append(disc(f"{tag} номер фон", lp, 0.8 * size, yaw, cm, vc))
         ink = black if lum(rgb) > 0.55 else white
-        body = nav.label_text(o, tier)  # «57 ↑1»: a wider label is set smaller so it stays on its disc
-        t_size = size if not tier else size * min(1.0, 1.5 / nav.label_width(body))
+        body = nav.label_text(o, tier, *(g[:2] if g else ()))  # «57 ↑1», «2·3 ↑1»: wider labels set smaller
+        t_size = size if not (tier or g) else size * min(1.0, 1.5 / nav.label_width(body))
         num = text(f"{tag} номер", body, lp + np.array([0.0, 0.0, 0.01 * size]), yaw, t_size, ink, vc)
         objs.append(num)
         for ob in objs:
@@ -629,9 +632,10 @@ def build_tree(scene, tree, root, d, yaw):
                          label=np.asarray(lp).round(4).tolist(), r=round(0.8 * size, 4), colors=cols, tier=tier,
                          ring=v.get("ring", nd.get("ring")), level=nd.get("level", nd.get("depth", 0)), text=body,
                          d=round(d, 5), fwd=(-c2w[:3, 2]).round(5).tolist(), cam=objs[0].name, mat=cm.name,
-                         ink=num.name))
+                         ink=num.name, **(dict(gen=g[0], k=g[1], m=g[2], request=g[3]) if g else {})))
     scene["gs_nodes"] = json.dumps({k: dict(parent=nd.get("parent"), tier=int(nd.get("tier") or 0),
-                                            ring=nd.get("ring"), level=nd.get("level", nd.get("depth", 0)))
+                                            ring=nd.get("ring"), level=nd.get("level", nd.get("depth", 0)),
+                                            gen=nd.get("gen"))
                                     for k, nd in nodes.items()}, ensure_ascii=False)
 
     bc = bl.collection(BRANCH_C, tc)

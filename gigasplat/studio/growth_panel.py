@@ -42,7 +42,13 @@ def dir_ru(d: str) -> str:
 def caption(v: dict) -> str:
     known = "фото" if v["order"] == 1 else f"известно {round(100 * v['known'])} %"
     tier = f" · ярус {_nav().tier_mark(v['tier'])}" if v.get("tier") else ""
-    return f"#{v['order']} · узел {v['node']} · {dir_ru(v['dir'])} · {known}{tier}"
+    gk = f"{v['gen']}·{v['k']} · " if v.get("gen") is not None else ""  # C6: «gen·k» as on the label
+    return f"{gk}#{v['order']} · узел {v['node']} · {dir_ru(v['dir'])} · {known}{tier}"
+
+
+def gen_line(scene) -> str | None:
+    """«генерация G из N · кадр k из m · запрос R» for the slider's view; None for a plan without generations."""
+    return _nav().gen_line(views(scene), int(scene[STEP]))
 
 
 def _nav():
@@ -84,6 +90,9 @@ class GIGASPLAT_PT_growth(bpy.types.Panel):
         col = layout.column()
         col.scale_y = 2.2
         col.prop(scene, f'["{STEP}"]', text="Шаг генерации", slider=True)
+        gl = gen_line(scene)
+        if gl:
+            layout.label(text=gl)
         if CAM_SIZE in scene.keys():
             row = layout.row()
             row.scale_y = 1.5
@@ -313,16 +322,18 @@ def frame_camera(scene, v: dict, cam, look: bool) -> int:
 
 def navigate(action: str, look: bool = False) -> dict:
     """One key (``tree_nav.KEYS``): move «Шаг генерации» to the target camera, select it and frame it (``look``:
-    also look through it). Returns what happened, for the operator's report and for the bridge."""
+    also look through it). With generations (C6) Alt+→ / Alt+← select the first camera of the next / previous
+    generation and set the step to its last view, so the whole generation shows. Returns what happened, for the
+    operator's report and for the bridge."""
     scene = bpy.context.scene
     if not is_tree(scene):
         return {"error": "not a growth tree file"}
     vs = views(scene)
     step0 = int(scene[STEP])
-    step, note = _nav().target(vs, tree_nodes(scene), step0, action)
+    step, at, note = _nav().move(vs, tree_nodes(scene), step0, action)
     set_step(step)
-    v = vs[step]
-    cam = bpy.data.objects.get(v.get("cam") or f"#{step:03d} {v['id']} камера")
+    v = vs[at]
+    cam = bpy.data.objects.get(v.get("cam") or f"#{at:03d} {v['id']} камера")
     vl = bpy.context.view_layer
     for o in list(vl.objects.selected):
         o.select_set(False)
@@ -330,8 +341,8 @@ def navigate(action: str, look: bool = False) -> dict:
         cam.select_set(True)
         vl.objects.active = cam
     framed = frame_camera(scene, v, cam, look) if cam is not None else 0
-    return dict(action=action, look=look, from_step=step0, step=step, note=note, node=v["node"],
-                camera=cam.name if cam else None, framed=framed)
+    return dict(action=action, look=look, from_step=step0, step=step, at=at, gen=v.get("gen"), note=note,
+                node=v["node"], camera=cam.name if cam else None, framed=framed)
 
 
 def _nav_operator_class():
@@ -348,7 +359,8 @@ def _nav_operator_class():
         if r.get("error"):
             self.report({"WARNING"}, r["error"])
             return {"CANCELLED"}
-        msg = f"#{r['step']} · узел {r['node']}" + (f" · {r['note']}" if r["note"] else "")
+        msg = ((f"генерация {r['gen']} · " if r.get("gen") is not None else "") + f"#{r['at']} · узел {r['node']}"
+               + (f" · {r['note']}" if r["note"] else ""))
         self.report({"INFO"}, msg)
         return {"FINISHED"}
 

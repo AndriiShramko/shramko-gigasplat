@@ -39,10 +39,54 @@ def first_views(views: dict) -> dict:
     return first
 
 
-def target(views: dict, nodes: dict, step: int, action: str) -> tuple[int, str]:
-    """The step a key moves to, and a note when it cannot move («у ствола нет родителя»).
+def gen_info(views: dict) -> dict | None:
+    """C6 generations (growth-planner S17c E4): views grouped by ``gen`` (band, round), each with a global Atlas
+    ``request``. ``views``: {order: {"gen": g, "request": r, ...}}. Returns {"of": {order: (gen, k, m, request)},
+    "n": last generation, "first": {gen: its first order}, "last": {gen: its last order}}, k = the view's 1-based
+    place inside its generation by order, m = views in it. None when any view lacks ``gen`` (a plan before S17c):
+    then every view is its own generation, as before."""
+    if not views or any(views[o].get("gen") is None for o in views):
+        return None
+    by: dict = {}
+    for o in sorted(views):
+        by.setdefault(int(views[o]["gen"]), []).append(o)
+    of = {o: (g, k, len(os_), views[o].get("request")) for g, os_ in by.items() for k, o in enumerate(os_, 1)}
+    return {"of": of, "n": max(by), "first": {g: os_[0] for g, os_ in by.items()},
+            "last": {g: os_[-1] for g, os_ in by.items()}}
 
-    ``views``: {order: {"node": id}}, ``nodes``: {id: {"parent": id or None}}. next / prev: one generation; parent:
+
+def gen_line(views: dict, step: int, gi: dict | None = None) -> str | None:
+    """The panel line under the slider: «генерация 2 из 3 · кадр 1 из 4 · запрос 5»; None without generations."""
+    gi = gi if gi is not None else gen_info(views)
+    if gi is None or step not in gi["of"]:
+        return None
+    g, k, m, r = gi["of"][step]
+    return f"генерация {g} из {gi['n']} · кадр {k} из {m}" + (f" · запрос {r}" if r is not None else "")
+
+
+def move(views: dict, nodes: dict, step: int, action: str) -> tuple[int, int, str]:
+    """(step, camera, note): where «Шаг генерации» goes, which view's camera is selected / framed, and a note when
+    the key cannot move. With generations (``gen_info``) next / prev go to the next / previous generation: the
+    camera is its first view and the step its last, so the whole generation shows. Without them, and for every other
+    key, the camera is the step's view (``target``)."""
+    gi = gen_info(views)
+    if gi is None or action not in ("next", "prev") or not views:
+        s, note = target(views, nodes, step, action)
+        return s, s, note
+    orders = sorted(views)
+    step = min(max(int(step), orders[0]), orders[-1])
+    gens = sorted(gi["first"])
+    i = gens.index(gi["of"][step][0]) + (1 if action == "next" else -1)
+    if not 0 <= i < len(gens):
+        return step, step, "это последняя генерация" if action == "next" else "это первая генерация"
+    return gi["last"][gens[i]], gi["first"][gens[i]], ""
+
+
+def target(views: dict, nodes: dict, step: int, action: str) -> tuple[int, str]:
+    """The step a key moves to, and a note when it cannot move («у ствола нет родителя»). One view at a time for
+    next / prev: ``move`` does generations.
+
+    ``views``: {order: {"node": id}}, ``nodes``: {id: {"parent": id or None}}. next / prev: one view; parent:
     the parent node's first view; child: the first view of the node's earliest child (by its first view); trunk:
     the root node's first view; last: N."""
     if not views:
@@ -73,7 +117,7 @@ def target(views: dict, nodes: dict, step: int, action: str) -> tuple[int, str]:
 
 
 # ---------------------------------------------------------------------------------------------------- colours
-COLOUR_MODES = (("order", "порядок", "Температура: синий — первая генерация, красный — последняя"),
+COLOUR_MODES = (("order", "генерация", "Температура: синий — первая генерация, красный — последняя"),
                 ("level", "уровень ветки", "Свой цвет у ствола и у каждого уровня веток"),
                 ("tier", "ярус высоты", "Синие — ниже земли узла, зелёный — ярус 0, оранжевые и красные — выше"))
 MODES = tuple(m for m, _, _ in COLOUR_MODES)
@@ -113,9 +157,11 @@ def tier_mark(tier: int) -> str:
     return f"↑{t}" if t > 0 else f"↓{-t}" if t < 0 else "0"
 
 
-def label_text(order: int, tier: int) -> str:
-    """The number on a view's label: «57», or «57 ↑1» / «88 ↓1» when its tier is not 0."""
-    return f"{order} {tier_mark(tier)}" if int(tier or 0) else str(order)
+def label_text(order: int, tier: int, gen: int | None = None, k: int | None = None) -> str:
+    """The number on a view's label: «57», or «57 ↑1» / «88 ↓1» when its tier is not 0; with generations (C6)
+    «gen·k» instead of the order: «2·3», «2·3 ↑1»."""
+    base = f"{gen}·{k}" if gen is not None else str(order)
+    return f"{base} {tier_mark(tier)}" if int(tier or 0) else base
 
 
 # ---------------------------------------------------------------------------------------------- view words
@@ -139,8 +185,8 @@ def look_ru(d: str) -> str:
 
 
 def label_width(text: str) -> float:
-    """Approximate width of ``text`` in Blender's Bfont at size 1 (digits 0.5, space 0.25, arrows 0.65)."""
-    return sum(0.65 if ch in "↑↓" else 0.25 if ch == " " else 0.5 for ch in text)
+    """Approximate width of ``text`` in Blender's Bfont at size 1 (digits 0.5, space and «·» 0.25, arrows 0.65)."""
+    return sum(0.65 if ch in "↑↓" else 0.25 if ch in " ·" else 0.5 for ch in text)
 
 
 def view_fov(view: dict, node: dict | None) -> float:

@@ -645,6 +645,49 @@ def synth_v3_tiers(out, n_points=20_000, settings=None) -> pathlib.Path:
     return path
 
 
+GEN_FIXTURE = {"N0": (1, 1), "N1": (2, 2), "N2": (2, 3), "N3": (3, 4)}  # node -> (generation, Atlas request)
+
+
+def synth_v3_generations(out, n_points=300, keep=(5, 3), with_gen=True) -> pathlib.Path:
+    """C6 fixture: a small v3 tree with tiers (``synth_v3_tiers``: photo + 120°, trunk N0, branches N1 N2, N3 off N1,
+    the pruned dead end NX) cut to the first ``keep`` generated views per node (trunk, others; a child's
+    ``via_view`` stays), orders renumbered 1..n, then grouped by hand (``GEN_FIXTURE``) into 3 generations: N0 in
+    generation 1 (request 1), N1 and N2 in generation 2 (requests 2 and 3), N3 in generation 3 (request 4). View
+    ``gen`` / ``request``, node ``gen``, tree ``generations`` [{gen, band, round, requests}]. ``with_gen=False``:
+    the same tree without any of them (a plan before S17c, the fallback)."""
+    s = json.loads(json.dumps(DEFAULT_SETTINGS))
+    s.update(fov_schedule=[["photo", 1], [120, None]], max_nodes=6, max_depth=2)
+    path = synth_v3_tiers(out, n_points=n_points, settings=s)
+    tree = json.loads(path.read_text(encoding="utf-8"))
+    via = {nd.get("via_view") for nd in tree["nodes"]}
+    seen: dict = {}
+    views = []
+    for v in sorted(tree["views"], key=lambda v: (v["skipped"], v["order"] or 0)):
+        if not v["skipped"]:
+            seen[v["node"]] = seen.get(v["node"], 0) + 1
+            if seen[v["node"]] > keep[0 if v["node"] == "N0" else 1] and v["id"] not in via:
+                continue
+        views.append(v)
+    gen = [v for v in views if not v["skipped"]]
+    for i, v in enumerate(gen, 1):
+        v["order"] = i
+    tree["views"], tree["n_generated"] = views, len(gen)
+    if with_gen:
+        for v in views:
+            g, r = GEN_FIXTURE.get(v["node"], (3, None))
+            v["gen"] = g
+            if not v["skipped"]:
+                v["request"] = r
+        for nd in tree["nodes"]:
+            nd["gen"] = GEN_FIXTURE.get(nd["id"], (3, None))[0]
+        tree["generations"] = [
+            dict(gen=g, band=g - 1, round=1, requests=[[v["id"] for v in gen if v["request"] == r]
+                                                       for r in sorted({v["request"] for v in gen if v["gen"] == g})])
+            for g in (1, 2, 3)]
+    path.write_text(json.dumps(tree), encoding="utf-8")
+    return path
+
+
 def up_rotation(up) -> np.ndarray:
     """3x3 rotation taking ``up`` to +Z (Blender's up); up = -Z is a half turn about X."""
     u = np.asarray(up, float)
