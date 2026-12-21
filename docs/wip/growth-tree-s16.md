@@ -867,6 +867,28 @@ S17b no longer starves: 1,457 views grow over 23 bands to coverage 0.72. The pru
   - LEFT: rule changes (a)-(c) above, then re-run step 2. Also open: the b120 cut at a round boundary leaves 20 of
     120 views unused (cut inside the round by azimuth, as the wave's K1); the trunk itself keeps only the photo
     (a 120 deg view near a 60 deg photo is about 13 % known on the real scene: 1/3 of the width x 0.4 of the height).
+- Stage S17c (planner worker, 21.12.2026), E1-E6:
+  - [x] 1 E1, E2, E3, E5 in `mould_plan.py` (+ `tree_wave.prune_order(pairs=)`). Choices the decisions leave open:
+    - E1: the planner keeps Smith R per cell (`Rc`, pairs among a cell's first 8 observations, w1 w3 min(q), as
+      `pg.pair_R`); a covered cell pays when the view is a good partner (w >= 0.5) of an earlier observation, its R
+      is under 2 and it still has one of the 8 slots.
+    - E2: `PairBook` holds R per cell over the kept views (first 8 by order); a view's exclusive contribution = its
+      unique covered cells + the cells whose R would fall from >= 2 to under 2 without it; it goes when that sum is
+      under `prune_min_cells` (the H10 threshold stays, so E6's sweep {80, 40} still means something).
+    - E3: one Poisson pass over all layers' candidates sorted by geodesic distance, 3D distance, reject when closer
+      than min(r_i, r_j) to an accepted station or to a trunk-phase station (all tiers seed now).
+    - E5: whole generations (band, round) up to `max_views`, then the next generation's views by score (gain x
+      min(1, known / 0.5)) that pass the 0.25 gate against the kept earlier generations, until `max_views`.
+    - Tests (4 new in `tests/test_mould_s17.py`): e1 (a cell with one good pair, R under 2, still pays >= 0.8 of its
+      weight), e2 (three views at 30 deg pairwise, R 2.67, none pruned; contrast 3.5 deg prunes two), e3 (generated
+      stations and all candidate stations: no pair closer than min(r) in 3D; layers do meet within 2 r), e5 (budget
+      inside a 4+ view generation is hit exactly). NEG OK against ae86639 (mould_plan.py, tree_wave.py swapped): e1,
+      e2, e5 fail; e3 failed only once it checks the candidates (39 pairs 1.6 m apart, tiers 0 / 1: the hall's
+      generated stations had no stack). 16 pass (26.3 s); `test_tree_wave_s16f.py` passes.
+  - [ ] 2 E4 generations, requests, contract fields; R2 / R3 on generations; tests
+  - [ ] 3 real runs work/tree_s17 and work/tree_s17_b120 with R-tables and measures
+  - [ ] 4 E6 sweep, default, re-runs
+  - [ ] 5 pictures s17c_top / side / vps
 
 ## Cost notes
 - S17b planner worker: most turns went to step 1 (reading the 520-line planner, the H10 port and two contrast fixes

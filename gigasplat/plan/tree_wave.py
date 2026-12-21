@@ -40,8 +40,10 @@ def cached_field(grid, src, S):
     return _FIELDS[key]
 
 
-def prune_order(hits, covs, nhit, min_cells, min_overlap, fixed=None, node_of=None, seers=None):
-    """H10 on the generated views in their order (index 0 = first generated).
+def prune_order(hits, covs, nhit, min_cells, min_overlap, fixed=None, node_of=None, seers=None, pairs=None):
+    """H10 on the generated views in their order (index 0 = first generated). ``pairs`` (S17c E2, the mould): an
+    object with ``loss(v, kept)`` = the cells whose pair score would fall under R* without view v, added to v's unique
+    cells, and ``drop(v, kept)`` called after v goes.
 
     ``hits[i]`` = (cells, ray counts) view i hit; ``covs[i]`` = the cells it covers; ``nhit[i]`` = its rays that hit;
     ``fixed`` = views never dropped (the photo); ``node_of[i]`` = its node; ``seers[n]`` = the views of earlier rings
@@ -83,8 +85,11 @@ def prune_order(hits, covs, nhit, min_cells, min_overlap, fixed=None, node_of=No
         if v in fixed:
             continue
         cells = by_view_c[v]
-        if int((ncov[cells] == 1).sum()) >= min_cells:
+        uniq = int((ncov[cells] == 1).sum())
+        if uniq >= min_cells:
             continue
+        if pairs is not None and uniq + pairs.loss(v, kept) >= min_cells:
+            continue                                               # E2: its exclusive pairs count as well
         if any(nkept.get(k, 0) > 0 and seer_cnt.get(k, 0) <= 1 for k in seer_of.get(v, [])):
             continue                                               # (iii) the last kept view that sees a node
         sg = seg_of[v]
@@ -108,6 +113,8 @@ def prune_order(hits, covs, nhit, min_cells, min_overlap, fixed=None, node_of=No
             if ((b >= min_overlap - 1e-12) & (a < min_overlap - 1e-12)).any():
                 continue                                           # (ii) a later view loses the overlap it had
         kept[v] = False
+        if pairs is not None:
+            pairs.drop(v, kept)
         ov -= loss
         ncov[cells] -= 1
         nkept[int(node_of[v])] -= 1

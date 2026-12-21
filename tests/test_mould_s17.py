@@ -211,3 +211,85 @@ def test_d5_pruned_views_are_marked(hall, mould):
     off = tp.plan(hall, dict(MS, prune=False), PHOTO)
     assert not any(v["skip_reason"] == "pruned" for v in off["views"])
     assert len([v for v in off["views"] if v["order"]]) > len(orders)
+
+
+# ---------------------------------------------------------------- S17c E1-E5 (each fails on the S17b code, ae86639)
+def _first_u(A, k):
+    m = A["v"][k] & (A["c"][k] >= 0)
+    cu, f = np.unique(A["c"][k][m], return_index=True)
+    return cu, A["u"][k][m][f]
+
+
+def test_e1_a_cell_with_R_1_still_pays(hall):
+    S = tp.normalize_settings(dict(MS, growth="mould"))
+    P = mp.MouldPlanner(hall, S)
+    R = tp.cam_rot(180.0, 0.0)                                  # three views of the wall x = 0 from x = 10
+    A = P.cast_rays([np.array([10.0, y, 1.6]) for y in (4.0, 12.0, 8.0)], [R] * 3, [90.0] * 3, tp.RAYS_W, tp.RAYS_H)
+    P.observe(A, 0)
+    P.observe(A, 1)
+    ca, ua = _first_u(A, 0)
+    cb, ub = _first_u(A, 1)
+    both, ia, ib = np.intersect1d(ca, cb, return_indices=True)
+    w = pg.smith_w(np.arccos(np.clip((ua[ia] * ub[ib]).sum(1), -1, 1)))
+    one_pair = both[w >= mp.GOOD_PAIR]                          # a good first partner: R about 0.5-1, under 2
+    assert len(one_pair) > 50
+    C = {k: A[k][2:3].copy() for k in A}
+    C["c"] = np.where(np.isin(C["c"], one_pair), C["c"], -1)
+    full = float(((C["v"] & (C["c"] >= 0)) * C["q"] * C["a"]).sum())
+    assert full > S["min_new_cells"]
+    assert float(P.gains(C, [0])[0]) >= 0.8 * full               # the third view still pays on those cells
+
+
+def _cone_view(k, nd, th_deg, cells):
+    th, a = math.radians(th_deg), math.radians(120.0 * k)
+    u = np.array([math.sin(th) * math.cos(a), math.sin(th) * math.sin(a), math.cos(th)])
+    return {"hu": cells, "hcnt": np.full(len(cells), 5), "cu": cells, "nhit": 5 * len(cells), "photo": k == 0,
+            "node": nd, "cu_u": np.tile(u, (len(cells), 1)).astype(np.float32),
+            "cu_q": np.ones(len(cells), np.float32)}
+
+
+def test_e2_a_view_whose_removal_drops_a_cell_under_R2_is_kept(hall):
+    S = tp.normalize_settings(dict(MS, growth="mould", prune_min_cells=10))
+    cells = np.arange(100, 200)
+    kept = {}
+    for th in (17.4, 2.0):                    # pairwise 30 deg (R 2.67, one pair 0.89) / 3.5 deg (no good pair)
+        P = mp.MouldPlanner(hall, S)
+        P.nodes = [{"id": f"N{k}", "views": []} for k in range(3)]
+        gen = [_cone_view(k, P.nodes[k], th, cells) for k in range(3)]
+        kept[th] = P.prune_mould(gen).tolist()
+    assert kept[17.4] == [True, True, True], kept
+    assert kept[2.0] == [True, False, False], kept               # contrast: no pair to lose, H10 prunes as before
+
+
+def test_e3_no_two_stations_closer_than_r_in_3d_across_layers(hall, mould):
+    S = mould["settings"]
+    nodes = [n for n in mould["nodes"] if n["generated"] and n["ring"] > 0]
+    P = np.array([n["position"] for n in nodes])
+    hag = P[:, 2] - hall.walk_at(P)
+    r = pg.spacing(pg.station_depth(hall, P, hag, S["cam_height"], S["max_dist"]), [n["fov_h_deg"] for n in nodes])
+    tier = np.array([n["tier"] for n in nodes])
+    assert len(set(tier.tolist())) >= 2
+    d = np.linalg.norm(P[:, None] - P[None], axis=2)
+    I, J = np.nonzero(np.triu(d < np.minimum(r[:, None], r[None]) - 1e-6, 1))
+    assert not len(I), [(nodes[i]["id"], nodes[j]["id"], int(tier[i]), int(tier[j]), round(float(d[i, j]), 2))
+                        for i, j in zip(I[:6], J[:6])]
+    pl = mp.MouldPlanner(hall, tp.normalize_settings(dict(MS, growth="mould"))).run(PHOTO)   # the candidate stations
+    C = pl.C
+    rc = mp.POISSON_R * C["b"]                                    # tier densities 1 (defaults)
+    dc = np.linalg.norm(C["pos"][:, None] - C["pos"][None], axis=2)
+    I, J = np.nonzero(np.triu(dc < np.minimum(rc[:, None], rc[None]) - 1e-6, 1))
+    assert not len(I), [(int(C["tier"][i]), int(C["tier"][j]), round(float(dc[i, j]), 2)) for i, j in zip(I[:6], J[:6])]
+    near = np.triu(dc < 2 * np.minimum(rc[:, None], rc[None]), 1) & (C["tier"][:, None] != C["tier"][None])
+    assert near.any()                                             # layers do meet within 2 r
+
+
+def test_e5_the_budget_is_hit_exactly(hall, mould):
+    gen = sorted((v for v in mould["views"] if v["order"]), key=lambda v: v["order"])
+    unit = [(v["ring"], v["round"] or 0) for v in gen] + [None]
+    starts = [j for j in range(1, len(gen)) if unit[j] != unit[j - 1]]
+    big = [j for j in starts if j + 3 < len(gen) and unit[j + 3] == unit[j]]     # a generation of >= 4 views
+    assert big
+    mv = big[0] + 2
+    t = tp.plan(hall, dict(MS, max_views=mv), PHOTO)
+    assert t["order_check"]["ok"], t["order_check"]["problems"]
+    assert t["n_generated"] == mv, (t["n_generated"], mv, t["wave"]["budget_cut"])

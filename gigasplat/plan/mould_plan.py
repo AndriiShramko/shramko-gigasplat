@@ -34,6 +34,16 @@ spreading AND photogrammetry.
   ``max_views`` then counts kept views and cuts at band / round boundaries (inside the first unit only if none fits);
   cut views keep reason "budget".
 
+S17c (the brief's "Decisions S17c"):
+- E1 a covered cell keeps paying pair gain for a good partner while its Smith R (pairs among its first ``PAIR_K``
+  observations, w1 w3 min(q)) is under ``R_STAR`` = 2, not only for its first partner.
+- E2 pruning counts a view's exclusive pairs: its unique covered cells plus the cells whose R would fall from >= 2 to
+  under 2 without it (``PairBook``); it goes only when that sum is under ``prune_min_cells``.
+- E3 one 3D Poisson sample over all layers (sorted by geodesic distance, seeded with the trunk-phase stations), so no
+  two candidate stations stand closer than min(r_i, r_j) in 3D, across layers too.
+- E5 the budget keeps whole generations (band, round) and fills the next one with its best-scoring views (gain x
+  min(1, known / 0.5)) that pass the gate against the kept earlier generations, up to ``max_views`` exactly.
+
 Scoring and pair rules come from ``photogrammetry`` (copied in form from view-planning-v2b, commit b59bd65); the
 geodesic field, ``check_order``, validity and the tree contract v3 from the S16 code (``tree_order``, ``tree_plan``),
 pruning from ``tree_wave``."""
@@ -64,7 +74,54 @@ NN_MIN = 0.5                # S2 / R7: two stations that see each other are neve
 POISSON_R = 1.0             # S2: the candidate Poisson-disk radius in units of r / layer density
 SKY_HITS = 0.05
 OBS_K = pg.PAIR_K
+R_STAR = pg.R_STAR          # E1 / E2: Smith 2018 target
 MOULD_DEFAULTS = tp.MOULD_DEFAULTS
+
+
+class PairBook:
+    """E2: Smith R per cell over the kept views (the first ``PAIR_K`` by order, as ``pg.pair_R``), and how many cells a
+    view's removal would drop from R >= R_STAR to under it. ``covs[v]`` the cells view v covers, ``us[v]`` / ``qs[v]``
+    the unit direction cell -> camera and the incidence weight per cell."""
+
+    def __init__(self, covs, us, qs):
+        n = len(covs)
+        v = np.concatenate([np.full(len(c), i, np.int64) for i, c in enumerate(covs)]) if n else np.zeros(0, np.int64)
+        c = np.concatenate([np.asarray(x, np.int64) for x in covs]) if n else np.zeros(0, np.int64)
+        o = np.lexsort((v, c))
+        self.v, c = v[o], c[o]
+        self.u = np.concatenate([np.asarray(x, np.float64).reshape(-1, 3) for x in us])[o] if n else np.zeros((0, 3))
+        self.q = np.concatenate([np.asarray(x, np.float64) for x in qs])[o] if n else np.zeros(0)
+        start = np.r_[True, c[1:] != c[:-1]] if len(c) else np.zeros(0, bool)
+        self.seg = np.cumsum(start) - 1
+        self.s0 = np.flatnonzero(start)
+        self.s1 = np.r_[self.s0[1:], len(c)].astype(np.int64)
+        ov = np.argsort(self.v, kind="stable")
+        cut = np.searchsorted(self.v[ov], np.arange(n + 1))
+        self.segs_of = [np.unique(self.seg[ov[cut[i]:cut[i + 1]]]) for i in range(n)]
+        self.R = self.r_of(np.arange(len(self.s0)), np.ones(n, bool), -1)
+
+    def r_of(self, segs, kept, without):
+        if not len(segs):
+            return np.zeros(0)
+        lo, hi = self.s0[segs], self.s1[segs]
+        cnt = hi - lo
+        idx = np.repeat(lo - (np.cumsum(cnt) - cnt), cnt) + np.arange(int(cnt.sum()))
+        grp = np.repeat(np.arange(len(segs)), cnt)
+        m = kept[self.v[idx]] & (self.v[idx] != without)
+        idx, grp = idx[m], grp[m]
+        out = np.zeros(len(segs))
+        g, R = pg.pair_R(grp, self.v[idx], self.u[idx], self.q[idx])
+        out[g] = R
+        return out
+
+    def loss(self, v, kept):
+        s = self.segs_of[v]
+        s = s[self.R[s] >= R_STAR - 1e-9]
+        return int((self.r_of(s, kept, v) < R_STAR - 1e-9).sum()) if len(s) else 0
+
+    def drop(self, v, kept):
+        s = self.segs_of[v]
+        self.R[s] = self.r_of(s, kept, -1)
 
 
 def admit(kf, gain, need):
@@ -104,7 +161,7 @@ class MouldPlanner(tp._Planner):
         super().__init__(grid, S)
         nc = len(grid.surf)
         self.known_prev = np.zeros(nc, bool)
-        self.paired = np.zeros(nc, bool)
+        self.Rc = np.zeros(nc, np.float64)          # E1: Smith R per cell over its first OBS_K observations
         self.slot = np.full(nc, -1, np.int64)
         self.obsU = np.zeros((4096, OBS_K, 3), np.float32)
         self.obsQ = np.zeros((4096, OBS_K), np.float32)
@@ -190,17 +247,22 @@ class MouldPlanner(tp._Planner):
         b = pg.spacing(D, fov)
         r = POISSON_R * b / dens
         keep = np.zeros(len(P), bool)
-        seed = [(n["pos"], n["b"]) for n in self.nodes if n.get("b") is not None and n["tier"] == 0]
-        for t in np.unique(T):
-            acc_p, acc_r = ([p for p, _ in seed], [x for _, x in seed]) if t == 0 else ([], [])
-            for i in np.flatnonzero(T == t)[np.argsort(geo[T == t], kind="stable")]:
-                if acc_p:
-                    d = np.linalg.norm(np.asarray(acc_p) - P[i], axis=1)
-                    if (d < np.minimum(r[i], np.asarray(acc_r))).any():
-                        continue
-                acc_p.append(P[i])
-                acc_r.append(r[i])
-                keep[i] = True
+        seed = [(n["pos"], n["b"]) for n in self.nodes if n.get("b") is not None]
+        # E3: one Poisson sample over all layers in 3D, outward by geodesic distance, seeded with the trunk phase
+        acc_p = np.zeros((len(P) + len(seed), 3))
+        acc_r = np.zeros(len(P) + len(seed))
+        na = len(seed)
+        if na:
+            acc_p[:na] = [p for p, _ in seed]
+            acc_r[:na] = [x for _, x in seed]
+        for i in np.argsort(geo, kind="stable"):
+            if na:
+                d = np.linalg.norm(acc_p[:na] - P[i], axis=1)
+                if (d < np.minimum(r[i], acc_r[:na])).any():
+                    continue
+            acc_p[na], acc_r[na] = P[i], r[i]
+            na += 1
+            keep[i] = True
         self.band_w = bw
         self.cinfo = {"lattice_m": round(bs * g.vox, 3), "points": int(len(ok)), "valid": int(len(P)),
                       "stations": int(keep.sum()), "per_tier": {int(t): int((keep & (T == t)).sum()) for t in np.unique(T)},
@@ -248,14 +310,14 @@ class MouldPlanner(tp._Planner):
         cov = self.covered[cc]
         new = m & ~cov
         pair = np.zeros_like(m)
-        pm = m & cov & ~self.paired[cc]
+        pm = m & cov & (self.Rc[cc] < R_STAR - 1e-9)      # E1: pays until the cell's R reaches 2
         if pm.any():
             s = self.slot[cc[pm]]
             u = A["u"][idx][pm]
             cosv = np.einsum("kjd,kd->kj", self.obsU[s], u)
             w = pg.smith_w(np.arccos(np.clip(cosv, -1, 1)))
             have = np.arange(OBS_K)[None] < self.nobs[s][:, None]
-            pair[pm] = ((w >= GOOD_PAIR) & have & (self.obsQ[s] > 0)).any(1)
+            pair[pm] = ((w >= GOOD_PAIR) & have & (self.obsQ[s] > 0)).any(1) & (self.nobs[s] < OBS_K)
         return (((new | pair) * A["q"][idx]) * A["a"][idx]).sum(1)
 
     def known_frac(self, A, idx):
@@ -287,8 +349,9 @@ class MouldPlanner(tp._Planner):
         cosv = np.einsum("kjd,kd->kj", self.obsU[s], u)
         w = pg.smith_w(np.arccos(np.clip(cosv, -1, 1)))
         have = np.arange(OBS_K)[None] < self.nobs[s][:, None]
-        self.paired[cu[((w >= GOOD_PAIR) & have & (self.obsQ[s] > 0)).any(1) & (q > 0)]] = True
         room = self.nobs[s] < OBS_K
+        inc = (w * np.minimum(self.obsQ[s], q[:, None]) * have).sum(1)     # E1: as pg.pair_R, first OBS_K only
+        self.Rc[cu[room]] += inc[room]
         self.obsU[s[room], self.nobs[s[room]]] = u[room]
         self.obsQ[s[room], self.nobs[s[room]]] = q[room]
         self.nobs[s[room]] += 1
@@ -296,19 +359,20 @@ class MouldPlanner(tp._Planner):
         self.covered[fresh] = True
         self.n_cov += int(self.g.reach[fresh].sum())
         hu, hcnt = np.unique(c[c >= 0], return_counts=True)
-        return cu, hu, hcnt
+        return cu, hu, hcnt, u, q
 
     def emit(self, st, yaw, pitch, fov, A, i, gain, kf, hits, grown, photo=False):
         """A generated view (numbered later for bands, now for the trunk phase)."""
         self.n_gen += 1
-        cu, hu, hcnt = self.observe(A, i)
+        cu, hu, hcnt, cuu, cuq = self.observe(A, i)
         R = tp.cam_rot(yaw, pitch)
         o = st["pos"] + (0.0 if photo else tp.OFFSET) * (-R[:, 2])
         e = {"i": len(st["views"]), "dir": "F" if photo else f"Y{int(round(yaw)) % 360}P{int(round(pitch))}",
              "yaw": yaw, "pitch": pitch, "fov": float(fov), "R": R, "o": o, "photo": photo, "ring": False,
              "node": st, "order": None, "reason": None, "overlap_frac": float(kf), "empty": float(1.0 - hits),
              "new_frac": 0.0, "new_cells": int(round(gain)), "covers": 0.0, "res": f"{tp.RAYS_W}x{tp.RAYS_H}",
-             "grown": self.n_gen, "cu": cu, "hu": hu, "hcnt": hcnt, "nhit": int(hcnt.sum()), "round": 0}
+             "grown": self.n_gen, "cu": cu, "hu": hu, "hcnt": hcnt, "nhit": int(hcnt.sum()), "round": 0,
+             "cu_u": cuu.astype(np.float32), "cu_q": cuq.astype(np.float32)}
         st["views"].append(e)
         self.curve.append([self.n_gen, round(self.coverage(), 4)])
         return e
@@ -635,11 +699,14 @@ class MouldPlanner(tp._Planner):
         if not S["prune"] or not gen:
             return np.ones(len(gen), bool)
         nix = {id(nd): k for k, nd in enumerate(self.nodes)}
+        book = PairBook([e["cu"] for e in gen], [e["cu_u"] for e in gen], [e["cu_q"] for e in gen])   # E2
+        r2_before = int((book.R >= R_STAR - 1e-9).sum())
         kept, ov0, ov1 = prune_order([(e["hu"], e["hcnt"]) for e in gen], [e["cu"] for e in gen],
                                      [e["nhit"] for e in gen], mc, GATE,
                                      fixed=[j for j, e in enumerate(gen) if e["photo"]],
-                                     node_of=[nix[id(e["node"])] for e in gen])
-        self.prune_info.update(views_pruned=int((~kept).sum()),
+                                     node_of=[nix[id(e["node"])] for e in gen], pairs=book)
+        self.prune_info.update(cells_R2_before=r2_before, cells_R2_after=int((book.R >= R_STAR - 1e-9).sum()),
+                               views_pruned=int((~kept).sum()),
                                known_below_gate_after=int((ov1[kept][1:] < GATE - 1e-9).sum()))
         return kept
 
@@ -653,20 +720,35 @@ class MouldPlanner(tp._Planner):
         kgen = [e for j, e in enumerate(gen) if kept[j]]
         cut = None
         if S["max_views"] > 0 and len(kgen) > S["max_views"]:
+            mv = S["max_views"]
             unit = [(e["node"]["ring"], e.get("round") or 0) for e in kgen]
             n_keep = 0
-            for j in range(1, len(kgen) + 1):            # the last band / round boundary within the budget
-                if j <= S["max_views"] and (j == len(kgen) or unit[j] != unit[j - 1]):
+            for j in range(1, len(kgen) + 1):            # the last whole generation (band, round) within the budget
+                if j <= mv and (j == len(kgen) or unit[j] != unit[j - 1]):
                     n_keep = j
-            if n_keep == 0:
-                n_keep = S["max_views"]
-                cut = f"inside band {unit[0][0]} round {unit[0][1]} at {S['max_views']} views"
-            else:
-                cut = f"after band {unit[n_keep - 1][0]} round {unit[n_keep - 1][1]} ({n_keep} views <= " \
-                      f"{S['max_views']})"
-            for e in kgen[n_keep:]:
-                e["budget_from"], e["order"], e["reason"] = e["order"], None, "budget"
-            kgen = kgen[:n_keep]
+            # E5: fill the next generation with its best-scoring views that pass the gate against the kept ones
+            part = [j for j in range(n_keep, len(kgen)) if unit[j] == unit[n_keep]]
+            known = np.zeros(len(self.covered), bool)
+            for e in kgen[:n_keep]:
+                known[e["hu"]] = True
+            sky = SKY_HITS * tp.RAYS_W * tp.RAYS_H
+            take = []
+            for j in sorted(part, key=lambda j: (not kgen[j]["photo"], -float(score(kgen[j]["new_cells"],
+                                                                                     kgen[j]["overlap_frac"])), j)):
+                if n_keep + len(take) >= mv:
+                    break
+                e = kgen[j]
+                kf = 1.0 if e["nhit"] < sky else float(e["hcnt"][known[e["hu"]]].sum()) / max(1, e["nhit"])
+                if e["photo"] or kf >= GATE - 1e-9:
+                    take.append(j)
+            take = set(take)
+            cut = f"after {n_keep} views (whole generations) + {len(take)} of {len(part)} views of band " \
+                  f"{unit[n_keep][0]} round {unit[n_keep][1]} (best score, gate passed) = {n_keep + len(take)} <= {mv}"
+            stay = [e for j, e in enumerate(kgen) if j < n_keep or j in take]
+            for j, e in enumerate(kgen):
+                if not (j < n_keep or j in take):
+                    e["budget_from"], e["order"], e["reason"] = e["order"], None, "budget"
+            kgen = stay
             self.stop = f"view budget {S['max_views']} (kept views): cut {cut}; plan stop: {self.stop}"
         self.budget_cut = cut
         for o, e in enumerate(kgen, 1):
