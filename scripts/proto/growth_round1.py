@@ -1022,11 +1022,190 @@ def stage_blend():
     print(f"blend: {r.get('blend')} ({r.get('points')} points, {r.get('cameras')} cameras, {r.get('seconds')} s)")
 
 
+
+# ---------------------------------------------------------------------------------------------------------------
+# S13d: every round's result in the Studio window
+STUDIO_WORK = BASE / "studio"  # the one Studio window this lane keeps open (bridge pointer in STUDIO_WORK/bridge)
+ROUND_RGB = {1: (40, 120, 235), 2: (245, 150, 20), 3: (40, 170, 80), 4: (150, 60, 200)}
+DROP_RGB = np.array([230, 40, 40], float)
+MAX_POINTS = 2_000_000
+
+
+def round_dir(n):
+    return BASE / f"round{n}" / "real"
+
+
+def facing_tris(X, right, up, r):
+    """One triangle per point, facing its source camera (corners at 90, 210, 330 degrees, circumradius r)."""
+    ang = np.radians([90.0, 210.0, 330.0])
+    offs = np.cos(ang)[None, :, None] * right[:, None, :] + np.sin(ang)[None, :, None] * up[:, None, :]
+    return (X[:, None, :] + r[:, None, None] * offs).astype(np.float32)
+
+
+def view_points(src, rec, c2w, kept, stride=3):
+    """Returned depth (finite, confidence >= CONF_MIN) as camera-facing triangles in the image colours."""
+    O, d, rng, valid, (shp, _) = view_rays(src, rec, c2w, stride=stride)
+    im = np.asarray(Image.open(src / rec["image"]).convert("RGB"))
+    vv, uu = np.mgrid[stride // 2:im.shape[0]:stride, stride // 2:im.shape[1]:stride]
+    rgb = im[vv, uu].reshape(-1, 3)[valid].astype(float)
+    if not kept:
+        rgb = 0.45 * rgb + 0.55 * DROP_RGB
+    X = O[valid] + d[valid] * rng[valid, None]
+    r = np.clip(0.8 * rng[valid] * stride / float(rec["camera"]["intrinsics"]["fx"]), 0.03, 2.0)
+    n = len(X)
+    return facing_tris(X, np.broadcast_to(c2w[:3, 0], (n, 3)), np.broadcast_to(c2w[:3, 1], (n, 3)), r), \
+        rgb.round().astype(np.uint8)
+
+
+def verdicts(n):
+    fa = round_dir(n) / "free_agreement.json"
+    if not fa.exists():
+        raise SystemExit(f"round {n}: no free_agreement.json in {round_dir(n)}; run the agreement check first")
+    return {s["name"]: s["verdict"] == "agrees" for s in json.loads(fa.read_text(encoding="utf-8"))["real"]}
+
+
+def stage_result_blend(upto, open_window=True):
+    """Write work/growth/round<upto>/round<upto>_result.blend (walk, rounds 1..upto kept and dropped) headless, then
+    open it in the Studio window in place of the one before."""
+    from gigasplat.blender.run import run_script
+
+    memguard.require_free("round result points")
+    G, z = load_world()
+    P, C, F, N = known_points()
+    Rs = {int(fn.stem): np.load(fn)["c2w"][:3, :3] for fn in (CASE / "frames_np").glob("*.npz")}
+    right = np.stack([Rs[int(k)][:, 0] for k in N])
+    up = np.stack([Rs[int(k)][:, 1] for k in N])
+    tmp = BASE / f"round{upto}" / "blend_points"
+    tmp.mkdir(parents=True, exist_ok=True)
+    np.savez(tmp / "walk.npz", tri=facing_tris(P, right, up, np.clip(0.8 * F, 0.03, 2.0)), rgb=C.astype(np.uint8))
+    del right, up
+    total = len(P)
+    rounds, cam_P = [], [z["trunk_P"]]
+    for n in range(1, upto + 1):
+        src = round_dir(n)
+        keep = verdicts(n)
+        meta = json.loads((src / "frames.json").read_text(encoding="utf-8"))
+        views = []
+        for rec in meta["frames"]:
+            c2w = returned_c2w(rec)
+            k = keep[rec["name"]]
+            tri, rgb = view_points(src, rec, c2w, k)
+            fn = tmp / f"{rec['name']}.npz"
+            np.savez(fn, tri=tri, rgb=rgb)
+            total += len(rgb)
+            views.append(dict(name=rec["name"], c2w=c2w.tolist(), kept=k, points=str(fn.resolve()),
+                              marker_rgb=list(ROUND_RGB.get(n, (90, 90, 90)) if k else (220, 30, 30))))
+            cam_P.append(c2w[None, :3, 3])
+        rounds.append(dict(n=n, views=views))
+    if total > MAX_POINTS:
+        raise SystemExit(f"{total} points > {MAX_POINTS}")
+    cp = np.concatenate(cam_P)
+    lo, hi = cp.min(0), cp.max(0)
+    view = dict(centre=((lo + hi) / 2).tolist(), distance=float(max(hi[:2] - lo[:2]) / 2 * 2.6 + 25),
+                euler=[0.85, 0.0, 0.35])
+    trunk = [dict(name=f"{int(n):03d}", c2w=np.vstack([np.hstack([R, P_[:, None]]), [0, 0, 0, 1]]).tolist())
+             for n, P_, R in zip(z["trunk_n"], z["trunk_P"], z["trunk_R"])]
+    blend = (BASE / f"round{upto}" / f"round{upto}_result.blend").resolve()
+    args = dict(walk=str((tmp / "walk.npz").resolve()), path=z["trunk_P"].tolist(), trunk=trunk, rounds=rounds,
+                lens_mm=float(fx_of(S["hfov"])) * 36.0 / gp.W_IMG, blend=str(blend), view=view)
+    (BASE / f"round{upto}" / "result_view.json").write_text(json.dumps(view), encoding="utf-8")
+    r = run_script(HERE / "round_result_blend.py", args, BASE / f"round{upto}" / "blender_logs", timeout_s=900,
+                   tag=f"round{upto}_result")
+    print(f"blend: {r.get('blend')} ({r.get('points')} points, {r.get('cameras')} cameras, {r.get('seconds')} s)")
+    if open_window:
+        studio_open(blend, view, SHOW / f"r{upto}_05_blender.png")
+    return blend
+
+
+def _alive(pid):
+    import subprocess
+
+    out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, text=True)
+    return "blender" in out.stdout.lower()
+
+
+def _bridge(work, *args, stdin=None, timeout=120):
+    import subprocess
+
+    return subprocess.run([sys.executable, "-m", "gigasplat", "blender", *args, "--work", str(work)], input=stdin,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                          cwd=str(ROOT))
+
+
+def close_window(work):
+    """Quit the Studio window whose bridge lives in ``work`` (only our own windows: their pointer is in our work)."""
+    import time
+
+    cur = pathlib.Path(work) / "bridge" / "current.json"
+    if not cur.exists():
+        return None
+    pid = json.loads(cur.read_text(encoding="utf-8"))["pid"]
+    if not _alive(pid):
+        return None
+    try:
+        _bridge(work, "exec", "-", stdin="import bpy\nbpy.ops.wm.quit_blender()\n", timeout=30)
+    except Exception:  # noqa: BLE001 - the window goes away while the call waits
+        pass
+    for _ in range(60):
+        if not _alive(pid):
+            print(f"closed the Studio window pid {pid} ({work})")
+            return pid
+        time.sleep(0.5)
+    raise SystemExit(f"Studio window pid {pid} did not close")
+
+
+VIEW_EXEC = """import mathutils
+space.shading.type = "SOLID"
+space.shading.color_type = "VERTEX"
+space.shading.light = "FLAT"
+space.clip_start, space.clip_end = 0.1, 5000.0
+space.overlay.show_floor = False
+rv3d.view_perspective = "PERSP"
+rv3d.view_location = {centre}
+rv3d.view_distance = {distance}
+rv3d.view_rotation = mathutils.Euler({euler}, "XYZ").to_quaternion()
+print(len(bpy.data.objects), "objects")
+"""
+
+
+def studio_open(blend, view, shot):
+    """Close our Studio windows, open ``blend`` in a new one (memory guard 3 GB), frame it, take a full-window shot."""
+    import re
+    import subprocess
+    import time
+
+    for w in (STUDIO_WORK, OUT / "studio"):
+        close_window(w)
+    memguard.require_free("Studio window")
+    r = subprocess.run([sys.executable, "-m", "gigasplat", "studio", "--blend", str(blend), "--work", str(STUDIO_WORK),
+                        "--mem-limit-gb", "3"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       cwd=str(ROOT), timeout=120)
+    m = re.search(r"pid (\d+)", r.stdout)
+    if not m:
+        raise SystemExit(f"Studio did not start: {r.stdout} {r.stderr}")
+    pid = int(m.group(1))
+    cur = STUDIO_WORK / "bridge" / "current.json"
+    for _ in range(240):
+        time.sleep(0.5)
+        if not _alive(pid):
+            raise SystemExit(f"Studio window pid {pid} exited; see {STUDIO_WORK / 'studio.log'}")
+        if cur.exists() and json.loads(cur.read_text(encoding="utf-8")).get("pid") == pid:
+            break
+    else:
+        raise SystemExit("the Studio bridge did not come up in 120 s")
+    res = _bridge(STUDIO_WORK, "exec", "-", stdin=VIEW_EXEC.format(**view))
+    time.sleep(1.0)
+    _bridge(STUDIO_WORK, "shot", str(pathlib.Path(shot).resolve()))
+    print(f"Studio window pid {pid}: {blend.name}; view set ({res.stdout.strip()[-60:]}); shot {shot}")
+    return pid
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["build", "mock", "rehearse", "blend", "send", "agree", "plan2", "selftest", "freecheck", "kcheck", "overlay"])
+    ap.add_argument("stage", choices=["build", "mock", "rehearse", "blend", "send", "agree", "plan2", "selftest", "freecheck", "kcheck", "overlay", "result-blend"])
     ap.add_argument("--src", default="real", help="folder under work/growth/round1 with the returned frames")
     ap.add_argument("--paid-send", action="store_true", help="send: actually POST (the one approved paid request)")
+    ap.add_argument("--upto", type=int, default=1, help="result-blend: rounds 1..upto")
+    ap.add_argument("--no-window", action="store_true", help="result-blend: write the .blend headless, open nothing")
     ap.add_argument("--drop", nargs="*", default=[], help="plan2: also drop these kept views (alternative forecast, no pictures)")
     a = ap.parse_args()
     if a.stage == "build":
@@ -1054,3 +1233,5 @@ if __name__ == "__main__":
         stage_kcheck()
     elif a.stage == "overlay":
         stage_overlay(SHOW)
+    elif a.stage == "result-blend":
+        stage_result_blend(a.upto, not a.no_window)

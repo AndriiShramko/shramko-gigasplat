@@ -1,0 +1,48 @@
+# S13d: round 1 results in Blender, round 2 ready to send. Brief from the lead, 2026-12-21
+
+Maintainer, verbatim: «Первое, какого хера ты не показываешь результаты в блендере? Второе, отправляй то, что ты там хотел
+отправлять, и снова показывай результат.»
+
+From now on, every round's result is shown in the Blender Studio window as well as in pictures.
+
+## Steps
+
+1. **Round 1 result in Blender, now, before anything else.** Write `work/growth/round1/round1_result.blend`:
+   - collection `Проход`: his walk points (decimated, real colours), his path and his 17 cameras, small;
+   - collection `Раунд 1 принят`: R1-1 and R1-2 as cameras in the round colour, plus their returned depth as points in the
+     real image colours;
+   - collection `Раунд 1 выброшен`: R1-3 and R1-4 the same way, visible but tinted red, with object names ending «выброшен».
+
+   Use at most 2M points in all. Close our old `round1_view.blend` Studio window. Open the new file in the Studio window
+   under memguard (3 GB). Viewport framed on the scene from above at an angle. Check with a full-window shot that the
+   points are visible. If free memory drops under 2 GB, also close the other lane's `web_light` window (old walk 1 view).
+   Commit.
+2. **Round 2 request.** Generalise the round script to round N (or add round 2):
+   - one `atlasGenerate`: the 4 planned round-2 targets, with all 19 accepted frames as context (his 17 + R1-1 + R1-2), the
+     World Labs rule; same prompt and fields; seed as before;
+   - quote it; the estimate must be at most 2000 credits, the cap;
+   - check it on the mock, save the body without the key.
+3. **One command does the whole paid run**, as `send --paid-send` did for round 1: send once with the journal and the cap,
+   download, free-space agreement check with the calibrated threshold, fuse the kept views, plan round 3 (not sent), draw
+   the pictures `r2_01_new_views.png`, `r2_02_top_real.png` and `r2_04_overlay.png`, then write `round2_result.blend`
+   (walk, round 1 kept and dropped, round 2 kept and dropped, same collection scheme) and open it in the Studio window in
+   place of the round-1 one. Rehearse the whole command on the mock with a dummy key, with the Blender step running
+   headless in the rehearsal.
+4. Do NOT send. Commit, push `growth-planner`, and reply in at most 10 lines:
+   - the exact command;
+   - the quote;
+   - which round-1 Blender window is open now;
+   - what the rehearsal proved.
+
+   The lead runs the command in the maintainer's chat.
+
+Memory rules: memguard on every run; numpy outside Blender; stop below 2 GB free; one heavy world per .blend.
+
+## Status
+
+- [x] 1 round 1 result open in Blender: `growth_round1.py result-blend --upto 1` wrote `work/growth/round1/round1_result.blend` headless (1,053,020 points as camera-facing triangles in the image colours: his walk 781,559, R1-1..R1-4 returned depth at stride 3; collections `Проход`, `Раунд 1 принят` with R1-1 and R1-2, `Раунд 1 выброшен` with R1-3 and R1-4 tinted red, names ending «выброшен»), closed our old `round1_view.blend` window (pid 3440) and opened the new file in the Studio window (pid 5020, memory guard 3 GB, peak committed 2.83 GB; bridge `work/growth/studio`), Solid view with the point colours, from above at an angle. Full-window shot `work/growth/show/r1_05_blender.png` shows the points. Free RAM after: 2.4-2.5 GB, so the other lane's `web_light` window stays open
+- [ ] 2 round 2 request built, mock check
+- [ ] 3 one-command paid run, rehearsed
+- [ ] 4 pushed, command handed to the lead
+
+Cost notes:
