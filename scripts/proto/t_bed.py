@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -41,7 +42,9 @@ CANDS.update({"kitchen2_l0": _KIT / "point_cloud.ply", "kitchen2_l1": _KIT / "po
 # raw-frame box kept of a scan (the LCC bounding box is 155 x 111 x 23 m of sparse surroundings; the splats' p0.5 ..
 # p99.5 box is x -7.1 .. 7.7, y -20.8 .. 11.5, z -0.5 .. 7.6): the scan plus >= 5 m margins
 CROP = {"kitchen2_l0": ((-15.0, -30.0, -4.0), (16.0, 20.0, 13.0)), "kitchen2_l1": ((-15.0, -30.0, -4.0), (16.0, 20.0, 13.0))}
-OUT = REPO / "work" / "t_bed"
+OUT = Path(os.environ.get("T_BED_WORK") or REPO / "work" / "t_bed")   # T_BED_WORK: another worktree's data
+GPU = None                 # the gpu_render module under --gpu (render() is then gpu_render.render)
+SH_PLY = False             # --sh ply: full SH from the PLY on the GPU (default SH0, as the numpy renderer)
 SHOW = OUT / "show"
 M_CUR = np.array([[1.0, 0, 0], [0, 0, 1.0], [0, -1.0, 0]])     # raw PLY -> S15 current: (x, y, z) -> (x, z, -y)
 MIN_OP = 0.05
@@ -123,11 +126,15 @@ def load_scene(tag, ply=None):
     cache = OUT / f"scene_{tag}.npz"
     if cache.exists() and cache.stat().st_mtime > ply.stat().st_mtime:
         z = np.load(cache)
-        return SimpleNamespace(pos=z["pos"], _s=z["smax"], f_dc=z["f_dc"], op=z["op"], cov6=z["cov6"],
-                               n_all=int(z["n_all"]))
-    s = load_ply_scene(ply, crop=CROP.get(tag))
-    OUT.mkdir(parents=True, exist_ok=True)
-    np.savez(cache, pos=s.pos, smax=s._s, f_dc=s.f_dc, op=s.op, cov6=s.cov6, n_all=s.n_all)
+        s = SimpleNamespace(pos=z["pos"], _s=z["smax"], f_dc=z["f_dc"], op=z["op"], cov6=z["cov6"],
+                            n_all=int(z["n_all"]))
+    else:
+        s = load_ply_scene(ply, crop=CROP.get(tag))
+        OUT.mkdir(parents=True, exist_ok=True)
+        np.savez(cache, pos=s.pos, smax=s._s, f_dc=s.f_dc, op=s.op, cov6=s.cov6, n_all=s.n_all)
+    if GPU is not None and SH_PLY:
+        s.sh = GPU.load_sh(ply, CROP.get(tag), MIN_OP)
+        assert s.sh is None or len(s.sh) == len(s.op), "SH rows do not line up with the cached scene"
     return s
 
 
@@ -690,9 +697,12 @@ def cmd_gt(a):
         np.savez_compressed(d / f"{v['id']}.npz", depth=dep.astype(np.float32), seen=seen)
         v.update(covered=round(float(np.isfinite(dep).mean()), 4), seen_share=round(float(seen.mean()), 4),
                  depth_med=round(float(np.nanmedian(dep)), 2) if np.isfinite(dep).any() else None,
-                 render_s=round(time.perf_counter() - t0, 1))
+                 render_s=round(time.perf_counter() - t0, 1), backend="numpy" if GPU is None else "gpu")
+        if GPU is not None:
+            v["gpu_temp_c"], v["gpu_sm_mhz"] = GPU.gpu_temp()
         jdump(views, vf)
-        print(v["id"], v["tier"], v["covered"], v["seen_share"], v["render_s"], flush=True)
+        print(v["id"], v["tier"], v["covered"], v["seen_share"], v["render_s"], v.get("gpu_temp_c", ""),
+              v.get("gpu_sm_mhz", ""), flush=True)
     sv = np.array([v["seen_share"] for v in views])
     print(json.dumps({"views": len(views), "tiers": {t: sum(v["tier"] == t for v in views) for t in ("eye", "up", "down")},
                       "seen_share_med": float(np.median(sv)), "views_with_seen_gt_5pct": int((sv > 0.05).sum()),
@@ -761,7 +771,14 @@ def main():
     p = sub.add_parser("sheet")
     p.add_argument("--tag", required=True)
     p.add_argument("--picks")
+    for p in sub.choices.values():
+        p.add_argument("--gpu", action="store_true", help="gsplat CUDA backend (scripts/proto/gpu_render.py, the "
+                       r"venv C:\dev\gigasplat-wt\.venv-gpu); numpy is the default")
+        p.add_argument("--sh", choices=["dc", "ply"], default="dc", help="GPU colour: SH0 as numpy, or full SH")
     a = ap.parse_args()
+    if a.gpu:
+        import gpu_render
+        globals().update(GPU=gpu_render, render=gpu_render.render, SH_PLY=a.sh == "ply")
     globals()["cmd_" + a.cmd](a)
 
 
