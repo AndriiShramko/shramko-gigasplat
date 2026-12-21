@@ -46,3 +46,43 @@ Memory rules: memguard on every run; numpy outside Blender; stop below 2 GB free
 - [x] 4 pushed, command handed to the lead (nothing sent; the real journal still holds only round 1's line)
 
 Cost notes: round 1 cost >= 560 by the unknown-price rule (World Labs reported no charge field). Round 2 quote >= 920 (23 slots x 40); with round 1 the journal counts 1480 of the 2000 cap. Round 3 with all accepted frames as context would be about 23-27 slots, >= 920-1080 credits, so it does not fit under the same 2000 cap (1480 + 920 > 2000): the next round needs a new cap from the maintainer or fewer context frames.
+
+Lead, 2026-12-21: round 2 sent by the lead.
+- **Attempt 1:** 403 `CONTENT_POLICY` on `frames/015-confidence.png`; the reason was lost in the client.
+- **Attempt 2:** our own guard refused it, because it counted the first-POST rejection as spent.
+- **Fix (2a0…):** the journal keeps `error_detail`; a failed line without an op id is not spent; `GS_RETRY_FAILED=1`.
+- **Attempt 3:** sent without frame 015's confidence map. Op 0e565a2ed5dc4e24b5230fdad55d655e succeeded, with no charge field.
+- **Verdict:** kept R2-4, dropped R2-1 (70 %), R2-2 (82 %, but on only 9 % of its depth) and R2-3 (91 %).
+- **Blender:** `round2_result.blend` is open (pid 7728).
+
+## S13e: the agreement check is too blunt for this jungle (free, no API calls)
+
+Rounds 1 and 2 keep 3 of 8 views. Yet in `r2_04_overlay.png` the accepted points visibly sit on R2-2, R2-3 and R2-4. His own frames already score 34–58 % contradictions against a 68 % threshold, so the gate sits in the noise. Two weak spots:
+- R2-2 was judged on 9 % of its depth;
+- the "through" contradictions (orange) cluster in canopy and foliage, where a voxel that is solid from one viewpoint is see-through leaves from another.
+
+1. **Solidity evidence.** A voxel counts as solid by hits / (hits + rays that passed through it from his and accepted frames), not by hits alone. Thin or foliage voxels stop vetoing.
+2. **Minimum evidence.** Decide on depth only when agree + contradict is at least a calibrated share of the frame. Below it the view counts as new content. It is kept unless its known part disagrees in colour or edges with the reprojected accepted points; measure that too.
+3. **Calibration** on all 17 of his frames, leave-one-out. All must pass. Three controls must fail:
+   - depth ×1.15;
+   - the pose shifted 1 m sideways;
+   - the pose yawed 10°.
+
+   Report the margins.
+4. **Re-judge** R1-1..R1-4 and R2-1..R2-4 with the new check. Show a table: old and new verdict, with the numbers.
+5. **Rebuild with the new verdicts:**
+   - the fusion and the round-3 plan (one request, all accepted frames as context, quote);
+   - `r2_04_overlay.png`, `r2_02_top_real.png`;
+   - `round2_result.blend`, with collections by the new verdict. Reopen it in the Studio window in place of pid 7728, under memguard.
+6. **Round script:** on 403 `CONTENT_POLICY` naming an optional asset (a confidence or mask map), drop that asset from the body, write it to the journal note and the log, and send once more. Test it on the mock.
+7. Do NOT send anything. Commit and push `growth-planner`. Reply in at most 12 lines.
+
+## S13e Status
+
+- [ ] 1 solidity
+- [ ] 2 minimum evidence
+- [ ] 3 calibration
+- [ ] 4 re-judge table
+- [ ] 5 rebuild, Blender reopened
+- [ ] 6 content-policy retry
+- [ ] 7 pushed
