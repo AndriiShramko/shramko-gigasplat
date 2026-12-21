@@ -59,7 +59,7 @@ def study_views(tree, tree_dir):
     # (ground = densest 0.5 m layer of scene points within 1 m, eye 1.6 m above; score = points within 1.5 m of the
     # eye + 5 x points within 5 m ahead), ties to the spot nearest N0.
     side = np.array([-fw[1], fw[0], 0.0])
-    best = None
+    spots = []
     for a_ in np.arange(-10, 16, 2.0):
         for b_ in np.arange(-8, 9, 2.0):
             xy = p0[:2] + a_ * fw[:2] + b_ * side[:2]
@@ -68,12 +68,18 @@ def study_views(tree, tree_dir):
                 continue
             h, e = np.histogram(col, bins=32, range=(p0[2] - 8, p0[2] + 8))
             g = float(e[np.argmax(h)] + 0.25)
-            e3 = np.array([xy[0], xy[1], g + 1.6])
-            r = np.linalg.norm(P - e3, axis=1)
-            score = int((r < 1.5).sum()) + 5 * int(((r < 5) & ((P - e3) @ fw > 0)).sum())
-            key = (score, abs(a_) + abs(b_))
-            if best is None or key < best[0]:
-                best = (key, e3, g, a_, b_)
+            spots.append((a_, b_, xy, g))
+    G = float(np.median([s_[3] for s_ in spots]))  # the floor: a densest layer far from it is a rock or a skull top
+    best = None
+    for a_, b_, xy, g in spots:
+        if abs(g - G) > 1.0:
+            continue
+        e3 = np.array([xy[0], xy[1], g + 1.6])
+        r = np.linalg.norm(P - e3, axis=1)
+        score = int((r < 1.5).sum()) + 5 * int(((r < 5) & ((P - e3) @ fw > 0)).sum())
+        key = (score, abs(a_) + abs(b_))
+        if best is None or key < best[0]:
+            best = (key, e3, g, a_, b_)
     (score, _), eye, ground, a_, b_ = best
     centre = np.mean([n["position"] for n in t["nodes"]], 0)
     centre[2] = ground
@@ -96,6 +102,7 @@ def pixel_stats(path):
 def sheet(rows, views, path, photo, cell=(640, 360)):
     f = ImageFont.truetype(sq.gt.FONT, 18)
     lab = 28
+    rows = [r for r in rows if Path(f"{r[1]}_{views[0]['id']}.png").is_file()]  # not run or crashed: no row
     W = cell[0] * len(views)
     img = Image.new("RGB", (W, (cell[1] + lab) * (len(rows) + 1)), (24, 24, 24))
     dr = ImageDraw.Draw(img)
@@ -159,15 +166,15 @@ def main(argv=None):
         M[:3, :3] = ply_to_tree_frame()
         run("d_points", dict(mode="points", ply=str(ply), ply_to_blender=M.tolist(), color_type="VERTEX"))
     if "fan" in steps:
-        scene_discs(ply, OUT / "discs_1m.npz", max_discs=1_000_000)
-        run("e_fan1m", dict(mode="fan", data=str(OUT / "discs_1m.npz"), engine="BLENDER_EEVEE"))
+        rep["fan_prep"] = scene_discs(ply, OUT / "discs_400k.npz", max_discs=400_000)  # 1M fans: 2.9 GB, crashed
+        run("e_fan400k", dict(mode="fan", data=str(OUT / "discs_400k.npz"), engine="BLENDER_EEVEE"))
     if "discs_all" in steps:
         rep["discs_all_prep"] = scene_discs(ply, OUT / "discs_all.npz", max_discs=10_000_000)
         run("a_discs_all", dict(mode="discs", data=str(OUT / "discs_all.npz"), color_type="TEXTURE"))
     if "sheet" in steps:
         rows = [("(a) диски 1M", OUT / "a_discs1m", "Solid/Texture"), ("(a) диски все 2M", OUT / "a_discs_all", "Solid/Texture"),
-                ("(c) треугольники сейчас", OUT / "c_tri", "Solid/Texture"), ("(d) облако точек PLY", OUT / "d_points", "Solid/Attribute"),
-                ("(e) диски 1M, альфа", OUT / "e_fan1m", "EEVEE")]
+                ("(c) треугольники сейчас", OUT / "c_tri", "Solid/Texture"), ("(d) облако точек PLY, 2M", OUT / "d_points", "Solid"),
+                ("(e) диски 400k, альфа", OUT / "e_fan400k", "EEVEE")]
         if (OUT / "b_kiri_eye.png").is_file():
             rows.append(("(b) KIRI 3DGS Render", OUT / "b_kiri", "EEVEE"))
         rep["sheet"] = sheet(rows, views, OUT / "sheet2.png", tree.get("photo"))
