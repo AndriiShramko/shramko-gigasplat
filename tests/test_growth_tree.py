@@ -22,13 +22,13 @@ def test_step_rule(free, step, walk):
     assert s == pytest.approx(step) and ok is walk
 
 
-@pytest.mark.parametrize("known, empty, out", [
-    (0.50, 0.1, "gen"), (0.40, 0.0, "gen"), (0.70, 0.0, "gen"),
-    (0.95, 0.0, "skip: >90 % known"), (0.80, 0.0, "skip: 70-90 % known"),
-    (0.30, 0.0, "skip: <40 % known"), (0.50, 0.99, "skip: empty (sky)"),
+@pytest.mark.parametrize("known, empty, skip_known, out", [
+    (0.50, 0.1, 0.9, None), (0.80, 0.0, 0.9, None), (0.90, 0.0, 0.9, None),     # S15: the 70-90 % rule is gone
+    (0.93, 0.0, 0.9, "known 93 %"), (0.50, 0.99, 0.9, "empty (sky)"),
+    (0.99, 0.99, 1.0, None),                                                    # 1.0 generates everything
 ])
-def test_skip_rule(known, empty, out):
-    assert gp.verdict(known, empty) == out
+def test_skip_rule(known, empty, skip_known, out):
+    assert gp.skip_reason(known, empty, skip_known) == out
 
 
 def test_fov_schedule_parse():
@@ -49,14 +49,10 @@ def test_fov_for_depth():
         gp.fov_for_depth(s, -1, 45.0)
 
 
-def test_in_node_order():
-    assert gp.node_dirs_ok(["F", "R", "L", "U", "D", "R2", "L2", "R3", "B"])
-    assert gp.node_dirs_ok(["F", "R", "L", "U", "D", "B"])
-    assert gp.node_dirs_ok(["F", "R", "L"])                       # cut by the cap
-    assert not gp.node_dirs_ok(["F", "L", "R", "U", "D", "B"])    # L before R
-    assert not gp.node_dirs_ok(["F", "R", "L", "U", "D", "B", "R2"])
-    assert not gp.node_dirs_ok(["R", "F", "L", "U", "D"])
-    assert not gp.node_dirs_ok(["F", "R", "L", "R2", "B"])        # ring before U and D
+def test_ring_rank():
+    ring = ["F", "FW", "R", "L", "R2", "L2", "R3", "L3", "B"]
+    assert sorted(ring, key=gp.ring_key) == ring and all(gp.is_ring_dir(d) for d in ring)
+    assert not any(gp.is_ring_dir(d) for d in ("U", "D", "U1F", "D1R2", "U1B"))
 
 
 def _tree():

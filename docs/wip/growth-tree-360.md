@@ -105,7 +105,7 @@ Files: `scripts/proto/growth_tree_show.py`, `scripts/proto/growth_tree_blend.py`
 ## Status
 - [x] Diagnosis and lead decisions (this file)
 - [x] A1 `sphere_layout` committed: `sphere_layout(fov_h, overlap, row_overlap)` -> [(yaw, pitch)] (+ yaw = left), `sphere_views` adds the names (F R L R2 L2 ... B, U1F U1R ... U, D1F ... D). Counts: 120° -> 10, 90° -> 22, 60° -> 52, 63.4° -> 46. **Deviation from D1:** 6 + U + D at 120° covers only 99.45 % of the sphere (16:9: the ring reaches 44.3° up, a view straight up starts at 45.7°, no roll closes it), so each pole takes a 2-view row at pitch ±70.8° (U1F U1B / D1F D1B), 6 + 2 + 2. Tests `-k layout` 8 passed, NEG OK on 740aece.
-- [ ] A2 D1–D6, contract v2, tests
+- [x] A2 D1–D6, contract v2, tests: 70–90 % rule and yaw search removed; `plan --settings F --out DIR` + one flag per settings key; trunk F = photo when the trunk FOV is the photo's, else photo F then layout `FW`; a node the view cap would cut is dropped whole (nodes are complete or absent); `check` rules: photo pose, FOV per level, skips recomputed (only > skip_known or sky, trunk never), layout names/angles/touch, coverage ≥ 0.99, children along generated ring views, BFS + caps, colours; negative controls `--perturb swap|back|fov|hole`. Tests: test_growth_tree_plan.py + test_growth_tree.py + test_growth_tree_show.py 46 passed; new tests NEG OK on 740aece (20 failed there). Real photo is the fallback (60°, pitch 0): default layout per level L0 60° 52, L1 90° 22, L2+ 120° 10.
 - [ ] A3 real tree (default) and plan `120:*`, numbers
 - [ ] B1 v2 reader, grey skipped views
 - [ ] B2 panel settings and «Пересчитать план»
