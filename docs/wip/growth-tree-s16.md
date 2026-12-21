@@ -552,12 +552,35 @@ The plan is virtual: nothing is spent until the generation. So:
     (sweep 4-14 m, K2 default, plans into work/tree_s16h, _b120, _120_b120, curve, check_order).
 - Stage 9 (S16f planner worker, L1-L4):
   - [x] 1 L2: `settings_defaults()` `max_nodes` 1500 (was 400).
-  - [ ] 2 L1 upper-tier parents for the plateau: synthetic test + negative control, 4 m diag, plateau share
+  - [x] 2 L1. No code change was needed. `WavePlanner.parents` has had no tier filter since stage 5: any node of
+    ring <= k-1 within max_dist whose generated view sees the spot with free sight can be the parent. So up-tier nodes
+    already parent both ground-tier and up-tier nodes.
+    - Test `tests/test_tree_wave_s16i.py::test_ground_node_on_the_plateau_grows_from_an_upper_tier_node`, 1.4 s.
+      Scene: a 2 m plateau, walkable by a side ramp, with a 1.6 m lip on its edge; 5 m poles keep the grid too low
+      for the up tier over the plateau. A tier-0 node stands on the plateau where no low-floor ground node sees it,
+      its parent is tier 1, and check_order is ok.
+    - Negative control: no git ref lacks L1 (fd84766 has no tiers at all). So I made a local, unpushed mutation commit
+      85e4687 that adds one line to `parents()` allowing ground-tier parents only: NEG OK.
+    - Real 4 m run (`ring_m` = `node_gap` 4, `max_nodes` 1500): the plateau share (w4) is 0.150 of the reachable cells
+      before and after (19,495 cells). The plan is the same: 249 nodes, 417 kept views, coverage 0.5665. Logs:
+      `work/tree_s16h/diag_yr4.log`, `plateau_probe.log`, `plateau_probe2.log`, `plateau_probe3.log`.
+    - Why L1 does not move it: the NE region is not a raised plateau. Its walk height is about 2 m, the same as the
+      trunk's ground (2.2 m). Along azimuths 45-70 deg, 10-18 m from the trunk, the geodesic field jumps from 12-18 m
+      to 86-89 m across a thin barrier. Something stands overhead at 37-40 m. The region holds 232 parentless tier-0
+      spots (geo 60-119 m).
+    - No outside candidate-lattice point (geo < 40 m) sees any of 78 sampled spots within 20 m, whether 0, 2.5, 5, 7.5
+      or 10 m over tier 0. No tier can parent them from outside.
+    - The wave enters the region at ring 15, near (32, 20). The tier-0 nodes that see the entry spots with free sight
+      are of rings 16-17: they come later and are geodesically farther (the geo rule fails). So the entry spots have
+      no parent when their ring comes.
+    - Next for this region, the lead's call because it touches H1 (d) and H3: let a parentless candidate wait more
+      than one ring for a later seer, with the geo rule relaxed for it. The one-ring `ring_wait` of stage 8 gave 0.000.
   - [ ] 3 L4 plan time at 4 m <= 5 s, tree.json hashes equal before / after (timing fields aside)
   - [ ] 4 L3 sweep `ring_m` {4, 6} x `prune_min_cells` {20, 40, 80} (`work/tree/s16i_sweep.log`), default by the rule
   - [ ] 5 Three plans with the default (work/tree_s16h, _b120, _120_b120), check_order, Spearman, pictures
 
 ## Cost notes
+- S16f stage-9 planner worker: most turns went to L1. It took three real-grid probes to learn that the NE "plateau" is level ground behind a barrier that no outside height sees, and four tries to build a synthetic scene where only an up-tier node sees the plateau (the lip height, then the up tier over the plateau eating the food). Probe 3's one question (can any point at +0..+10 m outside see the parentless spots?) asked first would have settled L1 in one run. Checking first whether the old code already allows the rule (it did) would have planned the mutation control from the start. Steps 3-5 did not fit.
 - S16h stage-8 planner worker: most turns went to finding why the wave ran out of candidates (3 diag runs and a scratch check before the exact-column `ground_below` rule showed up; printing per-filter pass counts of `build_candidates` against the valid lattice in the first diag would have found it in one run) and to memguard refusals ("only 2.0 GB free", one retry loop each). The `--set` override in the diag made each setting experiment one command; the stage did not fit 30 replies (steps 2b-4 left).
 - S16e stage-7 planner worker: most turns went to the step-2 scenes (cliff, shrink scan, maze) and to a scratch script that failed to import because the shared venv's editable install points at the blender-panel worktree (scripts need `PYTHONPATH=<worktree>`); the K1 change, the sweep (12 s) and the three plans (3-4 s each) took one command each. Running the cheap real runs first and the scene tests last, and checking what `show` draws before planning the pictures, would have left room for step 4's pictures.
 - S16d stage-6 planner worker: most turns went to designing the relay rule (what "food beyond, through a corridor" means when corridor walls are themselves food) before any scene existed; a scratch maze printing food per candidate in turn 2 would have shown that a straight corridor never needs a relay and saved ~3 turns. The real b120 try was one command (memguard, 3 s); the H8 maze, shrink and cliff tests did not fit the 30-reply budget.
