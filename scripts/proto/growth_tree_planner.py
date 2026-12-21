@@ -5,7 +5,8 @@ Commands are dispatched from ``growth_tree.py``; every run that loads the PLY go
     python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- python -X utf8 scripts/proto/growth_tree.py <cmd>
 
 ``pose``   node 0 = the photo of splats-1.ply found by growth_tree_ident.py (work/tree/ident.json): render #1, t0.
-``plan``   the tree (S15, docs/wip/growth-tree-360.md): BFS over nodes; every node takes the fixed full-sphere layout
+``plan``   S16 (docs/wip/growth-tree-s16.md): thin CLI on ``gigasplat.plan.tree_plan.plan`` in growth_tree_s16.py.
+``plan15`` the tree (S15, docs/wip/growth-tree-360.md): BFS over nodes; every node takes the fixed full-sphere layout
            of its level's FOV (D1 ``sphere_views``, order D2: ring F R L R2 L2 ... B, upper rows and U, lower rows and
            D); each view is rendered once at PLAN_W x PLAN_H (D6) and skipped only when over ``skip_known`` of it is
            already known on the real scene, or it is > 97 % sky (D3; the trunk never skips). Settings come from
@@ -703,7 +704,10 @@ def cmd_render(args):
         png = out / v["image"]
         if png.exists() and not args.force:
             continue
-        cam = gt.make_cam(matrix_from_blender(v["c2w"]), v["fov_h_deg"], v["w"], v["h"])
+        c2w = np.asarray(v["c2w"], np.float64)
+        if tree.get("version", 2) >= 3:                 # v3: corrected frame -> the S15 Blender frame first
+            c2w = np.asarray(tree["frame_fix"], np.float64).T @ c2w
+        cam = gt.make_cam(matrix_from_blender(c2w), v["fov_h_deg"], v["w"], v["h"])
         t = time.perf_counter()
         rgb, dep = gt.alpha_render(scene, cam, near=NEAR)
         times.append(time.perf_counter() - t)
@@ -1040,7 +1044,9 @@ def cmd_check(args):
 def add_commands(sub):
     p = sub.add_parser("pose")
     p.add_argument("--fallback", action="store_true", help="no photo matched: densest direction, 60 deg")
-    p = sub.add_parser("plan")
+    import growth_tree_s16 as g16  # lazy: growth_tree_s16 imports growth_tree
+    g16.add_plan_args(sub.add_parser("plan", help="S16: thin CLI on gigasplat.plan.tree_plan.plan (tree.json v3)"))
+    p = sub.add_parser("plan15", help="the S15 planner on the splats (tree.json v2)")
     p.add_argument("--settings", help="settings.json (default: <out>/settings.json if it exists, else the defaults)")
     p.add_argument("--fov-schedule", dest="fov_schedule",
                    help=f"FOV by branch level: 'FOV:levels,...', FOV in deg or 'photo', levels or '*' "
@@ -1057,4 +1063,5 @@ def add_commands(sub):
     p = sub.add_parser("check")
     p.add_argument("--perturb", choices=["swap", "back", "fov", "hole"])
     p.add_argument("--out")
-    return {"pose": cmd_pose, "plan": cmd_plan, "render": cmd_render, "show": cmd_show, "check": cmd_check}
+    return {"pose": cmd_pose, "plan": g16.cmd_plan, "plan15": cmd_plan, "render": cmd_render, "show": cmd_show,
+            "check": cmd_check}
