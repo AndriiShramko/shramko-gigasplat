@@ -73,6 +73,9 @@ def to_fields(s: dict) -> dict:
         fov, n = finite[1]
         f.update(mid_fov=PHOTO_FOV_SHOWN if fov == "photo" else float(fov), mid_levels=int(n))
     f["wide_fov"] = PHOTO_FOV_SHOWN if last[0] == "photo" else float(last[0])
+    pd = planner_defaults()
+    for k in TIER_FIELDS:
+        f[k] = _tier_value(k, s.get(k, pd.get(k, TIER_FALLBACK[k])))
     return f
 
 
@@ -90,7 +93,38 @@ def from_fields(f: dict, base: dict | None = None) -> dict:
              max_nodes=int(f["max_nodes"]))
     if "max_views" in f:  # «Бюджет видов»: 0 = no limit
         s["max_views"] = int(f["max_views"]) or NO_LIMIT_VIEWS
+    for k in TIER_FIELDS:  # only keys the planner knows (or the file already has): a grey field writes nothing
+        if k in f and (tier_available(k) or k in s):
+            s[k] = _tier_value(k, f[k])
     return s
+
+
+# C4 «Высота (ярусы)»: S16d H5 settings, shown under their own names. A key the planner's ``settings_defaults()``
+# does not have yet is shown grey («ждёт планировщик») with TIER_FALLBACK and never written to settings.json.
+TIER_FIELDS = ("tiers_up", "tier_dz_up", "tier_density_up", "tiers_down", "tier_dz_down", "tier_density_down", "ring_m")
+TIER_FALLBACK = {"tiers_up": 0, "tier_dz_up": 2.5, "tier_density_up": 0.5, "tiers_down": 0, "tier_dz_down": 2.5,
+                 "tier_density_down": 0.5, "ring_m": 4.0}
+_PD: dict = {}
+
+
+def planner_defaults() -> dict:
+    """The planner's ``gigasplat.plan.tree_plan.settings_defaults()`` (once per process; {} if it cannot import)."""
+    if "d" not in _PD:
+        try:
+            from gigasplat.plan import tree_plan as P
+
+            _PD["d"] = dict(P.settings_defaults())
+        except Exception:  # noqa: BLE001 - no planner: every tier field waits for it
+            _PD["d"] = {}
+    return _PD["d"]
+
+
+def tier_available(key: str) -> bool:
+    return key in planner_defaults()
+
+
+def _tier_value(key, x):
+    return int(x) if key in ("tiers_up", "tiers_down") else float(x)
 
 
 def schedule_text(sch) -> str:
@@ -271,10 +305,13 @@ def summary(tree) -> dict:
     _proto_path()
     import growth_tree_show as gts
 
+    from gigasplat.studio.tree_nav import tier_counts
+
     lv = gts.views_per_level(tree)
     n = int(tree["n_generated"])
     return dict(nodes=len(tree["nodes"]), generated=n, skipped=sum(k for _, _, k in lv), levels=lv,
-                coverage=tree.get("coverage_total"), credits=CREDITS_PER_VIEW * n, stop=tree.get("stop_reason"))
+                coverage=tree.get("coverage_total"), credits=CREDITS_PER_VIEW * n, stop=tree.get("stop_reason"),
+                tiers=tier_counts(tree["nodes"]))
 
 
 def summary_line(s: dict) -> str:

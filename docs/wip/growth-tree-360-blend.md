@@ -171,6 +171,29 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     (a work dir of its own, so this worktree's proof scripts never close it). Ready now: `<copy>` =
     `work/c3/tree_s16` (default v3 tree, tree.blend built, tree.json restored to the default plan) or
     `work/c3/tree_s16_120` (built with all 2M splats; rebuild it with `--max-splats 300000` first).
+- [~] C4 Blender display: keys, colour by order, height tiers (worker, 21.12.2026). Contract: growth-planner
+  `docs/wip/growth-tree-s16.md` «Decisions S16d» H5 (node `tier`/`ring`/`geo_dist`, view `ring`/`tier`, settings
+  `ring_m`, `tiers_*`, `tier_dz_*`, `tier_density_*`). Logic without bpy: `gigasplat/studio/tree_nav.py`.
+  - [x] 1-3 code + tests. Keys (add-on keymap «3D View», registered by `growth_panel.register`, operator
+    `gigasplat.tree_nav(action, look)`, `growth_panel.navigate`): Alt+→/← next / previous generation, Alt+↑ parent
+    node, Alt+↓ first child node, Alt+Home trunk, Alt+End last; with Shift as well (all six) also look through the
+    camera. Each sets «Шаг генерации», selects + activates that camera, centres every 3D view on its frustum at
+    8 × depth × «Размер камер» keeping the view direction (or camera view with Shift). Blender 5.3.1 default keymap
+    (`keymap_data/blender_default.py`): no Alt / Shift+Alt item on these keys in any 3D View / Window / Screen /
+    Frames / Object Mode keymap; only «Font» (text edit mode, Alt+←/→) and the modal «View3D Walk Modal» (arrows,
+    any modifier, only while walking) — the operator polls Object Mode, so text edit keeps its keys. No change to
+    the proposal except Shift also on ↑ ↓ Home End. Help box: child panel «Клавиши (мышь над 3D-видом)».
+    Colour: `Scene.gs_colour_mode` «Цвет: порядок / уровень ветки / ярус высоты» (stored as `scene["gs_colour"]`,
+    `growth_tree_blend.apply_colours` recolours each view material + flips ink, no rebuild); order = hue 240° → 0°
+    (blue first, red last); labels «57 ↑1» / «88 ↓1» (Bfont has the arrows: probe 169 verts), set smaller to stay on
+    the disc; overlay numbers and caption use the mode colour and the tier. «Высота (ярусы)» box in «План
+    (настройки)»: Ярусов вверх/вниз, Шаг вверх/вниз м, Плотность вверх/вниз, Шаг колец м, «Как у земли»; defaults
+    from `gigasplat.plan.tree_plan.settings_defaults()` (`tree_plan.planner_defaults`), a missing key = grey field,
+    «серые поля: ждёт планировщик», never written to settings.json (today all seven are missing here); changes use
+    the debounced live recount; counts show «Ярусы, узлов: ↓1 5 · 0 80 · ↑1 8». Synthetic tree:
+    `growth_tree_show.synth_v3_tiers`. Tests `tests/test_tree_nav.py`: 19 passed (18 unit + 1 headless Blender,
+    `tests/blender_nav_check.py`).
+  - [ ] 4. negative control, lane tests, window proof (shots in `work/c4/show/`).
 - [~] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view). Try 2 done,
   builder default = discs (see «Try 2» below); left: merge + check_up gate, grey point cloud in tree.blend, KIRI.
   Tools: `scripts/proto/scene_quality_study.py` (steps quat,discs,tri,points,sheet; report `work/scene_study/report.json`,

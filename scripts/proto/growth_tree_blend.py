@@ -559,8 +559,18 @@ def build_tree(scene, tree, root, d, yaw):
     edges = [float(np.linalg.norm(pos[k] - pos[nd["parent"]])) for k, nd in nodes.items() if nd["parent"]]
     e_min = min(edges) if edges else 4.0 * d  # structure sizes: from the branches, not the cameras
     meta, cams, previews = [], [], []
+    from gigasplat.studio import tree_nav as nav
+
+    mode = scene.get("gs_colour", nav.DEFAULT_MODE)
+    mode = mode if mode in nav.MODES else nav.DEFAULT_MODE
+    scene["gs_colour"] = mode
+    n_gen = len(gen)
     for v in gen:
         o = v["order"]
+        nd = nodes.get(v["node"]) or {}
+        tier = nav.view_tier(v, nd)
+        cols = nav.view_colours(o, n_gen, nd.get("level", nd.get("depth", 0)), tier)
+        rgb = cols[mode]
         tag = f"#{o:03d} {v['id']}"
         vc = bl.collection(tag, tc)
         c2w = np.asarray(v["c2w"], float)
@@ -575,7 +585,7 @@ def build_tree(scene, tree, root, d, yaw):
         cd.display_size = 0.25 * d
         objs = [bl.add_object(f"{tag} камера", cd, vc, M)]
         cams.append(objs[0])
-        cm = colour_mat(f"{tag} цвет", v["color"])
+        cm = colour_mat(f"{tag} цвет", rgb)  # C4: frustum, label disc, node and branch in the chosen colour mode
         objs.append(lines(f"{tag} рамка", frustum_segs(hw, hh, d), t_line, cm, vc, M))
         img = load_image(root / v["image"], tag, v["w"], v["h"], v["color"])
         previews.append(set_preview(img))  # a placeholder gets its preview too: the panel shows it until render
@@ -585,8 +595,11 @@ def build_tree(scene, tree, root, d, yaw):
         side = {"U": -1.0, "D": 1.0}.get(v["dir"].rstrip("0123456789"), 0.0)  # U/D labels would sit on F's
         lp = lp + side * (hw + 0.9 * size) * c2w[:3, 0]
         objs.append(disc(f"{tag} номер фон", lp, 0.8 * size, yaw, cm, vc))
-        ink = black if lum(v["color"]) > 0.55 else white
-        objs.append(text(f"{tag} номер", str(o), lp + np.array([0.0, 0.0, 0.01 * size]), yaw, size, ink, vc))
+        ink = black if lum(rgb) > 0.55 else white
+        body = nav.label_text(o, tier)  # «57 ↑1»: a wider label is set smaller so it stays on its disc
+        t_size = size if not tier else size * min(1.0, 1.5 / nav.label_width(body))
+        num = text(f"{tag} номер", body, lp + np.array([0.0, 0.0, 0.01 * size]), yaw, t_size, ink, vc)
+        objs.append(num)
         for ob in objs:
             drive_hide(ob, scene, f"s < {o}")
         hl = lines(f"{tag} выделение", frustum_segs(hw * 1.02, hh * 1.02, d), t_hi, white, vc, M)
@@ -594,7 +607,13 @@ def build_tree(scene, tree, root, d, yaw):
         pivot_at_apex(f"{tag} вершина", M, objs[1:] + [hl], vc, scene)  # the camera itself stays as it is
         meta.append(dict(order=o, id=v["id"], node=v["node"], dir=v["dir"], known=v["known"], empty=v["empty"],
                          image=img.name, color=v["color"], apex=c2w[:3, 3].round(4).tolist(),
-                         label=np.asarray(lp).round(4).tolist(), r=round(0.8 * size, 4)))
+                         label=np.asarray(lp).round(4).tolist(), r=round(0.8 * size, 4), colors=cols, tier=tier,
+                         ring=v.get("ring", nd.get("ring")), level=nd.get("level", nd.get("depth", 0)), text=body,
+                         d=round(d, 5), fwd=(-c2w[:3, 2]).round(5).tolist(), cam=objs[0].name, mat=cm.name,
+                         ink=num.name))
+    scene["gs_nodes"] = json.dumps({k: dict(parent=nd.get("parent"), tier=int(nd.get("tier") or 0),
+                                            ring=nd.get("ring"), level=nd.get("level", nd.get("depth", 0)))
+                                    for k, nd in nodes.items()}, ensure_ascii=False)
 
     bc = bl.collection(BRANCH_C, tc)
     for k, nd in nodes.items():
@@ -623,6 +642,34 @@ def build_tree(scene, tree, root, d, yaw):
             drive_hide(ob, scene, f"s < {steps[v['id']]}")
         pivot_at_apex(f"{v['id']} пропущен вершина", M, objs, kc, scene)
     return meta, cams, previews, len(skipped)
+
+
+def apply_colours(scene, mode) -> int:
+    """C4 «Цвет: порядок / уровень ветки / ярус высоты» without a rebuild: each view's colour material (frustum,
+    label disc, its node's sphere and branch) takes the mode's colour, the number's ink turns black or white to stay
+    readable. Returns how many views were recoloured."""
+    from gigasplat.studio import tree_nav as nav
+
+    if mode not in nav.MODES:
+        raise ValueError(f"colour mode {mode!r}; one of {nav.MODES}")
+    white, black = bpy.data.materials.get("белый"), bpy.data.materials.get("чёрный")
+    k = 0
+    for v in json.loads(scene.get("gs_views", "[]")):
+        rgb = (v.get("colors") or {}).get(mode)
+        mat = bpy.data.materials.get(v.get("mat", ""))
+        if rgb is None or mat is None:
+            continue
+        lin = (*bl.srgb_to_linear(np.asarray(rgb, float)).tolist(), 1.0)
+        mat.diffuse_color = lin
+        em = next((nd for nd in mat.node_tree.nodes if nd.type == "EMISSION"), None) if mat.node_tree else None
+        if em is not None:
+            em.inputs["Color"].default_value = lin
+        ob = bpy.data.objects.get(v.get("ink", ""))
+        if ob is not None and white is not None and black is not None:
+            ob.data.materials[0] = black if lum(rgb) > 0.55 else white
+        k += 1
+    scene["gs_colour"] = mode
+    return k
 
 
 def set_view(space, view):

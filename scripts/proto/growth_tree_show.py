@@ -592,6 +592,33 @@ def synth(out, n_points=200_000, settings=None, seed=0) -> pathlib.Path:
     return path
 
 
+SYNTH_TIERS = (0, 0, 1, 0, -1, 0, 2, 0, -1, 1, 0, -2, 0, 3, -3)  # node i gets SYNTH_TIERS[i % 15]
+
+
+def synth_v3_tiers(out, n_points=20_000, settings=None) -> pathlib.Path:
+    """S16d contract test tree (C4): ``synth`` as v3 (nodes and c2w as stored, up +Z, photo a dict, no PLY: build
+    with scene style triangles) with node ``tier`` (−3…3), ``ring`` (= level), ``geo_dist`` (path length from the
+    trunk) and view ``ring`` / ``tier`` (its node's); pictures kept."""
+    from gigasplat.plan.tree_plan import frame_fix_from_up
+
+    path = synth(out, n_points=n_points, settings=settings)
+    tree = json.loads(path.read_text(encoding="utf-8"))
+    tree.update(version=3, up=[0.0, 0.0, 1.0], frame_fix=frame_fix_from_up([0.0, 0.0, 1.0]).tolist(),
+                photo={"file": tree["photo"], "hfov": 60.0})
+    tree.pop("ply", None)
+    nodes = {nd["id"]: nd for nd in tree["nodes"]}
+    for i, nd in enumerate(tree["nodes"]):
+        p = nodes.get(nd["parent"]) if nd["parent"] else None
+        step = float(np.linalg.norm(np.subtract(nd["position"], p["position"]))) if p else 0.0
+        nd.update(tier=SYNTH_TIERS[i % len(SYNTH_TIERS)], ring=int(nd.get("level", 0)),
+                  geo_dist=round((p["geo_dist"] if p else 0.0) + step, 3))
+    for v in tree["views"]:
+        nd = nodes[v["node"]]
+        v.update(ring=nd["ring"], tier=nd["tier"])
+    path.write_text(json.dumps(tree), encoding="utf-8")
+    return path
+
+
 def up_rotation(up) -> np.ndarray:
     """3x3 rotation taking ``up`` to +Z (Blender's up); up = -Z is a half turn about X."""
     u = np.asarray(up, float)
