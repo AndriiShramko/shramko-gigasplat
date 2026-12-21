@@ -49,7 +49,7 @@ def render(views, prefix, res):
     sc = bpy.context.scene
     sc.render.engine = "BLENDER_WORKBENCH"
     sh = sc.display.shading
-    sh.light, sh.color_type = "FLAT", "ATTRIBUTE"
+    sh.light, sh.color_type = "FLAT", "VERTEX"  # Blender 5: attribute colour is VERTEX
     sc.view_settings.view_transform = "Standard"
     sc.render.resolution_x, sc.render.resolution_y = res
     sc.render.resolution_percentage = 100

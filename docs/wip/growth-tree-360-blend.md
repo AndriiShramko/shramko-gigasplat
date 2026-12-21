@@ -66,7 +66,30 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   `--flip-up`. 24 passed; negative control against 9415ce1: NEG OK. NOT done: the `check_up` gate (waits for
   `gigasplat.plan.tree_plan.check_up` to land in growth-planner; then: run on every build, refuse to open a failing
   tree, write `show/side_slice.png`).
-- [ ] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view)
+- [~] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view). NOT FINISHED.
+  Tools: `scripts/proto/scene_quality_study.py` (steps quat,discs,tri,points,sheet; report `work/scene_study/report.json`,
+  sheet `work/scene_study/sheet.png`, first try kept as `sheet_try1.png`) and `scene_quality_blend.py` (background
+  Blender, Workbench flat light, colour type VERTEX; the study Blender is killed above 3.3 GB or below 1.5 GB free).
+  Views: N0-F, N0-D2F, N0-B of `work/tree_real_copy` (fov 60). Done so far:
+  * Quaternion order: thin axis of 4000 flat splats vs the plane of their 24 nearest centres (2454 had neighbours):
+    rot_0..3 as w x y z gives median |dot| 0.763 (28.8 % above 0.9), x y z w 0.629 (16.4 %); random is 0.5 (10 %).
+    Neighbourhoods are not planar (planarity median 0.58), so the test favours w x y z but is not strong. Kept wxyz.
+  * Headless numbers (build / reopen): (a) 2.0M hexagon discs, 12.0M verts: build 3.1 s, peak 2.86 GB; reopen
+    0.7 s, peak 2.48 GB. (c) triangles 300k: peak 1.40 / 1.52 GB. (d) Blender's own PLY import (POINTCLOUD with
+    `scale`, `rotation`, `radiance:base`), radius sqrt(s_mid*s_max): build 0.4 s, peak 1.50 / 1.24 GB. A Studio window
+    adds UI and GPU memory: (a) at 2M likely breaks the 3 GB budget there (not measured).
+  * PROBLEM: (a) and (d) render as flat light grey in all three views. Either Workbench VERTEX colour does not see
+    the colour attribute (discs: BYTE_COLOR `col`, POINT, set active; points: FLOAT_COLOR `col`), or the camera at N0
+    sits inside large near splats: the reference itself (the planner's picture `views/*.png`) is mostly near-camera
+    blobs clamped to square `rcap`, and not recognisable either.
+  Left, in order: (1) render a fourth, outside view (about 15 m back and 5 m up, looking at the tree centre), and
+  one disc render with `color_type = "SINGLE"` to tell "no colour" from "covered"; (2) a reference that a person can
+  read: the numpy `alpha_render` with near cull 0.5 m and a larger `rcap`, or a local proper splat renderer;
+  (3) (b) KIRI 3DGS Render add-on: `gh` is not logged in here, so take the release through curl from
+  api.github.com/repos/Kiri-Innovation/3dgs-render-blender-addon/releases/latest; check sha256 and licence; render
+  the same views with EEVEE in background; note memory; (4) pick a winner by eye, put it in the builder behind a
+  setting (`--scene-style`), cap the count so a window stays under 3 GB; (5) the `check_up` gate once it lands.
+  The maintainer's window (pid 24720) was not touched by this work.
   - Run 1 (12:45, pid 3208, old framing): replan to `120:*` done (plan 2 s, render 3 s, 37 pictures filled, file saved),
     slider 1 → 37 → 1 (73 steps, 0 mismatches), no new crash file, peak private 1.64 GB, minimum available 2.06 GB.
   - Run 2 (12:49) closed pid 3208 (the window the maintainer was looking at: `studio_open` closes this worktree's
@@ -97,3 +120,4 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   at 2 GB available; one bridge call to a dead window waited 120 s. Two things would have made it cheaper: check
   available memory before opening a window (the proof script now waits for 3.6 GB), and have a proof script fail
   fast when the window pid is gone. The B2a size slider was added mid-stage; one test plus one proof run covered it.
+- C1 (21.12.2026): most turns went to the quaternion check (3 runs: a kth bound, then no planar neighbourhoods at all) and to Blender 5 changes (Workbench colour enum `VERTEX`, `--python-exit-code`). Cheaper: a 5-line probe of the Blender enum and a run on 1 % of the splats before the full run.

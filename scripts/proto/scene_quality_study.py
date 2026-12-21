@@ -126,7 +126,7 @@ def blender(args: dict, tag: str, blend=None, factory=True):
     af = OUT / f"args_{tag}.json"
     af.write_text(json.dumps(args), encoding="utf-8")
     cmd = [str(find_blender()), "-b"] + (["--factory-startup"] if factory else []) + ([str(blend)] if blend else [])
-    cmd += ["--python", str(HERE / "scene_quality_blend.py"), "--", str(af)]
+    cmd += ["--python-exit-code", "1", "--python", str(HERE / "scene_quality_blend.py"), "--", str(af)]
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
     t0 = time.time()
     log = open(OUT / f"blender_{tag}.log", "w", encoding="utf-8", errors="replace")
