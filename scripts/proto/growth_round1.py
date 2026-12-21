@@ -884,11 +884,20 @@ def stage_plan2(src, show, drop=()):
         y = 80 + i * 400
         ok = a["verdict"] == "agrees"
         col = (20, 120, 40) if ok else (190, 30, 30)
-        dr_.text((20, y + 4), f"{t['name']}: {'принят' if ok else 'отброшен'} — глубина совпала у "
-                 f"{a['gate_share'] * 100:.0f} % общих точек (порог 50 %), в пределах 5 % у {a['within_5pct'] * 100:.0f} %, "
-                 f"медиана расхождения {a['median_rel_err'] * 100:.1f} %", fill=col, font=font(16, True))
-        dr_.text((20, y + 26), f"известно по плану {t['k'] * 100:.0f} %, общая часть с вашими кадрами "
-                 f"{a['overlap_share'] * 100:.0f} % кадра", fill=(60, 60, 60), font=font(15))
+        if free:
+            dr_.text((20, y + 4), f"{t['name']}: {'принят' if ok else 'отброшен'} — из точек с глубиной совпало "
+                     f"{a['agree'] * 100:.0f} %, противоречит {a['contradict'] * 100:.0f} %, новое {a['new'] * 100:.0f} % "
+                     f"(противоречий {a['contra_ratio'] * 100:.0f} % при пороге {free['threshold'] * 100:.0f} %)", fill=col,
+                     font=font(16, True))
+            dr_.text((20, y + 26), f"известно по плану {t['k'] * 100:.0f} %; World Labs дал глубину на "
+                     f"{a['valid_px'] * 100:.0f} % кадра", fill=(60, 60, 60), font=font(15))
+        else:
+            dr_.text((20, y + 4), f"{t['name']}: {'принят' if ok else 'отброшен'} — глубина совпала у "
+                     f"{a['gate_share'] * 100:.0f} % общих точек (порог 50 %), в пределах 5 % у "
+                     f"{a['within_5pct'] * 100:.0f} %, медиана расхождения {a['median_rel_err'] * 100:.1f} %", fill=col,
+                     font=font(16, True))
+            dr_.text((20, y + 26), f"известно по плану {t['k'] * 100:.0f} %, общая часть с вашими кадрами "
+                     f"{a['overlap_share'] * 100:.0f} % кадра", fill=(60, 60, 60), font=font(15))
         dr_.text((20 + 620, y + 26), f"ваш кадр {a['parent']}", fill=(0, 0, 0), font=font(15, True))
         sheet.paste(new, (20, y + 48))
         sheet.paste(old, (20 + 620, y + 48))
@@ -912,7 +921,7 @@ def stage_plan2(src, show, drop=()):
         fwd = -c["R"][:, 2]
         arrow(d2, x, y, fwd[0], -fwd[1], 22, order_colour(i, n_tot), 3)
         marker(d2, x, y, 8, order_colour(i, n_tot), True, c.get("dropped"))
-        text_halo(d2, (x + 9, y - 22), c["id"], (0, 0, 0), font(15, True))
+        text_halo(d2, (x + 11, y - 6), c["id"], (0, 0, 0), font(15, True))
     for j, v in enumerate(picks):
         x, y = fr.px(v["P"], 30, 120)[0]
         col = order_colour(len(meta["frames"]) + j, n_tot)
@@ -927,7 +936,7 @@ def stage_plan2(src, show, drop=()):
             font=font(16))
     d2.text((30, 68), "Фон: зелёное — открытое пространство по вашим кадрам и принятым кадрам раунда 1, серое — "
             "поверхности, белое — неизвестно", fill=(90, 90, 90), font=font(15))
-    d2.text((30, 90), f"Принято {len(fused)} из {len(meta['frames'])}; отброшенные перечёркнуты", fill=(150, 30, 30),
+    d2.text((30, 90), f"Принято {len(fused)} из {len(meta['frames'])} по проверке пустого пространства (r1_04); отброшенные перечёркнуты", fill=(150, 30, 30),
             font=font(15, True))
     yy = 130
     for q in reqs:
@@ -947,7 +956,8 @@ def stage_plan2(src, show, drop=()):
         tiles.append((t, Image.fromarray(rgb).resize((560, 315), Image.NEAREST)))
     am = Image.new("RGB", (40 + 2 * 580, 110 + 2 * 360), (255, 255, 255))
     d3 = ImageDraw.Draw(am)
-    d3.text((20, 12), f"Совпадение глубины: кадр World Labs против глубины ваших кадров{tag}", fill=(0, 0, 0),
+    d3.text((20, 12), (f"Старая проверка по глубине{tag}: решение теперь по пустому пространству, см. r1_04" if free else
+                       f"Совпадение глубины: кадр World Labs против глубины ваших кадров{tag}"), fill=(0, 0, 0),
             font=font(22, True))
     d3.text((20, 44), "зелёное — расхождение до 5 %, жёлтое — 5–20 %, красное — больше 20 %, серое — ваши кадры этого "
             "места не видели", fill=(60, 60, 60), font=font(15))
