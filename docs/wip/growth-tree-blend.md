@@ -56,8 +56,23 @@ Code only. Never commit the data under `work/`.
 ## Status
 
 - [x] 1 synth tree + contract validator + tests (`tests/test_growth_tree_show.py`: 10 passed; 20 generated views, 4 skipped B)
-- [ ] 2 tree.blend builder (scene, views, labels, images, branches, skipped)
-- [ ] 3 slider: property, drivers, panel with the newest picture, persists on reopen; headless test at 1 / mid / N
-- [ ] 4 `blend --open` on synth: Studio shots t5 at 1 / mid / N checked by eye, own window closed, pushed
+- [x] 2 tree.blend builder (scene, views, labels, images, branches, skipped). Solid view, colour type TEXTURE, flat
+  light: pictures as image planes, scene points as triangles with a packed colour atlas. Material Preview (EEVEE)
+  was dropped: it crashed the 3 GB window.
+- [x] 3 slider: scene custom property `gs_step` (1..N, ui min/max), drivers are simple expressions on
+  hide_viewport/hide_render (no Python auto-run needed). Panel «Рост деревом» (`gigasplat/studio/growth_panel.py`,
+  registered first by the Studio add-on, load handler sets the window up) shows the slider, the caption and the
+  newest picture; a viewport overlay shows the newest picture large in the lower left. Headless test at 1 / mid / N
+  passes; mutation `s <= o` fails it.
+- [x] 4 `blend --open` on synth: t5 shots at 1 / 10 / 20 checked by eye, own window closed, pushed.
+- [x] Crash fix (coordinator, 21.12.2026): the window leaves the parent job (breakaway), has an 8 GB backstop, and
+  `gigasplat/studio/watchdog.py` saves a copy and quits below 2 GB available (kill 20 s later). Proof on synth,
+  slider 1..20..1 plus 12 orbit steps: no crash, peak private 1.42 GB, minimum available 2.34 GB.
+- Not verified: the real tree from the planner lane (not built yet when this lane ran); a real save-and-quit by the
+  watchdog (the machine never went below 2 GB).
 
 ## Cost notes
+
+- Most turns went to the Studio crash: EEVEE in a 3 GB job died in the driver, and two windows hung in the crash
+  dialog. Cheaper next time: open new view types in a Solid window first and read `studio.log` for the
+  watchdog lines before taking shots.

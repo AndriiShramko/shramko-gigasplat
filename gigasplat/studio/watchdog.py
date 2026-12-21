@@ -83,6 +83,7 @@ def watch(pid: int, work, blend=None, interval_s: float = 1.0, log=None) -> dict
         f"{_gb(SOFT_PRIVATE)} private, kill {GRACE_S:.0f} s later if still open; hard backstop "
         f"{_gb(memguard.STUDIO_BACKSTOP_BYTES)}")
     peak, low_seen, last, asked, t_status, act = 0, None, "ok", None, time.monotonic(), "ok"
+    t_said = 0.0
 
     def save_quit():
         try:
@@ -98,7 +99,8 @@ def watch(pid: int, work, blend=None, interval_s: float = 1.0, log=None) -> dict
         low_seen = avail if low_seen is None else min(low_seen, avail)
         now = time.monotonic()
         act = decide(avail, priv, None if asked is None else now - asked)
-        if act != last:
+        if act != last and (act not in ("ok", "warn") or now - t_said >= 30):  # ok/warn flapping: once in 30 s
+            t_said = now
             say(f"{act}: available {_gb(avail)}, window private {_gb(priv)}")
         if act == "save_quit" and asked is None:
             asked = now

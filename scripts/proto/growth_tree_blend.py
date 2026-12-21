@@ -216,7 +216,7 @@ def run(args: dict) -> dict:
     lo, hi = pts.min(0) - d * 0.6, pts.max(0) + d * 0.6
     w_span = float(np.ptp(pts @ right) + 1.2 * d)
     d_span = float(np.ptp(pts @ fwd_h) + 1.2 * d)
-    distance = 1.1 * max(0.93 * w_span, 0.81 * d_span * math.cos(PITCH) / 0.66, 3.0)
+    distance = 1.3 * max(0.93 * w_span, 0.81 * d_span * math.cos(PITCH) / 0.66, 3.0)
     centre = (lo + hi) / 2 + right * 0.1 * w_span  # the sidebar covers the right part of the view
     view = dict(centre=centre.tolist(), distance=distance, euler=[PITCH, 0.0, yaw])
 
@@ -245,7 +245,7 @@ def run(args: dict) -> dict:
     tc = bl.collection(TREE_C)
     tc.color_tag = "COLOR_05"
     white, black = colour_mat("белый", (1.0, 1.0, 1.0)), colour_mat("чёрный", (0.0, 0.0, 0.0))
-    t_line, t_hi, size = 0.022 * d, 0.06 * d, 0.34 * d
+    t_line, t_hi, size = 0.015 * d, 0.05 * d, 0.34 * d
     meta, cams, previews = [], [], []
     for v in gen:
         o = v["order"]
@@ -271,6 +271,8 @@ def run(args: dict) -> dict:
         objs.append(image_plane(f"{tag} картинка", hw, hh, d, image_mat(f"{tag} картинка", img), vc, M))
         base = c2w[:3, :3] @ [0.0, 0.0, -d] + c2w[:3, 3]
         lp = base + np.array([0.0, 0.0, hh + 0.9 * size])
+        side = {"U": -1.0, "D": 1.0}.get(v["dir"].rstrip("0123456789"), 0.0)  # U/D labels would sit on F's
+        lp = lp + side * (hw + 0.9 * size) * c2w[:3, 0]
         objs.append(disc(f"{tag} номер фон", lp, 0.8 * size, yaw, cm, vc))
         ink = black if lum(v["color"]) > 0.55 else white
         objs.append(text(f"{tag} номер", str(o), lp + np.array([0.0, 0.0, 0.01 * size]), yaw, size, ink, vc))

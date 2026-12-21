@@ -57,7 +57,7 @@ class GIGASPLAT_PT_growth(bpy.types.Panel):
         col = layout.column()
         col.scale_y = 2.2
         col.prop(scene, f'["{STEP}"]', text="Шаг генерации", slider=True)
-        layout.label(text=f"Тяните ползунок: показаны картинки 1…{step} из {n}")
+        layout.label(text=f"Показаны картинки 1…{step} из {n}")
         v = views(scene).get(step)
         if v is None:
             layout.label(text=f"нет картинки с номером {step}", icon="ERROR")
@@ -73,11 +73,57 @@ class GIGASPLAT_PT_growth(bpy.types.Panel):
             return
         unit = 20.0 * context.preferences.system.ui_scale
         scale = max(5.0, (context.region.width - 1.6 * unit) / unit)
-        pic = box.column()
-        w, h = pv.image_size
-        pic.scale_y = h / w if w and h else 9 / 16  # the icon button is square: squeeze it to the picture's shape
-        pic.template_icon(icon_value=pv.icon_id, scale=scale)
-        box.label(text="Белая рамка = новейшая; «Пропущены» скрыты (глаз в списке)")
+        box.template_icon(icon_value=pv.icon_id, scale=scale)  # a square button: squeezing it shrinks the picture
+        box.label(text="Белая рамка — новейшая картинка")
+
+
+def _draw_overlay():
+    """The newest picture large in the 3D view's lower left corner (30 % of the view's width), framed in its colour,
+    with its caption: the sidebar is too narrow to judge a picture."""
+    ctx = bpy.context
+    scene, region = ctx.scene, ctx.region
+    if not is_tree(scene) or region is None:
+        return
+    v = views(scene).get(int(scene[STEP]))
+    img = bpy.data.images.get(v["image"]) if v else None
+    if img is None or not img.size[0]:
+        return
+    import blf
+    import gpu
+    from gpu_extras.batch import batch_for_shader
+
+    try:
+        tex = gpu.texture.from_image(img)
+    except Exception:  # noqa: BLE001 - a missing file: no overlay
+        return
+    ui = ctx.preferences.system.ui_scale
+    w = region.width * 0.30
+    h = w * img.size[1] / img.size[0]
+    x, y = 16 * ui, 16 * ui
+    quad = ((x, y), (x + w, y), (x + w, y + h), (x, y + h))
+    try:  # the texture samples linear: back to sRGB, or the picture shows darker than it is
+        sh = gpu.shader.from_builtin("IMAGE_SCENE_LINEAR_TO_REC709_SRGB")
+    except (ValueError, TypeError):
+        sh = gpu.shader.from_builtin("IMAGE")
+    sh.bind()
+    sh.uniform_sampler("image", tex)
+    batch_for_shader(sh, "TRI_FAN", {"pos": quad, "texCoord": ((0, 0), (1, 0), (1, 1), (0, 1))}).draw(sh)
+    line = gpu.shader.from_builtin("UNIFORM_COLOR")
+    gpu.state.line_width_set(4.0)
+    line.bind()
+    line.uniform_float("color", (*v["color"], 1.0))
+    batch_for_shader(line, "LINE_LOOP", {"pos": quad}).draw(line)
+    gpu.state.line_width_set(1.0)
+    blf.size(0, 20 * ui)
+    blf.color(0, 1.0, 1.0, 1.0, 1.0)
+    blf.enable(0, blf.SHADOW)
+    blf.shadow(0, 5, 0.0, 0.0, 0.0, 1.0)
+    blf.position(0, x, y + h + 10 * ui, 0)
+    blf.draw(0, caption(v))
+    blf.disable(0, blf.SHADOW)
+
+
+_HANDLES: list = []
 
 
 def set_step(step: int) -> dict:
@@ -151,11 +197,15 @@ def register():
         bpy.utils.register_class(GIGASPLAT_PT_growth)
     if _on_load not in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.append(_on_load)
+    if not _HANDLES and not bpy.app.background:
+        _HANDLES.append(bpy.types.SpaceView3D.draw_handler_add(_draw_overlay, (), "WINDOW", "POST_PIXEL"))
     _setup_soon()  # Studio opens the file before the add-on registers: set the window up for it now
 
 
 def unregister():
     if _on_load in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(_on_load)
+    while _HANDLES:
+        bpy.types.SpaceView3D.draw_handler_remove(_HANDLES.pop(), "WINDOW")
     if hasattr(bpy.types, GIGASPLAT_PT_growth.__name__):
         bpy.utils.unregister_class(GIGASPLAT_PT_growth)
