@@ -1,0 +1,483 @@
+"""S13d: round N (N >= 2) of the maze walk (walk 2): one atlasGenerate, its checks, the next plan and the Studio window.
+
+Every accepted frame is context (World Labs rule): his 17 frames plus the kept views of rounds 1..N-1, each with its
+image, camera, depth and confidence as World Labs returned it. Targets: the views planned after round N-1
+(``work/growth/round<N-1>/real/round<N>_plan.json``). Same prompt and fields as his walk, seed 59.
+
+Stages (from the worktree root, under the memory guard):
+    build     request.json (local file names, no asset ids, no key) and plan.json with the quote in work/growth/round<N>
+    mock      the body through the mock backend: upload, journal, budget guard, one POST, wait, download, resume
+    rehearse  THE WHOLE PAID COMMAND on the mock transport with a dummy key: the atlas path with the lane's real journal
+              (so the cap counts round 1), one POST, a resume that does not POST, a cap that refuses, then the agreement
+              check, the next plan, the pictures and round<N>_result.blend headless; the mock renders his walk points
+    send      THE PAID STEP. Without --paid-send it only prints what it would send. With it: one POST through the
+              lane's journal (work/growth/round1/journal.jsonl) and the 2000-credit cap, download, then ``after``
+    after     on downloaded frames: free-space agreement (round 1's calibrated solid level and threshold), fuse the
+              kept views, plan round N+1 (not sent), r<N>_01/_02/_04 pictures, round<N>_result.blend in the Studio window
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import shutil
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+sys.path.insert(0, str(HERE))
+import growth_round1 as r1  # noqa: E402
+from growth_round1 import (BASE, BUDGET, CASE, KEY_ENV, LOCAL, PRESET, PROFILE, SEED, SHOW, FREE, OCC, PRESETS,  # noqa: E402
+                           S, Known, Plan, fx_of, gp, memguard, read_depth, yaw_pitch_R)
+
+JOURNAL = BASE / "round1" / "journal.jsonl"  # the lane's one journal: round 1's line is in it, so the cap counts it
+CAL = r1.round_dir(1) / "free_agreement.json"  # solid level and threshold calibrated on his frames in S13c
+
+
+def rdir(n):
+    return BASE / f"round{n}"
+
+
+# --------------------------------------------------------------------------------------------- accepted frames
+def his_frames():
+    out = []
+    for m in r1.manifest():
+        n = int(pathlib.Path(m["imageAsset"]["localPath"]).stem)
+        out.append(dict(id=f"{n:03d}", round=0, image=r1.WEB2 / m["imageAsset"]["localPath"],
+                        depth=r1.WEB2 / m["depth"]["depthAsset"]["localPath"],
+                        confidence=r1.WEB2 / m["depth"]["confidenceAsset"]["localPath"], camera=m["camera"],
+                        c2w=np.load(CASE / "frames_np" / f"{n:03d}.npz")["c2w"], kept=True))
+    return sorted(out, key=lambda f: f["id"])
+
+
+def round_views(n, src=None):
+    """Returned views of round n with their free-space verdicts."""
+    src = pathlib.Path(src or r1.round_dir(n))
+    meta = json.loads((src / "frames.json").read_text(encoding="utf-8"))
+    keep = r1.verdicts(n, src)
+    return [dict(id=rec["name"], round=n, src=src, rec=rec, image=src / rec["image"],
+                 depth=src / rec["depth"] if rec.get("depth") else None,
+                 confidence=src / rec["confidence"] if rec.get("confidence") else None, camera=rec["camera"],
+                 c2w=r1.returned_c2w(rec), kept=keep[rec["name"]]) for rec in meta["frames"]]
+
+
+def all_views(upto, srcs):
+    return [v for k in range(1, upto + 1) for v in round_views(k, srcs.get(k))]
+
+
+def cam_of(f):
+    return dict(P=f["c2w"][:3, 3], R=f["c2w"][:3, :3], fx=float(f["camera"]["intrinsics"]["fx"]), id=f["id"],
+                dropped=not f["kept"])
+
+
+def prev_srcs(n):
+    return {k: r1.round_dir(k) for k in range(1, n)}
+
+
+# --------------------------------------------------------------------------------------------- the request
+def stage_build(n):
+    from gigasplat.api import convert
+    from gigasplat.jobs.prices import quote
+
+    src_plan = r1.round_dir(n - 1) / f"round{n}_plan.json"
+    planned = json.loads(src_plan.read_text(encoding="utf-8"))
+    acc = his_frames() + [v for v in all_views(n - 1, prev_srcs(n)) if v["kept"]]
+    missing = [f["id"] for f in acc if f["depth"] is None or f["confidence"] is None]
+    if missing:
+        raise SystemExit(f"context frames without depth or confidence: {missing}")
+
+    def asset(p):
+        return {"assetId": LOCAL + pathlib.Path(p).resolve().as_posix(), "url": None}
+    ctx = [{"imageAsset": asset(f["image"]), "maskAsset": None, "camera": f["camera"],
+            "depth": {"confidenceAsset": asset(f["confidence"]), "depthAsset": asset(f["depth"])}} for f in acc]
+    intr = dict(r1.manifest()[0]["camera"]["intrinsics"])
+    prompt, enhance, depth, b64, mp = r1.walk_prompt()
+    targets, tplan = [], []
+    for i, v in enumerate(planned["views"]):
+        c2w = np.eye(4)
+        c2w[:3, :3], c2w[:3, 3] = yaw_pitch_R(v["yaw"], v["pitch"]), v["P"]
+        f = convert.c2w_to_frame(r1.blender_c2w_to_api(c2w))
+        targets.append({"extrinsics": {"position": list(f.position), "quaternion": list(f.quaternion),
+                                       "coordinateSystem": "rub"}, "intrinsics": intr})
+        tplan.append(dict(name=f"R{n}-{i + 1}", order=i, P_blender=v["P"], yaw=v["yaw"], pitch=v["pitch"], k=v["k"],
+                          gain=v["gain"], parent=v["parent"], c2w_blender=c2w.tolist()))
+    body = {"webhookUrl": None, "purgeContentOnOperationCompletion": None, "base64Outputs": b64, "contextFrames": ctx,
+            "targetCameras": targets, "prompt": prompt, "enhancePrompt": enhance, "returnDepth": depth,
+            "modelParameters": dict(json.loads(mp), seed=SEED)}
+    r1body = json.loads((r1.OUT / "request.json").read_text(encoding="utf-8"))
+    same = {k: body[k] == r1body[k] for k in r1body if k not in ("contextFrames", "targetCameras")}
+    if set(body) != set(r1body) or not all(same.values()):
+        raise SystemExit(f"fields differ from round 1's request: {same}")
+    slots = len(targets) + len(ctx)
+    q = quote("atlasGenerate", backend="atlas", targets=len(targets), slots=slots, return_depth=True)
+    if q.credits > BUDGET:
+        raise SystemExit(f"estimate {q.display()} over the cap {BUDGET:g}")
+    out = rdir(n)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "request.json").write_text(json.dumps(body, indent=1), encoding="utf-8")
+    plan = dict(case="web2", preset=PRESET, round=n, seed=SEED, targets=tplan, context=[f["id"] for f in acc],
+                slots=slots, quote=dict(credits=q.credits, known=q.known, display=q.display(), note=q.note),
+                budget=BUDGET, journal=str(JOURNAL), planned_from=str(src_plan))
+    (out / "plan.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
+    print(f"round {n} request: {len(targets)} targets {[t['name'] for t in tplan]} + {len(ctx)} context "
+          f"{plan['context']}, seed {SEED}, prompt and fields as round 1 {sorted(same)}; quote {q.display()} credits "
+          f"(unknown-price rule, 40 per slot x {slots}), cap {BUDGET:g}")
+
+
+def stage_mock(n):
+    from gigasplat.api.client import AtlasClient
+    from gigasplat.api.mock import MockAtlas
+
+    dst = rdir(n) / "mock"
+    if dst.exists():
+        shutil.rmtree(dst)
+    mock = MockAtlas()
+    with AtlasClient.for_mock(mock, profile="mock") as client:
+        a = r1.run_request(client, "mock", "mock", dst / "journal.jsonl", dst, req_dir=rdir(n), n=n)
+        b = r1.run_request(client, "mock", "mock", dst / "journal.jsonl", dst, req_dir=rdir(n), n=n)
+    posts = mock.posts_by_task["atlasGenerate"]
+    body = mock.task_requests("atlasGenerate")[0]["body"]
+    (rdir(n) / "mock_posted_body.json").write_text(json.dumps(body, indent=1), encoding="utf-8")
+    print(f"mock: {posts} atlasGenerate POST(s) for two runs (want 1), {len(a)}/{len(b)} frames, "
+          f"{len(body['contextFrames'])} context, {len(body['targetCameras'])} targets, seed "
+          f"{body['modelParameters'].get('seed')}; the body passed the OpenAPI check")
+    if posts != 1:
+        raise SystemExit("mock: the resume posted again")
+
+
+def walk_splats():
+    """His walk points as splats in the API frame, so the mock returns his own world at the new cameras."""
+    from gigasplat.geometry.splats import Splats
+
+    P, C, F, _ = r1.known_points()
+    n = len(P)
+    C0 = 0.28209479177387814
+    return Splats(pos=(np.c_[P, np.ones(n)] @ r1.A4)[:, :3], log_scale=np.log(np.repeat(np.clip(0.8 * F, 0.03, 2.0)[:, None],
+                                                                                         3, 1)),
+                  quat=np.tile([1.0, 0, 0, 0], (n, 1)), logit_opacity=np.full(n, 3.0), f_dc=(C / 255.0 - 0.5) / C0,
+                  f_rest=np.zeros((n, 0)))
+
+
+def stage_rehearse(n):
+    """The paid command end to end, with only the transport (mock) and the key (dummy) replaced."""
+    from gigasplat.api.assets import AssetCache
+    from gigasplat.api.client import AtlasClient
+    from gigasplat.api.mock import MockAtlas
+    from gigasplat.jobs.budget import BudgetRefused, spent_by
+    from gigasplat.jobs.profiles import SecretKey
+
+    root = rdir(n) / "rehearsal"
+    if root.exists():
+        shutil.rmtree(root)
+    root.mkdir(parents=True)
+    shutil.copyfile(JOURNAL, root / "journal.jsonl")  # round 1's real line: the cap sees what round 1 spent
+    shutil.copyfile(JOURNAL, root / "journal-cap.jsonl")
+    plan = json.loads((rdir(n) / "plan.json").read_text(encoding="utf-8"))
+    mock = MockAtlas(splats=walk_splats())
+    with AtlasClient(SecretKey("dummy"), profile=PROFILE, backend="atlas", transport=mock.transport,
+                     asset_cache=AssetCache(root / "assets.jsonl")) as client:
+        r1.run_request(client, "atlas", PROFILE, root / "journal.jsonl", root / "real", req_dir=rdir(n), n=n)
+        r1.run_request(client, "atlas", PROFILE, root / "journal.jsonl", root / "real", req_dir=rdir(n), n=n)
+        posts_two_runs = mock.posts_by_task["atlasGenerate"]
+        last = {}
+        for x in JOURNAL.read_text(encoding="utf-8").splitlines():
+            if x.strip():
+                line = json.loads(x)
+                last[line["idem_key"]] = line
+        spent = spent_by(last.values(), "atlas", PROFILE)
+        low = spent + plan["quote"]["credits"] - 1
+        try:
+            r1.run_request(client, "atlas", PROFILE, root / "journal-cap.jsonl", root / "capcheck", req_dir=rdir(n),
+                           n=n, budget=low)
+            refused = False
+        except (BudgetRefused, SystemExit) as e:
+            refused = str(e)
+    posts = mock.posts_by_task["atlasGenerate"]
+    print(f"rehearsal: {posts_two_runs} POST for two runs (want 1); cap {low:g} < spent {spent:g} + estimate "
+          f"{plan['quote']['credits']:g}: {'refused before any POST' if refused and posts == 1 else 'NOT REFUSED'} "
+          f"({refused}); POSTs in all {posts}")
+    if posts_two_runs != 1 or posts != 1 or not refused:
+        raise SystemExit("rehearsal failed")
+    after(n, root / "real", root / "show", root, open_window=False)
+    print(f"rehearsal done: pictures in {root / 'show'}, blend {root / f'round{n}_result.blend'} (headless, no window)")
+
+
+def stage_send(n, paid):
+    from gigasplat.api.assets import AssetCache
+    from gigasplat.api.client import AtlasClient
+    from gigasplat.jobs.profiles import get_profile
+
+    plan = json.loads((rdir(n) / "plan.json").read_text(encoding="utf-8"))
+    print(f"about to send round {n}: 1 atlasGenerate, {len(plan['targets'])} targets + {len(plan['context'])} context "
+          f"frames, profile {PROFILE}, estimate {plan['quote']['display']} credits, cap {BUDGET:g} (journal {JOURNAL})")
+    if not paid:
+        print("held: this is the paid step; run again with --paid-send once the maintainer's go is in the lead's chat")
+        return
+    r1.registry_key()
+    prof = get_profile(PROFILE)
+    if prof.key_env != KEY_ENV:
+        raise SystemExit(f"profile {PROFILE} must read {KEY_ENV}")
+    with AtlasClient(prof.api_key(), profile=PROFILE, backend="atlas",
+                     asset_cache=AssetCache(rdir(n) / "assets.jsonl")) as client:
+        r1.run_request(client, "atlas", PROFILE, JOURNAL, r1.round_dir(n), req_dir=rdir(n), n=n)
+    after(n, r1.round_dir(n), SHOW, rdir(n), open_window=True)
+
+
+# --------------------------------------------------------------------------------------------- after the answer
+def known_grid(G, z, views):
+    """His walk (world.npz) plus the kept views fused: valid rays only, stride 8, weight = confidence."""
+    K = Known(G, z["L"], z["seen"], z["sky"])
+    fused = []
+    for v in views:
+        if not v["kept"] or v["depth"] is None:
+            continue
+        O, d, rng, valid, (_, cf) = r1.view_rays(v["src"], v["rec"], v["c2w"], stride=8)
+        K.fuse(O[valid], d[valid], rng[valid], np.ones(int(valid.sum()), bool), cf[valid], S["t_far"])
+        fused.append(v["id"])
+    return K, fused
+
+
+def ref_depths(views):
+    """His 17 depth maps and the kept views' depth maps, NaN where confidence < CONF_MIN."""
+    ref = r1.his_depths()
+    for v in views:
+        if not v["kept"] or v["depth"] is None:
+            continue
+        dr = read_depth(v["depth"]).astype(np.float32)
+        cf = gp.scalar_image(v["confidence"]) if v["confidence"] else np.ones(dr.shape)
+        ref[v["id"]] = (np.where(cf >= gp.CONF_MIN, dr, np.nan), v["c2w"], v["camera"]["intrinsics"])
+    return ref
+
+
+def freecheck(n, src):
+    cal = json.loads(CAL.read_text(encoding="utf-8"))
+    ls, thr = cal["l_solid"], cal["threshold"]
+    G, z = r1.load_world()
+    prev = [v for v in all_views(n - 1, prev_srcs(n))]
+    K, fused = known_grid(G, z, prev)
+    ref = ref_depths(prev)
+    real = r1.free_report(src, K, G, ls, ref, (), f"[round {n}] ", save=True)
+    for s in real:
+        s["verdict"] = "agrees" if s["contra_ratio"] <= thr else "disagrees"
+        s["margin_to_threshold"] = thr - s["contra_ratio"] if np.isfinite(s["contra_ratio"]) else None
+        s["checked_share_of_frame"] = s["valid_px"] * (s["agree"] + s["contradict"])
+    res = dict(l_solid=ls, threshold=thr, seen_tol=r1.SEEN_TOL, calibration=str(CAL), known_frames=sorted(ref, key=str),
+               fused_views=fused, real=real,
+               rule="keep when contradict / (agree + contradict) <= threshold (round 1's calibration on his frames); "
+                    "known = his 17 frames + the kept views of earlier rounds")
+    (src / "free_agreement.json").write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
+    print(f"round {n}: kept {[s['name'] for s in real if s['verdict'] == 'agrees']}, dropped "
+          f"{[s['name'] for s in real if s['verdict'] != 'agrees']} (threshold {thr * 100:.0f} %, solid >= {ls:.2f})")
+    return res
+
+
+def plan_next(n, src):
+    G, z = r1.load_world()
+    srcs = {**prev_srcs(n), n: src}
+    views = all_views(n, srcs)
+    K, fused = known_grid(G, z, views)
+    pre = PRESETS[PRESET]
+    p = Plan(G, K, z["trunk_P"], z["trunk_R"], pre)
+    n_front = p.update()
+    cands = gp.candidates(p, K, True)
+    cams = r1.trunk_cams(z) + [cam_of(v) for v in views]
+    sky_used = sum(t["pitch"] > 30 for k in range(1, n + 1)
+                   for t in json.loads((rdir(k) / "plan.json").read_text(encoding="utf-8"))["targets"])
+    picks = gp.select(cands, cams, pre, sky_used)
+    acc = [c for c in cams if not c.get("dropped")]
+    for v in picks:
+        X = G.centre(v["known_lin"][:400]) if len(v["known_lin"]) else v["P"][None] - v["R"][:, 2][None] * 5
+        cnt = gp.project_count(acc, X)
+        v["parent"], v["parent_P"], v["X"] = acc[int(np.argmax(cnt))]["id"], acc[int(np.argmax(cnt))]["P"], X
+    reqs = gp.group(picks, acc) if picks else []
+    ctx_all = len(acc)
+    q = S["credits_per_slot"] * (len(picks) + ctx_all)
+    nxt = dict(fused=fused, dropped=[c["id"] for c in cams if c.get("dropped")], frontier_voxels=n_front,
+               openings=p.openings, views=[dict(P=[round(float(x), 2) for x in v["P"]], yaw=round(v["yaw"], 1),
+                                                pitch=round(v["pitch"], 1), k=round(v["k"], 3), gain=round(v["gain"], 3),
+                                                parent=v["parent"], request=v["request"]) for v in picks],
+               requests=reqs, accepted_frames=ctx_all, one_request_all_context_credits=q, sent=False)
+    (src / f"round{n + 1}_plan.json").write_text(json.dumps(nxt, indent=1), encoding="utf-8")
+    print(f"round {n + 1} (not sent): {len(picks)} views k={[round(v['k'], 2) for v in picks]}; as one request with all "
+          f"{ctx_all} accepted frames as context: {len(picks) + ctx_all} slots, >= {q} credits; fused {fused}")
+    return dict(G=G, z=z, K=K, views=views, picks=picks, reqs=reqs, credits=q, acc=acc, fused=fused)
+
+
+def parent_of(v, acc):
+    O, d, rng, valid, _ = r1.view_rays(v["src"], v["rec"], v["c2w"], stride=8)
+    if not valid.any():
+        return None
+    X = (O[valid] + d[valid] * rng[valid, None])[:: max(1, int(valid.sum()) // 400)]
+    cnt = gp.project_count(acc, X)
+    return acc[int(np.argmax(cnt))]["id"]
+
+
+def pictures(n, src, show, fa, nx):
+    from growth_show import Frame, arrow, cams_word, draw_trunk, font, marker, snap_rgb, text_halo
+
+    show.mkdir(parents=True, exist_ok=True)
+    free = {s["name"]: s for s in fa["real"]}
+    thr = fa["threshold"]
+    tag = "" if src.resolve() == r1.round_dir(n).resolve() else " [репетиция на макете]"
+    views = nx["views"]
+    mine = [v for v in views if v["round"] == n]
+    earlier = [v for v in views if v["round"] < n and v["kept"]]
+    acc_frames = {f["id"]: f for f in his_frames() + earlier}
+    acc_cams = [cam_of(f) for f in acc_frames.values()]
+    plan = json.loads((rdir(n) / "plan.json").read_text(encoding="utf-8"))
+    tk = {t["name"]: t for t in plan["targets"]}
+    # ---- r<n>_01: new frame next to the accepted frame it shares most with
+    sheet = Image.new("RGB", (40 + 2 * 620, 80 + len(mine) * 400), (255, 255, 255))
+    dr = ImageDraw.Draw(sheet)
+    dr.text((20, 12), f"Раунд {n} на лабиринте: новые кадры World Labs и принятые кадры рядом{tag}", fill=(0, 0, 0),
+            font=font(24, True))
+    dr.text((20, 46), "слева новый кадр, справа принятый кадр (ваш или принятый раньше), с которым у него больше всего "
+            "общей видимой части", fill=(60, 60, 60), font=font(16))
+    for i, v in enumerate(mine):
+        y = 80 + i * 400
+        a = free[v["id"]]
+        ok = a["verdict"] == "agrees"
+        par = parent_of(v, acc_cams) or tk[v["id"]]["parent"]
+        dr.text((20, y + 4), f"{v['id']}: {'принят' if ok else 'отброшен'} — из точек с глубиной совпало "
+                f"{a['agree'] * 100:.0f} %, противоречит {a['contradict'] * 100:.0f} %, новое {a['new'] * 100:.0f} % "
+                f"(противоречий {a['contra_ratio'] * 100:.0f} % при пороге {thr * 100:.0f} %)",
+                fill=(20, 120, 40) if ok else (190, 30, 30), font=font(16, True))
+        dr.text((20, y + 26), f"известно по плану {tk[v['id']]['k'] * 100:.0f} %; World Labs дал глубину на "
+                f"{a['valid_px'] * 100:.0f} % кадра", fill=(60, 60, 60), font=font(15))
+        dr.text((20 + 620, y + 26), f"принятый кадр {par}", fill=(0, 0, 0), font=font(15, True))
+        sheet.paste(Image.open(v["image"]).convert("RGB").resize((608, 342)), (20, y + 48))
+        pim = acc_frames[par]["image"] if par in acc_frames else None
+        sheet.paste(Image.open(pim).convert("RGB").resize((608, 342)) if pim else Image.new("RGB", (608, 342), (40, 40, 40)),
+                    (20 + 620, y + 48))
+    sheet.save(show / f"r{n}_01_new_views.png")
+    # ---- r<n>_02: top map after round n, rounds 1..n at their returned poses, round n+1 planned
+    G, z, K = nx["G"], nx["z"], nx["K"]
+    res = json.loads((CASE / "growth.json").read_text(encoding="utf-8"))
+    crop = res[PRESET]["crop"]
+    fr = Frame(G, crop, z["trunk_P"], False, 1100)
+    c0, c1 = np.array(crop["c0"]), np.array(crop["c1"])
+    st = K.state.reshape(tuple(G.shape))[c0[0]:c1[0], c0[1]:c1[1], c0[2]:c1[2]]
+    snap = np.stack([np.minimum((st == FREE).sum(2), 255), np.minimum((st == OCC).sum(2), 255)]).astype(np.uint8)
+    img = Image.new("RGB", (30 + fr.W + 330, 120 + fr.H + 30), (255, 255, 255))
+    img.paste(Image.fromarray(snap_rgb(snap)).resize((fr.W, fr.H)), (30, 120))
+    d2 = ImageDraw.Draw(img)
+    picks = nx["picks"]
+    for v in picks:
+        (x, y), (x2, y2) = fr.px(v["P"], 30, 120)[0], fr.px(v["parent_P"], 30, 120)[0]
+        d2.line([x, y, x2, y2], fill=(110, 110, 110), width=1)
+    draw_trunk(d2, fr, z["trunk_P"], z["trunk_n"], 30, 120)
+    for v in views:
+        x, y = fr.px(v["c2w"][:3, 3], 30, 120)[0]
+        fwd = -v["c2w"][:3, 2]
+        col = r1.ROUND_RGB.get(v["round"], (90, 90, 90))
+        arrow(d2, x, y, fwd[0], -fwd[1], 22, col, 3)
+        marker(d2, x, y, 8, col, True, not v["kept"])
+        text_halo(d2, (x + 11, y - 6), v["id"], (0, 0, 0), font(15, True))
+    col = r1.ROUND_RGB.get(n + 1, (90, 90, 90))
+    for v in picks:
+        x, y = fr.px(v["P"], 30, 120)[0]
+        fwd = -v["R"][:, 2]
+        arrow(d2, x, y, fwd[0], -fwd[1], 18, col, 3)
+        marker(d2, x, y, 7, col, False)
+        text_halo(d2, (x + 8, y - 20), str(n + 1), (0, 0, 0), font(15, True))
+    kept_n = [v["id"] for v in mine if v["kept"]]
+    d2.text((30, 12), f"Лабиринт после раунда {n}{tag}: что вернул World Labs и куда идти в раунде {n + 1}",
+            fill=(0, 0, 0), font=font(23, True))
+    d2.text((30, 44), f"Раунды 1–{n} (кружки; синий — раунд 1, оранжевый — раунд 2) стоят там, где World Labs вернул "
+            f"камеры; раунд {n + 1} ({cams_word(len(picks))}, квадраты) — план, не отправлен; одним запросом со всеми "
+            f"{len(nx['acc'])} принятыми кадрами ≥ {nx['credits']} кредитов", fill=(30, 30, 30), font=font(16))
+    d2.text((30, 68), "Фон: зелёное — открытое пространство по вашим и принятым кадрам, серое — поверхности, белое — "
+            "неизвестно", fill=(90, 90, 90), font=font(15))
+    d2.text((30, 90), f"Раунд {n}: принято {len(kept_n)} из {len(mine)} по проверке пустого пространства (r{n}_04); "
+            "отброшенные перечёркнуты", fill=(150, 30, 30), font=font(15, True))
+    img.save(show / f"r{n}_02_top_real.png")
+    # ---- r<n>_04: accepted points over each new frame and the free-space classes
+    Pk, Ck, Fk, _ = r1.known_points()
+    extra = []
+    for v in earlier:
+        O, d, rng, valid, _ = r1.view_rays(v["src"], v["rec"], v["c2w"], stride=4)
+        im = np.asarray(Image.open(v["image"]).convert("RGB"))
+        vv, uu = np.mgrid[2:im.shape[0]:4, 2:im.shape[1]:4]
+        extra.append((O[valid] + d[valid] * rng[valid, None], im[vv, uu].reshape(-1, 3)[valid],
+                      rng[valid] * 4 / float(v["camera"]["intrinsics"]["fx"])))
+    if extra:
+        Pk = np.vstack([Pk] + [e[0] for e in extra])
+        Ck = np.vstack([Ck] + [e[1] for e in extra])
+        Fk = np.concatenate([Fk] + [e[2] for e in extra])
+    w, h = 480, 270
+    ov_img = Image.new("RGB", (20 + 3 * (w + 10), 92 + len(mine) * (h + 52)), (255, 255, 255))
+    d4 = ImageDraw.Draw(ov_img)
+    d4.text((20, 10), f"Раунд {n}: ложатся ли новые кадры на принятые? Принятые точки поверх кадра World Labs{tag}",
+            fill=(0, 0, 0), font=font(23, True))
+    d4.text((20, 42), "слева кадр World Labs; в середине ваши точки и точки принятых кадров раньших раундов наполовину "
+            "прозрачно поверх него; справа проверка по пустому пространству:", fill=(60, 60, 60), font=font(15))
+    x0 = 20
+    for c, txt in ((r1.FREE_COL[1], "совпало с принятой глубиной"), (r1.FREE_COL[2], "стоит там, где принятые кадры видели насквозь"),
+                   (r1.FREE_COL[3], "луч прошёл сквозь известную поверхность"), (r1.FREE_COL[4], "новое"),
+                   ((200, 200, 200), "World Labs не дал глубины")):
+        d4.rectangle([x0, 68, x0 + 14, 82], fill=c)
+        d4.text((x0 + 20, 66), txt, fill=(40, 40, 40), font=font(14))
+        x0 += 30 + int(d4.textlength(txt, font=font(14)))
+    for i, v in enumerate(mine):
+        y = 92 + i * (h + 52)
+        fx = float(v["camera"]["intrinsics"]["fx"])
+        im = np.asarray(Image.open(v["image"]).convert("RGB").resize((w, h)), np.float64)
+        dk, rgbk, _ = r1.zbuffer(Pk, v["c2w"][:3, :3], v["c2w"][:3, 3], fx, w, h, Ck, Fk)
+        kn = np.isfinite(dk)
+        ov = im.copy()
+        ov[kn] = 0.5 * im[kn] + 0.5 * rgbk[kn]
+        cls = np.load(src / f"{v['id']}-free.npy")
+        tint = np.full(cls.shape + (3,), 200, np.uint8)
+        for k, c in r1.FREE_COL.items():
+            tint[cls == k] = c
+        tint = np.asarray(Image.fromarray(tint).resize((w, h), Image.NEAREST), np.float64)
+        fc = 0.45 * im.mean(2, keepdims=True).repeat(3, 2) + 0.55 * tint
+        a = free[v["id"]]
+        ok = a["verdict"] == "agrees"
+        d4.text((20, y + 4), f"{v['id']}: {'принят' if ok else 'отброшен'} — совпало {a['agree'] * 100:.0f} %, "
+                f"противоречит {a['contradict'] * 100:.0f} %, новое {a['new'] * 100:.0f} %; противоречий "
+                f"{a['contra_ratio'] * 100:.0f} % от проверяемого (порог {thr * 100:.0f} %); принятые точки покрывают "
+                f"{kn.mean() * 100:.0f} % кадра", fill=(20, 120, 40) if ok else (190, 30, 30), font=font(15, True))
+        for j, arr in enumerate((im, ov, fc)):
+            ov_img.paste(Image.fromarray(arr.clip(0, 255).astype(np.uint8)), (20 + j * (w + 10), y + 28))
+    ov_img.save(show / f"r{n}_04_overlay.png")
+    print(f"pictures: {[str(show / f'r{n}_{s}.png') for s in ('01_new_views', '02_top_real', '04_overlay')]}")
+
+
+def after(n, src, show, out_dir, open_window):
+    memguard.require_free(f"round {n} checks")
+    src = pathlib.Path(src)
+    fa = freecheck(n, src)
+    nx = plan_next(n, src)
+    pictures(n, src, show, fa, nx)
+    del nx
+    r1.stage_result_blend(n, open_window=open_window, srcs={**prev_srcs(n), n: src}, out_dir=out_dir,
+                          shot=show / f"r{n}_05_blender.png")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("stage", choices=["build", "mock", "rehearse", "send", "after"])
+    ap.add_argument("--round", type=int, default=2)
+    ap.add_argument("--paid-send", action="store_true", help="send: the paid POST (only on the maintainer's go)")
+    ap.add_argument("--no-window", action="store_true", help="after: write the .blend headless, open nothing")
+    a = ap.parse_args()
+    if a.round < 2:
+        raise SystemExit("round 1 is growth_round1.py")
+    if a.stage == "build":
+        stage_build(a.round)
+    elif a.stage == "mock":
+        stage_mock(a.round)
+    elif a.stage == "rehearse":
+        stage_rehearse(a.round)
+    elif a.stage == "send":
+        stage_send(a.round, a.paid_send)
+    elif a.stage == "after":
+        after(a.round, r1.round_dir(a.round), SHOW, rdir(a.round), open_window=not a.no_window)
+
+
+if __name__ == "__main__":
+    main()

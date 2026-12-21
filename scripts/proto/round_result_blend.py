@@ -85,7 +85,8 @@ def run(args: dict) -> dict:
             first = first or o
             marker(f"{v['name']} метка{tail}", np.asarray(v["c2w"])[:3, 3], 0.6, v["marker_rgb"], c)
             p = np.load(v["points"])
-            bl.add_object(f"{v['name']} точки{tail}", tri_mesh(f"{v['name']} точки{tail}", p["tri"], p["rgb"]), c)
+            if len(p["rgb"]):  # a view without valid depth gets its camera and marker only
+                bl.add_object(f"{v['name']} точки{tail}", tri_mesh(f"{v['name']} точки{tail}", p["tri"], p["rgb"]), c)
             n_pts += len(p["rgb"])
     scene = bpy.context.scene
     scene.render.resolution_x, scene.render.resolution_y = 1280, 720

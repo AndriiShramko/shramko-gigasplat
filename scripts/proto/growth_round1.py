@@ -188,25 +188,28 @@ def substitute(body, ids):
     return ids.get(body, body) if isinstance(body, str) else body
 
 
-def run_request(client, backend, profile, journal_path, dst):
-    """Upload (free), one task through the journal and the budget guard, wait, download the frames."""
+def run_request(client, backend, profile, journal_path, dst, req_dir=None, n=1, budget=BUDGET):
+    """Upload (free), one task through the journal and the budget guard, wait, download the frames. ``req_dir``
+    holds request.json and plan.json of round ``n`` (default round 1's folder); ``budget`` caps spent + estimate."""
     from gigasplat.api.assets import LocalAsset
     from gigasplat.jobs import journal as J
     from gigasplat.jobs.budget import BudgetGuard
     from gigasplat.jobs.prices import quote
 
-    body = json.loads((OUT / "request.json").read_text(encoding="utf-8"))
-    plan = json.loads((OUT / "plan.json").read_text(encoding="utf-8"))
+    req_dir = pathlib.Path(req_dir or OUT)
+    body = json.loads((req_dir / "request.json").read_text(encoding="utf-8"))
+    plan = json.loads((req_dir / "plan.json").read_text(encoding="utf-8"))
     ids = {k: client.upload(LocalAsset.from_path(p)) for k, p in local_assets(body).items()}
     body = substitute(body, ids)
     q = quote("atlasGenerate", backend=backend, targets=len(body["targetCameras"]), slots=plan["slots"],
               return_depth=True)
-    if q.credits > BUDGET:
-        raise SystemExit(f"estimate {q.display()} over the cap {BUDGET:g}: not sent")
-    req = J.TaskRequest(project="gigasplat-growth", scene="maze2", level=1, request_id="round1", task="atlasGenerate",
-                        body=body, credits_est=q.credits, price_known=q.known, profile=profile, backend=backend,
-                        asset_hashes={a: client.asset_hashes[a] for a in ids.values()}, step="maze2/round1")
-    guard = BudgetGuard.for_backend(backend, BUDGET, profile=profile)
+    if q.credits > budget:
+        raise SystemExit(f"estimate {q.display()} over the cap {budget:g}: not sent")
+    req = J.TaskRequest(project="gigasplat-growth", scene="maze2", level=n, request_id=f"round{n}",
+                        task="atlasGenerate", body=body, credits_est=q.credits, price_known=q.known, profile=profile,
+                        backend=backend, asset_hashes={a: client.asset_hashes[a] for a in ids.values()},
+                        step=f"maze2/round{n}")
+    guard = BudgetGuard.for_backend(backend, budget, profile=profile)
     journal = J.Journal(journal_path)
     res = client.run_task(journal, req, guard)
     line = res.line
@@ -1028,7 +1031,11 @@ def stage_blend():
 STUDIO_WORK = BASE / "studio"  # the one Studio window this lane keeps open (bridge pointer in STUDIO_WORK/bridge)
 ROUND_RGB = {1: (40, 120, 235), 2: (245, 150, 20), 3: (40, 170, 80), 4: (150, 60, 200)}
 DROP_RGB = np.array([230, 40, 40], float)
-MAX_POINTS = 2_000_000
+MAX_POINTS = 2_000_000  # the brief's cap for one scene
+# The Studio window runs under a 3 GB memory guard. Round 1's window (1,053,020 points as triangles) peaked at 2.83 GB
+# while loading, so a scene keeps to 1.0 M points: the walk is thinned at random (fixed seed) to make room for the views.
+STUDIO_POINTS = 1_000_000
+VIEW_STRIDE = 4  # returned depth every 4th pixel: <= 57,600 points per view
 
 
 def round_dir(n):
@@ -1042,7 +1049,7 @@ def facing_tris(X, right, up, r):
     return (X[:, None, :] + r[:, None, None] * offs).astype(np.float32)
 
 
-def view_points(src, rec, c2w, kept, stride=3):
+def view_points(src, rec, c2w, kept, stride=VIEW_STRIDE):
     """Returned depth (finite, confidence >= CONF_MIN) as camera-facing triangles in the image colours."""
     O, d, rng, valid, (shp, _) = view_rays(src, rec, c2w, stride=stride)
     im = np.asarray(Image.open(src / rec["image"]).convert("RGB"))
@@ -1057,33 +1064,30 @@ def view_points(src, rec, c2w, kept, stride=3):
         rgb.round().astype(np.uint8)
 
 
-def verdicts(n):
-    fa = round_dir(n) / "free_agreement.json"
+def verdicts(n, src=None):
+    fa = (src or round_dir(n)) / "free_agreement.json"
     if not fa.exists():
-        raise SystemExit(f"round {n}: no free_agreement.json in {round_dir(n)}; run the agreement check first")
+        raise SystemExit(f"round {n}: no free_agreement.json in {fa.parent}; run the agreement check first")
     return {s["name"]: s["verdict"] == "agrees" for s in json.loads(fa.read_text(encoding="utf-8"))["real"]}
 
 
-def stage_result_blend(upto, open_window=True):
-    """Write work/growth/round<upto>/round<upto>_result.blend (walk, rounds 1..upto kept and dropped) headless, then
-    open it in the Studio window in place of the one before."""
+def stage_result_blend(upto, open_window=True, srcs=None, out_dir=None, shot=None):
+    """Write <out_dir>/round<upto>_result.blend (walk, rounds 1..upto kept and dropped; default out_dir
+    work/growth/round<upto>) headless, then open it in the Studio window in place of the one before. ``srcs`` maps a
+    round to the folder of its returned frames (default work/growth/round<n>/real; the rehearsal passes its mock folder)."""
     from gigasplat.blender.run import run_script
 
     memguard.require_free("round result points")
+    srcs = {n: (srcs or {}).get(n, round_dir(n)) for n in range(1, upto + 1)}
+    out_dir = pathlib.Path(out_dir or BASE / f"round{upto}")
     G, z = load_world()
-    P, C, F, N = known_points()
-    Rs = {int(fn.stem): np.load(fn)["c2w"][:3, :3] for fn in (CASE / "frames_np").glob("*.npz")}
-    right = np.stack([Rs[int(k)][:, 0] for k in N])
-    up = np.stack([Rs[int(k)][:, 1] for k in N])
-    tmp = BASE / f"round{upto}" / "blend_points"
+    tmp = out_dir / "blend_points"
     tmp.mkdir(parents=True, exist_ok=True)
-    np.savez(tmp / "walk.npz", tri=facing_tris(P, right, up, np.clip(0.8 * F, 0.03, 2.0)), rgb=C.astype(np.uint8))
-    del right, up
-    total = len(P)
+    total = 0
     rounds, cam_P = [], [z["trunk_P"]]
     for n in range(1, upto + 1):
-        src = round_dir(n)
-        keep = verdicts(n)
+        src = srcs[n]
+        keep = verdicts(n, src)
         meta = json.loads((src / "frames.json").read_text(encoding="utf-8"))
         views = []
         for rec in meta["frames"]:
@@ -1097,23 +1101,38 @@ def stage_result_blend(upto, open_window=True):
                               marker_rgb=list(ROUND_RGB.get(n, (90, 90, 90)) if k else (220, 30, 30))))
             cam_P.append(c2w[None, :3, 3])
         rounds.append(dict(n=n, views=views))
-    if total > MAX_POINTS:
-        raise SystemExit(f"{total} points > {MAX_POINTS}")
+    P, C, F, N = known_points()
+    n_all = len(P)
+    walk_n = min(len(P), STUDIO_POINTS - total)
+    if walk_n < 0.25 * len(P):
+        raise SystemExit(f"the views alone take {total} points; no room for the walk under {STUDIO_POINTS}")
+    sel = np.sort(np.random.default_rng(0).choice(len(P), walk_n, replace=False)) if walk_n < len(P) else slice(None)
+    P, C, F, N = P[sel], C[sel], F[sel], N[sel]
+    Rs = {int(fn.stem): np.load(fn)["c2w"][:3, :3] for fn in (CASE / "frames_np").glob("*.npz")}
+    right = np.stack([Rs[int(k)][:, 0] for k in N])
+    up = np.stack([Rs[int(k)][:, 1] for k in N])
+    np.savez(tmp / "walk.npz", tri=facing_tris(P, right, up, np.clip(0.8 * F, 0.03, 2.0)), rgb=C.astype(np.uint8))
+    del right, up
+    total += len(P)
+    print(f"scene: walk {len(P)} of {n_all} points, views {total - len(P)}, total {total} (Studio budget "
+          f"{STUDIO_POINTS}, cap {MAX_POINTS})")
+    if total > min(MAX_POINTS, STUDIO_POINTS):
+        raise SystemExit(f"{total} points > {min(MAX_POINTS, STUDIO_POINTS)}")
     cp = np.concatenate(cam_P)
     lo, hi = cp.min(0), cp.max(0)
     view = dict(centre=((lo + hi) / 2).tolist(), distance=float(max(hi[:2] - lo[:2]) / 2 * 2.6 + 25),
                 euler=[0.85, 0.0, 0.35])
     trunk = [dict(name=f"{int(n):03d}", c2w=np.vstack([np.hstack([R, P_[:, None]]), [0, 0, 0, 1]]).tolist())
              for n, P_, R in zip(z["trunk_n"], z["trunk_P"], z["trunk_R"])]
-    blend = (BASE / f"round{upto}" / f"round{upto}_result.blend").resolve()
+    blend = (out_dir / f"round{upto}_result.blend").resolve()
     args = dict(walk=str((tmp / "walk.npz").resolve()), path=z["trunk_P"].tolist(), trunk=trunk, rounds=rounds,
                 lens_mm=float(fx_of(S["hfov"])) * 36.0 / gp.W_IMG, blend=str(blend), view=view)
-    (BASE / f"round{upto}" / "result_view.json").write_text(json.dumps(view), encoding="utf-8")
-    r = run_script(HERE / "round_result_blend.py", args, BASE / f"round{upto}" / "blender_logs", timeout_s=900,
+    (out_dir / "result_view.json").write_text(json.dumps(view), encoding="utf-8")
+    r = run_script(HERE / "round_result_blend.py", args, out_dir / "blender_logs", timeout_s=900,
                    tag=f"round{upto}_result")
     print(f"blend: {r.get('blend')} ({r.get('points')} points, {r.get('cameras')} cameras, {r.get('seconds')} s)")
     if open_window:
-        studio_open(blend, view, SHOW / f"r{upto}_05_blender.png")
+        studio_open(blend, view, shot or SHOW / f"r{upto}_05_blender.png")
     return blend
 
 
