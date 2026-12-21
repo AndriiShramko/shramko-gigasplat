@@ -107,7 +107,31 @@ Script `scripts/proto/growth_tree.py` with the commands `plan`, `render`, `show`
 
 ## Status
 
-- [ ] S14a 1 pose of the photo camera proven (t0)
+- [ ] S14a 1 pose of the photo camera proven (t0) — **BLOCKED 21.12.2026: the photo camera is not at the PLY origin.**
+  Measured (worker S14a, evidence pictures and probe scripts in gitignored `work/tree/probe/`):
+  - PLY: 2,000,000 splats, SH0; 1,999,880 with opacity ≥ 0.1 (opacity p1 0.625, p50 0.859). Distance from the origin
+    p1 4.99 m, p50 26.5 m; 1 splat within 1 m, 99 within 2 m, 2,420 within 3 m. 1,560,077 splats have raw z < 0,
+    439,923 raw z > 0: the skull canyon lies toward raw −Z (top/side maps `top.png`, `side.png`); toward raw +Z a
+    low blue-white layer.
+  - At the origin no camera reproduces `Gemini_Generated_Image_0d136f12918e8779.jpeg`. Nearest-point renders 96×54,
+    36 yaws × pitch −20..20 × hfov 50/65/80/95, both up conventions (W up and raw up): best NCC 0.157 and 0.187
+    (`search.png`; noise level, a true match was expected far higher, not calibrated). EWA picture renders at the
+    origin (4 yaws × hfov 50..110) against all 6 folder photos: best NCC 0.317, no photo recognisable. Looking raw −Z
+    from the origin the view is blocked by large splats at 2–8 m; beyond them (cut ≥ 6–8 m, or the eye moved 6–10 m
+    toward raw −Z, `walk.png`) skull walls and a skeleton bridge appear, but not the photo's layout (huge horned skull
+    left, moon upper right). Up direction also unsettled: with near splats cut, raw −Z forward with up = raw −Y shows a
+    path at the bottom (`flip.png`), the earlier note says y-down.
+  - Context: `1scene.ssproj` (SuperSplat, 20.12 01:13) holds `splats-1.ply` with rotation quaternion (0, 1, 0, 0)
+    (180° about Y) and his last view at focal point (23.68, −1.47, 30.74), fov 85. `splats-1.ply` (19.12 16:06) and
+    `splats-1 (1).ply` differ (83,546,257 bytes differ). So the file may be a SuperSplat re-export with a baked
+    transform, or not the world of that photo.
+  - Renderer facts: the oracle at 640×360 on the whole scene ran out of the 3 GB limit (44 M pixel entries; the 3·σ
+    discs of near splats cover everything); 25 oracle renders at 320×180 took 115 s. `alpha_render` (numpy EWA with
+    front-to-back alpha, median depth) is in `scripts/proto/growth_tree.py` for the pictures.
+  - **Left for the next worker:** (a) find the photo camera: either the World Labs original export of this world (or
+    its camera from the world's metadata), or a 6-DOF search (eye on a grid within ~15 m of the origin at eye height
+    above the ground × yaw/pitch/roll × hfov) with `scripts/proto/growth_tree_pose_search.py`'s point renders, accept only a
+    clear NCC jump and a visual match; (b) then `pose` → t0, and steps 2–4 as specified. Do not plan before (a).
 - [ ] S14a 2 planner + renders + tree.json
 - [ ] S14a 3 pictures t1–t4
 - [ ] S14a 4 check PASS + negative control FAIL, tests, pushed
@@ -117,3 +141,8 @@ Script `scripts/proto/growth_tree.py` with the commands `plan`, `render`, `show`
 - [ ] S14b 4 open in Studio, shots t5, pushed
 
 ## Cost notes
+
+- S14a worker 21.12.2026: ~40 turns went to the photo pose (orientation probes, three renderers, axis flips, photo
+  identity) and none to the planner; the brief's premise "input camera at the origin" was unverified. Cheaper: the
+  lead checks the pose premise first with one point-render orientation search (90 s, `scripts/proto/growth_tree_pose_search.py`)
+  and finds the original World Labs export/camera before launching a stage on top of it.
