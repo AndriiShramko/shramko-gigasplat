@@ -1,0 +1,19 @@
+plan 7.15 s: nodes 130, generated 337, coverage 0.3812, candidates 189, uncovered reachable 80389; stop: no view adds >= 40 new reachable cells and >= 5% of its rays with overlap >= 0.40 (0 views wait for overlap)
+probes 2821: valid 1861, invalid {'clearance': 929, 'enclosed': 31}
+positions 7.3 s, views 11.8 s (2026 views, 1689 rejected)
+reason     cells  of uncovered  of reachable
+covered    49523           nan         0.381
+a           1220         0.015         0.009
+b            118         0.001         0.001
+c          11281         0.140         0.087
+e1           385         0.005         0.003
+e2          1182         0.015         0.009
+d1          6322         0.079         0.049
+d2         12955         0.161         0.100
+d3         37994         0.473         0.292
+d4          8932         0.111         0.069
+c by rule {'sky': 51, 'min_new': 8401, 'min_new_cells': 1804, 'min_overlap': 0, 'passes': 1025} (seen by a real node's view: 6807); rejected views by rule {'sky': 41, 'min_new': 1306, 'min_new_cells': 315, 'min_overlap': 0, 'passes': 27}
+spawn failures {'no usable step': 27, 'sphere below need': 44, 'max depth': 0}; d1 cells seen only from candidates 11
+step trials by length: {'2': {'shorter (also usable)': 38, 'shorter': 134, 'clearance': 32, 'ok': 52, 'gap': 3, 'enclosed': 1}, '4': {'shorter (also usable)': 35, 'shorter': 74, 'path blocked': 3, 'clearance': 56, 'ok': 63, 'gap': 25, 'enclosed': 4}, '6': {'ok': 61, 'shorter (also usable)': 15, 'shorter': 39, 'path blocked': 9, 'clearance': 80, 'overlap': 4, 'gap': 49, 'enclosed': 2, 'no ground': 1}, '8': {'overlap': 22, 'ok': 33, 'shorter': 24, 'path blocked': 19, 'clearance': 105, 'gap': 51, 'enclosed': 4, 'no ground': 2}, '10': {'overlap': 40, 'ok': 24, 'path blocked': 30, 'clearance': 107, 'gap': 50, 'no ground': 4, 'enclosed': 5}}
+wrote C:\dev\gigasplat-wt\growth-planner\work\tree_s16\show\s16_reasons.png, C:\dev\gigasplat-wt\growth-planner\work\tree_s16\diag\reasons.json; total 28.6 s
+gigasplat memguard: exit 0, limit 3.00 GB, peak committed 1.04 GB, 29 s

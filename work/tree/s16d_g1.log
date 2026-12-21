@@ -1,0 +1,36 @@
+ply sha1 5376e5f983dd, key e3841e927e63, hash 0.1 s
+walkable ground {'coarse_cells': 37961, 'seed_cells': 12531, 'grown_cells': 16404, 'grow_iters': 43, 'filled_cells': 31304, 'run_tops': 2457381} in 0.5 s; probes 1890, reachable cells 129951 in 3.6 s
+upgraded C:\dev\gigasplat-wt\growth-planner\work\tree\grid_bee5cfd01fc6.npz -> C:\dev\gigasplat-wt\growth-planner\work\tree\grid_e3841e927e63.npz (format 3) in 6.0 s
+gigasplat memguard: exit 0, limit 3.00 GB, peak committed 1.04 GB, 14 s
+grid load 0.5 s; plan 10.79 s (summary plan_s 10.54); trunk [-1.98, 0.25, 3.81] moved 4.306 m (xy 2.0 m): height at the photo position, clearance at cam_height over its walkable ground: moved 2.00 m sideways to the nearest valid spot
+nodes 219 (jumps 153), views 2268, generated 333, coverage 0.7567 of 64958 trunk-joined reachable cells (0.3783 of the grid's 129951), stop: no view adds >= 40 new reachable cells and >= 5% of its rays with overlap >= 0.40 (0 views wait for overlap); lattice {'points': 1890, 'valid': 1831, 'moves': 5865, 'joined': 1112, 'trunk_links': 2, 'reach_joined': 64958, 'reach_grid': 129951, 's': 0.648}
+  L0 fov 60.0: nodes 1, views 52, generated 16, skipped 36 {'nothing new': 31, 'sky': 5}
+  L1 fov 90.0: nodes 3, views 66, generated 4, skipped 62 {'nothing new': 61, 'sky': 1}
+  L2 fov 120.0: nodes 8, views 80, generated 10, skipped 70 {'nothing new': 70}
+  L3 fov 120.0: nodes 13, views 130, generated 18, skipped 112 {'nothing new': 112}
+  L4 fov 120.0: nodes 12, views 120, generated 19, skipped 101 {'nothing new': 101}
+  L5 fov 120.0: nodes 8, views 80, generated 9, skipped 71 {'nothing new': 71}
+  L6 fov 120.0: nodes 10, views 100, generated 18, skipped 82 {'nothing new': 82}
+  L7 fov 120.0: nodes 11, views 110, generated 16, skipped 94 {'nothing new': 93, 'sky': 1}
+  L8 fov 120.0: nodes 10, views 100, generated 17, skipped 83 {'nothing new': 83}
+  L9 fov 120.0: nodes 12, views 120, generated 19, skipped 101 {'nothing new': 99, 'sky': 2}
+  L10 fov 120.0: nodes 18, views 180, generated 27, skipped 153 {'nothing new': 148, 'sky': 5}
+  L11 fov 120.0: nodes 15, views 150, generated 19, skipped 131 {'nothing new': 127, 'sky': 4}
+  L12 fov 120.0: nodes 19, views 190, generated 23, skipped 167 {'nothing new': 163, 'sky': 4}
+  L13 fov 120.0: nodes 16, views 160, generated 28, skipped 132 {'nothing new': 124, 'sky': 8}
+  L14 fov 120.0: nodes 14, views 140, generated 21, skipped 119 {'nothing new': 114, 'sky': 5}
+  L15 fov 120.0: nodes 10, views 100, generated 16, skipped 84 {'nothing new': 81, 'sky': 3}
+  L16 fov 120.0: nodes 7, views 70, generated 12, skipped 58 {'nothing new': 55, 'sky': 3}
+  L17 fov 120.0: nodes 8, views 80, generated 10, skipped 70 {'nothing new': 61, 'sky': 9}
+  L18 fov 120.0: nodes 5, views 50, generated 9, skipped 41 {'nothing new': 40, 'sky': 1}
+  L19 fov 120.0: nodes 6, views 60, generated 7, skipped 53 {'sky': 2, 'nothing new': 51}
+  L20 fov 120.0: nodes 1, views 10, generated 2, skipped 8 {'nothing new': 7, 'sky': 1}
+  L21 fov 120.0: nodes 2, views 20, generated 2, skipped 18 {'nothing new': 17, 'sky': 1}
+  L22 fov 120.0: nodes 2, views 20, generated 2, skipped 18 {'sky': 10, 'nothing new': 8}
+  L23 fov 120.0: nodes 1, views 10, generated 1, skipped 9 {'nothing new': 5, 'sky': 4}
+  L24 fov 120.0: nodes 2, views 20, generated 2, skipped 18 {'nothing new': 13, 'sky': 5}
+  L25 fov 120.0: nodes 3, views 30, generated 3, skipped 27 {'nothing new': 19, 'sky': 8}
+  L26 fov 120.0: nodes 1, views 10, generated 2, skipped 8 {'nothing new': 5, 'sky': 3}
+  L27 fov 120.0: nodes 1, views 10, generated 1, skipped 9 {'sky': 5, 'nothing new': 4}
+wrote C:\dev\gigasplat-wt\growth-planner\work\tree_s16\tree.json, points.npz, coverage.npz
+gigasplat memguard: exit 0, limit 3.00 GB, peak committed 1.07 GB, 13 s

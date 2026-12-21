@@ -184,6 +184,21 @@ def cmd_grid(args):
     if path.exists() and not args.force:
         print(f"cached: {path}")
         return 0
+    old = json.loads((OUT / "grid.json").read_text(encoding="utf-8")) if (OUT / "grid.json").exists() else {}
+    if not args.force and old.get("ply_sha1") == h and Path(old.get("path", "")).exists():
+        # stage 4: same PLY, older format or params: keep the raster and distance field, redo walk / reach / lattice
+        t = time.perf_counter()
+        g = tp.load_grid(old["path"])
+        g.meta.pop("up_check", None)
+        g.meta["key"] = key
+        tp.finish_grid(g, log=lambda s: print(s, flush=True))
+        tb = time.perf_counter() - t
+        g.meta["upgrade_s"] = round(tb, 1)
+        tp.save_grid(g, path)
+        (OUT / "grid.json").write_text(json.dumps(dict(g.meta, path=str(path), shape=g.shape), indent=1),
+                                       encoding="utf-8")
+        print(f"upgraded {old['path']} -> {path} (format {tp.GRID_FORMAT}) in {tb:.1f} s")
+        return 0
     scene, _ = gt.load_scene()
     R = fix[:3, :3]
     pos = current_points(scene) @ R.T.astype(np.float32)
@@ -208,7 +223,9 @@ def cmd_grid(args):
 ROOT = gt.ROOT
 PLAN_FLAGS = {"fov_schedule": str, "max_nodes": int, "max_views": int, "cam_height": float, "min_gain_cells": int,
               "target_coverage": float, "min_new": float, "min_new_cells": int, "min_overlap": float,
-              "max_dist": float, "step_m": str,
+              "max_dist": float, "step_m": str, "jump_m": float, "growth": str, "ring_m": float, "node_gap": float,
+              "cand_step": float, "tiers_up": int, "tiers_down": int, "tier_dz_up": float, "tier_dz_down": float,
+              "tier_density_up": float, "tier_density_down": float,
               "render_w": int, "render_h": int}
 
 
@@ -269,6 +286,11 @@ def cmd_plan(args):
     except tp.UpAxisError as e:
         print(f"UP-AXIS GATE FAILED, nothing planned: {e}", flush=True)
         return 2
+    except RuntimeError as e:
+        if type(e).__name__ != "OrderError":
+            raise
+        print(f"ORDER CHECK FAILED: {e}", flush=True)
+        return 3
     t_plan = time.perf_counter() - t
     tree["photo"] = {"file": pose.get("photo"), "matched": pose.get("matched"), "c2w": np.round(c2w, 7).tolist(),
                      "hfov": ph["hfov"], "pitch_relevelled": ph["pitch"]}
@@ -279,7 +301,7 @@ def cmd_plan(args):
     (out / "settings.json").write_text(json.dumps(S, indent=1), encoding="utf-8")
     np.savez_compressed(out / "coverage.npz", covered=np.flatnonzero(st["covered"]).astype(np.int32),
                         known=np.flatnonzero(st["known"]).astype(np.int32),
-                        reach=np.flatnonzero(grid.reach).astype(np.int32), cshape=np.array(grid.cshape),
+                        reach=np.flatnonzero(st["reach"]).astype(np.int32), cshape=np.array(grid.cshape),
                         cell=grid.cell, origin=grid.origin, vox=grid.vox)
     scene, _ = gt.load_scene()
     R = np.asarray(fix, np.float64)[:3, :3]
@@ -291,13 +313,48 @@ def cmd_plan(args):
     print(f"grid load {t_load:.1f} s; plan {t_plan:.2f} s (summary plan_s {tree['summary']['plan_s']}); trunk "
           f"{np.round(n0['position'], 2).tolist()} moved {tree['trunk_moved_m']} m (xy {tree['trunk_moved_xy_m']} m): "
           f"{tree['trunk_note']}", flush=True)
-    print(f"nodes {len(tree['nodes'])}, views {len(tree['views'])}, generated {tree['n_generated']}, coverage "
-          f"{tree['coverage_total']} of {grid.n_reach} reachable cells, stop: {tree['stop_reason']}")
+    print(f"nodes {len(tree['nodes'])} (jumps {tree['summary']['jump_nodes']}), views {len(tree['views'])}, generated "
+          f"{tree['n_generated']}, coverage {tree['coverage_total']} of {tree['reachable_cells']} trunk-joined "
+          f"reachable cells ({tree['coverage_grid_reach']} of the grid's {grid.n_reach}), stop: {tree['stop_reason']}; "
+          f"lattice {tree['lattice']}")
     for d, s in tree["summary"]["levels"].items():
         print(f"  L{d} fov {s['fov']}: nodes {s['nodes']}, views {s['views']}, generated {s['generated']}, skipped "
               f"{s['skipped']} {s['skip_reasons']}")
+    if tree.get("wave"):
+        w, oc = tree["wave"], tree["order_check"]
+        print(f"wave: rings {w['rings']}, nodes per tier {w['nodes_per_tier']}, placed {w['placed_per_tier']}, "
+              f"candidates {w['candidates']}, cut {w['cut']}, surface coverage {w['coverage_surface']}, field "
+              f"{w['field']}")
+        for r in w["ring_stats"]:
+            print(f"  ring {r['ring']}: pool {r['pool']}, admissible {r['admissible']}, placed {r['placed']}, nodes "
+                  f"{r['nodes']} {r['tiers']}, views {r['views']}, dropped {r['dropped']}")
+        print(f"order check: ok {oc['ok']}, (a) {oc['a']['nodes_split']}, (b) {oc['b']['views_after_a_higher_ring_started']}"
+              f", (c) {oc['c']['ring_gap_gt_1']} of {oc['c']['visible_close_pairs']} (max first-order gap "
+              f"{oc['c']['max_first_order_gap']}), (d) {oc['d']['children_not_farther']}, (e) Spearman "
+              f"{oc['e']['spearman']}; {oc['check_s']} s")
+        cv = tree["curve"]
+        for frac in (0.5, 0.8, 0.9):
+            hit = next((v for v, c in cv if c >= frac), None)
+            print(f"  views for coverage {frac}: {hit}")
     print(f"wrote {out / 'tree.json'}, points.npz, coverage.npz")
     return 0
+
+
+def cmd_order(args):
+    """S16d H6: check_order on <out>/tree.json; writes <out>/order_check.json; exit 1 when (a)-(d) fail."""
+    from gigasplat.plan.tree_order import check_order
+    out = Path(args.out) if args.out else default_out()
+    tree = json.loads((out / "tree.json").read_text(encoding="utf-8"))
+    gpath = args.grid or (tree.get("grid") or {}).get("path") or None
+    grid = load_plan_grid(gpath)
+    rep = check_order(tree, grid)
+    (out / "order_check.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    print(f"{out}: ok {rep['ok']}, spearman {rep['e']['spearman']} (ok {rep['spearman_ok']}); field {rep['field']}")
+    for k in "abcde":
+        print(f"  ({k}) {rep[k]}")
+    for p in rep["problems"]:
+        print("  PROBLEM", p)
+    return 0 if rep["ok"] else 1
 
 
 # ------------------------------------------------------------------------------------------------ P5: pictures
@@ -584,8 +641,12 @@ def main(argv=None):
     p.add_argument("runs", nargs="+", help="label=plan_dir (tree.json with 'curve')")
     p.add_argument("--png", default=str(ROOT / "work" / "tree_s16" / "show" / "s16_curve.png"))
     p.add_argument("--budget", type=int, default=120)
+    p = sub.add_parser("order")
+    p.add_argument("--out")
+    p.add_argument("--grid")
     a = ap.parse_args(argv)
-    return {"up": cmd_up, "grid": cmd_grid, "plan": cmd_plan, "show": cmd_show, "curve": cmd_curve}[a.cmd](a)
+    return {"up": cmd_up, "grid": cmd_grid, "plan": cmd_plan, "show": cmd_show, "curve": cmd_curve,
+            "order": cmd_order}[a.cmd](a)
 
 
 if __name__ == "__main__":
