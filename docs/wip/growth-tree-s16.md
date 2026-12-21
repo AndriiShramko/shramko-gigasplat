@@ -416,6 +416,12 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
   - Compute X1 on his 65 (mexica, `ref` frames as stations) and on the rejected S16w tree (work/maintainer/tree_s16w_b120/tree.json on the splats-1 grid, read-only).
   - Set `CV_MAX` = round(his value × 1.15, 2) if that limit fails the rejected tree.
   - If no limit passes his 65 and fails the rejected tree, keep only the min-distance and views-per-station clauses, report X1 for reference, and write the numbers in Status.
+- **X2 amendment (lead, 2026-12-21, during S18d step 1; replaces X2 above).** The maintainer said his 65 views are
+  not a good reference: he does not like the quality of that world. No threshold is calibrated so that his 65 passes.
+  - `CV_MAX` stays 0.35 on the X1 measure (per layer, min(NN / b, 2)). Reason, first principles: a Poisson-disk
+    sample gives about 0.1-0.2 and uniform random points about 0.52, so 0.35 means "more even than random".
+  - X1 of his 65 and of the rejected S16w tree are reported for reference only.
+  - If ours fails 0.35 on X1, write the numbers in Status and continue to step 2 anyway.
 - **X3 Then splats-1** with the S18c planner:
   - `max_views` 120, plus pictures;
   - uncapped, only if calls remain.
@@ -1334,16 +1340,16 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
       | ours S18c b65, mexica | **0.368** | t-1 1 / -, t0 24 / 0.402, t1 1 / -, t2 7 / 0.371, t3 15 / 0.311 | 0.988 | 0.391 / 7.85 |
       | rejected S16w b120, splats-1 | **0.006** | t-1 1 / -, t0 26 / 0.009, t1 10 / 0.0 | 0.543 | 0.427 / 8.47 |
 
-    - **X2: no limit works, fallback applied.** The limit would be round(0.355 x 1.15, 2) = 0.41, and it does not fail
-      the rejected tree (0.006): on splats-1 S16w's b is small (median 2.63 m against 11-12 m on mexica), so every
-      station is >= 2 b from its layer's nearest and the capped CV is flat. Any limit that passes his 0.355 passes
-      0.006. So `CV_MAX = None`: R7 keeps the min-distance (0.5 b, visible pairs) and <= 3 views per station clauses;
-      X1 is reported in the row with `x1_ref` 0.41 (`CV_REF`) and `x1_within_ref`. The rejected tree's heaps are
-      cross-layer (28 over 31) and per station (4 views on every node), which a within-layer NN cannot see; its 4
-      views per station fail R7's views clause.
-    - Test `tests/test_r7_evenness_s18d.py`: a heap (3 pairs at 0.55 b plus 6 stations >= 2 b apart) has X1 0.57 >
-      0.41; an even 5 x 5 lattice at 1 b plus one station 18 b away has X1 0.19 <= 0.41 (old CV 2.3); two even layers
-      at 1.2 b and 0.7 b give X1 0. 1 passed; NEG OK against 65dbca5 (failed with the old `tree_requirements.py`).
+    - X2 as first briefed could not work: his x 1.15 = 0.41 does not fail the rejected tree (0.006; on splats-1
+      S16w's b is small, median 2.63 m against 11-12 m on mexica, so every station is >= 2 b from its layer's nearest
+      and the capped CV is flat). Commit 39bc31e applied the fallback (CV clause report-only); the lead's **X2
+      amendment** (his 65 is no reference) replaced it: **`CV_MAX` = 0.35** on X1 (more even than random). His 65
+      (0.355) and S16w (0.006) are for reference only. The rejected tree's heaps are cross-layer (28 over 31) and per
+      station, which a within-layer NN cannot see: it has 0 station pairs closer than 0.5 b, and its views per station
+      are 4 x 18, 3 x 12, 2 x 3, 1 x 3, so R7's <= 3 views clause fails it.
+    - Test `tests/test_r7_evenness_s18d.py`: a heap (3 pairs at 0.55 b plus 6 stations >= 2 b apart) has X1 0.57 and
+      fails 0.35; an even 5 x 5 lattice at 1 b plus one station 18 b away has X1 0.19 and passes (old CV 2.3); two even
+      layers at 1.2 b and 0.7 b give X1 0.
 
 ## Cost notes
 - S18c planner worker (about 40 calls): most turns went to reading the mould planner and requirement code to find where

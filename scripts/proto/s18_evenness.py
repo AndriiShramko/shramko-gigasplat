@@ -1,4 +1,4 @@
-"""S18d X2: X1 (tree_requirements.evenness_cv, the R7 evenness measure) on the reference trees.
+"""S18d X2: X1 (tree_requirements.evenness_cv, the R7 evenness measure) on three trees, for reference.
 
   venv, PYTHONPATH = this worktree:
   python -X utf8 scripts/proto/s18_evenness.py [--out work/s18/evenness.json]
@@ -31,11 +31,8 @@ def main():
     sp1 = gs.load_plan_grid(str(SPLATS1_GRID))
     res = {"his65_mexica": tr.tree_evenness(his, mex), "ours_s18c_mexica_b65": tr.tree_evenness(ours, mex),
            "rejected_s16w_splats1": tr.tree_evenness(s16w, sp1)}
-    h = res["his65_mexica"]["x1_cv"]
-    lim = round(h * 1.15, 2)
-    res["x2"] = {"his_x1": h, "limit": lim, "rejected_x1": res["rejected_s16w_splats1"]["x1_cv"],
-                 "limit_fails_rejected": res["rejected_s16w_splats1"]["x1_cv"] > lim,
-                 "ours_passes": res["ours_s18c_mexica_b65"]["x1_cv"] <= lim}
+    res["x2"] = {"cv_max": tr.CV_MAX, **{k: {"x1": v["x1_cv"], "within": tr.r7_cv_ok(v["x1_cv"])}
+                                         for k, v in list(res.items())}}   # X2 as amended: his 65 is no reference
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=1), encoding="utf-8")
     print(json.dumps(res), flush=True)

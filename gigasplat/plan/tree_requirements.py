@@ -31,11 +31,10 @@ SKY_HITS = 0.05
 WEB_FRAMES = 65          # the maintainer's web world (web-import work/web/cameras.json)
 SPEARMAN_R2 = 0.95
 KNOWN_MIN, KNOWN_MEDIAN = 0.25, 0.5   # R4 after S17b D2: Atlas docs ~50 % shared, ~10 % floor; 0.25 is our L0 gate
-# S18d X2: X1 on his 65 (mexica) is 0.355, so the limit would be round(0.355 x 1.15, 2) = 0.41; the rejected S16w
-# tree (splats-1) has X1 0.006 (every station >= 2 b from its layer's nearest), so no limit passes his 65 and fails
-# it. Fallback by X2: the CV clause is report-only (CV_MAX None); 0.41 is reported as the reference.
-CV_MAX = None
-CV_REF = 0.41
+# S18d X2 (amended by the lead, 2026-12-21): CV_MAX stays 0.35 on X1 from first principles (a Poisson-disk sample
+# gives about 0.1-0.2, uniform random points about 0.52: 0.35 means "more even than random"). His 65 is not a
+# reference; X1 of his 65 (0.355) and of the rejected S16w tree (0.006) are reported in the brief only.
+CV_MAX = 0.35
 NN_CAP_B = 2.0           # S18d X1: NN / b counts up to 2 (a gap is R5's job)
 NN_MIN_B = 0.5
 VIEWS_PER_STATION_MAX = 3
@@ -337,13 +336,11 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
     rows.append(_row("R7", len(I7) == 0 and r7_cv_ok(x1) and vmax <= VIEWS_PER_STATION_MAX,
                      {"visible_pairs_closer_than_half_b": int(len(I7)),
                       "min_nn_over_b": round(float(ratio.min()), 3) if len(SP) > 1 else None,
-                      "x1_cv": round(x1, 3), "x1_per_layer": x1_layers, "cv_max": CV_MAX, "x1_ref": CV_REF,
-                      "x1_within_ref": bool(x1 <= CV_REF),
+                      "x1_cv": round(x1, 3), "x1_per_layer": x1_layers, "cv_max": CV_MAX,
                       "cv_nn_over_b_all": round(cvr, 3), "max_views_per_station": vmax,
                       "b_median_m": round(float(np.median(b)), 2) if len(b) else None},
                      f"no visible station pair closer than {NN_MIN_B} b(D); X1 = CV of min(NN / b, {NN_CAP_B:g}) per "
-                     f"layer (NN within the layer, weighted by stations) <= {CV_MAX} (S18d; None: report-only against "
-                     f"his 65 x 1.15 = {CV_REF}); <= "
+                     f"layer (NN within the layer, weighted by stations) <= {CV_MAX} (S18d: more even than random); <= "
                      f"{VIEWS_PER_STATION_MAX} views per station (trunk excepted)"))
 
     # ---------------------------------------------------------------- R8 tops from above
