@@ -43,6 +43,7 @@ from gigasplat.plan.gsd import distance_for_gsd, pair_gsd_m  # noqa: E402
 from gigasplat.plan.visibility import (  # noqa: E402
     Occupancy,
     first_hit,
+    pack_keys,
     segment_blocked,
     visibility_occupancy,
     visible_pairs,
@@ -51,10 +52,17 @@ from gigasplat.scene import load_l0_splats, load_scene  # noqa: E402
 
 CUBE_N = 24  # texels per cube-face edge: 3,456 directions, 3.75 deg texels (ours; finer changes the share < 1 pt)
 HOLE_OCTAVES = 2  # sufficient = view GSD <= 4 x the display-limited GSD from the viewpoint (ours; budget room)
+HIT_TOL_VOX = 2.0  # a camera ray "reaches" a target when its first hit is at most 2 voxels before it (dilated shell)
 INC_HOLE = 75.0  # Koch et al. 2019: incidence reward 0 above 75 deg
+RIG_RADIUS_M = 0.35  # F6 rig views stand this far from the viewpoint, each at its own position (ours: a head box)
+LOS_DEG = 30.0  # a view within this angle of the viewer's line of sight covers a target at any incidence (ours; the
+# same 30 deg as the viewer alignment of test 5)
 PANO_OVERLAP = 0.2  # PTGui gigapixel default overlap between neighbouring shots
 QUAD_BAND = (30.0, 75.0)  # azimuth quadrants count for views 30-75 deg from the normal (45 deg obliques, ours)
-DENSE_HOLE_V_M = 0.35  # hole-ray occupancy voxel when the visibility grid is too large for the dense path (ours)
+HOLE_GRID_MAX = 64_000_000  # cells of the dense hole grid (64 MB bool + its distance field; laptop budget)
+DENSE_HOLE_V_M = 0.25  # voxel for helpers that build their own hole grid (vp2b_order.py)
+MAX_SPLATS_LAPTOP = 600_000  # above this, run on a decimated copy (vp2b_decimate.py) unless --allow-full
+MIN_FREE_GB = 1.5  # refuse to start below this much available memory (16 GB laptop, 2026-12-20 freeze)
 Y = np.array([0.0, 1.0, 0.0])
 
 
@@ -106,6 +114,24 @@ def pano_rows(hfov_deg, vfov_deg, overlap=PANO_OVERLAP):
     return out
 
 
+def memory_guard(n_splats, allow_full=False):
+    """Machine budget (16 GB RAM laptop, other agents running): refuse a full multi-million-splat world and refuse to
+    start with less than MIN_FREE_GB available. -> available GB."""
+    import psutil
+    avail = psutil.virtual_memory().available / 2 ** 30
+    if avail < MIN_FREE_GB:
+        raise SystemExit(f"only {avail:.1f} GB available (< {MIN_FREE_GB}); stop other jobs first")
+    if n_splats > MAX_SPLATS_LAPTOP and not allow_full:
+        raise SystemExit(f"{n_splats} splats > {MAX_SPLATS_LAPTOP}: run on a decimated copy (vp2b_decimate.py)")
+    return round(avail, 1)
+
+
+def peak_rss_gb():
+    import psutil
+    mi = psutil.Process().memory_info()
+    return round(getattr(mi, "peak_wset", mi.rss) / 2 ** 30, 2)
+
+
 def yp_to_dir(yaw, pitch):
     a, b = np.radians(yaw), np.radians(pitch)
     return np.stack([np.cos(b) * np.cos(a), np.sin(b), np.cos(b) * np.sin(a)], -1)
@@ -113,18 +139,32 @@ def yp_to_dir(yaw, pitch):
 
 # ------------------------------------------------------------------------------------------------ viewpoints, rays
 
+def dense_occupancy(pos, v0, pct=0.5, pad=2.0, max_cells=HOLE_GRID_MAX):
+    """Dense occupancy (dilated one ring) of points: voxel v0, grown x1.25 until the box fits ``max_cells``; the box is
+    the [pct, 100 - pct] percentile box of the points padded by ``pad`` (outliers and a far sky shell of splats lie
+    outside it, and rays toward them leave the world, i.e. read as sky/far). -> (Occupancy, voxel, box lo, box hi)."""
+    lo = np.percentile(pos, pct, axis=0) - pad
+    hi = np.percentile(pos, 100 - pct, axis=0) + pad
+    v = float(v0)
+    while np.prod(np.ceil((hi - lo) / v) + 3) > max_cells:
+        v *= 1.25
+    p = pos[np.all((pos >= lo) & (pos <= hi), axis=1)]
+    ijk = np.floor((p - lo) / v).astype(np.int64)
+    return Occupancy(np.unique(pack_keys(ijk)), v, lo, dilate=1), v, lo, hi
+
+
 def hole_occupancy(prep, splats):
-    """The occupancy hole rays march on: the planner's visibility grid when it is dense; else a dense grid of
-    DENSE_HOLE_V_M from the opaque splat centres (opacity >= 0.1, as the proxy), dilated one ring."""
+    """The occupancy hole rays march on: the planner's visibility grid when it is dense; else a dense grid at the
+    planner's visibility voxel (or the next size that fits HOLE_GRID_MAX cells) over the robust box of the opaque splat
+    centres (opacity >= 0.1, as the proxy), dilated one ring. (A 0.5 m grid dilated one ring reaches 1-1.5 m above the
+    ground, so rays from eye height graze it a few metres out: measured on splats-1, median first hit 3.5 m.)"""
     occ = visibility_occupancy(prep.proxy)
     if occ.grid is not None:
         return occ
-    from gigasplat.plan.visibility import pack_keys
-    v = units.m_to_world(DENSE_HOLE_V_M, prep.params.factor)
+    v0 = prep.proxy.vis_v or prep.proxy.v
     op = splats.opacity_lin() if callable(splats.opacity_lin) else splats.opacity_lin
-    p = np.asarray(splats.pos, np.float64)[op >= 0.1]
-    ijk = np.floor((p - prep.proxy.origin) / v).astype(np.int64)
-    return Occupancy(np.unique(pack_keys(ijk)), v, prep.proxy.origin, dilate=1)
+    occ, v, lo, hi = dense_occupancy(np.asarray(splats.pos, np.float64)[op >= 0.1], v0)
+    return occ
 
 
 def test_viewpoints(prep, occ, drone_step_m=20.0):
@@ -248,6 +288,10 @@ class HoleTargets:
         need_s = np.full(T, np.inf)
         np.minimum.at(need_s, inv, self.need[hit])
         self.need_s = need_s
+        # the viewer's line of sight to each target: the ray of the hit with the finest need (the nearest viewer)
+        o = np.argsort(self.need[hit], kind="stable")
+        _, first_o = np.unique(inv[o], return_index=True)
+        self.view_dir = dd[hit.reshape(-1)][o[first_o]]
         self.samples = np.arange(T)
         self.sky = np.unique(np.nonzero(~hit)[1])
 
@@ -267,23 +311,49 @@ class HoleTargets:
                 "viewpoints_with_hole_le_1pct": float(np.mean(hole <= 0.01)), "per_viewpoint": hole.tolist()}
 
 
-def surface_cover(prep, occ, c2w, ht, targets):
-    """Best (smallest) view GSD per surface target over views that see it (spec §4.4 visibility) at incidence
-    <= 75 deg and GSD <= its need. -> (best GSD per target of `targets`, view ids, target positions in `targets`)."""
+def surface_cover(prep, occ, c2w, ht, targets, cam_chunk=32):
+    """Best (smallest) view GSD per surface target over the views that see it. A view sees a target when the target
+    lies in its frustum (2 % border), at incidence <= 75 deg and GSD <= its need, and the ray from the view's centre
+    reaches it: first hit no earlier than HIT_TOL_VOX voxels before the target, the same march that defines the
+    targets. (v2b: spec §4.4 `visible_pairs` starts its march 2.5 voxels out along the sample normal, so on a
+    generated world with noisy normals the start lands in nearby geometry and a seen target reads as hidden.)
+    Incidence: <= 75 deg to the target normal, OR the view looks along the viewer's own line of sight (within LOS_DEG):
+    such a frame shows the target as the viewer sees it (a light field records the rays a viewer needs, Overbeck et
+    al. 2018 §7.2), whatever a noisy generated normal says (PCA normals are 42 deg off the fused surface, §2.13).
+    -> (best GSD per target of `targets`, view ids, target positions in `targets`)."""
     params = prep.params
-    pos, nrm, nd = ht.pos[targets], ht.normal[targets], ht.need_s[targets]
-    ci, si = visible_pairs(c2w, params.hfov_deg, params.width, params.height, occ, pos, nrm)
-    if not len(ci):
-        return np.full(len(targets), np.inf), ci, si
-    c = c2w[ci, :3, 3]
-    u = c - pos[si]
-    d = np.linalg.norm(u, axis=1)
-    inc = np.degrees(np.arccos(np.clip(np.einsum("ij,ij->i", u, nrm[si]) / d, -1, 1)))
-    g = pair_gsd_m(c, pos[si], params.hfov_deg, params.width, params.factor)
-    ok = (inc <= INC_HOLE) & (g <= nd[si])
+    pos, nrm, nd, vd = ht.pos[targets], ht.normal[targets], ht.need_s[targets], ht.view_dir[targets]
+    cos_los = math.cos(math.radians(LOS_DEG))
+    th = math.tan(math.radians(params.hfov_deg) / 2) * (1 - 0.02)
+    tv = th * params.height / params.width
+    gpx = 2 * math.tan(math.radians(params.hfov_deg) / 2) / params.width  # GSD per unit distance (world/px)
+    cos_inc = math.cos(math.radians(INC_HOLE))
+    pc, ps, pd = [], [], []
+    for v in range(len(c2w)):
+        R, c = c2w[v, :3, :3], c2w[v, :3, 3]
+        rel = pos - c
+        loc = rel @ R
+        z = -loc[:, 2]
+        d = np.linalg.norm(rel, axis=1)
+        ok = (z > 1e-6) & (np.abs(loc[:, 0]) <= th * z) & (np.abs(loc[:, 1]) <= tv * z) & (gpx * d <= nd)
+        ok &= (-np.einsum("ij,ij->i", rel, nrm) >= cos_inc * d) | (np.einsum("ij,ij->i", rel, vd) >= cos_los * d)
+        i = np.nonzero(ok)[0]
+        pc.append(np.full(len(i), v))
+        ps.append(i)
+        pd.append(d[i])
+    ci, si, dd = np.concatenate(pc).astype(np.int64), np.concatenate(ps).astype(np.int64), np.concatenate(pd)
     best = np.full(len(targets), np.inf)
-    np.minimum.at(best, si[ok], g[ok])
-    return best, ci[ok], si[ok]
+    if not len(ci):
+        return best, ci, si
+    step = occ.v / 2.0
+    tol = HIT_TOL_VOX * occ.v
+    n = np.maximum(((dd - tol) / step).astype(np.int64), 0)
+    dirs = (pos[si] - c2w[ci, :3, 3]) / np.maximum(dd, 1e-12)[:, None]
+    k = first_hit(occ, c2w[ci, :3, 3], dirs, n, step)
+    vis = k < 0
+    ci, si, g = ci[vis], si[vis], gpx * dd[vis]
+    np.minimum.at(best, si, g)
+    return best, ci, si
 
 
 def sky_cover(prep, occ, c2w, dirs, texels):
@@ -328,11 +398,23 @@ def rig_candidates(prep, vps, offsets_m=(0.0,)):
     vfov = math.degrees(2 * math.atan(math.tan(math.radians(params.hfov_deg) / 2) * params.height / params.width))
     yp = pano_rows(params.hfov_deg, vfov)
     d = yp_to_dir(np.array([a for a, _ in yp]), np.array([b for _, b in yp]))
+    # D29 / Atlas scene.md: "each has its own position" (views that only turn in place add little, and a request of one
+    # centre returns no depth): every rig view stands RIG_RADIUS_M behind the viewpoint along its own look direction
+    # (an outward-facing rig around the head, as light-field rigs record a head-sized viewing volume, Overbeck et al.
+    # 2018); in front of it where that is solid, at the viewpoint only where both are
     C, T = [], []
+    r = units.m_to_world(RIG_RADIUS_M, params.factor)
     for off in offsets_m:
         c = vps + units.m_to_world(off, params.factor) * Y
-        C.append(np.repeat(c, len(d), 0))
-        T.append(np.repeat(c, len(d), 0) + np.tile(d, (len(c), 1)))
+        cc, dd = np.repeat(c, len(d), 0), np.tile(d, (len(c), 1))
+        pick = cc.copy()
+        for s in (+1.0, -1.0):
+            cand = cc - s * r * dd
+            free = ~P.reject_mask(cand, params, prep.occ_near)
+            todo = np.all(pick == cc, axis=1) & free
+            pick[todo] = cand[todo]
+        C.append(pick)
+        T.append(pick + dd)
     C, T = np.concatenate(C), np.concatenate(T)
     ok = ~P.reject_mask(C, params, prep.occ_near)
     return look_at_many(C[ok], T[ok]), len(yp)
@@ -355,6 +437,55 @@ def lattice_candidates(prep, ht, samples):
     cen, tgt = np.concatenate(cen), np.concatenate(tgt)
     ok = ~P.reject_mask(cen, params, prep.occ_near)
     return look_at_many(cen[ok], tgt[ok])
+
+
+def ray_candidates(prep, ht, samples):
+    """One view per uncovered surface target on the free ray along which a test viewpoint sees it (the texel with the
+    smallest incidence), looking at the target, at the distance that meets its need or at the viewpoint when that is
+    nearer. The ray is free by construction, so visibility holds; incidence is the viewer's own (ours: holes are
+    closed from where they are seen, as Text2Room's completion poses and ViewCrafter's hole-ratio poses)."""
+    params = prep.params
+    f = params.factor
+    vv, dd = np.nonzero(ht.sid >= 0)
+    tt = ht.sid[vv, dd]
+    m = np.isin(tt, samples)
+    vv, dd, tt = vv[m], dd[m], tt[m]
+    if not len(tt):
+        return np.zeros((0, 4, 4))
+    cosi = np.einsum("ij,ij->i", -ht.dirs[dd], ht.normal[tt])
+    order = np.lexsort((-cosi, tt))
+    sel = order[np.unique(tt[order], return_index=True)[1]]
+    vv, dd, tt = vv[sel], dd[sel], tt[sel]
+    dist = ht.dist[vv, dd]
+    dneed = distance_for_gsd(ht.need_s[tt] / 1.25, params.hfov_deg, params.width, f)
+    back = np.minimum(dneed, 0.95 * dist)
+    cen = ht.vps[vv] + ht.dirs[dd] * (dist - back)[:, None]
+    ok = ~P.reject_mask(cen, params, prep.occ_near)
+    return look_at_many(cen[ok], ht.pos[tt][ok])
+
+
+def pca_normals(splats, pts, occ, proxy_normal, k=32, chunk=100_000):
+    """Point-cloud normals for a draft world without cameras: PCA of the k nearest opaque splat centres (Hoppe et al.
+    1992), signed toward free space on ``occ`` (mean free direction among the 26 neighbours at 2 voxels); where the
+    neighbourhood is all free or all solid, the proxy's sign. Chunks of ``chunk`` points (laptop budget)."""
+    op = splats.opacity_lin() >= 0.1
+    cp = np.asarray(splats.pos[op], np.float64)
+    tree = cKDTree(cp)
+    nb26 = np.array([(i, j, l) for i in (-1, 0, 1) for j in (-1, 0, 1) for l in (-1, 0, 1) if (i, j, l) != (0, 0, 0)],
+                    float)
+    nb26 /= np.linalg.norm(nb26, axis=1, keepdims=True)
+    out = np.empty((len(pts), 3))
+    for c0 in range(0, len(pts), chunk):
+        p = pts[c0:c0 + chunk]
+        _, nb = tree.query(p, k=k)
+        q = cp[nb] - cp[nb].mean(1, keepdims=True)
+        _, evec = np.linalg.eigh(np.einsum("nki,nkj->nij", q, q))
+        n = evec[:, :, 0]
+        free = ~occ.at((p[:, None, :] + 2 * occ.v * nb26[None]).reshape(-1, 3)).reshape(-1, len(nb26))
+        fn = free.astype(float) @ nb26
+        ref = np.where((np.linalg.norm(fn, axis=1) > 1e-9)[:, None], fn, proxy_normal[c0:c0 + chunk])
+        out[c0:c0 + chunk] = np.where((np.einsum("ij,ij->i", n, ref) < 0)[:, None], -n, n)
+    return out
 
 
 def set_cover(n_cand, pairs_c, pairs_t, weight):
@@ -397,15 +528,18 @@ def coverage_pass(prep, occ, ht, base_c2w, s_ok, sky_ok, vps):
     np.add.at(wt_t, np.nonzero(m2)[1], W[m2])
     out = []
     fam = []
-    for stage in ("rig", "lattice"):
+    for stage in ("rig", "near", "near"):  # the second "near" round re-thins among what is still open
         if not len(unc_s) and not len(unc_t):
             break
         if stage == "rig":
             cand, n_rig = rig_candidates(prep, vps)
+            cfam = np.full(len(cand), 6)
         else:
             if not len(unc_s):
                 break
-            cand = lattice_candidates(prep, ht, unc_s)
+            lat, ray = lattice_candidates(prep, ht, unc_s), ray_candidates(prep, ht, unc_s)
+            cand = np.concatenate([lat, ray])
+            cfam = np.concatenate([np.full(len(lat), 1), np.full(len(ray), 8)])
             unc_t = np.zeros(0, np.int64)
         if not len(cand):
             continue
@@ -417,11 +551,24 @@ def coverage_pass(prep, occ, ht, base_c2w, s_ok, sky_ok, vps):
         weight = np.concatenate([wt_s[unc_s], wt_t[unc_t]])
         chosen, covered = set_cover(len(cand), pc, ptg, weight)
         out.append(cand[chosen])
-        fam += [6 if stage == "rig" else 1] * len(chosen)
+        fam += list(cfam[chosen])
         unc_s = unc_s[~covered[:n_s]]
         unc_t = unc_t[~covered[n_s:]]
     c2w = np.concatenate(out) if out else np.zeros((0, 4, 4))
-    return c2w, np.asarray(fam, np.int64), {"left_surface_targets": int(len(unc_s)), "left_sky_texels": int(len(unc_t))}
+    left = {"left_surface_targets": int(len(unc_s)), "left_sky_texels": int(len(unc_t))}
+    if len(unc_s):  # why they are left: incidence from the best viewpoint, distance, need
+        vv, dd = np.nonzero(np.isin(ht.sid, unc_s))
+        tt = ht.sid[vv, dd]
+        inc = np.degrees(np.arccos(np.clip(np.einsum("ij,ij->i", -ht.dirs[dd], ht.normal[tt]), -1, 1)))
+        best = np.full(len(ht.pos), 180.0)
+        np.minimum.at(best, tt, inc)
+        b = best[unc_s]
+        f = prep.params.factor
+        left["left_best_viewer_incidence_deg_p10_p50_p90"] = [round(float(x), 1) for x in np.percentile(b, [10, 50, 90])]
+        left["left_share_seen_only_beyond_75deg"] = round(float(np.mean(b > INC_HOLE)), 3)
+        left["left_solid_angle_share"] = round(float(wt_s[unc_s].sum() / (len(ht.vps) * ht.w.sum())), 4)
+        left["left_dist_m_p50"] = round(float(np.median(units.world_to_m(ht.dist[vv, dd], f))), 1)
+    return c2w, np.asarray(fam, np.int64), left
 
 
 # ------------------------------------------------------------------------------------------------ detail (levels)
@@ -573,7 +720,7 @@ def c2w_to_quat_xyzw(m):
 
 
 FAM_NAME = {0: "input", 1: "F1 lattice", 2: "F2 orbit", 3: "F3 viewer station", 4: "F4 drone grid",
-            5: "L0 rig", 6: "F6 sphere rig (coverage)", 7: "F1 lattice (coverage)"}
+            5: "L0 rig", 6: "F6 sphere rig (coverage)", 7: "F1 lattice (coverage)", 8: "viewer ray (coverage)"}
 
 
 def main():
@@ -581,18 +728,27 @@ def main():
     ap.add_argument("scene")
     ap.add_argument("--out")
     ap.add_argument("--cameras")
+    ap.add_argument("--allow-full", action="store_true", help="allow a draft world above MAX_SPLATS_LAPTOP")
+    ap.add_argument("--normals", choices=("auto", "proxy", "pca"), default="auto",
+                    help="auto = PCA for a ply draft world without cameras (its proxy normals point up), else proxy")
     ap.add_argument("--known-origin", action="store_true", help="targets seen from (0,0,0) count as known (a "
                     "World Labs world generated from a panorama at its origin)")
     a = ap.parse_args()
     t0 = time.perf_counter()
     spec = load_scene(a.scene)
     splats = load_l0_splats(spec)
+    avail = memory_guard(len(splats.pos) if splats is not None else 0, a.allow_full)
     prep = pipeline.prepare(spec, splats)
     proxy, params = prep.proxy, prep.params
     occ_h = hole_occupancy(prep, splats)
     if visibility_occupancy(proxy).grid is None:  # sparse grid: plan on the dense hole grid too (prototype speed)
         proxy.__dict__["_vis_occupancy"] = occ_h
     occ = visibility_occupancy(proxy)
+    use_pca = a.normals == "pca" or (a.normals == "auto" and spec.l0.source == "ply" and not prep.l0_cameras)
+    t_n = time.perf_counter()
+    if use_pca:
+        proxy.normal = pca_normals(splats, proxy.pos, occ_h, proxy.normal)
+    t_n = time.perf_counter() - t_n
     levels, _, _ = plan_with_caps(prep, spec.strategy)
     t_prep = time.perf_counter() - t0
     vdir_all = P.viewer_dirs(prep, proxy.pos, proxy.normal, occ)
@@ -606,7 +762,8 @@ def main():
            "viewpoint_kinds": {k: kinds.count(k) for k in sorted(set(kinds))}, "cube_texels": len(dirs),
            "hole_cast_s": round(ht.cast_s, 1), "hole_targets_flipped_side": ht.flipped,
            "hole_targets_normal_into_solid": ht.normal_into_solid, "hole_targets": {"surface": int(len(ht.samples)), "sky_texels": int(len(ht.sky))},
-           "proxy_samples": int(len(proxy.pos)), "occupancy_voxel_m": round(units.world_to_m(occ.v, params.factor)
+           "proxy_samples": int(len(proxy.pos)), "normals": "pca" if use_pca else "proxy",
+           "normals_s": round(t_n, 1), "occupancy_voxel_m": round(units.world_to_m(occ.v, params.factor)
                                                                            if hasattr(units, "world_to_m") else occ.v * params.factor, 3)}
     l0_c2w = np.stack([c.c2w for c in prep.l0_cameras]) if prep.l0_cameras else np.zeros((0, 4, 4))
     accepted0 = np.zeros(len(proxy.pos), bool)
@@ -626,7 +783,7 @@ def main():
     plans["v2b budget (level 1 only)"] = (np.concatenate([l0_c2w] + [r["_c2w"] for r in lv1]), lv1)
     known_s = accepted0.copy()
     known_t = np.zeros(len(dirs), bool)
-    if spec.l0.source == "ply":  # a finished draft world: context frames render from it anywhere, all is known
+    if spec.l0.source == "ply":  # request batching only; the generation order (D29) is vp2b_order.py, from the source
         known_s[:] = True
         known_t[:] = True
     if a.known_origin:
@@ -648,7 +805,8 @@ def main():
             m1, _, _ = evaluate(prep, occ, ht, np.concatenate([c2w, cov]) if len(cov) else c2w)
             reqs, forced, recon, bt = coverage_requests(prep, occ, ht, cov, known_s, known_t)
             rec["coverage"] = {"cameras": len(cov), "families": {"F6 rig": int(np.sum(cfam == 6)),
-                                                                 "F1 lattice": int(np.sum(cfam == 1))},
+                                                                 "F1 lattice": int(np.sum(cfam == 1)),
+                                                                 "viewer ray": int(np.sum(cfam == 8))},
                                "pitch_hist": dict(zip(P.PITCH_LABELS, P.hist(P.cam_pitch_heading(cov)[0], P.PITCH_EDGES)))
                                if len(cov) else {},
                                "requests": len(reqs), "gen_credits": round(sum(r.credits_est for r in reqs)),
@@ -659,6 +817,7 @@ def main():
             rec["_per_vp"] = (per_vp_before, per_vp_after)
         else:
             rec["_per_vp"] = (per_vp_before, per_vp_before)
+        rec["_lv"] = lv
         tot = rec["detail"].copy()
         if "coverage" in rec:
             tot["cameras"] += rec["coverage"]["cameras"]
@@ -673,6 +832,8 @@ def main():
     res["plans"] = {k: {kk: vv for kk, vv in v.items() if not kk.startswith("_")} for k, v in out_plans.items()}
     res["planning_s"] = round(time.perf_counter() - t0, 1)
     res["prepare_s"] = round(t_prep, 1)
+    res["memory"] = {"available_at_start_gb": avail, "peak_rss_gb": peak_rss_gb(),
+                     "splats": int(len(splats.pos)) if splats is not None else 0}
     txt = json.dumps(res, indent=1)
     print(txt)
     if a.out:
@@ -705,12 +866,8 @@ def write_cameras(path, spec, prep, vps, kinds, plans, l0_c2w):
     cov, cfam, bt = v2b.get("_cov", np.zeros((0, 4, 4))), v2b.get("_cfam", np.zeros(0, int)), v2b.get("_cov_batches", [])
     for b in bt:
         for i in b:
-            add(cov[i], 6 if cfam[i] == 6 else 7, "C (coverage, L0 rounds)", req)
+            add(cov[i], {6: 6, 1: 7, 8: 8}[int(cfam[i])], "C (coverage, L0 rounds)", req)
         req += 1
-    for r in v2b["levels"] if False else []:
-        pass
-    for lvl in plans["v2b"].get("_levels_full", []):
-        pass
     before, after = v2b["_per_vp"]
     doc = {"scene": spec.name, "frame": "world = Atlas/World Labs world as stored, right-handed, Y up; camera c2w rub "
                                        "(looks -Z, up +Y); quaternion [x, y, z, w] of the rub camera axes; metres = world "
@@ -721,12 +878,19 @@ def write_cameras(path, spec, prep, vps, kinds, plans, l0_c2w):
                                 "hole_share_v2b_detail_only": round(float(bf), 4), "hole_share_v2b_with_coverage":
                                     round(float(af), 4)} for i, (p, k, bf, af) in enumerate(zip(vps, kinds, before, after))],
            "cameras": cams}
-    lv_recs = plans["v2b"]["levels"]
-    for r in lv_recs:
+    for r in v2b["_lv"]:
+        seen = set()
         for b in r["_batches"]:
             for i in b:
-                add(r["_c2w"][i], {1: 1, 2: 2, 3: 3, 4: 4}[int(r["_fam"][i])], f"L{r['level']}", req)
+                add(r["_c2w"][i], int(r["_fam"][i]), f"L{r['level']}", req)
+                seen.add(int(i))
             req += 1
+        rest = [i for i in range(len(r["_c2w"])) if i not in seen]  # a camera no batch took (none expected)
+        for i in rest:
+            add(r["_c2w"][i], int(r["_fam"][i]), f"L{r['level']}", req)
+        req += bool(rest)
+    n_cov = sum(len(b) for b in bt)
+    assert n_cov == len(cov), (n_cov, len(cov))
     doc["cameras"] = cams
     doc["requests"] = req
     Path(path).parent.mkdir(parents=True, exist_ok=True)

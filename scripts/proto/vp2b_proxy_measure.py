@@ -1,4 +1,4 @@
-"""PROTOTYPE measurement for docs/design/view-planning-v2.md §2.16 "Proxy: splats or mesh". Not the planner.
+"""PROTOTYPE measurement for docs/design/view-planning-v2.md §2.13 "Proxy: splats or mesh". Not the planner.
 
 On a draft world (a World Labs .ply), measures what view planning needs from the proxy:
 1. normals: splat flatness (shortest axis is a normal only for flat splats, GaussianShader arXiv 2311.17977 §3.3);
@@ -42,7 +42,7 @@ from gigasplat.scene import load_l0_splats, load_scene  # noqa: E402
 V_FUSE = 0.25  # fused-field voxel (m) = the proxy voxel of splats-1
 REGION_PAD = 25.0  # fused region: the viewer zone's probes +- this (m), y from the lowest probe - 6 m to + 25 m
 FLOATER_VOXELS = 8  # a component of <= 8 cells (0.35 m) = <= 0.34 m3 floating alone (ours)
-V_FLOAT = 0.35
+V_FLOAT = 0.5  # 43 M cells for a 230 x 130 x 180 m world; int32 labels 170 MB (laptop budget)
 RENDER_PX = 256
 
 
@@ -74,12 +74,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("scene")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--allow-full", action="store_true")
+    ap.add_argument("--render-px", type=int, default=RENDER_PX)
+    ap.add_argument("--disc-px", type=int, default=16)
     a = ap.parse_args()
     res = {}
     t = time.perf_counter()
     spec = load_scene(a.scene)
     sp = load_l0_splats(spec)
     res["load_s"] = round(time.perf_counter() - t, 1)
+    res["available_at_start_gb"] = B.memory_guard(len(sp.pos), a.allow_full)
     res["splats"] = int(len(sp.pos))
     t = time.perf_counter()
     prep = pipeline.prepare(spec, sp)
@@ -119,8 +123,12 @@ def main():
     for p in probes:
         c2w = look_at_many(np.repeat(p[None], 6, 0), p[None] + faces)
         for k, m4 in enumerate(c2w):
-            cams.append(Camera.from_hfov(f"L0-{len(cams):05d}", 0, m4, 90.0, RENDER_PX, RENDER_PX))
-    cache = Path(a.out).with_name("proxy_measure_depths.npz")  # renders of the world: work/ only, never committed
+            cams.append(Camera.from_hfov(f"L0-{len(cams):05d}", 0, m4, 90.0, a.render_px, a.render_px))
+    # the numpy renderer z-buffers screen-aligned discs at the splat-centre depth, so a large disc makes a
+    # fronto-parallel step and tilts the fused normal toward the camera: small discs at a finer raster sample the
+    # surface at the splat centres instead (--render-px 512 --disc-px 3)
+    res["render"] = {"px": a.render_px, "max_disc_radius_px": a.disc_px}
+    cache = Path(a.out).with_name(f"proxy_measure_depths_{a.render_px}_{a.disc_px}.npz")  # renders of the world: work/ only, never committed
     if cache.exists():
         depths = list(np.load(cache)["d"])
         res["depth_render_s"] = json.loads(Path(a.out).read_text(encoding="utf-8")).get("depth_render_s") \
@@ -129,20 +137,20 @@ def main():
         depths = []
         sp_op = sp.take(np.nonzero(opaque)[0])
         for c in cams:
-            _, d = render(sp_op, c, max_radius_px=16)
+            _, d = render(sp_op, c, max_radius_px=a.disc_px)
             depths.append(d)
         np.savez_compressed(cache, d=np.stack(depths))
         res["depth_render_s"] = round(time.perf_counter() - t, 1)
     res["depth_frames"] = len(cams)
     t = time.perf_counter()
     tau = 3 * V_FUSE
-    gi = np.stack(np.meshgrid(*[np.arange(s) for s in shape], indexing="ij"), -1).reshape(-1, 3)
-    centres = lo + (gi + 0.5) * V_FUSE
-    tsdf = np.zeros(len(centres), np.float32)
-    wsum = np.zeros(len(centres), np.float32)
+    nvox = int(np.prod(shape))
+    tsdf = np.zeros(nvox, np.float32)
+    wsum = np.zeros(nvox, np.float32)
     for c, d in zip(cams, depths):
-        for c0 in range(0, len(centres), 1 << 22):
-            pc = c.world_to_cam(centres[c0:c0 + (1 << 22)])
+        for c0 in range(0, nvox, 1 << 21):  # voxel centres made per chunk (2 M x 3 float64 = 48 MB)
+            gi = np.stack(np.unravel_index(np.arange(c0, min(c0 + (1 << 21), nvox)), shape), -1)
+            pc = c.world_to_cam(lo + (gi + 0.5) * V_FUSE)
             z = -pc[:, 2]
             ok = z > 0.05
             u = np.floor(c.cx + c.fx * pc[:, 0] / np.where(ok, z, 1)).astype(int)
@@ -198,8 +206,8 @@ def main():
     res["normals_proxy_vs_pca_on_flat_ground"] = {**stats(ang(pnrm[~vert], n_pca[~vert])), "samples": int((~vert).sum())}
     # per-splat shortest axis against the PCA normal of its nearest sample, flat vs round splats
     rng = np.random.default_rng(0)
-    pick = rng.choice(np.nonzero(opaque & np.all((sp.pos >= lo + 1) & (sp.pos <= hi - 1), axis=1))[0], 200000,
-                      replace=False)
+    pool = np.nonzero(opaque & np.all((sp.pos >= lo + 1) & (sp.pos <= hi - 1), axis=1))[0]
+    pick = rng.choice(pool, min(200000, len(pool)), replace=False)
     ns, _ = splat_normals(sp.quat[pick], sp.log_scale[pick])
     _, near = cKDTree(ppos).query(sp.pos[pick])
     sc_p = np.sort(sp.scale_lin()[pick], axis=1)
@@ -247,6 +255,7 @@ def main():
     res["hole_cast_rays_per_s"] = int(len(o) / max(t_cast, 1e-9))
     res["sky_share_of_probe_sphere"] = round(float(ww[~np.isfinite(d_all)].sum() / ww.sum()), 4)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    res["peak_rss_gb"] = B.peak_rss_gb()
     Path(a.out).write_text(json.dumps(res, indent=1), encoding="utf-8")
     print(json.dumps(res, indent=1))
 
