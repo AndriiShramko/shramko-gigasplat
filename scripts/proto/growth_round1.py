@@ -472,18 +472,36 @@ def dilate26(flat, shape):
     return out.reshape(-1)
 
 
-def free_classify(G, K, O, d, rng, valid, l_solid):
-    """Per ray of a returned view against the walk's occupancy: 1 agree (surface within 1 voxel of a known-occupied
-    voxel), 2 contradict-free (surface in a voxel his frames saw through), 3 contradict-through (the ray crosses a
-    solid voxel, log-odds >= l_solid, more than 1.5 voxels before its surface), 4 new (surface in unknown space or
-    outside the grid), 0 no depth. Weakly occupied voxels (one hit already partly cancelled by misses: jungle foliage
-    at 0.7 m) are crossed by his own frames too, so only solid ones count against a view."""
+def his_depths():
+    """His 17 depth maps at full resolution (NaN where confidence < CONF_MIN) with Blender c2w and intrinsics."""
+    out = {}
+    for m in manifest():
+        n = int(pathlib.Path(m["imageAsset"]["localPath"]).stem)
+        dh = read_depth(WEB2 / m["depth"]["depthAsset"]["localPath"]).astype(np.float32)
+        cf = gp.scalar_image(WEB2 / m["depth"]["confidenceAsset"]["localPath"])
+        out[n] = (np.where(cf >= gp.CONF_MIN, dh, np.nan), np.load(CASE / "frames_np" / f"{n:03d}.npz")["c2w"],
+                  m["camera"]["intrinsics"])
+    return out
+
+
+SEEN_TOL = (0.10, 1.4)  # a surface point matches his depth within max(10 %, 2 voxels)
+
+
+def free_classify(G, K, O, d, rng, valid, l_solid, his, exclude=()):
+    """Per ray of a returned view: 1 agree, 2 contradict-free, 3 contradict-through, 4 new, 0 no depth.
+    Voxel classes (``vox``): agree = surface within 1 voxel of a known-occupied voxel; free = surface in a known-free
+    voxel; through = the ray crosses a solid voxel (log-odds >= l_solid) more than 1.5 voxels before its surface;
+    new = unknown. The 0.7 m grid is generous with 'agree' in clutter (R1-4's big mushroom sits within a voxel of
+    weak hits, yet his frames 005-008 look 24 m past it), so the final classes add his full-resolution depth maps:
+    a point that one of his frames looks past by more than max(10 %, 1.4 m) is contradict-free; agree needs one of
+    his frames to see that surface within the same tolerance; the rest is new."""
     occ = K.state == OCC
     near = dilate26(occ, tuple(G.shape))
     cls = np.zeros(len(O), np.int8)
+    vox = np.zeros(len(O), np.int8)
     v = np.flatnonzero(valid)
     if not len(v):
-        return cls
+        return cls, vox
     X = O[v] + d[v] * rng[v, None]
     q = G.ijk(X)
     ins = G.inside(q)
@@ -492,8 +510,23 @@ def free_classify(G, K, O, d, rng, valid, l_solid):
     end = np.where(ins & near[lin], 1, np.where(st == FREE, 2, 4))
     tt, _, _, kind = gp.march(G, occ & (K.L >= l_solid), O[v], d[v], float(rng[v].max()))
     through = (kind == 1) & (tt < rng[v] - 1.5 * G.vox)
-    cls[v] = np.where(through, 3, end)
-    return cls
+    vox[v] = np.where(through, 3, end)
+    seen_thru = np.zeros(len(v), bool)
+    seen_same = np.zeros(len(v), bool)
+    for n, (dh, cw, intr) in his.items():
+        if n in exclude:
+            continue
+        u, vv, z = project(X, cw, intr)
+        inside = np.isfinite(u) & (u >= 0) & (u < dh.shape[1]) & (vv >= 0) & (vv < dh.shape[0]) & (z > 0.5)
+        zz = np.full(len(v), np.nan)
+        zz[inside] = dh[vv[inside].astype(int), u[inside].astype(int)]
+        tol = np.maximum(SEEN_TOL[0] * z, SEEN_TOL[1])
+        ok = np.isfinite(zz)
+        seen_thru |= ok & (zz > z + tol)
+        seen_same |= ok & (np.abs(zz - z) <= tol)
+    c = np.where(through, 3, np.where(seen_thru | (end == 2), 2, np.where(seen_same, 1, 4)))
+    cls[v] = c
+    return cls, vox
 
 
 def shares(cls):
@@ -504,14 +537,15 @@ def shares(cls):
                 contradict=float(cf + ct), new=float(nw), contra_ratio=float((cf + ct) / known) if known else float("nan"))
 
 
-def free_report(src, K, G, l_solid, tag="", save=False, quiet=False):
+def free_report(src, K, G, l_solid, his, exclude=(), tag="", save=False, quiet=False):
     meta = json.loads((src / "frames.json").read_text(encoding="utf-8"))
     out = []
     for rec in meta["frames"]:
         c2w = returned_c2w(rec)
         O, d, rng, valid, (shp, _) = view_rays(src, rec, c2w)
-        cls = free_classify(G, K, O, d, rng, valid, l_solid)
+        cls, vox = free_classify(G, K, O, d, rng, valid, l_solid, his, exclude)
         s = shares(cls)
+        s["voxel_only"] = shares(vox)
         s["name"] = rec["name"]
         out.append(s)
         if save:
@@ -520,7 +554,7 @@ def free_report(src, K, G, l_solid, tag="", save=False, quiet=False):
             print(f"{tag}{rec['name']}: depth on {s['valid_px'] * 100:.0f} % of the frame; of that agree "
                   f"{s['agree'] * 100:.0f} %, contradict {s['contradict'] * 100:.0f} % (free {s['contra_free'] * 100:.0f}, "
                   f"through {s['contra_through'] * 100:.0f}), new {s['new'] * 100:.0f} %; contradict / (agree + "
-                  f"contradict) {s['contra_ratio'] * 100:.0f} %")
+                  f"contradict) {s['contra_ratio'] * 100:.0f} % (voxels only {s['voxel_only']['contra_ratio'] * 100:.0f} %)")
     return out
 
 
@@ -529,38 +563,52 @@ LEVELS = (0.0, 0.5, float(gp.L_HIT), 1.2, 1.6)  # solid = log-odds >= level; L_H
 
 def stage_freecheck():
     """S13c steps 1-2: free-space agreement; the solid level and the threshold from his own frames (leave-one-out:
-    frames 004, 008, 012, 016 against the occupancy of the other 13 must pass, the same with depth x 1.15 must fail)."""
+    frames 004, 008, 012, 016 against the other 13 must pass, the same with depth x 1.15 must fail)."""
     memguard.require_free("free-space agreement")
     G, z = load_world()
     held = [4, 8, 12, 16]
     K13 = fuse_walk(G, exclude=held)
     Kall = fuse_walk(G)
+    his = his_depths()
     same = float(np.abs(Kall.L - z["L"]).max())
     print(f"re-fused 17 frames vs world.npz: max |dL| {same:.2e}; 13-frame grid: occupied {int((K13.state == OCC).sum())}")
     sweep = []
     for ls in LEVELS:
-        g = [s["contra_ratio"] for s in free_report(OUT / "selftest_good", K13, G, ls, quiet=True)]
-        b = [s["contra_ratio"] for s in free_report(OUT / "selftest_bad", K13, G, ls, quiet=True)]
-        r = [s["contra_ratio"] for s in free_report(OUT / "real", Kall, G, ls, quiet=True)]
-        sweep.append(dict(l_solid=ls, good=g, bad=b, real=r, margin=min(b) - max(g), threshold=(min(b) + max(g)) / 2))
+        rg = free_report(OUT / "selftest_good", K13, G, ls, his, held, quiet=True)
+        rb = free_report(OUT / "selftest_bad", K13, G, ls, his, held, quiet=True)
+        rr = free_report(OUT / "real", Kall, G, ls, his, quiet=True)
+        g, b, r = ([s["contra_ratio"] for s in x] for x in (rg, rb, rr))
+        gv, bv, rv = ([s["voxel_only"]["contra_ratio"] for s in x] for x in (rg, rb, rr))
+        sweep.append(dict(l_solid=ls, good=g, bad=b, real=r, margin=min(b) - max(g), threshold=(min(b) + max(g)) / 2,
+                          voxel_only=dict(good=gv, bad=bv, real=rv, margin=min(bv) - max(gv),
+                                          threshold=(min(bv) + max(gv)) / 2)))
         print(f"solid >= {ls:.2f}: his frames {[round(x * 100) for x in g]} %, x 1.15 {[round(x * 100) for x in b]} %, "
-              f"margin {(min(b) - max(g)) * 100:+.0f} | real {[round(x * 100) for x in r]} %")
+              f"margin {(min(b) - max(g)) * 100:+.0f} | real {[round(x * 100) for x in r]} % || voxels only: "
+              f"{[round(x * 100) for x in gv]} / {[round(x * 100) for x in bv]}, margin {(min(bv) - max(gv)) * 100:+.0f}, "
+              f"real {[round(x * 100) for x in rv]}")
     best = max(sweep, key=lambda s: s["margin"])
     if best["margin"] <= 0:
         raise SystemExit("no level separates his frames from the scaled ones")
     ls, thr = best["l_solid"], round(best["threshold"], 3)
+    bv = max(sweep, key=lambda s: s["voxel_only"]["margin"])
     print(f"chosen: solid >= {ls:.2f} (widest margin), keep when contradict / (agree + contradict) <= {thr * 100:.0f} %")
-    cal = {n: free_report(OUT / n, K13, G, ls, f"[{n}] ", save=True) for n in ("selftest_good", "selftest_bad")}
-    real = free_report(OUT / "real", Kall, G, ls, "[real] ", save=True)
-    for s in real:
+    cal = {n: free_report(OUT / n, K13, G, ls, his, held, f"[{n}] ", save=True) for n in ("selftest_good", "selftest_bad")}
+    real = free_report(OUT / "real", Kall, G, ls, his, (), "[real] ", save=True)
+    for s, rv in zip(real, bv["voxel_only"]["real"]):
         s["verdict"] = "agrees" if s["contra_ratio"] <= thr else "disagrees"
         s["margin_to_threshold"] = thr - s["contra_ratio"]
-    res = dict(l_solid=ls, threshold=thr, sweep=sweep, calibration=cal, real=real, refuse_check_max_dL=same,
+        s["voxel_only_verdict"] = "agrees" if rv <= bv["voxel_only"]["threshold"] else "disagrees"
+        s["checked_share_of_frame"] = s["valid_px"] * (s["agree"] + s["contradict"])
+    res = dict(l_solid=ls, threshold=thr, seen_tol=SEEN_TOL, sweep=sweep, calibration=cal, real=real,
+               voxel_only=dict(l_solid=bv["l_solid"], threshold=bv["voxel_only"]["threshold"]),
+               refuse_check_max_dL=same,
                rule="keep when contradict / (agree + contradict) <= threshold; solid level and threshold = widest "
                     "margin between his held-out frames and the same frames with depth x 1.15")
     (OUT / "real" / "free_agreement.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     print("kept:", [s["name"] for s in real if s["verdict"] == "agrees"],
-          "dropped:", [s["name"] for s in real if s["verdict"] != "agrees"])
+          "dropped:", [s["name"] for s in real if s["verdict"] != "agrees"],
+          "| voxels only would keep:", [s["name"] for s in real if s["voxel_only_verdict"] == "agrees"],
+          "| checked share of frame:", {s["name"]: round(s["checked_share_of_frame"] * 100) for s in real})
 
 
 def stage_kcheck():
@@ -596,7 +644,169 @@ def stage_kcheck():
     (src / "k_check.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
 
 
-def stage_plan2(src, show):
+def project(Pw, c2w, intr):
+    """World points -> pixel u, v (full frame) and z-depth for a Blender c2w (camera looks along -Z)."""
+    loc = (Pw - c2w[:3, 3]) @ c2w[:3, :3]
+    z = -loc[:, 2]
+    zs = np.where(z > 0.1, z, np.nan)
+    return intr["cx"] + intr["fx"] * loc[:, 0] / zs, intr["cy"] - intr["fx"] * loc[:, 1] / zs, z
+
+
+FREE_COL = {1: (40, 170, 60), 2: (210, 40, 30), 3: (240, 140, 30), 4: (60, 110, 230)}
+
+
+def stage_overlay(show):
+    """S13c step 4: his walk points half-transparent over each new frame, the free-space classes, and the mushroom
+    check: is R1-4's big near mushroom the known teal mushroom of frame 001?"""
+    from growth_show import font
+
+    memguard.require_free("overlay")
+    src = OUT / "real"
+    meta = json.loads((src / "frames.json").read_text(encoding="utf-8"))
+    free = {s["name"]: s for s in json.loads((src / "free_agreement.json").read_text(encoding="utf-8"))["real"]}
+    thr = json.loads((src / "free_agreement.json").read_text(encoding="utf-8"))["threshold"]
+    Pk, Ck, Fk, Nk = known_points()
+    w, h = 480, 270
+    s = w / 1280
+    man = {int(pathlib.Path(m["imageAsset"]["localPath"]).stem): m for m in manifest()}
+    # --- mushroom check, in 3D ---
+    f1 = np.load(CASE / "frames_np" / "001.npz")
+    rgb1 = f1["rgb"].astype(int)
+    p1 = f1["pts"].reshape(rgb1.shape[0], rgb1.shape[1], 3)
+    vv1, uu1 = np.mgrid[0:rgb1.shape[0], 0:rgb1.shape[1]]
+    box1 = (uu1 * 4 >= 700) & (uu1 * 4 < 990) & (vv1 * 4 >= 80) & (vv1 * 4 < 200)  # his big teal cap, frame 001
+    teal = box1 & (rgb1[..., 2] > rgb1[..., 0] + 25) & (rgb1[..., 1] > rgb1[..., 0] + 15) & (rgb1.sum(-1) > 200) & \
+        (f1["conf"] >= gp.CONF_MIN) & np.isfinite(p1).all(-1)
+    cap001 = p1[teal]
+    rec4 = next(r for r in meta["frames"] if r["name"] == "R1-4")
+    c2w4 = returned_c2w(rec4)
+    O, d, rng, valid, (shp, _) = view_rays(src, rec4, c2w4, stride=4)
+    H4, W4 = shp
+    v4, u4 = np.mgrid[0:H4, 0:W4]
+    r4 = rng.reshape(H4, W4)
+    box4 = valid.reshape(H4, W4) & (u4 * 4 + 2 < 620) & (v4 * 4 + 2 >= 220) & (v4 * 4 + 2 < 560)  # R1-4 big cap
+    cap4m = box4 & (r4 < np.percentile(r4[box4], 60))
+    cap4 = (O + d * np.nan_to_num(rng)[:, None]).reshape(H4, W4, 3)[cap4m]
+    dist = float(np.linalg.norm(cap4.mean(0) - cap001.mean(0)))
+    u1, v1, z1 = project(cap001, c2w4, rec4["camera"]["intrinsics"])
+    dr4 = read_depth(src / rec4["depth"])
+    ins = np.isfinite(u1) & (u1 >= 0) & (u1 < 1280) & (v1 >= 0) & (v1 < 720)
+    z4 = dr4[v1[ins].astype(int), u1[ins].astype(int)]
+    near_his = np.linalg.norm(Pk - cap4.mean(0), axis=1) < 4
+    fr_his, cnt_his = np.unique(Nk[near_his], return_counts=True)
+    his_n = int(fr_his[np.argmax(cnt_his)]) if len(fr_his) else 1
+    cls4 = np.load(src / "R1-4-free.npy")[cap4m]
+    past = []
+    for n in (5, 6, 7, 8):  # his frames that look at the place where the big cap stands
+        fh = np.load(CASE / "frames_np" / f"{n:03d}.npz")
+        uh, vh, zh = project(cap4, fh["c2w"], man[n]["camera"]["intrinsics"])
+        okh = np.isfinite(uh) & (uh >= 0) & (uh < 1280) & (vh >= 0) & (vh < 720)
+        dh = read_depth(WEB2 / man[n]["depth"]["depthAsset"]["localPath"])
+        past.append(dh[vh[okh].astype(int), uh[okh].astype(int)] - zh[okh])
+    past = np.concatenate(past)
+    mush = dict(cap001_centre=cap001.mean(0).round(2).tolist(), cap001_points=int(len(cap001)),
+                r1_4_cap_centre=cap4.mean(0).round(2).tolist(), r1_4_cap_range_m=float(np.median(r4[cap4m])),
+                centre_distance_m=round(dist, 2),
+                cap001_in_r1_4_px=[float(np.nanpercentile(u1[ins], 5)), float(np.nanpercentile(u1[ins], 95)),
+                                   float(np.nanpercentile(v1[ins], 5)), float(np.nanpercentile(v1[ins], 95))],
+                cap001_z_in_r1_4=float(np.nanmedian(z1[ins])), r1_4_depth_there=float(np.nanmedian(z4)),
+                his_frames_look_past_cap_by_m=float(np.nanmedian(past)),
+                r1_4_cap_classes=dict(agree=float((cls4 == 1).mean()), contra_free=float((cls4 == 2).mean()),
+                                      contra_through=float((cls4 == 3).mean()), new=float((cls4 == 4).mean())),
+                his_frames_within_4m=dict(zip(map(int, fr_his), map(int, cnt_his))), his_frame_shown=his_n)
+    (src / "mushroom_check.json").write_text(json.dumps(mush, indent=1), encoding="utf-8")
+    print(f"mushroom: R1-4 big cap at {mush['r1_4_cap_range_m']:.1f} m from its camera, centre "
+          f"{mush['r1_4_cap_centre']}; frame 001's teal cap centre {mush['cap001_centre']} -> {dist:.1f} m apart. "
+          f"001's cap projects into R1-4 at u {mush['cap001_in_r1_4_px'][0]:.0f}-{mush['cap001_in_r1_4_px'][1]:.0f}, "
+          f"v {mush['cap001_in_r1_4_px'][2]:.0f}-{mush['cap001_in_r1_4_px'][3]:.0f}, z {mush['cap001_z_in_r1_4']:.1f} m; "
+          f"R1-4 depth there {mush['r1_4_depth_there']:.1f} m. His frames 005-008 look past the big cap by "
+          f"{mush['his_frames_look_past_cap_by_m']:.1f} m (median). R1-4 cap rays: agree {(cls4 == 1).mean() * 100:.0f} %, "
+          f"seen through {(cls4 == 2).mean() * 100:.0f} %, through {(cls4 == 3).mean() * 100:.0f} %, new "
+          f"{(cls4 == 4).mean() * 100:.0f} %")
+    # --- picture ---
+    rows = len(meta["frames"]) + 1
+    img = Image.new("RGB", (20 + 3 * (w + 10), 92 + rows * (h + 52) + 22), (255, 255, 255))
+    dr = ImageDraw.Draw(img)
+    dr.text((20, 10), "Раунд 1: ложатся ли новые кадры на ваши? Ваши точки поверх кадра World Labs", fill=(0, 0, 0),
+            font=font(23, True))
+    dr.text((20, 42), "слева кадр World Labs; в середине ваши точки (цвет ваших кадров) наполовину прозрачно поверх него, "
+            "двоение = не совпало; справа проверка по пустому пространству:", fill=(60, 60, 60), font=font(15))
+    x0 = 20
+    for col, txt in ((FREE_COL[1], "совпало с вашей глубиной"), (FREE_COL[2], "стоит там, где ваши кадры видели насквозь"),
+                     (FREE_COL[3], "луч прошёл сквозь вашу поверхность"), (FREE_COL[4], "новое: ваши кадры туда не смотрели"),
+                     ((200, 200, 200), "World Labs не дал глубины")):
+        dr.rectangle([x0, 68, x0 + 14, 82], fill=col)
+        dr.text((x0 + 20, 66), txt, fill=(40, 40, 40), font=font(14))
+        x0 += 30 + int(dr.textlength(txt, font=font(14)))
+    for i, rec in enumerate(meta["frames"]):
+        y = 92 + i * (h + 52)
+        c2w = returned_c2w(rec)
+        fx = float(rec["camera"]["intrinsics"]["fx"])
+        im = np.asarray(Image.open(src / rec["image"]).convert("RGB").resize((w, h)), np.float64)
+        dk, rgbk, _ = zbuffer(Pk, c2w[:3, :3], c2w[:3, 3], fx, w, h, Ck, Fk)
+        kn = np.isfinite(dk)
+        ov = im.copy()
+        ov[kn] = 0.5 * im[kn] + 0.5 * rgbk[kn]
+        cls = np.load(src / f"{rec['name']}-free.npy")
+        tint = np.full(cls.shape + (3,), 200, np.uint8)
+        for k, col in FREE_COL.items():
+            tint[cls == k] = col
+        tint = np.asarray(Image.fromarray(tint).resize((w, h), Image.NEAREST), np.float64)
+        grey = im.mean(2, keepdims=True).repeat(3, 2)
+        fc = 0.45 * grey + 0.55 * tint
+        a = free[rec["name"]]
+        ok = a["verdict"] == "agrees"
+        dr.text((20, y + 4), f"{rec['name']}: {'принят' if ok else 'отброшен'} — из точек с глубиной совпало "
+                f"{a['agree'] * 100:.0f} %, противоречит {a['contradict'] * 100:.0f} %, новое {a['new'] * 100:.0f} %; "
+                f"противоречий {a['contra_ratio'] * 100:.0f} % от проверяемого (порог {thr * 100:.0f} %, подобран на ваших "
+                f"кадрах); ваши точки покрывают {kn.mean() * 100:.0f} % кадра", fill=(20, 120, 40) if ok else (190, 30, 30),
+                font=font(15, True))
+        for j, arr in enumerate((im, ov, fc)):
+            tile = Image.fromarray(arr.clip(0, 255).astype(np.uint8))
+            if rec["name"] == "R1-4" and j == 1:
+                td = ImageDraw.Draw(tile)
+                for uu, vv_ in zip(u1[ins][::3] * s, v1[ins][::3] * s):
+                    td.point((float(uu), float(vv_)), fill=(255, 230, 0))
+            img.paste(tile, (20 + j * (w + 10), y + 28))
+    # mushroom row
+    y = 92 + len(meta["frames"]) * (h + 52)
+    dr.text((20, y + 4), f"Гриб R1-4: большой гриб в {mush['r1_4_cap_range_m']:.0f} м от камеры — не ваш бирюзовый гриб "
+            f"кадра 001 (центры шляпок в {dist:.0f} м; ваш гриб — бирюзовая шляпка за ним, жёлтые точки).",
+            fill=(0, 0, 0), font=font(15, True))
+    dr.text((20, y + 24), f"Ваши кадры 005–008 смотрят сквозь место большого гриба и видят поверхность на "
+            f"{mush['his_frames_look_past_cap_by_m']:.0f} м дальше: гриб стоит в пустоте, которую вы видели — R1-4 "
+            f"отброшен по делу", fill=(0, 0, 0), font=font(15, True))
+    y += 22
+    t4 = Image.open(src / rec4["image"]).convert("RGB").resize((w, h))
+    d4 = ImageDraw.Draw(t4)
+    for uu, vv_ in zip(u1[ins] * s, v1[ins] * s):
+        d4.point((float(uu), float(vv_)), fill=(255, 230, 0))
+    ys, xs = np.nonzero(cap4m)
+    d4.rectangle([xs.min() * 4 * s, ys.min() * 4 * s, xs.max() * 4 * s + 2, ys.max() * 4 * s + 2], outline=(255, 0, 200),
+                 width=2)
+    t1 = Image.open(WEB2 / man[1]["imageAsset"]["localPath"]).convert("RGB").resize((w, h))
+    d1 = ImageDraw.Draw(t1)
+    ys, xs = np.nonzero(teal)
+    for xx, yy in zip(xs, ys):
+        d1.point((xx * 4 * s, yy * 4 * s), fill=(255, 230, 0))
+    th = Image.open(WEB2 / man[his_n]["imageAsset"]["localPath"]).convert("RGB").resize((w, h))
+    dh = ImageDraw.Draw(th)
+    fh = np.load(CASE / "frames_np" / f"{his_n:03d}.npz")
+    uh, vh, zh = project(cap4, fh["c2w"], man[his_n]["camera"]["intrinsics"])
+    for uu, vv_ in zip(uh * s, vh * s):
+        if np.isfinite(uu):
+            dh.point((float(uu), float(vv_)), fill=(255, 0, 200))
+    for j, (tile, cap) in enumerate(((t4, "R1-4: жёлтые точки — ваш гриб 001, рамка — большой гриб"),
+                                     (t1, "ваш кадр 001: жёлтое — шляпка бирюзового гриба"),
+                                     (th, f"ваш кадр {his_n:03d}: где стоит большой гриб R1-4 (розовое)"))):
+        img.paste(tile, (20 + j * (w + 10), y + 48))
+        dr.text((20 + j * (w + 10), y + 26), cap, fill=(60, 60, 60), font=font(14))
+    out = show / "r1_04_overlay.png"
+    img.save(out)
+    print(f"picture: {out}")
+
+
+def stage_plan2(src, show, drop=()):
     from growth_show import Frame, arrow, cams_word, draw_trunk, font, marker, order_colour, snap_rgb, text_halo
 
     memguard.require_free("round-2 plan")
@@ -617,7 +827,7 @@ def stage_plan2(src, show):
     fused = []
     for rec, t in zip(meta["frames"], plan["targets"]):
         c2w = returned_c2w(rec)
-        keep = agr[t["name"]]["verdict"] == "agrees"
+        keep = agr[t["name"]]["verdict"] == "agrees" and t["name"] not in drop
         cams.append(dict(P=c2w[:3, 3], R=c2w[:3, :3], fx=float(rec["camera"]["intrinsics"]["fx"]), id=t["name"],
                          dropped=not keep))
         if not keep:
@@ -645,6 +855,11 @@ def stage_plan2(src, show):
                                                pitch=round(v["pitch"], 1), k=round(v["k"], 3), gain=round(v["gain"], 3),
                                                parent=v["parent"], request=v["request"]) for v in picks],
               requests=reqs, credits_ge=[lo, hi], sent=False)
+    if drop:
+        (src / f"round2_plan-without-{'-'.join(drop)}.json").write_text(json.dumps(r2, indent=1), encoding="utf-8")
+        print(f"alternative without {list(drop)}: {len(picks)} views, requests "
+              f"{[(q['targets'], q['context']) for q in reqs]}, >= {lo}-{hi} credits")
+        return
     (src / "round2_plan.json").write_text(json.dumps(r2, indent=1), encoding="utf-8")
     print(f"round 2 (not sent): {len(picks)} views k={[round(v['k'], 2) for v in picks]}, requests "
           f"{[(q['targets'], q['context']) for q in reqs]}, ≥ {lo}–{hi} credits; fused {fused}, frontier {n_front}")
@@ -799,9 +1014,10 @@ def stage_blend():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["build", "mock", "rehearse", "blend", "send", "agree", "plan2", "selftest", "freecheck", "kcheck"])
+    ap.add_argument("stage", choices=["build", "mock", "rehearse", "blend", "send", "agree", "plan2", "selftest", "freecheck", "kcheck", "overlay"])
     ap.add_argument("--src", default="real", help="folder under work/growth/round1 with the returned frames")
     ap.add_argument("--paid-send", action="store_true", help="send: actually POST (the one approved paid request)")
+    ap.add_argument("--drop", nargs="*", default=[], help="plan2: also drop these kept views (alternative forecast, no pictures)")
     a = ap.parse_args()
     if a.stage == "build":
         stage_build()
@@ -819,10 +1035,12 @@ if __name__ == "__main__":
     elif a.stage == "agree":
         stage_agree(OUT / a.src)
     elif a.stage == "plan2":
-        stage_plan2(OUT / a.src, SHOW if a.src == "real" else OUT / a.src / "show")
+        stage_plan2(OUT / a.src, SHOW if a.src == "real" else OUT / a.src / "show", tuple(a.drop))
     elif a.stage == "selftest":
         stage_selftest()
     elif a.stage == "freecheck":
         stage_freecheck()
     elif a.stage == "kcheck":
         stage_kcheck()
+    elif a.stage == "overlay":
+        stage_overlay(SHOW)
