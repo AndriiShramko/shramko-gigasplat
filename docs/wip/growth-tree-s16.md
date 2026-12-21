@@ -189,7 +189,7 @@ Stage 2: default 93 nodes, 376 generated views (about 15,000 credits at about 40
   - [~] 2 Fix (in progress; default behaviour unchanged: `jump_m` 0). Done and committed:
     - Grid format 3 (`GRID_FORMAT` 3, param `pair_range` 40): `build_reach` keeps the probe lattice (`Grid.lat`: pos, ij,
       and every (probe, surface cell, nearest distance as float16) seen at incidence < 75 deg up to 40 m; real grid
-      2.4 M pairs... see `lattice_pairs` in `work/tree/grid.json`). `save_grid` / `load_grid` carry it. `grid`
+      844,626 pairs, `lattice_pairs` in `work/tree/grid.json`). `save_grid` / `load_grid` carry it. `grid`
       upgrades a cached grid of the same PLY without re-rasterising: `work/tree/grid_e3841e927e63.npz`, 6.0 s, peak
       1.04 GB; grid reach now 129,951 cells (was 129,912: the 40 m march).
     - `_Planner.setup_lattice` (only when `jump_m` > 0): lattice at cam_height over the walk map, E2-valid points,
