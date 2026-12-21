@@ -382,6 +382,30 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     deleted, but the empty folders `C:\work\maintainer` and `C:\work` remain (the safety check refused rmdir of
     `C:\work`); remove by hand if they were not there before.
 
+## C6 (lead, 2026-12-21): generations in the window, plus the key proof
+
+The maintainer reads order numbers as "generations": close in space must mean close in generation, unless the two cannot see each other. A 1D view order of a 2D front cannot do that (ring k+1 at the same azimuth is a whole ring of numbers later). So the planner (growth-planner, Decisions S17c E4) now groups views into **generations** (band, round) and Atlas requests. The contract adds:
+- view `gen` (int ≥ 1), `request` (int, global), `order` (kept);
+- node `gen`, the first generation of its views;
+- tree `generations`: [{gen, band, round, requests: [[view ids]]}].
+
+Plans without `gen` (older ones) fall back to the current behaviour.
+
+- [ ] 1. Display by generation.
+  - Label each view as «gen·k»: k is its 1-based place inside the generation, by `order`.
+  - Colour views and stations by generation, on the same temperature ramp now used for order, spread over generations.
+  - The slider still steps one view at a time.
+  - The panel line under the slider reads «генерация G из N · кадр k из m · запрос R».
+  - Alt+→ / Alt+← jump to the first view of the next or previous generation and show everything up to the end of that generation. Shift+Alt does the same and looks through the camera.
+  - Alt+↑ / Alt+↓ (parent and child), Alt+Home and Alt+End keep their meaning.
+  - Tests: use a hand-made fixture tree.json with 3 generations, 2 requests in generation 2, and views without `gen` (fallback). Each test has a negative control.
+- [ ] 2. Key proof by simulated real input (C5 step 5, the plan above).
+  - Start a test window with `--enable-event-simulate` on a SMALL fixture scene (the fixture plan plus a few hundred points; not the 2M scene: memory).
+  - Drive all 12 keys through `window.event_simulate`, and record the active object and view after each key.
+  - Negative control: the same keys in Edit Mode, or with the add-on keymap removed, change nothing.
+  - Save the log and 3 screenshots to work/c6/.
+  - Never start event-simulate on the maintainer's window, and never touch it.
+
 ## Cost notes
 
 - Worker B, 21.12.2026: most turns went to the Studio proof. The watchdog closed three windows because the machine sat
