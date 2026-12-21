@@ -63,6 +63,33 @@ def test_validator_rejects_broken_tree(synth_tree, how):
     assert errs, f"a tree with '{how}' passed the validator"
 
 
+def test_slider_shows_step_views_in_blender(synth_tree, monkeypatch):
+    """Headless Blender: build tree.blend, reopen it, and at step 1, mid and N exactly that many view collections are
+    visible (depsgraph, hide_viewport and visible_get agree), only view #step is highlighted, and a node's branch
+    shows with its first view."""
+    from gigasplat.blender.run import find_blender
+
+    if find_blender() is None:
+        pytest.skip("no Blender")
+    path, tree = synth_tree
+    n = tree["n_generated"]
+    mid = (n + 1) // 2
+    r = gts.build_blend(path, check_steps=[1, mid, n], timeout_s=110)
+    chk = r["check"]
+    assert chk["simple"] and chk["drivers"] > 0, "drivers must be simple expressions (no Python auto-run needed)"
+    assert chk["preview"] == [480, 270], "the panel's large picture: a custom preview saved in the file"
+    assert chk["skipped_hidden"] is True
+    first_orders = {}
+    for v in sorted((v for v in tree["views"] if not v["skipped"]), key=lambda v: v["order"]):
+        first_orders.setdefault(v["node"], v["order"])
+    for k in (1, mid, n):
+        got = chk[str(k)]
+        assert got["views_dg"] == got["views_hide"] == got["views_visible_get"] == k, (k, got)
+        assert got["newest"] == [k], (k, got)
+        shown_nodes = sum(o <= k for o in first_orders.values())
+        assert got["branch"] == shown_nodes + (shown_nodes - 1), (k, got)  # spheres + lines to non-root nodes
+
+
 def test_blend_refuses_broken_tree(synth_tree, tmp_path):
     path, tree = synth_tree
     bad = tmp_path / "tree.json"
