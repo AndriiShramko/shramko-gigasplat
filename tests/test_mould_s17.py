@@ -15,7 +15,7 @@ from gigasplat.plan.tree_order import check_order, los_free
 
 BLOCK = (11.0, 14.0, 6.0, 10.0, 0.0, 4.0)
 PHOTO = {"position": [3.0, 8.0, 1.6], "heading": 0.0, "pitch": 0.0, "hfov": 60.0}
-MS = {"min_new_cells": 10, "max_dist": 20.0}
+MS = {"min_new_cells": 10, "max_dist": 20.0, "objective": "reach"}   # S18: these pin the S17 reach objective
 
 
 @pytest.fixture(scope="module")

@@ -883,7 +883,10 @@ def settings_defaults() -> dict:
             "trunk_narrow": 1, "trunk_fill_fov": 120.0,
             # S16d H8-H10 and H2 shrink: views per node, retraction after the wave (prune_min_cells 0 = 2 x
             # min_new_cells), local shrink of the ring step where a node's views would not overlap its parent ring
-            "node_views_min": 1, "node_views_max": 4, "prune": True, "prune_min_cells": 0, "ring_shrink": True}
+            "node_views_min": 1, "node_views_max": 4, "prune": True, "prune_min_cells": 0, "ring_shrink": True,
+            # S18 V1 / V4: the mould plans on the viewer measure ("viewer", viewer_plan.py) or on the S16 reach cells
+            # ("reach"); growth floor and pruning floor as shares of the total viewer-target weight
+            "objective": "viewer", "min_gain_weight": 0.001, "prune_min_weight": 0.002}
 
 
 MIN_GAIN_SHARE, MIN_GAIN_FLOOR = 0.001, 50   # auto min_gain_cells = max(50, 0.1 % of the reachable cells)
@@ -898,20 +901,28 @@ def min_gain_cells(S, n_reach):
 # S17: the mould planner's defaults where they differ from S16's (applied when growth is "mould" and the caller did
 # not set the key): three up layers at cam x 2^k, full layer density, at most 3 views per station (R7)
 MOULD_DEFAULTS = {"tiers_up": 3, "tier_density_up": 1.0, "tier_density_down": 1.0, "node_views_max": 3}
+# S18 V2: on the viewer objective the schedule is the photo, then 144 deg (the maintainer's reference frames)
+VIEWER_DEFAULTS = {"fov_schedule": "photo:1,144:*", "trunk_fill_fov": 144.0}
 
 
 def normalize_settings(settings=None) -> dict:
     S = settings_defaults()
     if str((settings or {}).get("growth") or S["growth"]).lower() == "mould":
         S.update(MOULD_DEFAULTS)
+        if str((settings or {}).get("objective") or S["objective"]).lower() == "viewer":
+            S.update(VIEWER_DEFAULTS)
     S.update({k: v for k, v in (settings or {}).items() if k in S and v is not None})
     S["fov_schedule"] = parse_fov_schedule(S["fov_schedule"] if isinstance(S["fov_schedule"], str)
                                            else schedule_text(S["fov_schedule"]))
     for k in ("overlap", "row_overlap", "skip_known", "cam_height", "min_node_gap", "min_new", "min_overlap",
               "target_coverage", "max_dist", "clearance_m", "open_min", "max_incidence", "trunk_search_m", "jump_m",
               "ring_m", "node_gap", "cand_step", "tier_dz_up", "tier_dz_down", "tier_density_up", "tier_density_down",
-              "trunk_fill_fov"):
+              "trunk_fill_fov", "min_gain_weight", "prune_min_weight"):
         S[k] = float(S[k])
+    S["objective"] = str(S["objective"]).lower()
+    if S["objective"] not in ("viewer", "reach") or not (0.0 <= S["min_gain_weight"] < 1.0
+                                                          and 0.0 <= S["prune_min_weight"] < 1.0):
+        raise ValueError("objective must be 'viewer' or 'reach'; min_gain_weight and prune_min_weight in [0, 1)")
     mg = S["min_gain_cells"]
     S["min_gain_cells"] = None if mg in (None, 0, "0", "auto", "") else int(float(mg))
     for k in ("max_depth", "max_nodes", "max_views", "render_w", "render_h", "min_new_cells", "tiers_up", "tiers_down",
@@ -1866,6 +1877,8 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
     wave = S["growth"] in ("wave", "mould")       # both number views outward and pass check_order
     if S["growth"] == "wave":
         from gigasplat.plan.tree_wave import WavePlanner as Cls
+    elif S["growth"] == "mould" and S["objective"] == "viewer":
+        from gigasplat.plan.viewer_plan import ViewerMould as Cls       # S18 V1
     elif S["growth"] == "mould":
         from gigasplat.plan.mould_plan import MouldPlanner as Cls
     else:
@@ -1922,6 +1935,7 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
             "trunk_moved_m": round(P.trunk_moved, 3), "trunk_moved_xy_m": round(P.trunk_moved_xy, 3),
             "trunk_note": P.trunk_how, "photo_position": np.round(P.photo_position, 4).tolist(),
             "coverage_total": round(P.coverage(), 4),
+            **({"viewer": P.viewer_info()} if hasattr(P, "viewer_info") else {}),
             "coverage_of": ("reachable surface cells joined to the trunk: seen within max_dist at incidence < "
                             "max_incidence from a valid lattice point that free moves join to the trunk"
                             if P.lat is not None else "reachable surface cells (Grid.reach)"),

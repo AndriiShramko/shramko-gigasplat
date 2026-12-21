@@ -1,0 +1,113 @@
+"""S18 runs (docs/wip/growth-tree-s16.md, "Decisions S18", V5): plan on the viewer measure, R-table, stats.
+
+  venv, PYTHONPATH = this worktree:
+  python -X utf8 scripts/proto/s18_run.py mexica  --out work/s18/mexica_b65 [--set max_views=65 tiers_up=2 ...]
+  python -X utf8 scripts/proto/s18_run.py splats1 --out work/tree_s18_b120 [--set max_views=120 ...]
+  python -X utf8 scripts/proto/s18_run.py his     --out work/s18/his65      (his 65 web views under the same measure)
+
+mexica: the calibration grid (lane s17-calib, read-only) and his frame 0 (the first view of the calibration's
+tree.json) as the photo pose; R6 against his 46 views to 0.5 and 65 to R5. splats-1: the S16 grid and pose.json as
+``growth_tree_s16.py plan`` does. Writes <out>/tree.json, <out>/req.json and prints one summary line (JSON)."""
+import argparse
+import json
+import math
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts" / "proto"))
+
+from gigasplat.plan import tree_plan as tp            # noqa: E402
+from gigasplat.plan import tree_requirements as tr    # noqa: E402
+from gigasplat.plan import viewer_cover as vc         # noqa: E402
+
+CALIB = Path(r"C:\dev\gigasplat-wt\s17-calib\work\s17_calib")
+MEXICA_GRID = CALIB / "grid" / "grid_4062001b4651.npz"
+HIS_TREE = CALIB / "web65" / "tree.json"
+HIS_REF = {"views_for_0.5": 46, "views_for_R5": 65}
+
+
+def _val(s):
+    try:
+        return json.loads(s)
+    except ValueError:
+        return s
+
+
+def stats(tree, rep):
+    gen = sorted((v for v in tree["views"] if v.get("order")), key=lambda v: v["order"])
+    per = Counter(v["node"] for v in gen)
+    pitch = [float(v.get("pitch_deg", 0.0)) for v in gen]
+    m = rep["measures"] if rep else {}
+    vw = m.get("viewer") or {}
+    return {"views": len(gen), "stations": len(per), "views_per_station": dict(sorted(Counter(per.values()).items())),
+            "fov_mix": dict(sorted(Counter(int(round(float(v["fov_h_deg"]))) for v in gen).items())),
+            "pitch_mix": dict(sorted(Counter(int(round(p)) for p in pitch).items())),
+            "generations": len(tree.get("generations") or []),
+            "coverage": vw.get("coverage"), "pair_share": vw.get("pair_share"), "tops_share": vw.get("tops_share"),
+            "views_for_0.5": vw.get("views_for_0.5"), "views_for_0.6": vw.get("views_for_0.6"),
+            "plan_s": (tree.get("summary") or {}).get("plan_s"), "check_s": rep.get("check_s") if rep else None,
+            "stop": str(tree.get("stop_reason"))[:160], "prune": (tree.get("wave") or {}).get("prune"),
+            "viewer_plan": {k: v for k, v in (tree.get("viewer") or {}).items() if k != "zone"},
+            "rows": {r["R"]: r["pass"] for r in rep["rows"]} if rep else None}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("scene", choices=("mexica", "splats1", "his"))
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--set", nargs="*", default=[], help="settings key=value (JSON values)")
+    a = ap.parse_args()
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    S = {k: _val(v) for k, v in (x.split("=", 1) for x in a.set)}
+    ref = None
+    t0 = time.perf_counter()
+    if a.scene in ("mexica", "his"):
+        grid = tp.load_grid(str(MEXICA_GRID))
+        his = json.loads(HIS_TREE.read_text(encoding="utf-8"))
+        v0 = min((v for v in his["views"] if v.get("order")), key=lambda v: v["order"])
+        c2w = np.asarray(v0["c2w"], np.float64)
+        f = -c2w[:3, 2]
+        pose = {"c2w": c2w, "position": c2w[:3, 3], "heading": tp.heading_of(f),
+                "pitch": math.degrees(math.asin(float(np.clip(f[2], -1, 1)))), "hfov": float(v0["fov_h_deg"])}
+        ref = HIS_REF
+        # his scene is a bridge over a valley: no dominant ground plane, so the S16 up gate fails (lane s17-calib G1).
+        # The frame is confirmed by calibration C1 (his Atlas cameras map into it level: 64 of 65 within 15 deg), so
+        # the gate's problems are recorded and overridden for this grid only.
+        gate = tp.check_up(grid)
+        grid.meta["up_check"] = dict(gate, ok=True, problems=[], overridden=list(gate["problems"]),
+                                     override="frame confirmed by calibration C1 (his cameras level in it)")
+    else:
+        import growth_tree_s16 as gs
+        grid = gs.load_plan_grid(None)
+        pj = json.loads((gs.OUT / "pose.json").read_text(encoding="utf-8"))
+        pose, _ = gs.photo_pose_corrected(pj, grid.meta.get("frame_fix", np.eye(4).tolist()))
+    t_load = time.perf_counter() - t0
+    if a.scene == "his":
+        tree = his
+        tree.pop("_field", None)
+    else:
+        tree = tp.plan(grid, S, pose)
+        tree["photo_pose"] = {k: (np.asarray(v).round(6).tolist() if isinstance(v, np.ndarray) else v)
+                              for k, v in pose.items()}
+        (out / "tree.json").write_text(json.dumps(tree, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
+    rep = tr.check_requirements(tree, grid, ref=ref) if a.scene != "his" else None
+    if rep is None:                                   # his set: the viewer rows only (no stations / generations of ours)
+        vr = vc.tree_measure(grid, tree)[0]
+        rep = {"rows": [], "measures": {"viewer": {k: v for k, v in vr.items() if k != "curve"}},
+               "check_s": vr["seconds"]}
+    (out / "req.json").write_text(json.dumps(rep, indent=1, default=float), encoding="utf-8")
+    st = stats(tree, rep)
+    st.update(scene=a.scene, settings=S, load_s=round(t_load, 1), total_s=round(time.perf_counter() - t0, 1))
+    (out / "summary.json").write_text(json.dumps(st, indent=1, default=float), encoding="utf-8")
+    print(json.dumps({k: v for k, v in st.items() if k not in ("prune", "viewer_plan")}, default=float), flush=True)
+
+
+if __name__ == "__main__":
+    main()

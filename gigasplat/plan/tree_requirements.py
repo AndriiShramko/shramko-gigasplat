@@ -24,6 +24,7 @@ import numpy as np
 
 from gigasplat.plan import photogrammetry as pg
 from gigasplat.plan import tree_plan as tp
+from gigasplat.plan import viewer_cover as vc
 
 TOP_MIN_M, TOP_MAX_M = 1.0, 30.0
 SKY_HITS = 0.05
@@ -90,9 +91,15 @@ def nn_stats(P):
     return out
 
 
-def check_requirements(tree, grid, settings=None, panel_src=None, field=None) -> dict:
+VIEWER_R5, VIEWER_R9 = 0.60, 0.35      # S18 V3 (calibration M5: his 0.703 / 0.447 minus 0.10)
+
+
+def check_requirements(tree, grid, settings=None, panel_src=None, field=None, viewer=True, ref=None) -> dict:
     """R1-R12 on ``tree`` (tree.json dict) over ``grid``. ``panel_src``: text of the panel source(s) for R11 (None:
-    the panel part is not checked). Returns {"rows", "ok", "failed", "measures", "check_s"}."""
+    the panel part is not checked). S18 V3: R5, R8 and R9 on the viewer measure (``viewer_cover.tree_measure``; the
+    S17 cell numbers stay in the report-only row "R5old"); ``viewer`` False skips it (R5 / R8 / R9 then report None).
+    ``ref`` (R6): {"views_for_0.5": n, "views_for_R5": m} = the reference to beat (mexica: his 46 and 65); without it R6
+    passes when R5's bar is reached at all. Returns {"rows", "ok", "failed", "measures", "check_s"}."""
     t0 = time.perf_counter()
     S = tp.normalize_settings(dict(tree.get("settings") or {}, **(settings or {})))
     md, mi = S["max_dist"], S["max_incidence"]
@@ -214,12 +221,28 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None) ->
     cov_lv = float(cum[-1]) if nv else 0.0
     vfor = {x: (int(np.argmax(cum >= x)) + 1 if nv and (cum >= x).any() else None) for x in (0.5, 0.8)}
     capped = S["max_views"] > 0
-    rows.append(_row("R5", cov_lv >= 0.8, {"coverage_lattice_visible": round(cov_lv, 4), "lattice_visible": n_lv,
-                                           "capped": capped},
-                     "coverage of the lattice-visible cells >= 0.8 (the bar is for the uncapped plan)"))
-    rows.append(_row("R6", vfor[0.8] is not None,
-                     {"views": nv, "views_for_0.5": vfor[0.5], "views_for_0.8": vfor[0.8], "web_world": WEB_FRAMES},
-                     "views for 0.5 / 0.8 of the lattice-visible cells; passes when 0.8 is reached at all"))
+    vr = None
+    if viewer and nv:
+        vr = vc.tree_measure(grid, tree)[0]
+        k = np.flatnonzero(np.asarray(vr["curve"]) >= VIEWER_R5)
+        vr["views_for_R5"] = int(k[0]) + 1 if len(k) else None
+    rows.append(_row("R5", None if vr is None else vr["coverage"] >= VIEWER_R5,
+                     None if vr is None else {"coverage": vr["coverage"], "targets": vr["targets"],
+                                              "targets_all": vr["targets_all"], "zone_m2": vr["zone_m2"],
+                                              "capped": capped},
+                     f"viewer coverage >= {VIEWER_R5} (need x 2, frames 1,280 px, zone from the trunk, tiers 3)"))
+    v5, vR = (None, None) if vr is None else (vr["views_for_0.5"], vr["views_for_R5"])
+    ok6 = None if vr is None else (vR is not None if not ref else
+                                    (v5 is not None and v5 <= ref["views_for_0.5"] and vR is not None
+                                     and vR <= ref["views_for_R5"]))
+    rows.append(_row("R6", ok6, {"views": nv, "views_for_0.5": v5, "views_for_0.6": None if vr is None else
+                                 vr["views_for_0.6"], "views_for_R5": vR, "ref": ref, "web_world": WEB_FRAMES},
+                     "viewer coverage 0.5 / R5 within the reference's views (mexica: his 46 / 65); without a "
+                     "reference: R5 reached at all"))
+    rows.append(_row("R5old", None, {"coverage_lattice_visible": round(cov_lv, 4), "lattice_visible": n_lv,
+                                     "views_for_0.5": vfor[0.5], "views_for_0.8": vfor[0.8]},
+                     "S17 reference only: coverage of the 20 m lattice-visible cells (old R5 / R6); old R8 / R9 in "
+                     "the measures"))
 
     # ---------------------------------------------------------------- R7 evenly, no heaps
     nn = dd.min(1) if len(SP) > 1 else np.array([np.inf])
@@ -246,11 +269,12 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None) ->
     hag = {k: float(pos[k, 2] - grid.walk_at(pos[k][None])[0]) for k in stations}
     aerial_views = sum(1 for k, v in enumerate(gen)
                        if hag.get(nid[v["node"]], 0.0) >= 2 * S["cam_height"] - 1e-6 and pitch_of(C2W[k]) <= -40)
-    rows.append(_row("R8", share8 >= 0.8 and aerial_views > 0,
-                     {"tops_seen_from_above": round(share8, 4), "top_cells": int(len(tops)),
-                      "aerial_views": aerial_views},
-                     f"share of the object tops ({TOP_MIN_M:g}-{TOP_MAX_M:g} m over the walkable ground) covered by "
-                     f"a downward ray >= 0.8; aerial views (>= 2 x cam_height, pitch <= -40) present"))
+    old8 = {"tops_seen_from_above": round(share8, 4), "top_cells": int(len(tops)), "aerial_views": aerial_views}
+    rows.append(_row("R8", None, None if vr is None else
+                     {"tops_share": vr["tops_share"], "up_facing_share": vr["up_facing_share"],
+                      "views_down_le_-20": vr["views_down_le_-20"]},
+                     "report only (S18 V3): share of up-facing viewer targets covered by a camera above them "
+                     "(the camera-to-target ray descends >= 20 deg)"))
 
     # ---------------------------------------------------------------- R9 pairs and overlap in order
     oc, ok_, ou, oq = pg.observations(cell, valid, cosv, dirs, order)
@@ -267,12 +291,13 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None) ->
         prev = c
     ov = np.array(ov) if ov else np.zeros(0)
     ov_ok = float((ov >= 0.3).mean()) if len(ov) else 1.0
-    rows.append(_row("R9", good >= 0.8 and ov_ok >= 0.8,
-                     {"covered_with_R_ge_2": round(good, 4), "median_R": round(float(np.median(Rv)), 3) if len(Rv)
-                      else 0.0, "consecutive_overlap_ge_0.3": round(ov_ok, 4),
-                      "consecutive_overlap_median": round(float(np.median(ov)), 3) if len(ov) else None},
-                     "share of covered lattice-visible cells with Smith R >= 2 >= 0.8; >= 80 % of consecutive views "
-                     "overlap >= 30 %"))
+    old9 = {"covered_with_R_ge_2": round(good, 4), "median_R": round(float(np.median(Rv)), 3) if len(Rv) else 0.0,
+            "consecutive_overlap_ge_0.3": round(ov_ok, 4),
+            "consecutive_overlap_median": round(float(np.median(ov)), 3) if len(ov) else None}
+    rows.append(_row("R9", None if vr is None else vr["pair_share"] >= VIEWER_R9, None if vr is None else
+                     {"pair_share": vr["pair_share"], "pair_share_of_covered": vr["pair_share_of_covered"],
+                      "consecutive_overlap_ge_0.3": round(ov_ok, 4)},
+                     f"share of viewer targets with a good pair (11.25-45 deg) >= {VIEWER_R9} (S18 V3)"))
 
     # ---------------------------------------------------------------- R10 trunk narrow
     tgen = [v for v in gen if v["node"] == trunk_id]
@@ -302,7 +327,9 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None) ->
          "views_per_station": dict(sorted(hist.items())), "trunk_views": len(tgen), "nn": nn_stats(SP),
          "pitch_mix": pitch_mix([pitch_of(c) for c in C2W]), "coverage_lattice_visible": round(cov_lv, 4),
          "views_for_0.5": vfor[0.5], "views_for_0.8": vfor[0.8],
-         "D_median_m": round(float(np.median(Dst)), 2) if len(Dst) else None}
+         "D_median_m": round(float(np.median(Dst)), 2) if len(Dst) else None, "old_R8": old8, "old_R9": old9,
+         "fov_mix": dict(sorted(Counter(round(f) for f in FOV).items())),
+         "viewer": None if vr is None else {k: v for k, v in vr.items() if k != "curve"}}
     gens = tree.get("generations") or []
     rs = [len(r) for g in gens for r in g["requests"]]
     M.update(generations=len(gens), requests=len(rs),

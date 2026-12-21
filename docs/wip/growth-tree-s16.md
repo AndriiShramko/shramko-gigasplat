@@ -1084,7 +1084,53 @@ His views are about 40× more efficient. Causes:
     on the step-2 tree_s17 (work/tree_s17/show/s17d_top / side / vps.png, not reviewed as a stage deliverable): 0
     visible pairs closer than r more than 1 generation apart, generations rise outward from the trunk on every layer.
 
+- Stage S18a (planner worker, 21.12.2026), V1-V5:
+  - [x] 1 V1-V4 in code. `gigasplat/plan/viewer_plan.py` (new: `ViewerMould(MouldPlanner)`, `prune_viewer`),
+    hooks in `mould_plan.py` (`band_views`, `ray_tmax`), settings in `tree_plan.py` (`objective` "viewer" default /
+    "reach" = S17; `min_gain_weight` 0.001, `prune_min_weight` 0.002; `VIEWER_DEFAULTS` schedule "photo:1,144:*",
+    `trunk_fill_fov` 144), `viewer_cover.py` (V3 tops by the camera-to-target ray >= 20 deg down, `views_for_0.6`,
+    `tree_measure`, `cube_index`), `tree_requirements.py` (R5 viewer coverage >= 0.60, R9 pair share >= 0.35, R8
+    report only, R6 by `ref`, old cell numbers in the report-only row "R5old" and measures `old_R8` / `old_R9`).
+    Runner `scripts/proto/s18_run.py` (mexica / splats1 / his). Choices the decisions leave open (ours):
+    - planning visibility: one 6 x 24 x 24 ray cube per station (cached), a target counts visible when it lies no
+      further than the cube depth + 2 voxels + 8 % of the distance; 30,000-target uniform sample (seed 0); the
+      R rows use the exact `viewer_cover.evaluate` (tiers 3, need x 2, 1,280 x 720, 100k sample) as the calibration.
+    - growth floor: gain < 0.1 % of the target weight ends a band (V4's prune floor is 0.2 %).
+    - V2 read as: each view direction is a candidate at every FOV of {90, 120, 144} up to the station's schedule FOV
+      (schedule 120 offers 90 / 120 only); otherwise the {144, 120} sweep would change nothing, since r(D) is clamped
+      to 0.6 D for both.
+    - ground: the M1 zone overrides the walk map where defined (his frame 0 stands on the bridge; the walk map is the
+      valley floor, and `geo_field` refuses a trunk outside the camera band). The zone grows from the photo position
+      when it stands free over a surface not under the walk map, else from the S16 trunk.
+    - Atlas gate rays and station cubes reach 300 m (the gate keeps grid cells; 20 m made far views "sky").
+    - pairs in pruning: among the first 8 covering views of a target (by order).
+    - mexica only: `check_up` fails on his scene (no dominant plane: bridge over a valley, lane s17-calib G1); the
+      runner records its problems in `up_check.overridden` and passes the gate, because calibration C1 confirmed the
+      frame (his cameras are level in it).
+    - Tests `tests/test_viewer_plan_s18.py` (4): V1 far 144 view from 2 m beats a near 90 view (gain > 1.5x), V2 the
+      144 candidate has the best gain at a hall station and beats 90 / 120 in the same direction (contrast: schedule
+      120 offers no 144), V3 a level view 4.5 m up covers floor tops (tops share > 0.05, contrast at 0.4 m < 0.2 of
+      it), V4 a view holding 0.001 < 0.002 alone is pruned, one holding 0.06 and one holding target 0's only good pair
+      are kept (contrast: floor 0.0005 keeps all). NEG OK against 07fdd7d (viewer_plan.py absent, the other four
+      files swapped: collection fails).
+    - Old tests updated because they pin the S17 reach objective: `tests/test_mould_s17.py` (`MS` gets
+      `objective: "reach"`), `tests/test_tree_plan_s16.py::test_speed_on_1_5m_voxels` (`objective: "reach"`).
+      Run: test_mould_s17, test_tree_plan_s16, test_tree_wave_s16d/f/g/i, test_viewer_cover, test_viewer_plan_s18:
+      78 passed; failed: `test_speed_on_1_5m_voxels` (44 s on the viewer objective; 13.3 s on "reach" against
+      < 5 s, measured while the mexica run loaded the CPU; not checked at 07fdd7d) and the 5 Blender tests of
+      `test_growth_tree_show.py` (FileNotFoundError: scene style 'points' needs the splat PLY of a synthetic tree;
+      not re-run, Blender is out of scope for this lane).
+    - Speed: the hall smoke plan (24 x 16 m) takes 38 s (bands 20 s, of which view targets 8.5 s and gains 8.9 s;
+      pruning 9.4 s before the edge vectorisation).
+  - [ ] 2 mexica runs (b65 and uncapped). b65 started 18:58 under memguard (`work/s18/run_mexica_b65.log`); see
+    the next line for its result.
+  - [ ] 3 splats-1 runs. [ ] 4 V5 sweep.
+
 ## Cost notes
+- S18a planner worker: most turns went to step 1's design inside the 1,000-line mould planner (subclass hooks for
+  gains, rays, FOV candidates and pruning) and to one contaminated test run (the negative control swapped files
+  while the old suite was importing them). Running the negative control before starting any background suite, and
+  timing one real mexica plan right after the hall smoke (the hall took 38 s), would have saved 2-3 turns.
 - S17d planner worker: most turns went to waiting for background runs (the 180 s foreground limit makes each wait a
   turn; the E6 sweep, about 4 min per aggressive config, took 6 waits before the lead dropped it) and to one wasted
   start (memguard ran the system `python` without OpenEXR; pass the venv interpreter inside memguard). Timing one

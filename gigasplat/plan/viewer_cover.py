@@ -29,7 +29,10 @@ geometry (> 25 % of its sphere hits within 0.5 m, v2b) is dropped.
 
 Added for the S17 calibration (lead decision after G1-G3):
 - pair share: covered targets with two covering views at a triangulation angle of 11.25-45 deg (Smith et al. 2018);
-- tops: up-facing targets (normal . up > 0.7) covered by a view pitched <= -20 deg.
+- tops: up-facing targets (normal . up > 0.7) covered by a camera above them: the camera-to-target ray descends
+  >= 20 deg (S18 V3; S17 counted views pitched <= -20 deg, which missed level views from above).
+S18: ``tree_measure`` (the R5 / R8 / R9 measure of a tree: zone from its trunk, need x 2, frames at the Atlas output
+width 1,280 x 720) and ``cube_index`` (texel of a direction, the inverse of ``cube_dirs``).
 Shares are weighted by the solid angle the test viewpoints see each target with (the v2b hole metric's weight).
 """
 from __future__ import annotations
@@ -53,6 +56,10 @@ EYE_M, VP_STEP_M = 1.6, 5.0
 PAIR_DEG = (11.25, 45.0)
 PAIR_CAP = 48               # views per target tested for a pair (the first by view index)
 TOP_COS, TOP_PITCH_DEG = 0.7, -20.0
+TOP_RAY_DEG = 20.0          # S18 V3: a top counts when the camera-to-target ray descends >= this
+ATLAS_W, ATLAS_H = 1280, 720
+NEED_FACTOR = 2.0           # S18 V1 / V3: need x 2 (three octaves; calibration M3 / M5)
+EVAL_TIERS = 3              # the calibration's measure (his 65: 0.703 at tiers 3, need x 2)
 TMAX_M = 1.0e4
 MAXIT = 6000
 UP = np.array([0.0, 0.0, 1.0])
@@ -84,6 +91,21 @@ def cube_dirs(n=CUBE_N):
         dirs.append(d / np.linalg.norm(d, axis=1, keepdims=True))
         ws.append(np.abs(w))
     return np.concatenate(dirs), np.concatenate(ws)
+
+
+def cube_index(d, n=CUBE_N):
+    """Texel index (as ``cube_dirs`` orders them) of unit directions ``d`` (N x 3)."""
+    d = np.asarray(d, np.float64).reshape(-1, 3)
+    x, y, z = d[:, 0], d[:, 1], d[:, 2]
+    ax = np.abs(d)
+    m = ax.argmax(1)
+    s = np.maximum(ax[np.arange(len(d)), m], 1e-12)
+    face = np.where(m == 0, np.where(x > 0, 0, 1), np.where(m == 1, np.where(y > 0, 2, 3), np.where(z > 0, 4, 5)))
+    a = np.choose(face, [-z, z, x, x, x, -x]) / s
+    b = np.choose(face, [-y, -y, z, -z, -y, -y]) / s
+    ia = np.clip(np.floor((a + 1.0) * 0.5 * n), 0, n - 1).astype(np.int64)
+    ib = np.clip(np.floor((b + 1.0) * 0.5 * n), 0, n - 1).astype(np.int64)
+    return face * n * n + ia * n + ib
 
 
 # ------------------------------------------------------------------------------------------------ M1 viewer zone
@@ -410,7 +432,9 @@ def evaluate(grid, tg, views, targets=None):
     pair = pair_mask(tg, views, ci, si)
     pitch = np.array([v["pitch"] for v in views])
     top_ok = np.zeros(len(tg), bool)
-    top_ok[si[pitch[ci] <= TOP_PITCH_DEG]] = True
+    if len(ci):                        # V3: the camera stands above the target (the ray descends >= TOP_RAY_DEG)
+        rel = np.array([v["c"] for v in views])[ci] - tg.pos[si]
+        top_ok[si[rel[:, 2] >= math.sin(math.radians(TOP_RAY_DEG)) * np.linalg.norm(rel, axis=1)]] = True
     up = tg.normal @ UP > TOP_COS
     sky_ok = sky_texels_covered(grid, tg, views)
 
@@ -427,8 +451,33 @@ def evaluate(grid, tg, views, targets=None):
            "tops_share": round(float(W[up & top_ok].sum() / Wup), 4) if Wup > 0 else None,
            "up_facing_share": round(float(Wup / tot), 4),
            "views_down_le_-20": int((pitch <= TOP_PITCH_DEG).sum()),
-           "views_for_0.5": first_k(0.5), "views_for_0.8": first_k(0.8),
+           "views_for_0.5": first_k(0.5), "views_for_0.6": first_k(0.6), "views_for_0.8": first_k(0.8),
            "sky_texels": int(len(tg.sky)), "sky_texels_covered": int(sky_ok[tg.sky].sum()),
            "hole": hole_metric(tg, cov, sky_ok) if targets is None else None,
            "curve": np.round(curve, 4).tolist()}
     return rep, cov, pair
+
+
+def tree_measure(grid, tree, tiers_up=EVAL_TIERS, need_factor=NEED_FACTOR, max_targets=100_000, seed=0,
+                 cam_height=EYE_M):
+    """S18 V3: the viewer measure of a tree.json: zone from its trunk (the first generated view's node), test
+    viewpoints with ``tiers_up`` layers, need x ``need_factor``, every frame at ATLAS_W x ATLAS_H; at most
+    ``max_targets`` targets (uniform sample, seed 0). -> (report, Targets, sample, covered, pair)."""
+    import time
+    t0 = time.perf_counter()
+    views = [dict(v, w=ATLAS_W, h=ATLAS_H) for v in view_list(tree)]
+    v0 = min((v for v in tree["views"] if v.get("order")), key=lambda v: v["order"])
+    trunk = next(np.asarray(n["position"], np.float64) for n in tree["nodes"] if n["id"] == v0["node"])
+    Z, zst = viewer_zone(grid, trunk)
+    vps, tier = zone_viewpoints(grid, Z, tiers_up=tiers_up, cam_height=cam_height)
+    tg = Targets(grid, vps, tier)
+    tg.need = tg.need * need_factor
+    sample = None
+    if max_targets and len(tg) > max_targets:
+        sample = np.sort(np.random.default_rng(seed).choice(len(tg), max_targets, replace=False))
+    t1 = time.perf_counter()
+    rep, cov, pair = evaluate(grid, tg, views, sample)
+    rep.update(zone_m2=zst["area_m2"], viewpoints=int(len(tg.vps)), targets_all=int(len(tg)),
+               sampled=None if sample is None else int(len(sample)), tiers_up=int(tiers_up), need_factor=need_factor,
+               frame=[ATLAS_W, ATLAS_H], seconds={"targets": round(t1 - t0, 1), "cover": round(time.perf_counter() - t1, 1)})
+    return rep, tg, sample, cov, pair

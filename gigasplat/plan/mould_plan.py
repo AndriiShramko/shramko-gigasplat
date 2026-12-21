@@ -445,7 +445,7 @@ class MouldPlanner(tp._Planner):
         nr = w * h
         d = np.concatenate([tp._base_rays(f, w, h) @ r.T for r, f in zip(R, FOV)])
         o = np.repeat(np.asarray(O, np.float64), nr, 0)
-        hit, t = g.march(o, d, tmax=self.S["max_dist"], maxit=tp.MARCH_MAXIT)
+        hit, t = g.march(o, d, tmax=getattr(self, "ray_tmax", None) or self.S["max_dist"], maxit=tp.MARCH_MAXIT)
         self.rays += len(o)
         c = np.full(len(o), -1, np.int64)
         q = np.zeros(len(o), np.float32)
@@ -718,13 +718,7 @@ class MouldPlanner(tp._Planner):
             if self.n_gen >= MAX_GROWN:
                 return f"view safety cap {MAX_GROWN}: after band {k - 1}"
             sts = np.flatnonzero((C["band"] == k) & ~dead)
-            vst, vy, vp, vf = [], [], [], []
-            for s in sts:
-                for y, p in self.layout(int(C["tier"][s])):
-                    vst.append(s)
-                    vy.append(y)
-                    vp.append(p)
-                    vf.append(float(C["fov"][s]))
+            vst, vy, vp, vf = self.band_views(C, sts)
             info = {"band": k, "stations": int(len(sts)), "views_cand": len(vst), "gate_ok": 0, "chosen": 0,
                     "spacing_killed": 0, "rounds": []}
             n_band = 0
@@ -815,6 +809,17 @@ class MouldPlanner(tp._Planner):
             if empty and empty * self.band_w >= S["max_dist"] - 1e-9:
                 return f"bands {k - empty + 1}..{k} added no view (gain >= {need} cells and >= {GATE:.0%} known)"
         return f"no stations beyond band {top}"
+
+    def band_views(self, C, sts):
+        """The candidate views of a band's stations: (station, yaw, pitch, fov) lists, FOV by the schedule."""
+        vst, vy, vp, vf = [], [], [], []
+        for s in sts:
+            for y, p in self.layout(int(C["tier"][s])):
+                vst.append(s)
+                vy.append(y)
+                vp.append(p)
+                vf.append(float(C["fov"][s]))
+        return vst, vy, vp, vf
 
     def spacing_at(self, p, b, band, gen=None):
         """S2 / R7: no station that sees p is closer than 0.5 r (r = mean of the two). R3 and check_order (c): none
