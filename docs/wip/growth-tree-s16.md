@@ -403,6 +403,23 @@ The viewer planner lost rules that the mould planner had. Decisions:
   - It still beats his 65: 0.5 in ≤ 46 views and R5 ≥ 0.60 within 65.
   - If W2 costs coverage, report how much. Coverage may drop as far as 0.75 and still be acceptable.
 
+### Decision S18d (lead, 2026-12-21, after S18c): R7 evenness calibrated, then splats-1
+
+S18c passes everything on mexica except the R7 CV:
+- ours 0.988, his 65 0.608, limit 0.35;
+- the cause is isolated stations, for example an upper station at 7.85 b.
+
+A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected heaps: 7/8 next to 37/39, 28 over 31, every node carrying 4 views.
+
+- **X1 Evenness measure.** CV of min(NN/b, 2), computed per layer (ground and each tier, NN within the layer) and weighted by station count. The min-distance clause and ≤ 3 views per station stay as they are.
+- **X2 Calibration on references.**
+  - Compute X1 on his 65 (mexica, `ref` frames as stations) and on the rejected S16w tree (work/maintainer/tree_s16w_b120/tree.json on the splats-1 grid, read-only).
+  - Set `CV_MAX` = round(his value × 1.15, 2) if that limit fails the rejected tree.
+  - If no limit passes his 65 and fails the rejected tree, keep only the min-distance and views-per-station clauses, report X1 for reference, and write the numbers in Status.
+- **X3 Then splats-1** with the S18c planner:
+  - `max_views` 120, plus pictures;
+  - uncapped, only if calls remain.
+
 ## Status
 - [x] Lead evidence and decisions
 - [x] P1 E1 up axis, with picture. Code: `gigasplat/plan/tree_plan.py` (`detect_up`, `frame_fix_from_up`, `check_up`, `UpAxisError`); CLI `scripts/proto/growth_tree_s16.py up` -> `work/tree/up.json`, `work/tree/show/s16_up.png`.
