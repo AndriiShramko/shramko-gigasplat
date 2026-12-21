@@ -100,8 +100,10 @@ settings with defaults, PNG paths, what the stand-in world cannot tell.
 - [x] Read World Labs scene.md and example.md; list rules with numbers (design doc §1, W1–W8)
 - [x] Design doc (algorithm, settings, sources; §7 results filled after the prototype)
 - [x] Occupancy and frontier: maze walk web2 (main case, coordinator 21.12) and web walk; k of his own steps measured
-- [ ] Growth simulation, three reach presets
-- [ ] Pictures
-- [ ] Cost notes
+- [x] Growth simulation, three reach presets (web2 forecast: tight 1/4, normal 13/40, wide 28/109 rounds/views; web stand-in: tight 0, normal 3/9)
+- [x] Pictures: `work/growth/show/w2_*` (maps, strip, GIF, views, holes) and `w1_*`
+- [x] Cost notes
 
 ## Cost notes
+
+- S13 (21.12.2026): about a third of the turns went into re-writing the prototype after the switch to the maze walk and one rejected Write (read-before-write); plan case-generic code (settings relative to depth, forecast vs stand-in) from the start. Runs: web2 world 11 s, grow 23 min (wide alone 20 min, about 1 min per round), pictures 4 s, peak 0.9 GB under memguard; no API calls.

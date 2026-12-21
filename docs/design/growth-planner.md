@@ -178,6 +178,29 @@ behind the frontier (open space keeps the frontier wide, so more walls mean fewe
 and occluders mean more detail views: the forecast count is no bound either way); whether a view will agree (the gate is
 untested); how a 27 % view really fails; real prices.
 
-## 7. Prototype results
+## 7. Prototype results (21.12.2026, `work/growth/<case>/growth.json`)
 
-Filled from `work/growth/growth.json` after the run (see Status in `docs/wip/growth-planner.md`).
+**Maze walk (web2, main case).** 17 frames, D = 21.1 m, grid 206 × 229 × 80 at 0.7 m; after his frames: 400 k free,
+24 k occupied voxels. His own steps saw k = 0.70 / 0.90 / 0.99 (p10/50/90) already known: he steps much more
+conservatively than "about half". Holes = share of 600 directions from each of his 17 positions that end in unknown
+space (not a surface, not a seen far direction); "in reach" = those whose unknown lies inside the preset's reach.
+
+| Preset (side / up=down) | Rounds | Views (per round) | Requests | Holes all | In reach | Sky / horizon / ground | Cost ≥ (credits) |
+|---|---|---|---|---|---|---|---|
+| tight (11 / 3.7 m) | 1 | 4 | 1 | 45 → 41 % | 17 → 15 % | 66→63 / 41→36 / 42→40 % | 5,160–5,600 |
+| normal (21 / 7 m) | 13 | 40 (4+4+4+4+3+3+2+1+4+4+3+2+2) | 19 | 45 → 16 % | 28 → 6 % | 66→31 / 41→14 / 42→9 % | 6,600–14,520 |
+| wide (42 / 14 m) | 28 | 109 (4 per round, last 2) | 37 | 45 → 5 % | 35 → 3 % | 66→7 / 41→6 / 42→2 % | 9,360–25,520 |
+
+- Round 1 (exact) picks 4 views with k 0.36–0.68 in one request (4 targets + 10–11 context) in every preset.
+- All presets stop on "no valid candidate inside reach". Tight stops after round 1: the remaining in-reach holes are
+  closer than `min_step` to an existing camera. No view was dropped (the forecast has no agreement gate).
+- Openings (frontier pieces ≥ 8 voxels) before → after: 38 → 41 / 208 → 199 / 473 → 454. The maze is fragmented
+  into many small pockets, and the forecast first opens space (frontier voxels normal 12 k → peak 18 k → 13 k, wide
+  60 k → peak 144 k → 33 k), so the count of openings is a poor progress measure; holes in reach are the useful one.
+- Cost = 40 × (targets + context) per request, low end context-free, plus 5,000 for one refined reconstruction.
+
+**Web walk (stand-in, second case).** 65 frames, D = 29.4 m, 11.1 M voxels at 0.98 m. His steps k = 0.66 / 0.87 / 0.99.
+Tight (15 m): nothing to grow (in-reach holes 0.03 %, his walk already covers it). Normal (29 / 9.7 m): 3 rounds,
+9 views (4+4+1), 3 requests, holes 17 → 13 % (sky 45 → 35 %, ground 39 % unchanged: the chasms lie below the
+9.7 m downward reach), ≥ 5,360–6,680 credits. Wide: see `growth.json` if the run finished (it is the slowest case,
+about 1–2 min per round).

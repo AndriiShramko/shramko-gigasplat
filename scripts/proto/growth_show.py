@@ -388,6 +388,9 @@ def draw_views(show, case, out, res):
     r1 = [t for t in kept if t[0] == 1]
     kept.sort(key=lambda t: t[1]["k"])
     pick = [min(r1, key=lambda t: abs(t[1]["k"] - 0.5)) if r1 else kept[len(kept) // 2], kept[0], kept[-1]]
+    if CASES[case]["splats"] is None and len(r1) >= 3:  # forecast content has no picture: show the exact round 1
+        r1.sort(key=lambda t: t[1]["k"])
+        pick = [r1[len(r1) // 2], r1[0], r1[-1]]
     views = dict(np.load(out / "views.npz"))
     pos, col, size = known_points(case, out)
     fx = fx_of(S["hfov"])
@@ -399,7 +402,8 @@ def draw_views(show, case, out, res):
         for k, c in CLASS_COL.items():
             rgb[cls == k] = c
         left = Image.fromarray(rgb).resize((640, 360), Image.NEAREST)
-        right = render_points(np.array(v["P"]), yaw_pitch_R(v["yaw"], v["pitch"]), fx, pos, col, size=size * 0.5)
+        right = render_points(np.array(v["P"]), yaw_pitch_R(v["yaw"], v["pitch"]), fx, pos, col, w=320, h=180,
+                              size=size * 0.5).resize((640, 360), Image.BILINEAR)
         img = Image.new("RGB", (1330, 560), (255, 255, 255))
         img.paste(left, (15, 90))
         img.paste(right, (675, 90))
