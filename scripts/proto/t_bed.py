@@ -301,9 +301,18 @@ def render(sc, cam, strips=None, rcap=None):
     strips = strips or max(1, int(math.ceil(frags / 2.5e6)))   # the estimate runs up to ~4x low in near views
     if strips == 1:
         return alpha_render(sub, cam, rcap=rcap)
-    rows = np.linspace(0, cam.height, strips + 1).round().astype(int)
-    out = [alpha_render(sub, SimpleNamespace(**dict(vars(cam), height=int(b - a), cy=cam.cy - a)), rcap=rcap)
-           for a, b in zip(rows[:-1], rows[1:])]
+    out = []
+    todo = [(int(a), int(b)) for a, b in zip(*(lambda r: (r[:-1], r[1:]))(
+        np.linspace(0, cam.height, strips + 1).round().astype(int)))]
+    while todo:                       # a strip that runs out of memory is split in two and retried
+        a, b = todo.pop(0)
+        try:
+            out.append(alpha_render(sub, SimpleNamespace(**dict(vars(cam), height=b - a, cy=cam.cy - a)), rcap=rcap))
+        except MemoryError:
+            if b - a < 2:
+                raise
+            m = (a + b) // 2
+            todo[:0] = [(a, m), (m, b)]
     return np.concatenate([o[0] for o in out], 0), np.concatenate([o[1] for o in out], 0)
 
 
