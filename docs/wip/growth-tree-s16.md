@@ -242,7 +242,7 @@ They accumulate; every plan is checked against all of them by code and reported 
 | R1 | never in walls, under ground or inside objects (msg 7) | `inside_occupied` 0, clearance ≥ `clearance`, above walkable |
 | R2 | grows from the photo like mould, through every gap, never back (msg 3, 8+) | `check_order` (a)–(d), Spearman ≥ 0.95 |
 | R3 | close numbers only behind a wall (21.12) | visible station pairs closer than b differ by ≤ 1 band |
-| R4 | every new view tied to what is already generated (msg 3) | each view ≥ 50 % known at its turn (Atlas) |
+| R4 | every new view tied to what is already generated (msg 3) | each view ≥ 0.25 known at its turn, median ≥ 0.5 (Atlas docs: ~50 % shared, ~10 % floor; S17b D2) |
 | R5 | the whole scene covered (msg 7) | coverage of lattice-visible cells, uncapped ≥ 0.8 |
 | R6 | as few views as possible (msg 7, 20.12) | views for 0.5 / 0.8; compare with his web world, 65 frames (web-import work/web) |
 | R7 | evenly over the whole scene, no heaps (21.12) | stations: nearest-neighbour ≥ 0.5 b(D), CV of NN/b ≤ 0.35; views per station ≤ 3 (trunk excepted) |
@@ -279,6 +279,28 @@ They accumulate; every plan is checked against all of them by code and reported 
   - Take the S16 geodesic field, `check_order`, tiers, grid and contract from growth-planner.
   - The new planner is `gigasplat/plan/mould_plan.py`. `tree_plan.plan()` gets `method="mould"` as the default and keeps `"wave"` and `"greedy"` callable.
 - **S9 Output** stays contract v3. Each node is a station and has `tier`, `ring` = band, `geo_dist`; views have per-view FOV.
+
+### Decisions S17b (lead, 2026-12-21, after the S17a starvation diagnosis)
+
+S17a found that the S5 gate starves growth: the real plan has 21 views and coverage 0.03. A 120° view next to the 60° photo is about one third known, and with one round per band the known area widens by only half a frame per band. The source, vault note 04 lines 30–34, says:
+- Atlas docs: neighbouring views share about 50 % of their content, with about 10 % as the lower bound;
+- from one image, the camera can turn about half the FOV or move about a third of the typical depth;
+- the official skill builds the scene in rounds outward and checks after every round.
+
+Our hard 50 % was stricter than the source. Decisions:
+- **D1 Rounds inside a band** (the agent's proposal). Round r of band k may count everything known from earlier bands and earlier rounds. Inside the round, views are numbered by the azimuth sweep. The band ends when a round adds fewer than `min_new_cells`. `check_order` stays, and a round counts as a sub-band for check (b).
+- **D2 Gate.**
+  - The hard gate is known ≥ 0.25 (our number, the L0 threshold, between the 10 % lower bound and the 50 % target).
+  - The score multiplies by min(1, known / 0.5), so half-known views win.
+  - R4 becomes: min known ≥ 0.25 and median known ≥ 0.5.
+- **D3 Trunk by the Atlas step rule.**
+  - Trunk candidates include stations stepped ≤ ⅓ of the photo's median depth forward or sideways inside the photo frustum, and turns ≤ ½ FOV.
+  - Wide (schedule) FOV comes first. A narrow view enters only if no wide view passes the gate, and there are at most `trunk_narrow` (default 1, max 3) narrow views (R10).
+- **D4 Station spacing** r(D) = clamp(b_overlap(D), 0.2·D, 0.6·D).
+  - b_overlap = 0.4 · 2D·tan(φ/2) is the Pix4D side spacing.
+  - The clamp keeps a neighbour pair's triangulation angle inside Smith 2018's useful 11–45° band. The 0.6 is ours.
+  - With φ = 120° the unclamped b is about 1.4 D, which puts neighbours too far apart to share content.
+- **D5** Port H10 pruning to the mould planner.
 
 ## Status
 - [x] Lead evidence and decisions
