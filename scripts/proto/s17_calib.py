@@ -839,9 +839,170 @@ def cmd_table(a):
     print(txt)
 
 
+# --------------------------------------------------------- M1-M6: v2b viewer coverage (lead decision after G1-G3)
+VIEW_DIR = OUT / "viewer"
+WEB65 = OUT / "web65" / "tree.json"
+
+
+def _trunk(tree):
+    """The first generated view's node (his frame 0; our N0)."""
+    v = min((v for v in tree["views"] if v.get("order")), key=lambda v: v["order"])
+    node = next(n for n in tree["nodes"] if n["id"] == v["node"])
+    return np.asarray(node["position"], np.float64), node["id"]
+
+
+def _zone_file(tag):
+    return VIEW_DIR / f"zone_{tag}.npz"
+
+
+def cmd_m1(a):
+    """M1: the viewer zone flood-filled from the trunk's ground column; where his (or our) cameras stand over it."""
+    from gigasplat.plan import viewer_cover as vc
+    grid = tp.load_grid(a.grid)
+    tree = json.load(open(a.tree, encoding="utf-8"))
+    S = tp.normalize_settings(tree.get("settings") or {})
+    trunk, nid = _trunk(tree)
+    Z, st = vc.viewer_zone(grid, trunk)
+    st["trunk_node"] = nid
+    VIEW_DIR.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(_zone_file(a.tag), Z=Z)
+    ii, jj = np.nonzero(np.isfinite(Z))
+    xy = grid.origin[:2] + (np.c_[ii, jj] + 0.5) * grid.vox
+    P = np.array([v["c"] for v in vc.view_list(tree)])
+    k = np.array([int(np.argmin(np.linalg.norm(xy - p[:2], axis=1))) for p in P])
+    dxy = np.linalg.norm(xy[k] - P[:, :2], axis=1)
+    h = P[:, 2] - Z[ii[k], jj[k]]
+    near = dxy <= 2.0
+    st["cameras"] = {"n": int(len(P)), "xy_dist_to_zone_m_min_med_max": np.round(np.percentile(dxy, [0, 50, 100]), 2).tolist(),
+                     "within_2m": int(near.sum()), "within_5m": int((dxy <= 5.0).sum()),
+                     "height_over_zone_m_min_med_max_within_2m": np.round(np.percentile(h[near], [0, 50, 100]), 2).tolist()
+                     if near.any() else None, "inside_occupied": int(grid.occupied(P).sum())}
+    vps, tier = vc.zone_viewpoints(grid, Z, tiers_up=S["tiers_up"], cam_height=S["cam_height"])
+    st["viewpoints"] = {"tiers_up": S["tiers_up"], "eye": int((tier == 0).sum()), "all": int(len(vps))}
+    json.dump(st, open(VIEW_DIR / f"zone_{a.tag}.json", "w", encoding="utf-8"), indent=1)
+    print(json.dumps(st))
+
+
+def cmd_cover(a):
+    """M3 / M4: v2b viewer coverage of a tree's generated views in their order, test viewpoints over the M1 zone."""
+    import time
+    from gigasplat.plan import viewer_cover as vc
+    grid = tp.load_grid(a.grid)
+    tree = json.load(open(a.tree, encoding="utf-8"))
+    S = tp.normalize_settings(tree.get("settings") or {})
+    Z = np.load(_zone_file(a.tag))["Z"]
+    views = vc.view_list(tree)
+    out = {"tree": str(a.tree), "grid": str(a.grid), "views": len(views),
+           "need": {"alpha": vc.ALPHA, "g_min_mm": vc.G_MIN_MM, "base_mm": vc.BASE_MM, "octaves": vc.HOLE_OCTAVES},
+           "view_centres_inside_occupied": int(grid.occupied(np.array([v["c"] for v in views])).sum())}
+    for tu in a.tiers:
+        t0 = time.perf_counter()
+        vps, tier = vc.zone_viewpoints(grid, Z, tiers_up=tu, cam_height=S["cam_height"])
+        tg = vc.Targets(grid, vps, tier)
+        t1 = time.perf_counter()
+        sample = None
+        if a.max_targets and len(tg) > a.max_targets:
+            sample = np.sort(np.random.default_rng(0).choice(len(tg), a.max_targets, replace=False))
+        rep, cov, pair = vc.evaluate(grid, tg, views, sample)
+        rep.update(viewpoints=int(len(tg.vps)), dropped_enclosed=tg.dropped_enclosed, targets_all=int(len(tg)),
+                   sampled=None if sample is None else int(len(sample)), rays=tg.rays,
+                   seconds={"targets": round(t1 - t0, 1), "cover": round(time.perf_counter() - t1, 1)})
+        rep["diagnosis"] = vc.diagnose(tg, views, cov, sample)
+        out[f"tiers{tu}"] = rep
+        np.savez_compressed(VIEW_DIR / f"cover_{a.tag}_t{tu}.npz", pos=tg.pos.astype(np.float32), weight=tg.weight,
+                            covered=cov, pair=pair, up=tg.normal @ vc.UP > vc.TOP_COS, vps=tg.vps, tier=tg.tier,
+                            sample=np.zeros(0, np.int64) if sample is None else sample)
+        print(f"tiers {tu}:", json.dumps({k: v for k, v in rep.items() if k != "curve"}), flush=True)
+    json.dump(out, open(VIEW_DIR / f"cover_{a.tag}.json", "w", encoding="utf-8"), indent=1)
+
+
+def cmd_show(a):
+    """M6 pictures (system Python, matplotlib): the zone with the cameras, and covered / uncovered targets, from above."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from gigasplat.plan import viewer_cover as vc
+    grid = tp.load_grid(a.grid)
+    tree = json.load(open(a.tree, encoding="utf-8"))
+    views = vc.view_list(tree)
+    P = np.array([v["c"] for v in views])
+    F = np.array([-v["R"][:, 2] for v in views])
+    Z = np.load(_zone_file(a.tag))["Z"]
+    c = np.load(VIEW_DIR / f"cover_{a.tag}_t{a.tier}.npz")
+    lo, hi = grid.bounds()
+    ext = (lo[0], hi[0], lo[1], hi[1])
+    ii, jj = np.nonzero(np.isfinite(Z))
+    zx, zy = lo[0] + (ii + 0.5) * grid.vox, lo[1] + (jj + 0.5) * grid.vox
+    X = np.r_[zx, P[:, 0]]
+    Y = np.r_[zy, P[:, 1]]
+    lim = ((X.min() - 10, X.max() + 10), (Y.min() - 10, Y.max() + 10))
+    col = plt.get_cmap("turbo")(np.linspace(0, 1, len(P)))
+    show = OUT / "show"
+    show.mkdir(parents=True, exist_ok=True)
+    rep = json.load(open(VIEW_DIR / f"cover_{a.tag}.json", encoding="utf-8"))[f"tiers{a.tier}"]
+
+    def cams(ax, numbers=True):
+        ax.quiver(P[:, 0], P[:, 1], F[:, 0], F[:, 1], color=col, scale=30, width=0.003)
+        ax.scatter(P[:, 0], P[:, 1], s=40, c=col, edgecolors="k", linewidths=0.6, zorder=3,
+                   label=f"{a.label}: {len(P)} views (colour = order)")
+        if numbers and len(P) <= 150:
+            for k, p in enumerate(P):
+                ax.annotate(str(k + 1), (p[0], p[1]), xytext=(3, 3), textcoords="offset points", fontsize=7)
+
+    fig, ax = plt.subplots(figsize=(13, 11))
+    ax.imshow(grid.ground.T, origin="lower", extent=ext, cmap="Greys_r", alpha=0.55)
+    im = ax.imshow(np.ma.masked_invalid(Z.T), origin="lower", extent=ext, cmap="viridis")
+    fig.colorbar(im, ax=ax, shrink=0.6, label="zone height z, m")
+    vp = c["vps"][c["tier"] == 0]
+    ax.scatter(vp[:, 0], vp[:, 1], s=14, marker="x", c="w", linewidths=0.8, label=f"test viewpoints at eye height ({len(vp)})")
+    cams(ax)
+    ax.set_xlim(*lim[0])
+    ax.set_ylim(*lim[1])
+    ax.set_aspect("equal")
+    ax.legend(loc="lower right", fontsize=8)
+    ax.set_title(f"Viewer zone flood-filled from the trunk's ground column (coloured by height; grey = all ground), "
+                 f"{a.label}", fontsize=10)
+    fig.tight_layout()
+    fig.savefig(show / f"viewer_zone_{a.tag}.png", dpi=110)
+    plt.close(fig)
+
+    pos, w, cov = c["pos"], c["weight"], c["covered"]
+    keep = np.ones(len(pos), bool) if not len(c["sample"]) else np.isin(np.arange(len(pos)), c["sample"])
+    b = 1.0
+    xe = np.arange(lim[0][0], lim[0][1] + b, b)
+    ye = np.arange(lim[1][0], lim[1][1] + b, b)
+    Ht, _, _ = np.histogram2d(pos[keep, 0], pos[keep, 1], [xe, ye], weights=w[keep])
+    Hc, _, _ = np.histogram2d(pos[keep & cov, 0], pos[keep & cov, 1], [xe, ye], weights=w[keep & cov])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        share = np.where(Ht > 0, Hc / Ht, np.nan)
+    fig, ax = plt.subplots(figsize=(13, 11))
+    ax.imshow(grid.ground.T, origin="lower", extent=ext, cmap="Greys_r", alpha=0.35)
+    im = ax.imshow(np.ma.masked_invalid(share.T), origin="lower", extent=(xe[0], xe[-1], ye[0], ye[-1]),
+                   cmap="RdYlGn", vmin=0, vmax=1)
+    fig.colorbar(im, ax=ax, shrink=0.6, label="covered share of what viewers see in this 1 m column (solid-angle weighted)")
+    cams(ax, numbers=False)
+    ax.set_xlim(*lim[0])
+    ax.set_ylim(*lim[1])
+    ax.set_aspect("equal")
+    ax.legend(loc="lower right", fontsize=8)
+    ax.set_title(f"Surface targets seen from the zone, covered (green) or not (red) by {a.label}: coverage "
+                 f"{rep['coverage']}, pairs {rep['pair_share']}, tops {rep['tops_share']}", fontsize=10)
+    fig.tight_layout()
+    fig.savefig(show / f"viewer_cover_{a.tag}.png", dpi=110)
+    plt.close(fig)
+    print("wrote", show / f"viewer_zone_{a.tag}.png", show / f"viewer_cover_{a.tag}.png")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["c1", "spzdump", "c1sim", "c1alt", "zbuf", "grid", "c2", "c3", "c4", "g4", "table"])
+    ap.add_argument("cmd", choices=["c1", "spzdump", "c1sim", "c1alt", "zbuf", "grid", "c2", "c3", "c4", "g4", "table",
+                                    "m1", "cover", "show"])
+    ap.add_argument("--tree", default=str(WEB65), help="m1 / cover / show: the tree.json whose views are measured")
+    ap.add_argument("--tag", default="mexica", help="m1 / cover / show: name of the zone and result files")
+    ap.add_argument("--label", default="his web world")
+    ap.add_argument("--tiers", type=int, nargs="*", default=[3, 0], help="cover: tiers_up values of the test viewpoints")
+    ap.add_argument("--tier", type=int, default=3, help="show: which cover run to draw")
+    ap.add_argument("--max-targets", type=int, default=0, help="cover: random target sample (seed 0), 0 = all")
     ap.add_argument("--c1", default=str(OUT / "c1.json"), help="C1 result: c1 writes it, c2 / g4 read the transform")
     ap.add_argument("--ours", help="c4: a tree.json of ours on the same grid, drawn in grey")
     ap.add_argument("--only", nargs="*", help="g4: ours_mexica and / or ours_mexica_b65 (default both)")
@@ -864,7 +1025,7 @@ def main():
         np.savez(a.spz_cache, pos=pos, n=n, **dep)
         return
     {"c1": cmd_c1, "c1sim": cmd_c1sim, "c1alt": cmd_c1alt, "zbuf": cmd_zbuf, "grid": cmd_grid, "c2": cmd_c2, "c3": cmd_c3, "c4": cmd_c4,
-     "g4": cmd_g4, "table": cmd_table}[a.cmd](a)
+     "g4": cmd_g4, "table": cmd_table, "m1": cmd_m1, "cover": cmd_cover, "show": cmd_show}[a.cmd](a)
 
 
 if __name__ == "__main__":
