@@ -123,6 +123,55 @@ Decisions:
   - Memory added by the plan ≤ 0.8 GB.
   - Report the views and credits (40 per view) needed for 0.5, 0.8 and 0.9, for default and for `120:*`.
 
+## Decisions S16d (lead, stage 5 restart): a wave from the trunk, height tiers. These replace G2.
+
+The maintainer rejected the S16b and S16c order. His words are in the vault brief, «рост волной от центра, ярусы вверх и вниз, клавиши». His examples:
+- views 17–18 sit next to 94, 101 and 103;
+- 20 sits next to 40, 18 next to 39, and 113 next to 26–27.
+
+"Like mould: it takes all the space at once, through every gap from the starting point, and never returns to a place. The last (red) generations are as far as possible from the start. By temperature, everything spreads from the centre in all directions."
+
+And: "Numbers may be close to each other only if they do not see each other: one in front of a wall, the other behind it, because it came there around the wall."
+
+Greedy "most new first" across the tree (S16b F2, S16c G2) is what made the order jump around. It is dropped as the order. View-count savings may only act inside the wave order.
+
+- **H1 Geodesic distance ("temperature").**
+  - Compute a distance field from the trunk through free space: Dijkstra or BFS on the free cells or lattice, 26-neighbour, 3D, with a clearance of ≥ `clearance`, so the wave passes every gap wider than 2 × clearance.
+  - Store `geo_dist` per node and per view.
+- **H2 Rings.**
+  - Nodes sit on rings of geodesic distance spaced `ring_m` apart (setting, default 4 m). Shrink it locally if the next ring's views would not overlap the previous ring's views by ≥ `min_overlap`.
+  - Inside a ring, nodes are spread `node_gap` apart (setting, default about the ring width) along the ring, and only where the ring has free valid cells.
+  - A node stands only in free space that a generated view of an earlier ring saw (G1 still holds).
+  - Its parent is the nearest node of the previous ring that sees it (free line of sight), and the child is strictly farther: `geo_dist(child) ≥ geo_dist(parent) + 0.5 × ring_m`.
+  - The wave goes through every opening at once, ring by ring, in all directions, until a ring adds nothing (below `min_new_cells` in total) or the budget ends. With a budget, stop at a ring boundary, or cut the last ring by angle, and record it.
+- **H3 Order.**
+  - Ring k is generated entirely before ring k+1.
+  - Inside a ring, nodes go in one continuous sweep by azimuth around the trunk, so neighbours get neighbouring numbers.
+  - All generated views of a node are consecutive, outward-facing first, and a node is never revisited.
+  - Views facing back into known space are skipped by the existing nothing-new and sky rules, as before.
+- **H4 Height tiers (3D).**
+  - Tier 0 is the ground tier: `cam_height` over the walkable ground.
+  - Up tiers 1…`tiers_up` (0–3) sit at `cam_height` + k × `tier_dz_up` over the local ground, in free space with clearance, to see the tops of the skulls and objects.
+  - Down tiers 1…`tiers_down` (0–3) sit k × `tier_dz_down` below the tier-0 height, where free space continues down: over cliffs, and the drop past the bridge.
+  - The wave (H1–H3) runs in 3D, so a node's parent may be in the same tier or the adjacent one.
+  - Each direction has its own density, `tier_density_up` and `tier_density_down`, in (0, 1]. 1.0 means exactly the tier-0 settings («как у земли»). Lower values mean `node_gap` / density and `min_new_cells` / density; the default is 0.5.
+  - Defaults: `tiers_up` 1, `tier_dz_up` 2.5 m; `tiers_down` 1, `tier_dz_down` 3.0 m.
+  - The FOV schedule by branch level is unchanged. Branch level (trunk, branch 1, 2 …) and height tier are separate fields.
+- **H5 Contract v3 additions.**
+  - Node: `tier` (int, −3…3), `ring`, `geo_dist`.
+  - View: `ring`, `tier`.
+  - Settings: `ring_m`, `node_gap`, `tiers_up`, `tiers_down`, `tier_dz_up`, `tier_dz_down`, `tier_density_up`, `tier_density_down`.
+  - `settings_defaults()` returns all of them; the Blender panel reads it.
+- **H6 Checks in code** (`check_order(tree, grid) -> report`, run by `plan` and exported), each also as a test with a negative control:
+  - (a) every node's views are consecutive;
+  - (b) the max order in ring k is below the min order in ring k+1;
+  - (c) for any two nodes with a free line of sight within `max_dist`, |ring difference| ≤ 1. This is the "close numbers only behind a wall" rule;
+  - (d) `geo_dist(child) > geo_dist(parent)`;
+  - (e) Spearman correlation between view order and `geo_dist` ≥ 0.9.
+
+  `plan` fails loudly if (a)–(d) fail.
+- **Keep:** the up gate, ground and clearance rules, `ply` and the grid path in tree.json, plan time ≤ 5 s, memory added ≤ 0.8 GB, and the curve. Coverage and views for 0.5 / 0.8 / 0.9 are reported, but they come second to H1–H6.
+
 ## Status
 - [x] Lead evidence and decisions
 - [x] P1 E1 up axis, with picture. Code: `gigasplat/plan/tree_plan.py` (`detect_up`, `frame_fix_from_up`, `check_up`, `UpAxisError`); CLI `scripts/proto/growth_tree_s16.py up` -> `work/tree/up.json`, `work/tree/show/s16_up.png`.
