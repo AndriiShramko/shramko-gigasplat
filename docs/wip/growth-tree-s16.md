@@ -1122,8 +1122,18 @@ His views are about 40× more efficient. Causes:
       not re-run, Blender is out of scope for this lane).
     - Speed: the hall smoke plan (24 x 16 m) takes 38 s (bands 20 s, of which view targets 8.5 s and gains 8.9 s;
       pruning 9.4 s before the edge vectorisation).
-  - [ ] 2 mexica runs (b65 and uncapped). b65 started 18:58 under memguard (`work/s18/run_mexica_b65.log`); see
-    the next line for its result.
+  - [ ] 2 mexica runs (b65 and uncapped). OPEN, the worker stopped at its call budget. The b65 run started 18:58
+    under memguard (command: `bash run_guarded.sh work/s18/run_mexica_b65.log -- mexica --out work/s18/mexica_b65
+    --set max_views=65`, i.e. memguard 3 / 2 GB around the venv `python -X utf8 scripts/proto/s18_run.py ...` with
+    PYTHONPATH = this worktree) and had printed nothing at 19:08, so the plan takes over 10 minutes against the
+    180 s bar. (The first try at 18:52 stopped on the up gate in 4 s, peak 0.73 GB; the override above fixed that.)
+    Next worker: if `work/s18/mexica_b65/summary.json` exists, read it; else kill the run and profile one mexica plan
+    with cProfile (`tp.plan` under `s18_run.py`, as the hall smoke did). Suspects, in order: (1) band candidates are
+    3x per direction (V2) and every one gets a 16 x 9 gate cast at 300 m plus a frustum test over its station's
+    visible targets (`view_targets` loops in Python per view); (2) stations on the valley floor far from the bridge
+    targets still get cubes and candidates; (3) `gains` per lazy-greedy pop. Cheap cuts: rank the band on the 144
+    candidate per direction and test 90 / 120 only for the chosen direction; drop stations whose cube sees no target
+    within the GSD bound; vectorise `view_targets` per station (all views of a station in one matrix product).
   - [ ] 3 splats-1 runs. [ ] 4 V5 sweep.
 
 ## Cost notes
