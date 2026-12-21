@@ -331,13 +331,23 @@ def splat_bg(mp, a, b, col, fade=0.45):
     return Image.fromarray(np.uint8(img.reshape(h, w, 3)))
 
 
-def legend(dr, x, y, tree, f):
-    lv = tree["summary"]["levels"]
-    for k, (d, s) in enumerate(lv.items()):
+def legend(dr, x, y, tree, f, max_rows=30):
+    lv = list(tree["summary"]["levels"].items())
+    for k, (d, s) in enumerate(lv[:max_rows]):
         c = level_colour(int(d))
         dr.ellipse([x, y + 24 * k + 4, x + 14, y + 24 * k + 18], fill=c)
         dr.text((x + 20, y + 24 * k), f"уровень {d}: {s['nodes']} узл., FOV {s['fov']:g}°, кадров {s['generated']}",
                 fill=(20, 20, 20), font=f)
+    if len(lv) > max_rows:                         # S16b: long trees overflowed the picture
+        rest = lv[max_rows:]
+        dr.text((x, y + 24 * max_rows), f"... ещё {len(rest)} уровн.: {sum(s['nodes'] for _, s in rest)} узл., "
+                f"кадров {sum(s['generated'] for _, s in rest)}", fill=(20, 20, 20), font=f)
+    steps = [n["step_m"] for n in tree["nodes"] if n.get("step_m")]
+    if steps:
+        yy = y + 24 * (min(len(lv), max_rows) + 2)
+        hist = ", ".join(f"{s:g} м: {steps.count(s)}" for s in sorted(set(steps)))
+        dr.text((x, yy), "шаги веток:", fill=(20, 20, 20), font=f)
+        dr.text((x, yy + 22), hist, fill=(20, 20, 20), font=f)
 
 
 def cmd_show(args):
@@ -482,6 +492,72 @@ def cmd_show(args):
     return 0
 
 
+CREDITS_PER_VIEW = 40
+
+
+def cmd_curve(args):
+    """S16b F2: coverage against generated views for several plans on one chart; credits (40 per view) on the top
+    axis; dots and values at 40, 80 and 120 views; a dashed line at the budget."""
+    runs = []
+    for spec in args.runs:
+        label, _, d = spec.partition("=")
+        tree = json.loads((Path(d) / "tree.json").read_text(encoding="utf-8"))
+        runs.append((label, tree))
+    W, H, L, R, T, B = 1300, 760, 110, 60, 130, 90
+    xmax = max(t["curve"][-1][0] for _, t in runs if t.get("curve"))
+    xmax = int(math.ceil(max(xmax, args.budget) / 50.0) * 50)
+    ymax = max(c for _, t in runs for _, c in t.get("curve", [[0, 0]]))
+    ymax = math.ceil(ymax * 1.1 / 0.05) * 0.05
+    px = lambda v: L + (W - L - R) * v / xmax                          # noqa: E731
+    py = lambda c: H - B - (H - T - B) * c / ymax                      # noqa: E731
+    im = Image.new("RGB", (W, H), (255, 255, 255))
+    dr = ImageDraw.Draw(im)
+    f22, f16 = gt.font(22, True), gt.font(16)
+    dr.text((L, 12), "Покрытие сцены от числа сгенерированных кадров (жадный порядок, план S16b)", fill=(20, 20, 20),
+            font=f22)
+    dr.text((L, 42), f"покрытие = доля достижимых ячеек поверхности, увиденных на <= 20 м при угле < 75°; "
+            f"кредиты ~{CREDITS_PER_VIEW} за кадр", fill=(60, 60, 60), font=f16)
+    for k in range(0, xmax + 1, 50):                                   # x grid, bottom = views, top = credits
+        x = px(k)
+        dr.line([(x, T), (x, H - B)], fill=(230, 230, 230))
+        dr.text((x - 12, H - B + 8), str(k), fill=(40, 40, 40), font=f16)
+        dr.text((x - 22, T - 26), f"{k * CREDITS_PER_VIEW / 1000:g}k", fill=(120, 60, 0), font=f16)
+    c = 0.0
+    while c <= ymax + 1e-9:
+        y = py(c)
+        dr.line([(L, y), (W - R, y)], fill=(230, 230, 230))
+        dr.text((L - 52, y - 9), f"{c:.2f}", fill=(40, 40, 40), font=f16)
+        c += 0.05
+    dr.rectangle([L, T, W - R, H - B], outline=(0, 0, 0))
+    dr.text(((L + W - R) / 2 - 120, H - B + 34), "сгенерированные кадры (камеры)", fill=(20, 20, 20), font=f16)
+    dr.text(((L + W - R) / 2 - 120, T - 52), f"кредиты, тыс. (~{CREDITS_PER_VIEW} за кадр)", fill=(120, 60, 0),
+            font=f16)
+    dr.text((8, T - 26), "покрытие", fill=(20, 20, 20), font=f16)
+    if args.budget:
+        xb = px(args.budget)
+        for y0 in range(T, H - B, 12):
+            dr.line([(xb, y0), (xb, min(y0 + 6, H - B))], fill=(120, 120, 120), width=2)
+        dr.text((xb + 6, H - B - 24), f"бюджет {args.budget}", fill=(90, 90, 90), font=f16)
+    cols = [(30, 90, 220), (230, 120, 0), (30, 150, 60), (180, 40, 160)]
+    for k, (label, t) in enumerate(runs):
+        col = cols[k % len(cols)]
+        pts = [(px(0), py(0))] + [(px(v), py(cv)) for v, cv in t["curve"]]
+        dr.line(pts, fill=col, width=3)
+        at = {v: cv for v, cv in t["curve"]}
+        for j, v in enumerate((40, 80, 120)):
+            if v in at:
+                x, y = px(v), py(at[v])
+                dr.ellipse([x - 5, y - 5, x + 5, y + 5], fill=col)
+                dr.text((x + 6, y + (8 if k else -26)), f"{at[v]:.3f}", fill=col, font=f16)
+        last = t["curve"][-1]
+        dr.text((L + 16, T + 12 + 26 * k), f"{label}: {last[0]} кадров -> {last[1]:.3f}, узлов {len(t['nodes'])}; "
+                f"стоп: {t['stop_reason'][:70]}", fill=col, font=f16)
+    Path(args.png).parent.mkdir(parents=True, exist_ok=True)
+    im.save(args.png)
+    print(f"wrote {args.png}")
+    return 0
+
+
 def add_plan_args(p):
     p.add_argument("--settings", help="settings.json (default <out>/settings.json if it exists)")
     p.add_argument("--grid", help="grid npz (default: the one work/tree/grid.json names)")
@@ -501,8 +577,12 @@ def main(argv=None):
     p = sub.add_parser("show")
     p.add_argument("--out")
     p.add_argument("--grid")
+    p = sub.add_parser("curve")
+    p.add_argument("runs", nargs="+", help="label=plan_dir (tree.json with 'curve')")
+    p.add_argument("--png", default=str(ROOT / "work" / "tree_s16" / "show" / "s16_curve.png"))
+    p.add_argument("--budget", type=int, default=120)
     a = ap.parse_args(argv)
-    return {"up": cmd_up, "grid": cmd_grid, "plan": cmd_plan, "show": cmd_show}[a.cmd](a)
+    return {"up": cmd_up, "grid": cmd_grid, "plan": cmd_plan, "show": cmd_show, "curve": cmd_curve}[a.cmd](a)
 
 
 if __name__ == "__main__":
