@@ -58,7 +58,10 @@ PAIR_CAP = 48               # views per target tested for a pair (the first by v
 TOP_COS, TOP_PITCH_DEG = 0.7, -20.0
 TOP_RAY_DEG = 20.0          # S18 V3: a top counts when the camera-to-target ray descends >= this
 ATLAS_W, ATLAS_H = 1280, 720
-NEED_FACTOR = 2.0           # S18 V1 / V3: need x 2 (three octaves; calibration M3 / M5)
+NEED_FACTOR = 1.0           # S19 Y6: need x 1, the display-limited need of v2b 2.12 (x 2 came from fitting his set)
+NEED_FACTOR_REF = 2.0       # S19 Y6: reported alongside for reference
+VPPD_MIN, VPPD_REF = 15.0, 24.0   # S19 Y6 amendment (lane Q): covered at detail = vppd >= 15 (blur <= 3 px); 24 reported
+OFFAXIS_EXP = 0.6           # lane Q: measured off-axis pixel density f / cos^0.6 theta (not the pinhole cos^2)
 EVAL_TIERS = 3              # the calibration's measure (his 65: 0.703 at tiers 3, need x 2)
 TMAX_M = 1.0e4
 MAXIT = 6000
@@ -436,6 +439,13 @@ def evaluate(grid, tg, views, targets=None):
         rel = np.array([v["c"] for v in views])[ci] - tg.pos[si]
         top_ok[si[rel[:, 2] >= math.sin(math.radians(TOP_RAY_DEG)) * np.linalg.norm(rel, axis=1)]] = True
     up = tg.normal @ UP > TOP_COS
+    best = np.zeros(len(tg))           # S19 Y6: vppd, the best view's frame px per degree of the viewer's eye
+    if len(ci):
+        ax = np.array([np.asarray(v["R"], np.float64)[:, 2] for v in views])
+        fpx = np.array([v["w"] / 2.0 / math.tan(math.radians(v["hfov"]) / 2.0) for v in views])
+        dc = np.maximum(np.linalg.norm(rel, axis=1), 1e-12)
+        cos = np.clip(np.einsum("nd,nd->n", rel, ax[ci]) / dc, 1e-6, 1.0)
+        np.maximum.at(best, si, fpx[ci] * (math.pi / 180.0) / cos ** OFFAXIS_EXP * tg.view_dist[si] / dc)
     sky_ok = sky_texels_covered(grid, tg, views)
 
     def first_k(q):
@@ -447,6 +457,9 @@ def evaluate(grid, tg, views, targets=None):
            "coverage": round(float(W[cov].sum() / tot), 4),
            "coverage_count": round(float(cov[W > 0].mean()), 4),
            "pair_share": round(float(W[pair].sum() / tot), 4),
+           "vppd_min": VPPD_MIN, "coverage_at_detail": round(float(W[cov & (best >= VPPD_MIN)].sum() / tot), 4),
+           "vppd15_share_of_covered": round(float(W[cov & (best >= VPPD_MIN)].sum() / max(W[cov].sum(), 1e-12)), 4),
+           "vppd24_share_of_covered": round(float(W[cov & (best >= VPPD_REF)].sum() / max(W[cov].sum(), 1e-12)), 4),
            "pair_share_of_covered": round(float(W[pair].sum() / max(W[cov].sum(), 1e-12)), 4),
            "tops_share": round(float(W[up & top_ok].sum() / Wup), 4) if Wup > 0 else None,
            "up_facing_share": round(float(Wup / tot), 4),
