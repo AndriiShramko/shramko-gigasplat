@@ -53,11 +53,16 @@ def test_plan_writes_contract_v1(planned):
     assert set(tree["nodes"][1]) == {"id", "parent", "depth", "via_view", "position", "forward"}
     m = np.array(gen[0]["c2w"])                     # Blender frame: the W camera looked along W -Z turned 20 deg
     assert np.allclose(-m[:3, 2], gp.to_blender(gp.cam_R(20.0) @ [0, 0, -1]), atol=1e-6)
+    assert tree["fov_schedule"] == [["photo", 1], [90, 1], [120, None]]
+    depth = {n["id"]: n["depth"] for n in tree["nodes"]}
+    assert {v["fov_h_deg"] for v in tree["views"] if depth[v["node"]] == 0} == {60.0}
+    assert {v["fov_h_deg"] for v in tree["views"] if depth[v["node"]] == 1} == {90.0}
+    assert {v["fov_h_deg"] for v in tree["views"] if depth[v["node"]] >= 2} <= {120.0}
     pts = np.load(planned / "points.npz")
     assert pts["P"].dtype == np.float32 and pts["C"].dtype == np.uint8 and len(pts["P"]) == 500
 
 
-@pytest.mark.parametrize("how", [None, "swap", "back"])
+@pytest.mark.parametrize("how", [None, "swap", "back", "fov"])
 def test_check_pass_and_negative_controls(planned, how, capsys):
     rc = gp.cmd_check(SimpleNamespace(perturb=how))
     out = capsys.readouterr().out

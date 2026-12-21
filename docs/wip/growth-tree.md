@@ -186,6 +186,12 @@ All paths are relative to the folder of `tree.json` (`work/tree/`). Coordinates 
 - [ ] S14a 2 planner + renders + tree.json — code done (`scripts/proto/growth_tree_planner.py`, commands
   `pose plan render show check` via `growth_tree.py`); synthetic box-room test of plan + check + both negative
   controls passes (`tests/test_growth_tree_plan.py`); the real run (plan ≈ 4.6 s per 160×90 depth render) is next.
+  - **FOV by branch level (maintainer, 21.12.2026; replaces method point 5):** `plan --fov-schedule`, default
+    `photo:1,90:1,120:*` (trunk = photo FOV, branch 1 = 90° h, deeper = 120° h, 16:9 so 120° h ≈ 88.5° v);
+    stored in `tree.json` as `"fov_schedule": [["photo",1],[90,1],[120,null]]`; each node's ring steps follow its own
+    FOV; `check` has the rule "views at depth d use the scheduled FOV" and a third negative control `--perturb fov`.
+    Parser/lookup tests in `tests/test_growth_tree.py`, NEG OK against the code before the schedule.
+  - **Later check (not done, no API call):** whether the Atlas API accepts a 120° pinhole target view.
 - [ ] S14a 3 pictures t1–t4
 - [ ] S14a 4 check PASS + negative control FAIL, tests, pushed
 - [x] S14b 1 maze project cleaned and saved (lead): work/growth/maze_project.blend, walk only (19 objects), rounds 1-3 removed; open in Studio pid 18012

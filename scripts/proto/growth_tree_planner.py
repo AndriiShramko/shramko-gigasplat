@@ -44,9 +44,50 @@ CENTRE = 0.2                     # central 20 % box (of width and of height) giv
 RING_MAX = 8                     # R2..R8 / L2..L8 at most
 DIR_RANK = {"F": 0, "R": 1, "L": 2, "B": 3}
 GREY = [0.5, 0.5, 0.5]
+DEFAULT_FOV_SCHEDULE = "photo:1,90:1,120:*"   # maintainer 21.12.2026: trunk = photo FOV, branch 1 = 90, deeper = 120
 
 
 # ------------------------------------------------------------------------------------------------------ pure parts
+def parse_fov_schedule(text):
+    """'photo:1,90:1,120:*' -> [['photo', 1], [90, 1], [120, None]]: (horizontal FOV in degrees or 'photo', number
+    of branch levels); '*' = every deeper level and is allowed only in the last entry."""
+    parts = [p.strip() for p in str(text).split(",") if p.strip()]
+    if not parts:
+        raise ValueError("empty FOV schedule")
+    out = []
+    for i, p in enumerate(parts):
+        fov, sep, n = (s.strip().lower() for s in p.partition(":"))
+        if not sep:
+            raise ValueError(f"{p!r}: expected FOV:levels")
+        if fov != "photo":
+            f = float(fov)
+            if not 1.0 <= f <= 170.0:
+                raise ValueError(f"{p!r}: FOV must be 1..170 deg")
+            fov = int(f) if f.is_integer() else f
+        if n == "*":
+            if i != len(parts) - 1:
+                raise ValueError("'*' is allowed only in the last entry")
+            out.append([fov, None])
+        else:
+            if int(n) < 1:
+                raise ValueError(f"{p!r}: levels must be >= 1")
+            out.append([fov, int(n)])
+    return out
+
+
+def fov_for_depth(schedule, depth, photo_fov):
+    """Horizontal FOV of the views at branch level ``depth`` (0 = trunk); past a finite schedule the last entry holds."""
+    if depth < 0:
+        raise ValueError("depth < 0")
+    level, fov = 0, schedule[-1][0]
+    for f, n in schedule:
+        if n is None or depth < level + n:
+            fov = f
+            break
+        level += n
+    return float(photo_fov) if fov == "photo" else float(fov)
+
+
 def rot_z(deg):
     a = math.radians(deg)
     c, s = math.cos(a), math.sin(a)
@@ -267,18 +308,18 @@ def cmd_pose(args):
 
 # ---------------------------------------------------------------------------------------------------------- planner
 class Planner:
-    def __init__(self, scene, pose):
-        self.scene, self.pose = scene, pose
+    def __init__(self, scene, pose, schedule):
+        self.scene, self.pose, self.schedule = scene, pose, schedule
         self.nodes, self.views, self.gen, self.log, self.cache = [], [], [], [], {}
         self.full, self.n_renders, self.render_s = False, 0, 0.0
 
-    def evaluate(self, node, rel_yaw, rel_pitch, c2w=None):
+    def evaluate(self, node, rel_yaw, rel_pitch, c2w=None, fov=None):
         key = (node["id"], round(rel_yaw % 360.0, 2), round(rel_pitch, 2))
         if key not in self.cache:
             if c2w is None:
                 R = gt.rot_y(node["base"] + rel_yaw) @ gt.rot_x(rel_pitch)
                 c2w = gt.c2w_of(R, node["pos"] + gt.OFFSET * (R @ np.array([0.0, 0.0, -1.0])))
-            cam = plan_cam(c2w, node["fov"])
+            cam = plan_cam(c2w, fov or node["fov"])
             t = time.perf_counter()
             _, dep = gt.alpha_render(self.scene, cam, near=NEAR)
             self.render_s += time.perf_counter() - t
@@ -286,7 +327,7 @@ class Planner:
             self.cache[key] = (c2w, cam, dep)
         c2w, cam, dep = self.cache[key]
         known, empty = known_share(cam, dep, self.gen)
-        return {"c2w": c2w, "cam": cam, "depth": dep, "known": known, "empty": empty}
+        return {"c2w": c2w, "cam": cam, "depth": dep, "known": known, "empty": empty, "fov": cam.hfov_deg}
 
     def search(self, node, make, lo, hi, a0):
         """Step angle in [lo, hi] whose view is closest to 50 % known inside 40-70 % (bisection, known falls with
@@ -328,7 +369,7 @@ class Planner:
             return None
         order = len(self.gen) + 1 if v == "gen" else None
         view = {"id": f"{node['id']}-{d}", "node": node["id"], "dir": d, "order": order, "known": e["known"],
-                "empty": e["empty"], "fov": node["fov"], "c2w": e["c2w"], "depth": e["depth"], "after": len(self.gen),
+                "empty": e["empty"], "fov": e["fov"], "c2w": e["c2w"], "depth": e["depth"], "after": len(self.gen),
                 "reason": "photo" if force else v}
         if order:
             self.gen.append((e["cam"], e["depth"]))
@@ -341,7 +382,8 @@ class Planner:
         hf = node["fov"]
         vf = vfov(hf)
         if node["id"] == "N0":
-            self.commit(node, "F", self.evaluate(node, 0.0, 0.0, c2w=np.array(self.pose["c2w_world"])), force=True)
+            self.commit(node, "F", self.evaluate(node, 0.0, 0.0, c2w=np.array(self.pose["c2w_world"]),
+                                                 fov=float(self.pose["hfov"])), force=True)
         else:
             self.commit(node, "F", self.evaluate(node, 0.0, 0.0))
         steps = {}
@@ -396,7 +438,8 @@ class Planner:
                 self.log.append(f"cap: {gt.MAX_NODES} nodes, no child via {v['id']}")
                 continue
             child = {"id": f"N{len(self.nodes)}", "parent": node["id"], "depth": node["depth"] + 1, "via_view": v["id"],
-                     "pos": pos, "fwd": fwd, "base": yaw_of(fwd), "fov": gt.WIDE_FOV, "free": free, "step": step}
+                     "pos": pos, "fwd": fwd, "base": yaw_of(fwd), "free": free, "step": step,
+                     "fov": fov_for_depth(self.schedule, node["depth"] + 1, self.pose["hfov"])}
             self.nodes.append(child)
             queue.append(child)
             self.log.append(f"{v['id']}: walk {step:.2f} m (free {free:.2f} m) -> {child['id']}")
@@ -405,7 +448,7 @@ class Planner:
         c2w0 = np.array(self.pose["c2w_world"])
         f0 = horiz(-c2w0[:3, 2])
         root = {"id": "N0", "parent": None, "depth": 0, "via_view": None, "pos": c2w0[:3, 3].copy(), "fwd": f0,
-                "base": yaw_of(f0), "fov": float(self.pose["hfov"])}
+                "base": yaw_of(f0), "fov": fov_for_depth(self.schedule, 0, self.pose["hfov"])}
         self.nodes.append(root)
         queue = deque([root])
         while queue:
@@ -433,14 +476,17 @@ def tree_json(P, photo):
               "position": np.round(to_blender(nd["pos"]), 6).tolist(),
               "forward": np.round(to_blender(nd["fwd"]), 7).tolist()} for nd in P.nodes]
     return {"version": 1, "ply": str(gt.PLY), "photo": str(gt.PLY.parent / photo), "points": "points.npz",
-            "n_generated": n, "nodes": nodes, "views": views}
+            "n_generated": n, "fov_schedule": P.schedule, "nodes": nodes, "views": views}
 
 
 def cmd_plan(args):
     pose = json.loads((OUT / "pose.json").read_text(encoding="utf-8"))
     scene, info = gt.load_scene()
+    schedule = parse_fov_schedule(getattr(args, "fov_schedule", DEFAULT_FOV_SCHEDULE))
+    print(f"FOV schedule {schedule}: levels 0..{gt.MAX_DEPTH} -> "
+          f"{[fov_for_depth(schedule, d, pose['hfov']) for d in range(gt.MAX_DEPTH + 1)]}", flush=True)
     t0 = time.perf_counter()
-    P = Planner(scene, pose)
+    P = Planner(scene, pose, schedule)
     P.run()
     dt = time.perf_counter() - t0
     tree = tree_json(P, pose["photo"])
@@ -675,6 +721,9 @@ def perturb(tree, how):
     gen = sorted((v for v in tree["views"] if v["order"]), key=lambda v: v["order"])
     if how == "swap":          # swap the numbers of #3 and #4
         gen[2]["order"], gen[3]["order"] = gen[3]["order"], gen[2]["order"]
+    elif how == "fov":         # the first view of a branch gets the trunk's FOV instead of its level's
+        v = next(v for v in gen if v["node"] != "N0")
+        v["fov_h_deg"] = gen[0]["fov_h_deg"]
     elif how == "back":        # #5 moved to the last node and pointed backwards
         m = np.array(gen[4]["c2w"])
         m[:3, :3] = m[:3, :3] @ np.diag([-1.0, 1.0, -1.0])
@@ -710,6 +759,11 @@ def cmd_check(args):
     elif np.abs(W_[one["id"]] - np.array(pose["c2w_world"])).max() > 1e-5 or abs(one["fov_h_deg"] - pose["hfov"]) > 1e-3:
         p1.append("#1 camera differs from pose.json")
     rule(f"#1 is the photo pose ({pose['photo']})", p1)
+    sched = tree.get("fov_schedule") or parse_fov_schedule(DEFAULT_FOV_SCHEDULE)
+    rule(f"views at depth d use the scheduled FOV {sched}",
+         [f"{v['id']} {v['fov_h_deg']:.1f} deg" for v in views
+          if abs(v["fov_h_deg"] - (pose["hfov"] if v["id"] == "N0-F" else
+                                   fov_for_depth(sched, nid[v["node"]]["depth"], pose["hfov"]))) > 1e-3])
     earlier, pk = [], []
     cams = {v["id"]: plan_cam(W_[v["id"]], v["fov_h_deg"]) for v in views}
     for v in gen:
@@ -773,10 +827,12 @@ def cmd_check(args):
 def add_commands(sub):
     p = sub.add_parser("pose")
     p.add_argument("--fallback", action="store_true", help="no photo matched: densest direction, 60 deg")
-    sub.add_parser("plan")
+    p = sub.add_parser("plan")
+    p.add_argument("--fov-schedule", default=DEFAULT_FOV_SCHEDULE,
+                   help="FOV by branch level: 'FOV:levels,...', FOV in deg or 'photo', levels or '*' (default %(default)s)")
     p = sub.add_parser("render")
     p.add_argument("--force", action="store_true")
     sub.add_parser("show")
     p = sub.add_parser("check")
-    p.add_argument("--perturb", choices=["swap", "back"])
+    p.add_argument("--perturb", choices=["swap", "back", "fov"])
     return {"pose": cmd_pose, "plan": cmd_plan, "render": cmd_render, "show": cmd_show, "check": cmd_check}

@@ -31,6 +31,24 @@ def test_skip_rule(known, empty, out):
     assert gp.verdict(known, empty) == out
 
 
+def test_fov_schedule_parse():
+    assert gp.parse_fov_schedule(gp.DEFAULT_FOV_SCHEDULE) == [["photo", 1], [90, 1], [120, None]]
+    assert gp.parse_fov_schedule(" Photo:2 , 100.5:* ") == [["photo", 2], [100.5, None]]
+    for bad in ("", "90", "90:*,120:1", "90:0", "200:1", "abc:1", "90:x"):
+        with pytest.raises(ValueError):
+            gp.parse_fov_schedule(bad)
+
+
+def test_fov_for_depth():
+    s = gp.parse_fov_schedule(gp.DEFAULT_FOV_SCHEDULE)
+    assert [gp.fov_for_depth(s, d, 60.0) for d in range(5)] == [60.0, 90.0, 120.0, 120.0, 120.0]
+    s = gp.parse_fov_schedule("photo:2,100:1")                   # finite: the last entry holds past its end
+    assert [gp.fov_for_depth(s, d, 45.0) for d in range(5)] == [45.0, 45.0, 100.0, 100.0, 100.0]
+    assert gp.vfov(120.0) == pytest.approx(88.5, abs=0.1)        # 16:9 keeps 120 deg h at about 88 deg v
+    with pytest.raises(ValueError):
+        gp.fov_for_depth(s, -1, 45.0)
+
+
 def test_in_node_order():
     assert gp.node_dirs_ok(["F", "R", "L", "U", "D", "R2", "L2", "R3", "B"])
     assert gp.node_dirs_ok(["F", "R", "L", "U", "D", "B"])
