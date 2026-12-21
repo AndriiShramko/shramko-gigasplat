@@ -1137,7 +1137,7 @@ His views are about 40× more efficient. Causes:
   - [ ] 3 splats-1 runs. [ ] 4 V5 sweep.
 - Stage S18b (planner worker, 21.12.2026): fix the order check, exact measure on the existing mexica b65 tree,
   speed, splats-1 runs, pictures.
-  - [ ] 1 crash fix and the exact measure.
+  - [x] 1 crash fix and the exact measure.
     - [x] 1a `tree_order.order_ground(grid, tree)`: a tree with `viewer.zone` (planned on the M1 zone) gets its
       geodesic field on a grid copy whose walk map is that zone (from `viewer.zone.trunk`, as `ViewerMould`
       planned); `check_order` uses it when no field is passed. `check_requirements(..., viewer_report=)` takes a
@@ -1145,7 +1145,48 @@ His views are about 40× more efficient. Causes:
       walls to 14 m; contrast: without the zone `check_order` raises "no free band cell"): 1 passed; NEG OK against
       60d2549 (old `tree_order.py`: the ValueError). Runner `scripts/proto/s18_compare.py --tree` (no re-plan; R-table,
       his vs ours, plan vs exact curve, covered weight per view by pitch); `s18_run.mexica()` shared.
-    - [ ] 1b the run on `work/s18/mexica_b65/tree.json` (started under memguard, log `work/s18/compare_b65.log`).
+    - [x] 1b R1 also uses that ground (the zone where defined; it was 31 "not above walkable" on the valley-floor
+      walk map, 1 on the zone ground), and `check_requirements` builds the field on it. Requirement tests
+      (test_order_zone_s18, test_mould_s17, test_tree_wave_s16d/f/g/i): 36 passed.
+      Exact measure on the existing `work/s18/mexica_b65/tree.json` (no re-plan; `viewer_cover.tree_measure`: tiers 3,
+      need x 2, 1,280 x 720, 100k-target sample; 44 s ours, 49 s his; files `req.json`, `summary.json`,
+      `compare.json` there):
+
+      | mexica, exact measure | his 65 | ours 65 (b65) |
+      |---|---|---|
+      | coverage | 0.702 | **0.907** |
+      | pair share | 0.448 | 0.811 |
+      | tops share (R8) | 0.659 | 0.841 |
+      | views to 0.5 | 46 | **12** |
+      | views to 0.6 (R5) | 47 | **22** |
+      | stations | 65 | 52 |
+      | views per station | 1 x 65 | 1 x 40, 2 x 11, 3 x 1 |
+      | FOV | 144 x 62, 113 x 2, 81 x 1 | 120 x 35, 144 x 21, 90 x 8, 81 x 1 (photo) |
+      | pitch | level: +6 x 36, +2 x 15, +4 x 5, 9 others in -15..+3 | -45 x 32, +30 x 17, 0 x 12, -90 x 2, +6 x 2 |
+
+      **Ours beats his** on his scene from his frame 0: 0.5 in 12 views (bar <= 46), R5 0.60 in 22 (bar <= 65),
+      0.907 at 65 against his 0.702.
+      R-table (ours b65): R1 FAIL (1 camera not above the zone ground; clearance min 0.60 m, none occupied),
+      R2 FAIL ((a)-(d) all 0, Spearman gen 0.946 / order 0.930 < 0.95), R3 FAIL (32 of 113 visible pairs closer
+      than r are > 1 generation apart, e.g. N0 gen 1 vs N3 gen 4 at 5.7 m), R4 FAIL (3 views below the gate, 19
+      below half known, 2 sky views), R5 pass 0.907, R6 pass (12 / 22 against 46 / 65), R7 FAIL (25 visible pairs
+      closer than b / 2, min nn / b 0.18), R8 report 0.841, R9 pass 0.811, R10-R12 pass; R5old report 0.010.
+      Sampled planning estimate against the exact measure (coverage after k views):
+
+      | k | 9 | 14 | 25 | 46 | 65 |
+      |---|---|---|---|---|---|
+      | plan (30k sample, cube visibility) | 0.516 | 0.608 | 0.705 | 0.830 | 0.933 |
+      | exact | 0.460 | 0.551 | 0.642 | 0.780 | 0.907 |
+
+      The estimate runs 0.05-0.06 high in the middle and 0.026 high at 65; views to 0.5: 9 planned, 12 exact; to
+      0.6: 14 planned, 22 exact.
+      Up views (+30, 17 of 65), exact measure, covered weight as a share of the total: unique (no other view covers
+      it) 0.0038 per view against -45: 0.0017 and 0: 0.0025; their first-cover step 0.0073 per view (-45: 0.0071,
+      0: 0.0072); together 0.064 unique and 0.125 of the curve. What they cover: normals 59 % side, 31 % up, 10 %
+      down; 63 % of the weight lies above the camera (median +5.5 m), median distance 20.7 m. Sky is not a target in
+      this measure (it has separate texels), so the gain is surface. It is a real gain per view, not a filler. Not
+      verified: whether those side surfaces above are real geometry or splat floaters (needs a picture of the
+      targets).
 
 ## Cost notes
 - S18a planner worker: most turns went to step 1's design inside the 1,000-line mould planner (subclass hooks for

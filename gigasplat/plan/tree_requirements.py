@@ -125,7 +125,9 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
     occ_cam = int(grid.occupied(O).sum()) if nv else 0
     clr = grid.clearance(SP, cap=S["clearance_m"] + 0.25)
     low_clr = int((clr < S["clearance_m"] - 1e-6).sum())
-    wz = grid.walk_at(np.r_[SP, O])
+    from gigasplat.plan.tree_order import geo_field, order_ground
+    gw = order_ground(grid, tree)      # S18b: a viewer tree stands on its trunk's M1 zone where that zone is defined
+    wz = gw.walk_at(np.r_[SP, O])
     under = int((~(np.r_[SP, O][:, 2] > wz)).sum())
     rows.append(_row("R1", occ_st + occ_cam + low_clr + under == 0,
                      {"inside_occupied": occ_st + occ_cam, "stations_clearance_lt": low_clr,
@@ -136,6 +138,9 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
 
     # ---------------------------------------------------------------- R2 order
     from gigasplat.plan.tree_order import check_order, los_free, spearman
+    if field is None:
+        trunk = next(n for n in nodes if n.get("parent") is None)
+        field = geo_field(gw, np.array(trunk["position"], np.float64), S)
     rep = check_order(tree, grid, field=field, settings=S)
     vgen = np.array([float(v["gen"]) if v.get("gen") is not None else float(v.get("ring") or 0) for v in gen])
     vgeo = np.array([float(v["geo_dist"]) if v.get("geo_dist") is not None else np.nan for v in gen])
