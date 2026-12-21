@@ -426,6 +426,64 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
   - `max_views` 120, plus pictures;
   - uncapped, only if calls remain.
 
+### Decisions S19 (lead, 2026-12-21): the published method for generated worlds, not his 65
+
+**Context.** On 2026-12-21 the maintainer said his own 65-view method is not correct and he dislikes the quality it produces (vault brief). So his 65 views are a baseline to beat, not a reference.
+
+**Sources.** Vault research note 07, `01 - Projects/Shramko Gigasplat/research/07 — генеративные миры, методика ракурсов.md`. It draws on the World Labs skill and docs, CAT3D, SEVA, ViewCrafter, WorldExplorer and the Atlas paper. Read rules П1–П12 there by slices.
+
+**What S18 breaks.** S18 beats his 65 on our own measure, but against the sources it does three things wrong:
+- it mixes FOVs (144, 120, 90, 60);
+- it puts up to 3 views at one station, which is turning in place and gives no parallax;
+- splats-1 b120 has a heap where layers −1, 1, 2 and 3 stack on the same spots, and empty areas near the trunk, in the north-west and in the north.
+
+#### Y1 One FOV for every generated view (П1)
+- Default: the photo's horizontal FOV if it lies in 60–110°, otherwise 80°. Setting `fov_deg`.
+- Per-view FOV candidates are removed.
+- Per-tier override settings (`fov_up`, `fov_down`) stay, defaulting to `fov_deg`.
+- `trunk_narrow` stays as a setting, default 0. The maintainer's "1–3 narrow, the rest wide" is superseded by П1, which uses one angle per scene.
+
+#### Y2 One view per station by default (П5)
+- Parallax comes from moving sideways between stations, not from turning at one station.
+- Settings: `views_per_station_min` 1 and `views_per_station_max` 1, with the max settable up to 3.
+- When max > 1, the extra views at a station must differ in yaw by ≥ FOV/2.
+- No two stations may share a position across layers. Keep a minimum 3D distance of 0.5·b between any two stations, whichever layer they are on. This removes the stacked heap.
+
+#### Y3 Known-share window (П3)
+- A view enters only with known share in [0.30, 0.85].
+- Scoring prefers 0.5.
+- Above 0.85 is allowed only when the view completes a good pair (11.25–45°) on a surface nearer than the median depth.
+- R4 is redefined to match: every view in [0.30, 0.85] (the trunk photo excepted), and median in [0.40, 0.70].
+
+#### Y4 Rounds are requests, anchors first (П6, П7, П10)
+- Each round outward is one request of 6–12 views.
+- Within a round, take anchors first: farthest-first (maximise the minimum distance to the stations chosen so far, in the round and before) among candidates that pass Y3. Then fill the round by gain.
+- No chain: a view's known share is computed against the world as of the previous round only, never against views in its own round.
+
+#### Y5 Look back (П7)
+- After the outward rounds, run one closing round.
+- For each outermost station cluster, add a view from the far end facing back toward the trunk, when it passes Y3 and adds covered or paired weight.
+
+#### Y6 Measure
+- R5, R6 and R9 move to need ×1, the display-limited need of v2b §2.12; the ×2 came from fitting his set.
+- Report ×2 alongside for reference.
+- Also report the share of covered targets whose best view gives ≥ 8 px/deg at the target. This threshold is provisional; lane Q (branch quality-study) will set it from splat sharpness.
+
+#### Y7 Acceptance, on both scenes
+**Scenes:**
+- mexica from his frame 0: uncapped, plus a 65-view cap for the comparison;
+- splats-1: uncapped, plus b120.
+
+**Rows that must pass:** R1–R4, R7 (X1 ≤ 0.35 plus the 3D minimum distance) and R9.
+**Rows reported:** R5, R6 and R8, for us and for his 65 on the same measure.
+
+**Pictures (s18_show), looked at and described one sentence each:**
+- no heap;
+- no open area within the zone larger than 2·b without a station;
+- generations > 1 apart closer than r only behind walls.
+
+**Time:** plan time ≤ 180 s.
+
 ## Status
 - [x] Lead evidence and decisions
 - [x] P1 E1 up axis, with picture. Code: `gigasplat/plan/tree_plan.py` (`detect_up`, `frame_fix_from_up`, `check_up`, `UpAxisError`); CLI `scripts/proto/growth_tree_s16.py up` -> `work/tree/up.json`, `work/tree/show/s16_up.png`.
