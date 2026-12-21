@@ -947,8 +947,8 @@ S17b no longer starves: 1,457 views grow over 23 bands to coverage 0.72. The pru
       prune_mould 11.9 s (PairBook r_of -> pg.pair_R 10.6 s). Not optimised (under 120 s).
     - What fails and why: R3 fails only on generations, where a band has several rounds (bands 13-18 have 2-5): a
       round-1 station of band k and a round-1 station of band k+1 are one band but 3-5 generations apart; the
-      planner's spacing rule (`spacing_at`) still compares bands. R9 got worse after pruning (0.106 vs 0.776-level
-      growth): E1 lifts R >= 2 cells to 60,594 in growth, but E2 at 80 cells keeps a view only when its unique +
+      planner's spacing rule (`spacing_at`) still compares bands. R9 stays low after pruning (0.106): E1 lifts the
+      R >= 2 cells to 60,594 during growth, but E2 at 80 cells keeps a view only when its unique +
       lost-R2 cells reach 80, and most views carry fewer. R5 / R6 / R8: 0.5 needs 401 views at prune 80.
       Lead's call (not made): make `spacing_at` compare generations (reject a candidate visible within r of a station
       more than 1 generation older), or number rounds so that a band's later rounds share a generation.
