@@ -9,10 +9,12 @@ was made.
 
 v2b why: the maintainer looked at the v2 cameras in Blender: «Ты сделал камеры, направил только на стены, на пол, а на
 потолок, на небо вообще ничего нету… Если на объекты ни на какие ничего не направлено, они не сняты, то там будет
-просто дырка. Зачем нам дырки?» Measured, he is right: from the viewing positions 41–?? % of the view sphere (all of
-the sky and what the input photo does not show) was covered by no planned view (§3.1). v2b makes "every direction a
-viewer can see is covered" a hard constraint (§2.12), adds azimuth diversity along walls (§2.5), makes the L0 rig
-check its own rules (§2.8) and decides how the draft world serves as proxy (§2.13).
+просто дырка. Зачем нам дырки?» Measured, he is right: from the viewing positions 19–58 % of the view sphere (mean per
+scene, up to 63 % at one viewpoint: the sky on the synthetic scenes, what lies behind and around the source on
+splats-1) was covered by no planned view (§3.1). v2b makes "every direction a viewer can see is covered" a hard
+constraint (§2.12; after it 0 % on all four scenes), adds azimuth diversity along walls (§2.5), makes the L0 rig
+check its own rules (§2.8), decides how the draft world serves as proxy (§2.13) and turns the plan into a generation
+order from the source image (§2.14, D29).
 
 Why: the maintainer rejected the current camera plan: «Почему у камер только в одном направлении они смотрят?
 Почему ты не проанализировал и не используешь те методики, которые уже продуманы пользователем, как правильно
@@ -390,13 +392,22 @@ method 2DGS uses with Open3D (arXiv 2403.17888 §6.1), in numpy.
   surfaces and 35° on flat ground (the signs of the shortest axes cancel when averaged without a camera to sign them;
   GaussianShader §3.3 notes the shortest axis is only an ambiguous normal). Splats: all opacity ≥ 0.1, 45 % flat
   (smallest / middle scale < 0.3), shortest axis vs PCA 37.5° median on flat splats, 50° on round ones.
+- **Frame**: the table above was measured before the y-down turn (§2.12 "Frame"), with the probes at the walk points
+  read in the raw frame. Angles between normal sources do not depend on the frame, but the probes stood elsewhere.
+  Rerun in the Y-up frame with the probes at the true eye points (`work/vp2b/proxy_measure_500k_yup.json`): proxy vs
+  PCA 38° median (52° on steep surfaces, 31° on flat ground), flat splats' shortest axis vs PCA 36°; against the
+  fused surface every source is 59–60° off with 15 % within 30° (5,115 samples), which is what random directions
+  give: renders from 1.6 m see the ground at grazing angles, where a TSDF band is smeared. The fused surface is no
+  reference there either, which supports the decision below.
 - **Floaters** (26-connected components of ≤ 8 cells on a 0.5 m grid; 3DGS §5.2 and §7.3 explain where they come
-  from): 9,571 of 9,739 components are small, holding 9.1 % of the occupied cells and 2.8 % of the opaque splats
-  [2 M at 0.35 m: 8.1 % and 2.0 %]; they stop 4.6 % [5.8 %] of the probe rays' solid angle early. The planner treats
-  a floater as surface to cover: a few extra views, never a hidden hole.
-- **Cost**: hole cast 20,736 rays in 0.9 s (24 k rays/s on the dense 0.5 m grid) [5.2 k rays/s on the sparse
-  0.25 m grid of the full world]; PCA normals 1.2 s for 148 k samples; 36 depth renders 22–24 s [219 s]; TSDF 34 s;
-  peak memory 0.96 GB; 0 credits. `splats2Mesh` has no published price (`billing.md` does not list it); Marble's
+  from): 9,524 of 9,693 components are small, holding 9.1 % of the occupied cells and 2.8 % of the opaque splats
+  [2 M at 0.35 m: 8.1 % and 2.0 %]. From the true eye points they stop 20 % of the probe rays' solid angle early
+  (4.6 % from the raw-frame probes). The planner treats a floater as surface to cover: extra views, never a hidden
+  hole in the plan; but a surface behind a floater is no target, and if the generated world lacks that floater the
+  viewer sees it uncovered (§6).
+- **Cost**: hole cast 20,736 rays in 0.9 s (23–24 k rays/s on the dense 0.5 m grid) [5.2 k rays/s on the sparse
+  0.25 m grid of the full world]; PCA normals 0.5–1.2 s for 148 k samples; 36 depth renders 22–24 s [219 s]; TSDF
+  30–34 s; peak memory 0.96–1.02 GB; 0 credits. `splats2Mesh` has no published price (`billing.md` does not list it); Marble's
   high-quality mesh export costs 3,500 credits.
 
 **Decision**: plan on the draft splats. Visibility and hole rays march an occupancy grid of the opaque splat centres
@@ -404,7 +415,10 @@ method 2DGS uses with Open3D (arXiv 2403.17888 §6.1), in numpy.
 space (`pca_normals` in the prototype); hole targets keep their side-aware and free-space normals (§2.12). A fused
 surface (numpy TSDF, or Open3D `ScalableTSDFVolume`, MIT) is a check, not a planning input. No `splats2Mesh` call for
 planning: the measurement does not show splats failing (rays, holes and coverage all run on them in seconds), and a
-mesh of this geometry would not be cleaner. Effect on the plan: §3.1.
+mesh of this geometry would not be cleaner. Effect on the plan (splats-1, §3.1): with PCA normals level 1 takes
+183 cameras and coverage 109 (292, 0 % holes); with the proxy normals 130 and 113 (243, 0.02 % mean, 0.09 % max,
+3 targets left), 22,000 credits against 23,960. The normal source moves level 1 by 29 %; the coverage pass closes the
+holes either way, because a target also counts as covered near the viewer's line of sight (§2.12 point 3).
 
 Для мейнтейнера: «Планируем прямо по черновым сплатам: лучи и дырки считаются по ним за секунды и бесплатно, а меш
 (splats2Mesh) не нужен: его поверхность так же шумит, как сами сплаты, а стоит он кредиты.»
@@ -493,6 +507,53 @@ generate slot as upper bound, refined chunk 5,000). Levels only; L0 below.
 - **Planning time**: the prototype's v2 selection takes 64 / 250 / 261 s against 20 / 38 / 40 s for the whole current
   planner (pure Python gain loop); stage S3 must vectorise it (test 9).
 
+### 3.1 v2b: holes, generation order, memory (prototype)
+Run: `python -X utf8 scripts/proto/vp2b_proto.py <scene.yaml> --out work/vp2b/<scene>.json --cameras
+work/vp2b/<scene>_cameras.json`, then `scripts/proto/vp2b_order.py <scene.yaml> --cameras <same> --write`;
+splats-1 is the 500 k decimated copy turned to Y-up (`work/splats1/splats-1_500k.yaml`, walk of 4 eye points over
+22 m, 6 test viewpoints, 3,879 surface targets and 1,537 sky texels; PCA normals). Credits as in §3 (40 per slot,
+11 context, refined chunk 5,000). "Hole" = mean / max over the test viewpoints of the uncovered share of the view
+sphere (§2.12). "Order" = rounds / views unreachable by the half-known rule (§2.14) and the order's credits. The v2b
+"before" hole is its levels without the coverage pass. Peak memory is the process's resident peak on the laptop.
+
+| Scene | plan | cameras (coverage) | hole before → after | generate credits | total credits | R ≥ 2, L1 | busiest opposite pair, L1 | order | peak memory |
+|---|---|---|---|---|---|---|---|---|---|
+| **splats-1** | v2 | 228 | 19.4 / 33.3 % | 13,080 | 18,080 | 0.41 | 0.31 | | |
+| **splats-1** | v2b = budget (one level) | 292 (109: 100 F6 rig, 8 lattice, 1 viewer ray) | 27.9 / 64.1 % → **0 / 0 %** | 16,960 | 23,960 (+33 %) | 0.39 | 0.32 | 36 / 6, ≤ 26,520 | 1.16 GB |
+| hero-boat | v2 | 286 | 40.4 / 59.4 % | 16,280 | 86,280 | 0.92 | 0.69 | | |
+| hero-boat | v2b | 330 (39 F6 rig) | 39.4 / 56.3 % → 0 / 0 % | 20,240 | 91,240 (+6 %) | 0.89 | 0.44 | 32 / 15, ≤ 26,720 | 1.13 GB |
+| hero-boat | budget: coverage + L1 | 190 (61) | 68.0 / 71.8 % → 0 / 0 % | 17,720 | 48,720 (−44 %) | 0.89 | 0.44 | | |
+| canal-ride | v2 | 2,270 | 32.1 / 50.3 % | 123,360 | 593,360 | 0.90 | 0.89 | | |
+| canal-ride | v2b | 2,496 (40 F6 rig) | 32.0 / 51.6 % → 0 / 0 % | 138,120 | 609,120 (+3 %) | 0.87 | 0.60 | 125 / 7, ≤ 154,680 | 0.94 GB |
+| canal-ride | budget: coverage + L1 | 677 (587) | 87.1 / 96.3 % → 0 / 0 % | 38,520 | 78,020 (−87 %) | 0.87 | 0.60 | | |
+| drone | v2 | 1,123 | 57.6 / 62.6 % | 61,200 | 246,200 | 0.92 | 0.85 | | |
+| drone | v2b | 1,257 (38 F6 rig) | 52.0 / 56.2 % → 0 / 0 % | 70,960 | 256,960 (+4 %) | 0.92 | 0.54 | 66 / 15, ≤ 78,600 | 1.75 GB |
+| drone | budget: coverage + L1 | 236 (66) | 65.2 / 83.9 % → 0 / 0 % | 13,400 | 44,900 (−82 %) | 0.92 | 0.54 | | |
+
+- **No holes**: after the coverage pass every test viewpoint of every scene has 0 % uncovered (bar 1 %), sky
+  included. The pass costs 3–6 % of the credits on the synthetic scenes and 33 % on splats-1, a world seen from 6
+  eye points with almost nothing behind the source covered by its one level. With the line-of-sight rule (§2.12
+  point 3) the synthetic scenes need F6 rigs only; before it, hero-boat left 0.06 % / 0.83 % with 334 cameras and
+  splats-1 2.4 % / 5.5 % with 328 (101 targets grazing from every candidate).
+- **Budget**: coverage + level 1 is the cheapest plan without holes, −44 % / −87 % / −82 % of the v2 credits (fewer
+  levels, so fewer chunks). Coverage is not traded; detail is.
+- **Azimuth**: the busiest opposite pair of 45° headings among oblique cameras falls in every level on hero-boat
+  (0.57–0.74 → 0.44) and drone (0.59–0.91 → 0.45–0.63); on canal-ride levels 1–5 fall by 0.24–0.29 to 0.51–0.66 and
+  level 6 rises 0.38 → 0.43: the canal's walls face each other. Orbits chosen on hero-boat: 1 → 4. The pair term
+  loses little: R ≥ 2 at level 1 drops by 0.00–0.04.
+- **Order** (§2.14): every scene orders into rounds from its source; 98–100 % of the views are reachable. Unreachable:
+  on splats-1 6 lattice views (§2.14); on the synthetic scenes only F6 views looking up (rows at 29°, 58° and the
+  zenith; canal-ride only 58° and zenith), all of them: PTGui's 20 % row overlap is below the 50 % the rule asks, and
+  nothing generated from a level photo shows the upper sky. With the source as a 360° panorama all are reachable.
+  The fix is a pitch ladder (an in-between row at half the step, bridge views, §2.7 F5), which S13's growth or S8's
+  rig must supply; not built here. Views whose centre no earlier frame looked at: splats-1 34, hero-boat 103,
+  canal-ride 18, drone 77 (panorama source: 31 / 0 / 2 / 0). Views sharing a centre: canal-ride's 207 F3 station
+  views and the current spec L0 rig of the synthetic scenes (10 rotations at the input centre; §2.8 replaces it).
+  The order's credits are 11–56 % above the selection's packing: smaller rounds, each with context.
+- **Memory and time** (laptop, another agent's job running alongside): peak 0.94–1.75 GB, drone above the 1.5 GB of
+  test 9 (133 test viewpoints; S8 must chunk the coverage matrix); planning 232 / 896 / 587 s and 468 s for
+  splats-1 (both plans); ordering 6–65 s.
+
 ## 4. Tests that prove it
 Fixtures: the three synthetic scenes and `examples/box_room.py`, `examples/tilted_plane.py`. New files
 `tests/test_recon_score.py`, `tests/test_families.py`, `tests/test_select.py`, extended `tests/test_batching.py`,
@@ -526,13 +587,14 @@ Fixtures: the three synthetic scenes and `examples/box_room.py`, `examples/tilte
    measured in §3.1); a larger draft is refused unless decimated.
 10. **No holes** (v2b; hero-boat, canal-ride, drone, splats-1 and `examples/box_room.py`): after the coverage pass
     every kept test viewpoint has ≤ 1 % of its sphere uncovered, the sky part is 0 and the zenith texel of every
-    viewpoint with open sky is covered. The v2 plan without the pass fails it (hero-boat 40.6 % mean).
+    viewpoint with open sky is covered. The v2 plan without the pass fails it (19–58 % mean, §3.1).
 11. **Budget keeps coverage**: the cheapest plan, coverage + level 1, passes test 10 on the same scenes.
 12. **Negative controls for holes**: a mutant without F6 rigs (lattice only) leaves sky holes > 1 %; a mutant that
     keeps the spec §4.3 nearest-centre rule reports targets as achieved that no view sees (an independent ray check
     finds them); a mutant without the enclosed-viewpoint test reports > 1 % on a hull fixture.
-13. **Azimuth** (hero-boat, canal-ride): in every level with ≥ 20 oblique cameras (pitch > −60°) the busiest pair of
-    opposite 45° heading sectors holds ≤ 50 % of them (v2 57–74 %, v2b 44 %).
+13. **Azimuth** (hero-boat, canal-ride, drone): in every level with ≥ 20 oblique cameras (pitch > −60°) the busiest
+    pair of opposite 45° heading sectors holds ≤ 50 % of them. Prototype: hero-boat passes (v2 57–74 %, v2b 44 %);
+    drone 45–63 % and canal-ride 43–66 % do not yet (§3.1), so S3 must strengthen the term before this test can pass.
 14. **Generation order** (D29; the three scenes and splats-1): the plan is a list of rounds from the source image; in
     every round each view has `k ≥ 0.5` against the source and the earlier rounds (frame pixels, §2.14), every round
     has ≥ 2 centres, a round whose seed knows < 80 % holds ≤ 12 views; a view that cannot meet the rule is listed as
@@ -607,6 +669,14 @@ Fixtures: the three synthetic scenes and `examples/box_room.py`, `examples/tilte
   reach a view whose frame is half known. On splats-1, 6 of 292 views (2 %) cannot be reached by the rule and 34
   stand where no earlier frame looked. Until S13 supplies bridges, unreachable views are not sent; if S13 grows from
   the frontier anyway, the selected set may only serve as its target list and stop test.
+- (v2b) **Floaters near the viewer**: on splats-1 small components stop 20 % of the eye-point rays (§2.13); the
+  surfaces behind them are not targets. S8 should cast hole rays once more with components ≤ 8 cells within a few
+  metres of a viewpoint ignored and cover what that reveals.
+- (v2b) **Upper sky from a level photo**: on the synthetic scenes every F6 view looking 29° or more up is unreachable
+  (§3.1): the rig's 20 % row overlap is below the half-known rule. Until a pitch ladder exists (S13 bridges, or S8 rig
+  rows at half overlap above the horizon) the sky above about 45° stays a hole in the generated world although the
+  plan covers it. F3 stations (several directions per centre) also break "each view its own position" (207 views on
+  canal-ride); S2 must give them small per-direction offsets as the F6 rig has.
 - (v2b) **Draft renders as context**: if a finished draft world's renders may be sent as context, every view is
   "known" and order is free; we assume not (a view that sees little of what is generated invents its own world). One
   E1 request with and without draft context settles it.
