@@ -156,7 +156,7 @@ def test_tier_density_one_gives_ground_spacing(pillar_hall):
     (p0, p1, gap1), (q0, q1, gap05) = out[1.0], out[0.5]
     assert gap1["1"] == gap1["0"] == WROOM["node_gap"] and gap05["1"] == 2 * WROOM["node_gap"]
     assert p1 >= 0.6 * p0, out                                  # about as many up-tier spots as ground spots
-    assert q1 <= 0.6 * q0 and q1 < p1, out
+    assert q1 <= 0.6 * p1, out                                  # S16d H8: food placement moves the ground count
 
 
 def _trunk(t):

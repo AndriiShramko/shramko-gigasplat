@@ -375,12 +375,48 @@ Greedy "most new first" across the tree (S16b F2, S16c G2) is what made the orde
     ring as parent; orders, coverage and curve are recomputed; `wave.prune` holds views / nodes / coverage before
     and after. Contract note: `views` may name a node that is only in `wave.pruned_nodes` (generated views never do).
     Wave tests pin `target_coverage` 1.0 (food placement reaches 0.95 in the west room through the door).
-  - [ ] 2 Tests H8 / H9 / H10 / shrink with negative controls
-  - [ ] 3 Cliff (diagnosis: tier -1 candidates exist, 33, all over the trench, rings 8-10; the wave stopped at
-    "target coverage 0.95" in ring 7 before reaching them)
-  - [ ] 4 b120 real try (`work/tree_s16f_try`, log `work/tree/s16f_b120.log`)
+  - [~] 2 Tests. Done, `tests/test_tree_wave_s16f.py` (4 tests, NEG OK: all 4 fail with tree_wave.py + tree_plan.py of
+    7792d3e): H10 a fully redundant view is pruned; H10 a view carrying a later view's overlap is kept (and goes when
+    that overlap is already below min_overlap); H10 plan: orders 1..n, pruned views "pruned" with no order, curve
+    ends at coverage_total, check_order ok, no node loses its seer; H9 max 2 binds and min 3 holds (prune off).
+    H9 fix: picks are re-checked in the H3 outward order (a pick that no longer passes is dropped; fewer than the
+    min = "few views"). `test_tier_density_one_gives_ground_spacing` now compares the up tier at density 0.5 with the
+    up tier at 1.0 (food placement changes the ground count between the runs). 24 pass + 1 xfail (s16d, s16f,
+    tree_plan_s16), ~8 s.
+    LEFT: H8 maze test (dead-end corridor without food gets no nodes; a corridor to a room keeps its relay) and the
+    H2 shrink test. Scene notes for the next worker: corridor walls ARE food (unseen surface), so a straight corridor
+    never needs a relay (the parent may be up to max_dist back, and the far walls feed the next node). A relay is only
+    needed where the corner candidate's own food is below the need and the food lies past a second bend: e.g. room A
+    -> leg 1 east (seen from room A) -> a short leg 2 north (<= 3 m, wall food < need) -> leg 3 east -> room B;
+    the dead-end corridor straight and short enough that room A sees all of it (`max_incidence` 89 in the test so
+    grazing walls count, `min_new_cells` ~60-80, corridors 3 m wide or the 0.6 open share rejects them). Print a
+    scene checklist first (validity of corridor candidates, food per candidate, orphans) before writing asserts.
+    Shrink test idea: room with `min_overlap` 0.7, `ring_shrink` True vs False; assert shrunk nodes exist
+    (`wave.shrunk`), their anchor overlap >= 0.7, check_order ok, and more nodes or coverage than with False.
+  - [ ] 3 Cliff (diagnosis: tier -1 candidates exist, 33, all over the trench at -1.3 m, rings 8-10; the wave stopped
+    at "target coverage 0.95" in ring 7 before reaching them; tier-0 nodes over the trench see the trench walls at
+    ~62 deg, so even with target 1.0 the down tier may have little food. Try: test pins target 1.0; if no tier -1
+    node, add 1 m lips at the rim (z 0, x 15-16 and 18-19) so the walls under them are hidden from above; then
+    remove the xfail)
+  - [x] 4 b120 real try (stage-6 code before the H9 re-check fix; `work/tree_s16f_try/tree.json`, log
+    `work/tree/s16f_b120.log`, memguard peak 1.02 GB, exit 0): plan 1.42 s; stop "view budget 120: ring 4 cut at
+    azimuth 19 deg (node N37)". Before pruning 120 views, 38 nodes, coverage 0.109 (stage-5 wave 0.0935, greedy
+    0.202); after pruning 47 views, 23 nodes (11 re-parented, none lost its seer), coverage 0.0858. Kept per tier:
+    views {0: 31, 1: 15, -1: 1}, nodes {0: 16, 1: 6, -1: 1}; per ring: views {0: 4, 1: 15, 2: 3, 3: 24, 4: 1},
+    nodes {0: 1, 1: 7, 2: 2, 3: 12, 4: 1}; pruned per ring {0: 4, 1: 13, 2: 31, 3: 23, 4: 2}. Trunk generated 8, kept
+    4 (1 narrow, 3 wide). Relays 0, shrunk 0, food spheres cast 136. check_order ok (a)-(d); Spearman 0.880 < 0.9
+    ((e) reported only). Gain per kept view by ring: 0.0018 / 0.0020 / 0.0013 / 0.0018 / 0.0014.
+    Diagnosis: per kept view the wave is now at greedy's rate (0.0858 / 47 = 0.0018 vs 0.202 / 120 = 0.0017), so the
+    view rule is no longer the loss; the budget is. Before pruning, 73 of the 120 views each added < 80 unique cells
+    (61 %; ring 2 alone 31 of 34). The wave must generate every ring fully, in all directions at once, so 120 views
+    end in ring 4 (a disc of ~16 m geodesic radius, plus 20 m sight) of a 120 x 110 m scene, and neighbouring nodes of
+    one ring see the same ground; the greedy order spent the same budget along the valley with 6 m steps. The tiers
+    are not the cause (up tier 15 of 47 kept views, down 1). Not changed: the order rules (H3, H6) are the
+    maintainer's. To use the budget, the wave would need to refill after pruning (plan again with the pruned budget
+    freed) or a sparser ring (ring_m / node_gap 8 m); both are his call.
 
 ## Cost notes
+- S16d stage-6 planner worker: most turns went to designing the relay rule (what "food beyond, through a corridor" means when corridor walls are themselves food) before any scene existed; a scratch maze printing food per candidate in turn 2 would have shown that a straight corridor never needs a relay and saved ~3 turns. The real b120 try was one command (memguard, 3 s); the H8 maze, shrink and cliff tests did not fit the 30-reply budget.
 - S16d planner worker: most turns went to reading the 1,900-line planner and to synthetic test scenes failing for scene reasons (grid bounds cut the up tier at 4.1 m in a 3 m hall; a plain before a trench stopped the wave). A scene checklist (bounds cover every tier, the gate passes, the wave reaches the feature) printed by one scratch script before writing the asserts would have saved ~3 turns; two mid-stage requirement additions (H7, H8-H10) took ~4.
 - S16 stage 2 worker: most turns went to the synthetic-room stall. The reach fix the lead suggested did not change it (reach was already all 1,258 surface cells). The cause was the 26-neighbour normal on one-voxel floors. One diagnostic script printing uncovered cells by z bin and the normal per hit at the start would have found it in one turn. One turn was lost to a stray `cat > /dev/null` that blocked a background run on stdin.
 - S16 planner worker: most turns went to the E1 gate, whose lead thresholds failed on the real scene: 4 measuring runs (global, per radius, per tile, photo scan). Computing all candidate statistics for both frames in one script at the start would have saved ~3 turns; the 4-minute photo scan should have run at 128 px from the start.

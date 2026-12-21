@@ -402,26 +402,41 @@ class WavePlanner(tp._Planner):
         """H9: up to node_views_max of the passing views, by the most new cells (marginal); the anchor (the passing
         view overlapping the earlier views most) is kept when no pick reaches min_overlap."""
         S = self.S
-        mx = S["node_views_max"]
-        if len(passing) <= mx:
-            return list(passing)
-        left, out, touched = list(passing), [], []
+        mx, need = S["node_views_max"], self.need_cells(nd["tier"])
+        nr = tp.RAYS_W * tp.RAYS_H
+
+        def fresh(e):
+            m = ~self.covered[e["cu"]] & ~self.tmp[e["cu"]]
+            return int(m.sum()), float(e["ccnt"][m].sum()) / nr
+
+        left, out = list(passing), []
         while left and len(out) < mx:
-            gains = [int((~self.covered[e["cu"]] & ~self.tmp[e["cu"]]).sum()) for e in left]
+            gains = [fresh(e)[0] for e in left]
             b = int(np.argmax(gains))
+            if gains[b] < need and out:
+                break
             e = left.pop(b)
             out.append(e)
             self.tmp[e["cu"]] = True
-            touched.append(e["cu"])
-        for c in touched:
-            self.tmp[c] = False
+        for e in out:
+            self.tmp[e["cu"]] = False
         if max(e["overlap_frac"] for e in out) < S["min_overlap"]:
-            anchor = max(passing, key=lambda e: e["overlap_frac"])
-            out[-1] = anchor
+            out[-1] = max(passing, key=lambda e: e["overlap_frac"])
+        # H3 emits a node's views outward-facing first: keep only the picks that still pass in that order
+        o3 = np.r_[nd["out"], 0.0]
+        out.sort(key=lambda e: (-float(-e["R"][:, 2] @ o3), e["i"]))
+        keep = []
+        for e in out:
+            n, f = fresh(e)
+            if n >= need and f >= S["min_new"]:
+                keep.append(e)
+                self.tmp[e["cu"]] = True
+        for e in keep:
+            self.tmp[e["cu"]] = False
         for e in passing:
-            if not any(e is x for x in out):
-                e["reason"] = "node max views"
-        return out
+            if not any(e is x for x in keep):
+                e["reason"] = "node max views" if not any(e is x for x in out) else "nothing new"
+        return keep
 
     def node_views(self, nd):
         """Passing views of a fully marched node (H9 min), or (None, reason)."""
@@ -627,6 +642,9 @@ class WavePlanner(tp._Planner):
                         drop[why] = drop.get(why, 0) + 1
                         continue
                     pick = self.pick_views(nd, passing)
+                    if len(pick) < S["node_views_min"]:
+                        drop["few views"] = drop.get("few views", 0) + 1
+                        continue
                 if len(self.nodes) >= S["max_nodes"]:
                     return added, f"node cap {S['max_nodes']}: ring {k} cut at azimuth {nd['az']:.0f} deg"
                 out = np.r_[nd["out"], 0.0]
