@@ -307,6 +307,9 @@ def studio(
     mem_limit_gb: Optional[float] = typer.Option(None, "--mem-limit-gb",
                                                  help="Blender's hard committed-memory backstop (default 8 GB); the soft "
                                                       "watchdog saves and quits below 2 GB available."),
+    event_simulate: bool = typer.Option(False, "--event-simulate",
+                                        help="Test windows only: Blender with --enable-event-simulate (scripts press "
+                                             "keys; live input is ignored). Refused for a maintainer's work dir."),
 ) -> None:
     """Open Blender with the Gigasplat sidebar tab (key N): scene, world, detail, plan, run, export by clicking."""
     from gigasplat import memguard
@@ -319,7 +322,7 @@ def studio(
             typer.echo(f"installed {res['file']} and enabled it in Blender {res['blender']}; "
                        f"open Blender, press N, tab Gigasplat")
             return
-        cmd, env = launch.studio_command(scene, work, bridge=bridge, blend=blend)
+        cmd, env = launch.studio_command(scene, work, bridge=bridge, blend=blend, event_simulate=event_simulate)
         if print_command:
             typer.echo(" ".join(f'"{c}"' if " " in c else c for c in cmd))
             return
