@@ -95,7 +95,9 @@ def measure(grid, tree):
 def row(rep, mx):
     return {"coverage": rep["coverage"], "pair_share": rep["pair_share"], "tops_share": rep["tops_share"],
             "views_for_0.5": rep["views_for_0.5"], "views_for_0.6": rep["views_for_0.6"],
-            "views_for_R5": rep.get("views_for_R5"), **mx}
+            "views_for_R5": rep.get("views_for_R5"), "coverage_at_detail": rep.get("coverage_at_detail"),
+            "vppd15_share_of_covered": rep.get("vppd15_share_of_covered"),
+            "vppd24_share_of_covered": rep.get("vppd24_share_of_covered"), **mx}
 
 
 def main():
@@ -109,7 +111,15 @@ def main():
     grid, his, _ = s18_run.mexica()
     ours = json.loads(tp_.read_text(encoding="utf-8"))
     rep_o, pv_o, s_o = measure(grid, ours)
-    req = tr.check_requirements(ours, grid, ref=s18_run.HIS_REF, viewer_report=rep_o)
+    # S19 Y6: R6's reference is his 65 on the same measure (need x 1), not the x 2 numbers of HIS_REF
+    if a.no_his:
+        hr = vc.tree_measure(grid, his)[0]
+        k = np.flatnonzero(np.asarray(hr["curve"]) >= tr.VIEWER_R5)
+        hr["views_for_R5"] = int(k[0]) + 1 if len(k) else None
+    else:
+        hr, pv_h, s_h = measure(grid, his)
+    ref = {"views_for_0.5": hr["views_for_0.5"] or 65, "views_for_R5": hr["views_for_R5"] or 65}
+    req = tr.check_requirements(ours, grid, ref=ref, viewer_report=rep_o)
     (out / "req.json").write_text(json.dumps(req, indent=1, default=float), encoding="utf-8")
     st = s18_run.stats(ours, req)
     st.update(scene="mexica", from_tree=str(tp_), total_s=round(time.perf_counter() - t0, 1))
@@ -122,9 +132,9 @@ def main():
            "plan_vs_exact": gap, "curve_of": ours.get("curve_of"),
            "viewer_plan": {k: v for k, v in (ours.get("viewer") or {}).items() if k != "zone"},
            "rows": [{"R": r["R"], "pass": r["pass"], "value": r.get("value")} for r in req["rows"]]}
+    cmp["ref_R6"] = ref
     if not a.no_his:
-        rep_h, pv_h, s_h = measure(grid, his)
-        cmp.update(his=row(rep_h, mixes(his)), his_per_pitch=pv_h, his_measure_s=s_h)
+        cmp.update(his=row(hr, mixes(his)), his_per_pitch=pv_h, his_measure_s=s_h)
     (out / "compare.json").write_text(json.dumps(cmp, indent=1, default=float), encoding="utf-8")
     print(json.dumps({k: cmp.get(k) for k in ("ours", "his", "plan_vs_exact")}, default=float), flush=True)
     print(json.dumps([[r["R"], r["pass"]] for r in req["rows"]]), flush=True)

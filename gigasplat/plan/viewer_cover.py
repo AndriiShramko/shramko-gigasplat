@@ -62,6 +62,8 @@ NEED_FACTOR = 1.0           # S19 Y6: need x 1, the display-limited need of v2b 
 NEED_FACTOR_REF = 2.0       # S19 Y6: reported alongside for reference
 VPPD_MIN, VPPD_REF = 15.0, 24.0   # S19 Y6 amendment (lane Q): covered at detail = vppd >= 15 (blur <= 3 px); 24 reported
 OFFAXIS_EXP = 0.6           # lane Q: measured off-axis pixel density f / cos^0.6 theta (not the pinhole cos^2)
+GSD_FLOOR_M = 0.030         # S19 Y6 amendment (lane Q finding 2): no reward for GSD finer than 30 mm/px (sigma floor
+                            # ~85 mm); vppd uses max(GSD, floor), so a viewer nearer than ~25.8 m never reaches vppd 15
 EVAL_TIERS = 3              # the calibration's measure (his 65: 0.703 at tiers 3, need x 2)
 TMAX_M = 1.0e4
 MAXIT = 6000
@@ -445,7 +447,8 @@ def evaluate(grid, tg, views, targets=None):
         fpx = np.array([v["w"] / 2.0 / math.tan(math.radians(v["hfov"]) / 2.0) for v in views])
         dc = np.maximum(np.linalg.norm(rel, axis=1), 1e-12)
         cos = np.clip(np.einsum("nd,nd->n", rel, ax[ci]) / dc, 1e-6, 1.0)
-        np.maximum.at(best, si, fpx[ci] * (math.pi / 180.0) / cos ** OFFAXIS_EXP * tg.view_dist[si] / dc)
+        gsd = np.maximum(dc * cos ** OFFAXIS_EXP / fpx[ci], GSD_FLOOR_M)      # m per frame px at the target, floored
+        np.maximum.at(best, si, (math.pi / 180.0) * tg.view_dist[si] / gsd)
     sky_ok = sky_texels_covered(grid, tg, views)
 
     def first_k(q):
@@ -484,7 +487,7 @@ def tree_measure(grid, tree, tiers_up=EVAL_TIERS, need_factor=NEED_FACTOR, max_t
     Z, zst = viewer_zone(grid, trunk)
     vps, tier = zone_viewpoints(grid, Z, tiers_up=tiers_up, cam_height=cam_height)
     tg = Targets(grid, vps, tier)
-    tg.need = tg.need * need_factor
+    tg.need = np.maximum(tg.need * need_factor, GSD_FLOOR_M)    # S19: the floor (binds only when need < 30 mm/px)
     sample = None
     if max_targets and len(tg) > max_targets:
         sample = np.sort(np.random.default_rng(seed).choice(len(tg), max_targets, replace=False))

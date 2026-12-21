@@ -52,7 +52,9 @@ S19 (docs/wip/growth-tree-s16.md, "Decisions S19", Y1-Y8; vault research note 07
 - Y5 ``look_back``: after the outward rounds one closing round; per ``LOOK_SECTORS`` azimuth sector around the trunk the
   station farthest by geodesic distance is the far end, and a new station within ``LOOK_REACH_B`` x b of it looks back
   at the trunk when the view passes Y3 and adds weight.
-- Y6 the targets' need is x ``viewer_cover.NEED_FACTOR`` (1, display-limited).
+- Y6 the targets' need is x ``viewer_cover.NEED_FACTOR`` (1, display-limited), never finer than
+  ``viewer_cover.GSD_FLOOR_M`` (30 mm/px; a guard: the need is >= 80 mm/px at x 1); the pair gain stops at R = 2
+  (``PAIR_R``): only a target's second covering view can complete its pair (gain, second look, ``tpair``).
 """
 import copy
 import heapq
@@ -75,6 +77,7 @@ VIS_N = 24                            # station cube texels per face edge (as th
 VIS_TOL_VOX, VIS_TOL_REL = 2.0, 0.08  # ours
 GPX_FLOOR = 2.0 * math.tan(math.radians(20.0)) / vc.ATLAS_W   # a station keeps targets a 40 deg frame could resolve
 PAIR_OBS = 4                          # camera directions kept per target for the pair test
+PAIR_R = 2                            # S19 Y6 amendment (lane Q finding 5): a pair gains only as the target's 2nd view
 PRUNE_PAIR_CAP = 8
 CACHE_MAX = 600
 _LO, _HI = math.cos(math.radians(vc.PAIR_DEG[1])), math.cos(math.radians(vc.PAIR_DEG[0]))
@@ -298,7 +301,7 @@ class ViewerMould(mp.MouldPlanner):
             return 0.0
         o = F["o"][i]
         near = tc[np.linalg.norm(self.tpos[tc] - o, axis=1) < float(np.median(t[h]))]
-        m = near[self.tcov[near] & ~self.tpair[near]]
+        m = near[self.tcov[near] & ~self.tpair[near] & (self.tnobs[near] < PAIR_R)]
         if not len(m):
             return 0.0
         good = _good(self.tobs[m], self.tnobs[m], _unit(o - self.tpos[m]))
@@ -439,7 +442,7 @@ class ViewerMould(mp.MouldPlanner):
         w = tg.weight[sel]
         self.tW = w / max(w.sum(), 1e-12)
         self.tpos, self.tnrm, self.tvd = tg.pos[sel], tg.normal[sel], tg.view_dir[sel]
-        self.tneed = tg.need[sel] * vc.NEED_FACTOR
+        self.tneed = np.maximum(tg.need[sel] * vc.NEED_FACTOR, vc.GSD_FLOOR_M)   # S19: no reward under 30 mm/px
         self.tflat = np.linalg.norm(self.tnrm, axis=1) < 1e-6
         T = len(sel)
         self.vis_tmax = float(min(VIEW_TMAX, self.tneed.max() / GPX_FLOOR + 1.0)) if T else VIEW_TMAX
@@ -556,7 +559,7 @@ class ViewerMould(mp.MouldPlanner):
         vv = np.repeat(np.arange(len(idx)), lens)
         cv = self.tcov[tt]
         out += np.bincount(vv, weights=self.tW[tt] * ~cv, minlength=len(idx))
-        pm = np.flatnonzero(cv & ~self.tpair[tt])
+        pm = np.flatnonzero(cv & ~self.tpair[tt] & (self.tnobs[tt] < PAIR_R))   # S19: the pair gain stops at R = 2
         for a in range(0, len(pm), _CH):
             k = pm[a:a + _CH]
             t2 = tt[k]
@@ -569,7 +572,7 @@ class ViewerMould(mp.MouldPlanner):
         if not len(tc):
             return
         u = _unit(np.asarray(cam, np.float64) - self.tpos[tc])
-        cv = self.tcov[tc]
+        cv = self.tcov[tc] & (self.tnobs[tc] < PAIR_R)     # S19: only the second view (R = 2) can complete the pair
         if cv.any():
             t2 = tc[cv]
             self.tpair[t2[_good(self.tobs[t2], self.tnobs[t2], u[cv])]] = True
