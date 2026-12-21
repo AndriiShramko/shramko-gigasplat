@@ -34,6 +34,9 @@ MAX_POINTS = 900_000  # contract v1: points.npz holds at most 900k points (the S
 DIR_RE = re.compile(r"^(F|R|L|U|D|B)(\d*)$")
 STUDIO_WORK = ROOT / "work" / "studio_tree"  # the one Studio window of this tool (bridge pointer inside)
 MEM_LIMIT_GB, MIN_FREE_GB = 3, 2
+# Material Preview (EEVEE) needs far more memory than Solid: 900k points as triangles crashed the 3 GB window on
+# 21.12.2026 (C++ exception while loading). The tree is the subject; the scene points are context.
+STUDIO_POINTS = 300_000
 SHOTS = (("step1", "t5_blender_step1.png"), ("mid", "t5_blender_mid.png"), ("all", "t5_blender_all.png"))
 
 
@@ -331,7 +334,7 @@ def synth(out, n_points=200_000, w=640, h=360, seed=0) -> pathlib.Path:
 
 
 # --------------------------------------------------------------------------------------------- blend + Studio
-def build_blend(tree_path, frustum_m=None, max_points=MAX_POINTS, check_steps=None, script=None, timeout_s=600.0):
+def build_blend(tree_path, frustum_m=None, max_points=STUDIO_POINTS, check_steps=None, script=None, timeout_s=600.0):
     """Validate, then build ``<tree dir>/tree.blend`` headless in Blender under the memory guard (3 GB, stop below
     2 GB free). ``check_steps``: after saving, reopen the file and count the visible views at each step."""
     from gigasplat.blender.run import run_script
@@ -368,7 +371,7 @@ def studio_show(blend, n, show_dir):
         pid = gr1.studio_open(pathlib.Path(blend), dict(step=mid), show_dir / "t5_blender_open.png")
     finally:
         gr1.STUDIO_WORK, gr1.OUT, gr1.VIEW_EXEC = saved
-    time.sleep(6.0)  # Material Preview compiles its shaders after the first draws
+    time.sleep(4.0)  # the first draws of a fresh window
     for step, (_, name) in zip((1, mid, n), SHOTS):
         r = gr1._bridge(STUDIO_WORK, "exec", "-", stdin=f"from gigasplat.studio import growth_panel\n"
                                                        f"print(growth_panel.set_step({step}))\n")
@@ -389,7 +392,7 @@ def main(argv=None):
     ap.add_argument("--tree", help="validate/blend: path to tree.json")
     ap.add_argument("--open", action="store_true", help="blend: open in the Studio window and take the t5 shots")
     ap.add_argument("--frustum-m", type=float, default=None, help="blend: frustum depth in metres (default: auto)")
-    ap.add_argument("--max-points", type=int, default=MAX_POINTS, help="blend: scene points shown (random subsample)")
+    ap.add_argument("--max-points", type=int, default=STUDIO_POINTS, help="blend: scene points shown (random subsample)")
     a = ap.parse_args(argv)
     if a.cmd == "synth":
         p = synth(a.out, a.points)

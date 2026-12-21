@@ -52,12 +52,16 @@ def main() -> None:
         bridge.start(args.get("work") or Path(addon.config()["repo"]) / "work")
     if bpy.app.background:
         return
+    # A growth tree.blend keeps its own light Solid view: Material Preview (EEVEE) pushed its window past the 3 GB
+    # memory guard (21.12.2026).
+    keep_shading = bool(bpy.data.filepath) and "gs_step" in bpy.context.scene.keys()
     for win in bpy.context.window_manager.windows:
         for area in win.screen.areas:
             if area.type == "VIEW_3D":
                 space = area.spaces[0]
                 space.show_region_ui = True
-                space.shading.type = "MATERIAL"
+                if not keep_shading:
+                    space.shading.type = "MATERIAL"
                 space.clip_end = 100000.0
     bridge.open_sidebar_tab_soon()
 

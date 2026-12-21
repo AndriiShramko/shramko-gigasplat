@@ -5,7 +5,7 @@ The file carries everything the panel needs: the slider is the scene custom prop
 on the views' visibility are simple expressions), ``gs_views`` lists the generated views by order, ``gs_view`` the
 overview. The Studio add-on registers this panel on every start (``addon.register``), so it is there whenever
 the file opens in a Studio window, and a load handler opens the sidebar on this tab, frames the tree and shows the
-pictures in Material Preview. Without the add-on the slider still works from Scene › Custom Properties.
+pictures in the Solid view (colour type TEXTURE, flat light). Without the add-on the slider still works from Scene › Custom Properties.
 """
 from __future__ import annotations
 
@@ -97,7 +97,7 @@ def set_step(step: int) -> dict:
 
 
 def setup_window(step: int | None = None) -> dict:
-    """Sidebar open on the tab, Material Preview (emission pictures and colours), the saved overview."""
+    """Sidebar open on the tab, Solid view with textures and flat light, the saved overview."""
     from mathutils import Euler
 
     scene = bpy.context.scene
@@ -111,7 +111,9 @@ def setup_window(step: int | None = None) -> dict:
                 continue
             space = area.spaces.active
             space.show_region_ui = True
-            space.shading.type = "MATERIAL"
+            space.shading.type = "SOLID"
+            space.shading.color_type = "TEXTURE"
+            space.shading.light = "FLAT"
             space.clip_start, space.clip_end = 0.05, 5000.0
             space.overlay.show_floor = False
             space.overlay.show_axis_x = space.overlay.show_axis_y = False

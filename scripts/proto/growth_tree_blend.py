@@ -2,7 +2,8 @@
 guard): ``tree.blend`` from tree.json contract v1 plus points.npz, with the order slider «Шаг генерации».
 
 - «Сцена»: the scene points as camera-facing triangles with a POINT colour ``col`` (as round_result_blend.py shows
-  his walk), emission from that colour so Solid/VERTEX and Material Preview both show the real colours.
+  his walk) and the same colours in a packed atlas image on a UV map, so the Solid view with colour type TEXTURE
+  shows points and pictures at once (Material Preview did not fit the 3 GB memory guard).
 - «Дерево генерации» › one collection per generated view (``#007 N1-R``): camera (c2w, FOV), frustum in the view's
   colour, the picture on a plane at the frustum base, a big number on a disc lying flat (readable from above), a
   white thick frustum shown only while the view is the newest; child «Ветви и узлы»: branch lines parent → child in
@@ -53,6 +54,7 @@ def image_mat(name, img):
     em = next(n for n in nt.nodes if n.type == "EMISSION")
     tex = nt.nodes.new("ShaderNodeTexImage")
     tex.image = img
+    tex.interpolation = "Closest"
     nt.links.new(tex.outputs["Color"], em.inputs["Color"])
     nt.nodes.active = tex
     return mat
@@ -142,6 +144,24 @@ def drive_hide(obj, scene, expr):
         drv.expression = expr
 
 
+def colour_atlas(me, C):
+    """The points' colours as one packed image, one pixel per point, and a UV map putting each triangle on its pixel:
+    Solid view with colour type TEXTURE then shows the points and the pictures together (Material Preview would need
+    EEVEE, which does not fit the 3 GB guard)."""
+    n = len(C)
+    side = int(math.ceil(math.sqrt(n)))
+    img = bpy.data.images.new("Сцена цвета", side, side, alpha=False)
+    px = np.ones((side * side, 4), np.float32)
+    px[:n, :3] = np.asarray(C, np.float32) / 255.0
+    img.pixels.foreach_set(px.ravel())
+    img.pack()
+    i = np.arange(n)
+    uv = np.stack([(i % side + 0.5) / side, (i // side + 0.5) / side], 1).astype(np.float32)
+    layer = me.uv_layers.new(name="UVMap")
+    layer.data.foreach_set("uv", np.repeat(uv, 3, axis=0).ravel())
+    return img
+
+
 def point_radius(P):
     """Triangle size from the point spacing: occupied cells of a 256^3 grid ~ surface area, spacing = sqrt(area/n)."""
     lo, hi = np.percentile(P, 1, axis=0), np.percentile(P, 99, axis=0)
@@ -218,7 +238,7 @@ def run(args: dict) -> dict:
     offs = np.cos(ang)[:, None] * right[None] + np.sin(ang)[:, None] * up[None]
     pm = tri_mesh("Сцена точки", (P[:, None, :] + r * offs[None]).astype(np.float32), C)
     del P
-    pm.materials.append(bl.emission_material("Сцена точки", attr="col"))
+    pm.materials.append(image_mat("Сцена точки", colour_atlas(pm, C)))
     bl.add_object("Сцена точки", pm, sc)
 
     # the tree
@@ -307,7 +327,10 @@ def run(args: dict) -> dict:
 
 
 def set_view(space, view):
-    space.shading.type = "MATERIAL"
+    """Solid, colour type TEXTURE (pictures and the points' atlas; everything else its material colour), flat light."""
+    space.shading.type = "SOLID"
+    space.shading.color_type = "TEXTURE"
+    space.shading.light = "FLAT"
     space.show_region_ui = True
     space.clip_start, space.clip_end = 0.05, 5000.0
     space.overlay.show_floor = False

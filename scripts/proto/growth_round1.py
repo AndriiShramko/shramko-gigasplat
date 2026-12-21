@@ -1280,8 +1280,9 @@ def studio_open(blend, view, shot):
     for w in (STUDIO_WORK, OUT / "studio"):
         close_window(w)
     memguard.require_free("Studio window")
-    r = subprocess.run([sys.executable, "-m", "gigasplat", "studio", "--blend", str(blend), "--work", str(STUDIO_WORK),
-                        "--mem-limit-gb", "3"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+    # no tight hard limit for a window (it crashed Blender in the graphics driver): backstop + watchdog in launch.py
+    r = subprocess.run([sys.executable, "-m", "gigasplat", "studio", "--blend", str(blend), "--work", str(STUDIO_WORK)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
                        cwd=str(ROOT), timeout=120)
     m = re.search(r"pid (\d+)", r.stdout)
     if not m:
