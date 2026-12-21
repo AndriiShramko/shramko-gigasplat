@@ -324,3 +324,8 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
 - C2b (21.12.2026): most turns went to proving a camera pixel on the real tree (its cameras sit under the corrected ground, so eye/above views cannot see them; a third view from behind the trunk was needed). Cheaper: a 4-variant Blender probe first (it found the grey cause in one run), and checking node heights against the ground before choosing proof views.
 - C3 (21.12.2026): most turns went to reading the builder, panel and planner code before step 1 (four files, ~2000 lines) and to the window memory budget (window + grid + plan only fit with 300k splats). Cheaper: a docs/agent-map.md with the builder/panel entry points and the frame rules, and a memory line in the brief ("window X GB + grid Y GB vs available") before planning a live window run.
 - C4 (21.12.2026): most turns went to the two lead additions arriving mid-stage (H7, then H8-H10: each a new round of fields, builder, tests) and to four window runs (a format-brace bug, build before closing the old window, then two rounds of fixes seen only in shots: cut labels, the camera's own disc in the look-through view). Cheaper: send all contract additions in the brief, and give the proof script a dry run of its bridge snippets plus a 'look through one camera' check before the first full window run.
+
+## Lead notes after C4 (2026-12-21)
+
+- [ ] On the window label and card, "вниз 1 · назад" (where the view looks) reads like the height tier ("ярус ↑2"). Make the view words say «смотрит вниз / вверх / назад» and keep the arrows only for the tier.
+- [ ] Once growth-planner H8–H10 land: merge it, check that the fields are no longer greyed, and rebuild the maintainer copy on the real plan.
