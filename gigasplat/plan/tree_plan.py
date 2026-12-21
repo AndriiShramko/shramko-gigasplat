@@ -876,7 +876,7 @@ def settings_defaults() -> dict:
             # S16d: the wave (H2-H4); "greedy" = the S16b/S16c order, kept for comparison and its tests
             # S16e K2 (stage 7 sweep on the real grid, 4 / 6 / 8 / 10 m): 10 m needs the fewest kept views for every
             # coverage level all values reach (0.1 / 0.2 / 0.25) and leads at 120 views; none reaches 0.5
-            "growth": "wave", "ring_m": 10.0, "node_gap": 10.0, "cand_step": 0.0, "tiers_up": 1, "tiers_down": 1,
+            "growth": "mould", "ring_m": 10.0, "node_gap": 10.0, "cand_step": 0.0, "tiers_up": 1, "tiers_down": 1,
             "tier_dz_up": 2.5, "tier_dz_down": 3.0, "tier_density_up": 0.5, "tier_density_down": 0.5,
             # S16d H7: the trunk generates the photo view plus trunk_narrow - 1 narrow views beside it, the rest of
             # its sphere at trunk_fill_fov
@@ -895,8 +895,15 @@ def min_gain_cells(S, n_reach):
     return float(v) if v else float(max(MIN_GAIN_FLOOR, round(MIN_GAIN_SHARE * n_reach)))
 
 
+# S17: the mould planner's defaults where they differ from S16's (applied when growth is "mould" and the caller did
+# not set the key): three up layers at cam x 2^k, full layer density, at most 3 views per station (R7)
+MOULD_DEFAULTS = {"tiers_up": 3, "tier_density_up": 1.0, "tier_density_down": 1.0, "node_views_max": 3}
+
+
 def normalize_settings(settings=None) -> dict:
     S = settings_defaults()
+    if str((settings or {}).get("growth") or S["growth"]).lower() == "mould":
+        S.update(MOULD_DEFAULTS)
     S.update({k: v for k, v in (settings or {}).items() if k in S and v is not None})
     S["fov_schedule"] = parse_fov_schedule(S["fov_schedule"] if isinstance(S["fov_schedule"], str)
                                            else schedule_text(S["fov_schedule"]))
@@ -918,8 +925,8 @@ def normalize_settings(settings=None) -> dict:
                                             else str(S["step_m"]).split(",")))
     S["height_range"] = [float(x) for x in S["height_range"]]
     S["growth"] = str(S["growth"]).lower()
-    if S["growth"] not in ("wave", "greedy"):
-        raise ValueError("growth must be 'wave' or 'greedy'")
+    if S["growth"] not in ("mould", "wave", "greedy"):
+        raise ValueError("growth must be 'mould', 'wave' or 'greedy'")
     if not (1 <= S["trunk_narrow"] <= 4 and 1.0 <= S["trunk_fill_fov"] <= 170.0):
         raise ValueError("trunk_narrow must be 1..4 and trunk_fill_fov 1..170 deg")
     if not (0 <= S["tiers_up"] <= 3 and 0 <= S["tiers_down"] <= 3):
@@ -1837,12 +1844,15 @@ def _level_stats(P):
     return out
 
 
-def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
+def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
     """E7: the growth tree on ``grid`` (corrected frame). ``photo_pose``: {"c2w": 4x4 rub in the corrected frame,
     "hfov": deg} (or "position" / "heading" / "pitch"); None = origin, heading +X, 60 deg. Returns tree.json v3.
     Raises UpAxisError (and plans nothing) when ``check_up`` fails on the grid or on the planned nodes. ``state``: a
     dict that receives the coverage arrays ("covered", "known": bool over the grid's coverage cells)."""
     t0 = time.perf_counter()
+    settings = dict(settings or {})
+    method = str(method or settings.get("growth") or "mould").lower()   # S17: the mould planner is the default
+    settings["growth"] = method
     S = normalize_settings(settings)
     if grid.walk is None or (grid.lat is None and S["jump_m"] > 0):
         finish_grid(grid, log=lambda s: None)
@@ -1850,10 +1860,14 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
     if not gate["ok"]:
         raise UpAxisError("up-axis check failed, nothing planned: " + "; ".join(gate["problems"]))
     t_gate = time.perf_counter() - t0
-    wave = S["growth"] == "wave"
-    if wave:
-        from gigasplat.plan.tree_wave import WavePlanner
-    P = (WavePlanner if wave else _Planner)(grid, S).run(photo_pose or {"position": [0.0, 0.0, 0.0], "heading": 0.0,
+    wave = S["growth"] in ("wave", "mould")       # both number views outward and pass check_order
+    if S["growth"] == "wave":
+        from gigasplat.plan.tree_wave import WavePlanner as Cls
+    elif S["growth"] == "mould":
+        from gigasplat.plan.mould_plan import MouldPlanner as Cls
+    else:
+        Cls = _Planner
+    P = Cls(grid, S).run(photo_pose or {"position": [0.0, 0.0, 0.0], "heading": 0.0,
                                                                         "pitch": 0.0, "hfov": 60.0})
     t_plan = time.perf_counter() - t0 - t_gate
     node_gate = check_up(grid, nodes=[n["pos"] for n in P.nodes], base=gate, tiers=[n.get("tier", 0) for n in P.nodes])

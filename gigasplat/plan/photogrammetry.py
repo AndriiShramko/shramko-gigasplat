@@ -67,6 +67,17 @@ def local_depth(grid, P, max_dist, maxit=tp.MARCH_MAXIT, chunk=2000):
     return out
 
 
+def station_depth(grid, P, hag, cam_height, max_dist):
+    """D of a station: ``local_depth`` below 2 x cam_height over the ground; above it the height over the ground
+    (Pix4D's flight height), capped at max_dist."""
+    hag = np.asarray(hag, np.float64)
+    D = np.minimum(np.maximum(hag, 0.5), max_dist)
+    low = ~(hag >= 2 * cam_height - 1e-6)
+    if low.any():
+        D[low] = local_depth(grid, np.atleast_2d(np.asarray(P, np.float64))[low], max_dist)
+    return D
+
+
 def view_dirs(R, fov):
     return tp._base_rays(float(fov)) @ np.asarray(R, np.float64).T
 

@@ -31,6 +31,8 @@ class OrderError(RuntimeError):
 def band_of(S):
     """(lo, hi) of the camera band over the walkable ground, metres."""
     cam = float(S.get("cam_height", 1.6))
+    if str(S.get("growth", "wave")).lower() == "mould":     # S17: up layers at cam x 2^k (mould_plan.mould_band_top)
+        return 0.0, cam * 2.0 ** int(S.get("tiers_up", 3)) + GEO_MARGIN_M
     return 0.0, cam + int(S.get("tiers_up", 1)) * float(S.get("tier_dz_up", 2.5)) + GEO_MARGIN_M
 
 

@@ -7,7 +7,7 @@ Definitions that the table leaves open (ours, stated here and in the rows' ``how
 - lattice-visible cells (R5, R6): reachable cells (``Grid.reach``) seen within ``max_dist`` at incidence below
   ``max_incidence`` from a valid 2 m probe of ``Grid.lat`` (the S16h diag's denominator);
 - covered: hit by a generated view's ray within ``max_dist`` at incidence <= ``max_incidence``;
-- b(D) (R3, R7): ``photogrammetry.baseline`` at the station's FOV with D = ``local_depth`` at the station;
+- b(D) (R3, R7): ``photogrammetry.baseline`` at the station's FOV with D = ``station_depth`` (as the planner);
 - known (R4): the share of a view's rays that hit something whose cell an earlier view (by order) hit; rays with no
   surface within ``max_dist`` are left out; a view with < 5 % hits is sky and passes; the photo view (order 1) is the
   source;
@@ -135,7 +135,8 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None) ->
 
     # ---------------------------------------------------------------- b(D) per station
     fov_st = np.array([float(nodes[k].get("fov_h_deg") or 90.0) for k in stations])
-    Dst = pg.local_depth(grid, SP, md)
+    hag_st = SP[:, 2] - grid.walk_at(SP)
+    Dst = pg.station_depth(grid, SP, hag_st, S["cam_height"], md)
     b = pg.baseline(Dst, fov_st)
     dd = np.linalg.norm(SP[:, None] - SP[None], axis=2)
     np.fill_diagonal(dd, np.inf)
