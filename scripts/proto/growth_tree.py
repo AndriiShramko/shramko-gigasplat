@@ -5,12 +5,11 @@ A view is "generated" by rendering the real World Labs scene ``splats-1.ply`` fr
 
     python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- python -X utf8 scripts/proto/growth_tree.py <cmd>
 
-STATUS (S14a step 1, 21.12.2026): NOT PROVEN. The photo camera is NOT at the PLY origin with any rotation we tried
-(see docs/wip/growth-tree.md Status); ``plan``, ``render``, ``show``, ``check`` are not written yet.
+STATUS (S14a, 21.12.2026): no folder photo matches any of the three PLYs from the origin (growth_tree_ident.py), so
+node 0 is the lead's fallback (origin, densest horizontal direction, 60 deg); see docs/wip/growth-tree.md Status.
 
-Commands so far: ``pose`` (first draft: identity camera + hfov scan with the oracle, writes t0; its premise failed) and
-``probe`` (EWA picture renders from a fixed eye vs all folder photos; ``--raw``, ``--near``, ``--yaws``, ``--cube``).
-Planned: ``plan`` (tree + known shares, renders every generated view), ``render``, ``show`` (t1..t4), ``check``.
+Commands: ``pose``, ``plan``, ``render``, ``show``, ``check`` (in growth_tree_planner.py), plus the first-draft probes
+``pose-origin-scan`` (identity camera + hfov scan with the oracle) and ``probe`` (EWA renders vs all folder photos).
 
 Frames (assumed, to be confirmed with the pose). The PLY is said to be y-down (OpenCV axes; docs/wip/known-issues.md).
 We plan in the Y-up world W = diag(1, -1, -1) · PLY (Atlas axes, 180 deg about X). tree.json is to store each camera
@@ -393,9 +392,10 @@ def cmd_pose(args):
 
 
 def main(argv=None):
+    import growth_tree_planner as gp  # lazy: the planner imports this module
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("pose")
+    sub.add_parser("pose-origin-scan")
     p = sub.add_parser("probe")
     p.add_argument("--eye", type=float, nargs=3, default=[0.0, 0.0, 0.0])
     p.add_argument("--yaws", type=float, nargs="+", default=[0.0, 180.0])
@@ -404,8 +404,10 @@ def main(argv=None):
     p.add_argument("--near", type=float, default=0.0)
     p.add_argument("--raw", action="store_true")
     p.add_argument("--quat", default="wxyz")
+    cmds = {"pose-origin-scan": cmd_pose, "probe": cmd_probe}
+    cmds.update(gp.add_commands(sub))
     a = ap.parse_args(argv)
-    {"pose": cmd_pose, "probe": cmd_probe}[a.cmd](a)
+    sys.exit(cmds[a.cmd](a) or 0)
 
 
 if __name__ == "__main__":
