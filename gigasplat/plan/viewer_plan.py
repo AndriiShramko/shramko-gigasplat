@@ -122,10 +122,11 @@ def _good(obs, nobs, u):
     return ((cs >= _LO) & (cs <= _HI) & have).any(1)
 
 
-def prune_viewer(tcs, cams, tpos, W, min_w, fixed=None, hits=None, nhit=None, min_overlap=mp.GATE):
+def prune_viewer(tcs, cams, tpos, W, min_w, fixed=None, hits=None, nhit=None, min_overlap=mp.GATE, gate_fn=None):
     """V4 on views in order (index 0 first). ``tcs[v]`` the target ids view v covers, ``cams[v]`` its centre, ``W`` the
     target weights (shares of the total), ``min_w`` the floor. ``hits[v]`` = (cells, ray counts) and ``nhit[v]`` feed
-    the gate rule (None: no gate rule). Returns (kept mask, info)."""
+    the gate rule (None: no gate rule). S19b: ``gate_fn(kept) -> bool`` (when given) replaces that rule: a drop is
+    allowed only when the kept set still passes it. Returns (kept mask, info)."""
     n = len(tcs)
     kept = np.ones(n, bool)
     if not n:
@@ -225,7 +226,14 @@ def prune_viewer(tcs, cams, tpos, W, min_w, fixed=None, hits=None, nhit=None, mi
         if not len(cand):
             break
         v = int(cand[np.lexsort((-cand, con[cand]))[0]])   # the smallest cost; ties: the latest view
-        if gate:
+        if gate_fn is not None:                       # S19b: the exact gate decides (R4's per-generation known)
+            kept[v] = False
+            ok = bool(gate_fn(kept))
+            kept[v] = True
+            if not ok:
+                blocked[v] = True
+                continue
+        elif gate:
             gl = gate_loss(v)
             aff = np.flatnonzero(gl > 0)
             if len(aff) and ((ovl[aff] / nh[aff] >= min_overlap - 1e-12)
@@ -807,8 +815,12 @@ class ViewerMould(mp.MouldPlanner):
             gn = self.gains(A, np.arange(len(cand)))
             for j in np.argsort(-self.score(gn, np.minimum(kf, 1.0)), kind="stable"):
                 s = cand[j]
-                if gn[j] < need or kf[j] < KNOWN_LO:
+                if gn[j] < need or kf[j] < KNOWN_LO:     # S19b: why candidates fail, for the Y7 verdict
+                    k = "below_floor" if gn[j] < need else "known_below"
+                    self.look_info[k] = self.look_info.get(k, 0) + 1
                     continue
+                if kf[j] > KNOWN_HI:
+                    self.look_info["known_above"] = self.look_info.get("known_above", 0) + 1
                 if self.real_st[s] and not self.yaw_ok(self.nodes_of[s], yp[j][0], fv[j]):
                     continue
                 e = self.try_emit(C, s, O[j], Rs[j], yp[j][0], yp[j][1], fv[j], int(C["band"][s]), 1, g_r,
@@ -817,6 +829,7 @@ class ViewerMould(mp.MouldPlanner):
                     e.update(anchor=False, round_pick=len(chosen) + 1)
                     chosen.append(e)
                     break
+                self.look_info["refused_exact"] = self.look_info.get("refused_exact", 0) + 1
         self.number_band(chosen)
         if chosen:
             self.gen_cnt = g_r
@@ -859,10 +872,18 @@ class ViewerMould(mp.MouldPlanner):
         if not S["prune"] or not gen:
             return np.ones(len(gen), bool)
         t0 = time.perf_counter()
+        # S19b: the in-order cell model of the old gate counted views of the same generation as known, so pruning kept
+        # views that Y4's per-generation known (R4) then dropped in a cascade (splats-1: 449 -> 10 views, coverage
+        # 0.92 -> 0.20). The gate is now the exact per-generation known of the kept set.
+        base = self.exact_gate_known(gen, np.ones(len(gen), bool))
+
+        def gate_fn(k):                                # no kept view newly falls under KNOWN_LO
+            kn = self.exact_gate_known(gen, k)
+            return all(gen[j]["photo"] or kn[j] >= KNOWN_LO - 1e-12 or base[j] < KNOWN_LO - 1e-12 for j in kn)
+
         kept, info = prune_viewer([e["tc"] for e in gen], [e["o"] for e in gen], self.tpos, self.tW,
                                   S["prune_min_weight"], fixed=[j for j, e in enumerate(gen) if e["photo"]],
-                                  hits=[(e["hu4"], e["hcnt4"]) for e in gen], nhit=[e["nhit4"] for e in gen],
-                                  min_overlap=KNOWN_LO)
+                                  min_overlap=KNOWN_LO, gate_fn=gate_fn)
         kept = self.exact_gate(gen, kept)
         self.prune_info.update(info, views_pruned=int((~kept).sum()), exact_gate_dropped=self.exact_gate_dropped,
                                seconds=round(time.perf_counter() - t0, 1))
