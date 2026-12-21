@@ -161,6 +161,31 @@ Stage 2: default 93 nodes, 376 generated views (about 15,000 credits at about 40
     exit 0, peak committed 2.80 GB of the 3 GB limit (the PLY render, not the planner). The rendered pictures were
     not looked at one by one.
   - Plan time before (stage-2 code, real grid, default, cProfile): 21.63 s, 4.38 M rays, `march` 14.1 s, `clearance` 2.0 s (log `work/tree/s16c_prof_before.log`).
+- Stage 4 (planner worker): uncapped coverage stops at 0.38. Steps: diagnose, fix by the evidence, keep limits, real runs.
+  - [x] 1 Diagnosis. `scripts/proto/s16_reach_diag.py` (log `work/tree_s16/diag/diag20.log`, `diag/reasons.json`, picture
+    `work/tree_s16/show/s16_reasons.png`, looked at). Same plan as stage 3 (130 nodes, 337 views, 0.3812; 80,389 of
+    129,912 reachable cells uncovered). Positions = probe lattice of `build_reach` (2,821 at 1.6 m over the walk map;
+    1,861 valid by E2, 929 fail clearance, 31 enclosed) + the 130 nodes + 189 candidate children. Shares of the
+    uncovered cells (of all reachable in brackets), first failing reason:
+
+    | reason | share |
+    |---|---|
+    | a no valid position sees it within 20 m | 0.015 (0.009) |
+    | b seen only at incidence >= 75 deg | 0.001 (0.001) |
+    | c only a rejected view sees it | 0.140 (0.087): min_new 8,401 cells, min_new_cells 1,804, sky 51, min_overlap 0, "passes now" 1,025 |
+    | d1 a valid probe <= 10 m from a node with a free path sees it | 0.079 (0.049) |
+    | d2 <= 10 m from a node, every path blocked, not joined by the lattice | 0.161 (0.100) |
+    | d3 > 10 m from every node, joined to the tree by free 2 m lattice moves | 0.473 (0.292) |
+    | d4 island: no free lattice path to the tree | 0.111 (0.069) |
+    | e1 seen only past the 64-step march cap | 0.005 (0.003) |
+    | e2 a node sees it, no view ray does | 0.015 (0.009) |
+
+    Verdict: (d) growth topology dominates (0.82 of the uncovered); the metric's (a)/(b) are 0.016. The picture: the
+    tree covers the central valley; the whole west / north-west terrain is d3 (pink), the north-east (raised, cells
+    z 5-10 m) is d2 / d4. Growth stalls because children go only straight along generated ring views (frontier
+    nodes' ring views toward new ground are "nothing new" within 20 m: no child that way) and long steps fail
+    clearance (step 6 / 8 / 10 m: clearance 80 / 105 / 107 of the trials, gap 49-51, path blocked 9-30, overlap
+    4-40); 44 spawns failed "sphere below need" (130 cells), 27 "no usable step".
 
 ## Cost notes
 - S16 stage 2 worker: most turns went to the synthetic-room stall. The reach fix the lead suggested did not change it (reach was already all 1,258 surface cells). The cause was the 26-neighbour normal on one-voxel floors. One diagnostic script printing uncovered cells by z bin and the normal per hit at the start would have found it in one turn. One turn was lost to a stray `cat > /dev/null` that blocked a background run on stdin.
