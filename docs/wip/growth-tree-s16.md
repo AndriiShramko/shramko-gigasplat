@@ -241,7 +241,7 @@ They accumulate; every plan is checked against all of them by code and reported 
 |---|---|---|
 | R1 | never in walls, under ground or inside objects (msg 7) | `inside_occupied` 0, clearance ≥ `clearance`, above walkable |
 | R2 | grows from the photo like mould, through every gap, never back (msg 3, 8+) | `check_order` (a)–(d), Spearman ≥ 0.95 |
-| R3 | close numbers only behind a wall (21.12) | visible station pairs closer than b differ by ≤ 1 band |
+| R3 | close numbers only behind a wall (21.12) | mutually visible stations closer than r differ by ≤ 1 generation (S17c E4) |
 | R4 | every new view tied to what is already generated (msg 3) | each view ≥ 0.25 known at its turn, median ≥ 0.5 (Atlas docs: ~50 % shared, ~10 % floor; S17b D2) |
 | R5 | the whole scene covered (msg 7) | coverage of lattice-visible cells, uncapped ≥ 0.8 |
 | R6 | as few views as possible (msg 7, 20.12) | views for 0.5 / 0.8; compare with his web world, 65 frames (web-import work/web) |
@@ -301,6 +301,27 @@ Our hard 50 % was stricter than the source. Decisions:
   - The clamp keeps a neighbour pair's triangulation angle inside Smith 2018's useful 11–45° band. The 0.6 is ours.
   - With φ = 120° the unclamped b is about 1.4 D, which puts neighbours too far apart to share content.
 - **D5** Port H10 pruning to the mould planner.
+
+### Decisions S17c (lead, 2026-12-21, after S17b)
+
+S17b no longer starves: 1,457 views grow over 23 bands to coverage 0.72. The pruned plan has 326 views and still fails R5, R7, R8 and R9. The agent's three proposals are accepted, and the lead adds three more.
+
+- **E1 = (a) Pair gain until R ≥ 2.** A cell keeps paying for good parallax partners (11.25–45°, Smith 2018) until its R reaches 2; until now only the first partner paid.
+- **E2 = (b) Pruning keeps pairs.** A view is pruned only if dropping it leaves no cell below coverage and no cell below R 2 that had them. Its exclusive contribution counts covered cells plus R ≥ 2 cells.
+- **E3 = (c) One 3D Poisson sample across all layers.** It uses 3D distance with radius r(D), so an upper station never stands straight above a ground station closer than r. Vertical stacks at one XY spot (107/108, 105/106, 323/324 in s17b_top.png) must disappear.
+- **E4 Generations.**
+  - The maintainer reads the order numbers as "generations", and his rule is: close in space ⇒ close in generation, unless they cannot see each other.
+  - A 1D order of a 2D front always puts the next ring next to the previous one at the same azimuth. The number gap there equals the ring's size, so per-view numbers cannot satisfy his rule. This is geometry, not a bug.
+  - Therefore the unit shown is the **generation** = (band, round), numbered 1, 2, 3… outward. Each generation is a set of views generated together, and its views depend only on earlier generations.
+  - Inside a generation, views that see each other (shared cells ≥ 10 %, the Atlas lower bound) go into one Atlas request of at most 12 targets (Atlas: 6–12 targets per request), split by azimuth.
+  - Each view carries `gen`, `request` and `order`. The label is "gen·k", for example 5·3.
+  - R3 is redefined: mutually visible stations closer than r differ by at most 1 generation. R2's Spearman correlation is computed on generation against geodesic distance.
+  - Contract fields: view `gen` and `request`, node `gen` (the first generation of its views), tree `generations` [{gen, band, round, requests: [[view ids]]}].
+- **E5 Budget cut.** The cut takes whole generations. The last, partial generation is filled with its best-scoring views that pass the gate, until `max_views` is reached exactly.
+- **E6 Higher layers for open ground.**
+  - `tiers_up` may go to 5 (heights keep doubling: 1.6, 3.2, 6.4, 12.8, 25.6, 51.2 m above walkable ground). Clearance and the ceiling rule (no station above the scene's top content + r) still apply.
+  - The default comes from the L3 rule: sweep `tiers_up` {2, 3, 4, 5} × pruning {80, 40} and take the fewest views that reach coverage 0.5 with R8 and R9 passing. Fall back to the fewest views for 0.5 and record why.
+  - The maintainer's web world (65 single-view stations, heights 6–44 m) is the reference that few high views beat many low ones.
 
 ## Status
 - [x] Lead evidence and decisions
