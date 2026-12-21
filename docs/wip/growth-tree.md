@@ -105,6 +105,44 @@ Script `scripts/proto/growth_tree.py` with the commands `plan`, `render`, `show`
 - Tests for the planner's pure parts (step rule, skip rule, BFS order, colour) go in `tests/test_growth_tree.py`. Run the suite parts you touch.
 - Commit and push `growth-planner` after each step. Do not merge to main.
 
+## Lead decisions after the S14a block (21.12.2026)
+
+- **Hypothesis to test first.** The input camera of a World Labs world sits at the origin, as the scene suggests. The ring of geometry at 5–30 m has an empty middle, and the origin panorama `work/tree/probe/pano.png` shows a level horizon all round. So the failure is the wrong photo, not the wrong place.
+- **The colours point to another photo.** The origin panorama is blue-white and icy, with ribs and skulls. That looks like the ice-skeleton photo (aurora, frozen ground, big skull under a rib arch), not 0d136f (bone skulls, moon).
+- **Step 1 again: identify the photo of each world.**
+  1. For each of the three PLYs in the folder (`splats-1.ply`, `splats-1 (1).ply`, `mexica-splats-1 (2).ply`), make an EWA panorama from the origin (`alpha_render`, 8 × 90° or equirect, both forward signs, up = −Y as World Labs documents OpenCV +y down, +z forward).
+  2. Compare them with all six photos by eye (Read the PNGs) and by NCC on downscaled edge maps.
+  3. Then refine yaw, pitch and FOV around the best direction. Accept the pose only when render #1 and its photo clearly show the same composition.
+- **If `splats-1.ply` is not the world of 0d136f**, keep `splats-1.ply`: the maintainer named the scene, and the photo only marks node 0. Node 0 becomes the photo `splats-1.ply` was really made from. Put that in Status and in `t0` as one line.
+- **If no photo matches any PLY at the origin**, node 0 is the origin camera looking at the densest horizontal direction, with photo-like FOV. Say so in Status. Do not run a 6-DOF search.
+- **Renderer.** Pictures and depth come from `alpha_render`:
+  - one pass, with a radius cap and culling of splats nearer than 0.3 m;
+  - under 3 GB; if 640×360 does not fit, render 480×270;
+  - known share uses its median depth.
+
+## tree.json contract v1 (shared by the planner lane and the Blender lane)
+
+All paths are relative to the folder of `tree.json` (`work/tree/`). Coordinates are in the Blender frame, in metres.
+
+- `points.npz`: `P` float32 (n, 3), `C` uint8 (n, 3) sRGB, n ≤ 900,000 (subsample of the scene for display).
+- `tree.json`: `{"version": 1, "ply": str, "photo": str, "points": "points.npz", "n_generated": N, "nodes": [...], "views": [...]}`.
+- Node: `{"id": "N0", "parent": null | "N…", "depth": 0, "via_view": null | "N0-R", "position": [x, y, z], "forward": [x, y, z]}`.
+- View fields:
+  - `"id"`: for example `"N0-R"`;
+  - `"node"`: for example `"N0"`;
+  - `"dir"`: `"F" | "R" | "L" | "U" | "D" | "B" | "R2" | "L2" | …`;
+  - `"order"`: 1..N, or null when skipped;
+  - `"skipped"`: bool;
+  - `"known"`: 0..1;
+  - `"empty"`: 0..1;
+  - `"fov_h_deg"`: float;
+  - `"w"`, `"h"`: int;
+  - `"c2w"`: 4×4, Blender camera convention (looks along local −Z, +Y up);
+  - `"image"`: `"views/001_N0-F.png"`, or null when skipped;
+  - `"color"`: [r, g, b] 0..1, turbo over 1..N.
+- View #1 is the photo pose; its `image` is the render, and the photo path is in `photo`.
+- The Blender lane builds from this file only, and the planner lane writes exactly this.
+
 ## Status
 
 - [ ] S14a 1 pose of the photo camera proven (t0) — **BLOCKED 21.12.2026: the photo camera is not at the PLY origin.**
@@ -135,7 +173,8 @@ Script `scripts/proto/growth_tree.py` with the commands `plan`, `render`, `show`
 - [ ] S14a 2 planner + renders + tree.json
 - [ ] S14a 3 pictures t1–t4
 - [ ] S14a 4 check PASS + negative control FAIL, tests, pushed
-- [ ] S14b 1 maze project cleaned and saved
+- [x] S14b 1 maze project cleaned and saved (lead): work/growth/maze_project.blend, walk only (19 objects), rounds 1-3 removed; open in Studio pid 18012
+- [ ] S14b 2-4 moved to lane growth-tree-blend (docs/wip/growth-tree-blend.md), merged back for the real tree
 - [ ] S14b 2 tree.blend built
 - [ ] S14b 3 slider with drivers, proven at 1 / mid / N
 - [ ] S14b 4 open in Studio, shots t5, pushed
