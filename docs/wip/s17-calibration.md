@@ -151,6 +151,35 @@ Command: `s17_calib.py c2 --grid work/s17_calib/grid/grid_4062001b4651.npz --c1 
 3. `s17_calib.py table` writes work/s17_calib/table.md (his 65 d20 / d80, ours b65 / uncapped, b120, s17). Paste it here, marked as scale-free only for the splats-1 columns, and write the implied-threshold paragraph.
 4. G4: `s17_calib.py g4 --grid work/s17_calib/grid/grid_4062001b4651.npz --c1 work/s17_calib/c1_mexica.json` (written, not run). It will raise UpAxisError, because grid.meta up_check has ok False (G1). Before `tp.plan`, cmd_g4 must set `grid.meta["up_check"] = dict(up_check, ok=True, problems=[], overridden=<old problems>)` and write that into tree.json. The trunk (frame 0) is 35 m over the walk map, and trunk_search_m is 20, so the trunk may move or fail; record either.
 
+## Lead decision after G1–G3 (2026-12-21): the metric is wrong, not his world
+The maintainer's own good world scores near 0 on our R5, R8 and R9: coverage 0.01–0.06, R9 0.016–0.06. Two choices of ours cause it:
+- a fixed reach of 20 m (S16: "far ground = empty");
+- a walk map on the lowest large surface (the valley floor). He shot from the bridge: all level views, 10–61 m above the valley.
+
+So R5, R8 and R9 measured something nobody looks at. The published, sourced viewer-centric measure already exists: view-planning-v2b, `docs/design/view-planning-v2.md` §2.12 and code `gigasplat/plan/cover.py`, `gsd.py` and `visibility.py` in C:\dev\gigasplat-wt\view-planning-v2b, read-only, commit b59bd65. It uses:
+- test viewpoints where a viewer can be;
+- cube maps of 6 × 24 × 24 rays;
+- covered = in a view's frustum, incidence ≤ 75° or within 30° of the viewer's ray, GSD ≤ 4 × the display-limited need for the viewer's distance, and the ray reaches.
+
+It has no fixed reach. Far content counts when the viewer only sees it from far.
+
+- [ ] M1. Viewer zone from the trunk, not the lowest surface.
+  - Walkable cells are flood-filled from the trunk's own ground column: neighbour steps ≤ 0.5 m in height, ≤ 1-cell gaps (ours).
+  - Viewpoints stand at 1.6 m over that zone, every 5 m (v2b), plus the tier layers if `tiers_up` > 0.
+  - On mexica the trunk is his frame 0, so the zone must be the bridge he walked. Show the zone in the top picture.
+- [ ] M2. Port v2b's coverage (§2.12 steps 1–3, surface targets; report sky separately) into `gigasplat/plan/viewer_cover.py` on the planner grid. Copy the functions, with attribution to the v2b module in the docstring.
+  - Pair share: a covered target with two covering views at a triangulation angle of 11.25–45° (Smith 2018).
+  - Tops: up-facing targets (normal·up > 0.7) covered by a view with pitch ≤ −20°.
+  - One test with a negative control: a camera facing away covers 0.
+- [ ] M3. Calibrate on his 65 views on the mexica grid, with the M1 zone from his frame 0:
+  - viewer coverage, pair share, tops share;
+  - coverage along his order: how many of his views reach 0.5 and 0.8.
+
+  His set is the reference. If his coverage comes out under 0.6, find the reason (the zone? the GSD need? the depth gap of 0.25?) before anything else, and record it.
+- [ ] M4. The same measure on our splats-1 plans (growth-planner work/tree_s17_b120 and work/tree_s17, read-only; zone from their trunk): one table of his 65 against ours.
+- [ ] M5. Implied thresholds. With the M3 numbers, propose R5, R8 and R9 (his value minus a margin, ours), in one paragraph.
+- [ ] M6. Pictures in work/s17_calib/show/: the zone plus his cameras (top view), and covered or uncovered targets (top view). One sentence each in Status.
+
 ## Cost notes
 - C1 (calibration worker): the most turns went into Python environment splits. The venv has OpenEXR and zstandard but no scipy or matplotlib; the system Python is the reverse. That cost three ICP reruns (~4 min each), and 2 GB of free RAM made memguard wait. Cheaper: check the source image, the PLY date and the sha against the brief's claim first. That takes one turn and would have settled "same scene?" before any fitting. A shared env with OpenEXR, zstandard and scipy would also help.
 - G1–G3 (calibration worker 2): the most turns went into three surprises, each found only by a failed run: the 3.5 G-voxel grid, the up gate failing on his scene, and the walk map on the valley floor (geo_field). Two slips that wrote placeholder text into Status cost two more edits. Cheaper: print the scene extent, check_up and the walk_at of his cameras in one probe before any build. A 20-line probe would have shown all three in one turn.
