@@ -100,6 +100,29 @@ Stage 2: default 93 nodes, 376 generated views (about 15,000 credits at about 40
 - **F5 Keep** the gate, ground rules, contract v3 and the existing tests. New tests, each with a negative control: F1 (synthetic room: the longest valid step is taken; a step that would lose overlap is rejected); F2 (the curve never decreases; `max_views` is respected).
 - Real runs: default and `120:*` with `max_views=0` (work/tree_s16/, work/tree_s16_120/) and with `max_views=120` (work/tree_s16_b120/, work/tree_s16_120_b120/); pictures top, side, coverage for both b120 plans and the curve chart, each checked by eye; render the default b120 plan detached with a log.
 
+## Decisions S16c (lead, stage 5): growth through seen free space, greedy per view
+
+Stage 4 diagnosis:
+- 82 % of the uncovered cells are a growth-topology limit, while the valid lattice sees 98.3 % of the reachable cells. So the metric is right and the stepping is wrong.
+- Cameras are virtual: they need free space and known content, not a walkable path. The maintainer's rules are "not inside walls, under the ground or inside objects", plus mould-like growth into what is already generated.
+
+Decisions:
+- **G1 Where a new node may stand.** Any valid lattice point (E2: clearance, `cam_height` over its walkable ground) that lies in seen free space. Seen free space means a generated view sees the point: the ray from that view's node to the point is free, it lies within that view's frustum, and the distance is ≤ `max_dist`.
+  - This is "stepping into a generated view", and it can cross between lattice components when they are in sight of each other.
+  - Its parent is the existing node whose generated view saw it. When several did, take the nearest; the tree is drawn from these links.
+  - The 10 m straight steps and the jumps are replaced by this rule. Keep `jump_m` only if a test still needs it; otherwise remove it.
+- **G2 Greedy per view, lazy.**
+  - Candidates are the admissible (lattice point, view) pairs. The views are `sphere_layout(fov(level))`, where level = parent level + 1. Candidates for existing nodes stay in the pool.
+  - Each step takes the single view with the most new reachable cells, subject to `min_overlap` with the known surface (registration), `min_new_cells` and the sky rule. Admissibility grows as views are added.
+  - Use a lazy-greedy priority queue: gains only shrink.
+  - A node exists once one of its views is taken. Credits are per view, so the plan minimises views, not nodes.
+- **G3 Visibility source.** Use the grid format 3 probe lattice, which stores what each probe sees out to 40 m. Report coverage at a `max_dist` of 20 m and of 40 m.
+- **G4 Targets.**
+  - Uncapped coverage ≥ 0.9 of the cells the valid lattice can see.
+  - Plan time ≤ 5 s on the real grid.
+  - Memory added by the plan ≤ 0.8 GB.
+  - Report the views and credits (40 per view) needed for 0.5, 0.8 and 0.9, for default and for `120:*`.
+
 ## Status
 - [x] Lead evidence and decisions
 - [x] P1 E1 up axis, with picture. Code: `gigasplat/plan/tree_plan.py` (`detect_up`, `frame_fix_from_up`, `check_up`, `UpAxisError`); CLI `scripts/proto/growth_tree_s16.py up` -> `work/tree/up.json`, `work/tree/show/s16_up.png`.
