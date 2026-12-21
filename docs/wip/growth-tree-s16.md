@@ -91,6 +91,15 @@ Report counts per level, coverage, stop reason, plan time and grid time.
 - Never touch Blender windows or the worktree `growth-tree-360-blend`.
 - Commit and push after every step; Status in this file.
 
+## Decisions S16b (lead, stage 3): as few cameras as possible
+Stage 2: default 93 nodes, 376 generated views (about 15,000 credits at about 40 per view), coverage 0.26; `120:*` 441 views, coverage 0.34; long single chains with 3 m steps, about 4 views per node; plan 21 s (the live panel needs <= 5 s).
+- **F1 Long steps.** A child goes as far as possible along a generated horizontal view of its parent. Candidate steps 2, 4, 6, 8, 10 m (`step_m`). Take the longest valid step whose new sphere still overlaps >= `min_overlap` with the views already generated: registration limits the step, not a fixed 3 m. Free path and ground rules as in E2.
+- **F2 Budget and the cost curve.** Greedy, best-first by new reachable surface per generated view, across all frontier candidates of the whole tree (never per node in BFS order). Record the coverage after every generated view. Settings `max_views` (a budget; 0 = until no gain) and `target_coverage`. tree.json v3 gains `"curve": [[views, coverage], ...]`. Picture `s16_curve.png`: coverage against generated views, default and `120:*` on one chart, credits (40 per view) on a second axis.
+- **F3 Sky and tiny views.** A view must add >= `min_new_cells` (absolute, e.g. 40) besides `min_new` (fraction). Views that only add far ground (> `max_dist`) count as nothing.
+- **F4 Speed.** Profile `plan`, bring it to <= 5 s on the real grid for the default settings (vectorised ray marching per node, cached per-view hit sets, lazy-greedy priority queue: gains only shrink). Report the time before and after.
+- **F5 Keep** the gate, ground rules, contract v3 and the existing tests. New tests, each with a negative control: F1 (synthetic room: the longest valid step is taken; a step that would lose overlap is rejected); F2 (the curve never decreases; `max_views` is respected).
+- Real runs: default and `120:*` with `max_views=0` (work/tree_s16/, work/tree_s16_120/) and with `max_views=120` (work/tree_s16_b120/, work/tree_s16_120_b120/); pictures top, side, coverage for both b120 plans and the curve chart, each checked by eye; render the default b120 plan detached with a log.
+
 ## Status
 - [x] Lead evidence and decisions
 - [x] P1 E1 up axis, with picture. Code: `gigasplat/plan/tree_plan.py` (`detect_up`, `frame_fix_from_up`, `check_up`, `UpAxisError`); CLI `scripts/proto/growth_tree_s16.py up` -> `work/tree/up.json`, `work/tree/show/s16_up.png`.
@@ -121,6 +130,13 @@ Report counts per level, coverage, stop reason, plan time and grid time.
   1. Coverage is low (0.26 / 0.34) and the default plan stops at 93 nodes. On flat terrain a camera 1.6 m up covers ground only within about 6 m (75 deg incidence), so a 3 m step adds about 2 x 6 x 3 m = 36 m2 = 100 cells. That is below the 130-cell floor (0.1 % of 129,912). The reachable surface spans the whole 120 x 110 m terrain, which needs several hundred nodes at this rule. Options: (a) add longer steps (5, 8 m) along ring views whose path is free; (b) lower the floor to 0.05 %; (c) raise `max_nodes` / `max_views` for the real scene. Choose one and measure it.
   2. Plan time is 21–22 s at 1,000–1,200 views plus candidate scoring, against the 5 s target for about 300 views (speed test: 1.35 s on 1.7 M voxels). Profile `score` and `validate` (`clearance` uses a 23^3 window per point).
   3. Cosmetics: the level legend in `s16_top.png` overflows past about 43 levels, and the 8 level colours repeat.
+- Stage 3 (S16b, planner worker):
+  - [x] S16b decisions written into this brief
+  - [ ] F1-F4 planner: long steps, global lazy-greedy by view, curve, min_new_cells, speed
+  - [ ] F5 tests (F1, F2) with negative controls
+  - [ ] Real runs (4), pictures, curve chart
+  - [ ] Render of the default b120 plan (detached, log)
+  - Plan time before (stage-2 code, real grid, default, cProfile): 21.63 s, 4.38 M rays, `march` 14.1 s, `clearance` 2.0 s (log `work/tree/s16c_prof_before.log`).
 
 ## Cost notes
 - S16 stage 2 worker: most turns went to the synthetic-room stall. The reach fix the lead suggested did not change it (reach was already all 1,258 surface cells). The cause was the 26-neighbour normal on one-voxel floors. One diagnostic script printing uncovered cells by z bin and the normal per hit at the start would have found it in one turn. One turn was lost to a stray `cat > /dev/null` that blocked a background run on stdin.
