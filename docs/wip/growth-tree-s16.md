@@ -343,6 +343,38 @@ A calibration lane (branch s17-calib, docs/wip/s17-calibration.md) is measuring 
 - Pruning stays lossless for now. R6 (few views) will be judged on the viewer-centric metric from lane s17-calib (M1–M6). Under the old 20 m reach measure, every view owns some cell, so nothing can be pruned. The next planner stage (S18) moves the gain and pruning onto the viewer measure.
 - The old R5, R8 and R9 numbers are kept for reference only.
 
+### Decisions S18 (lead, 2026-12-21): plan on the viewer measure, beat the maintainer's 65 on his own scene
+
+Calibration (merged from s17-calib, docs/wip/s17-calibration.md, M1–M6) used his 65 views of the mexica world:
+- 62 of them are 144° wide at 1280 px, level, one per station, along the bridge;
+- under the v2b viewer measure with the need ×2, they cover 0.703 and reach 0.5 at view 46;
+- our b120 covers 0.153, and our 2,620-view uncapped plan covers 0.701.
+
+His views are about 40× more efficient. Causes:
+- our objective (cells within 20 m) paid for short low views;
+- our FOV schedule tops out at 120°;
+- our measure used 480 px.
+
+- **V1 Objective.** The planner's gain and pruning use `viewer_cover.py` targets, not reach cells:
+  - viewpoints in the trunk zone (M1), plus the tier layers when `tiers_up` > 0;
+  - need ×2, measured at the Atlas output width of 1280 px.
+  
+  The gain is the covered target weight, plus pair gain until a target has a good pair (11.25–45°). The 20 m reach cells are no longer used for planning. They stay in `check_requirements` as an "old R5" row for reference.
+- **V2 FOV.**
+  - Candidate FOVs per view are {90, 120, 144}. The trunk keeps the photo FOV and at most `trunk_narrow` narrow views.
+  - Default schedule: photo first, then 144 (the maintainer's reference), unless the V5 sweep shows 120 is better.
+- **V3 Requirements, new thresholds.**
+  - R5: viewer coverage ≥ 0.60 at need ×2.
+  - R9: share of viewer targets with a good pair ≥ 0.35.
+  - R8 is report-only, measured as the share of up-facing viewer targets covered by a camera above them (the camera-to-target ray descends ≥ 20°), not by camera pitch.
+  - R6: on mexica, ours from his frame 0 must reach 0.5 in ≤ 46 views and R5 within ≤ 65 views. On splats-1, report views to 0.5 and 0.6.
+- **V4 Pruning** keeps a view only if removing it costs ≥ `prune_min_weight` (default: 0.2 % of the total target weight, ours) of covered or paired target weight. It is sequential, with recompute (F3).
+- **V5 Runs and sweep.**
+  - mexica, both from his frame 0: `max_views` 65 and uncapped.
+  - splats-1: `max_views` 120 and uncapped.
+  - FOV schedule sweep {144, 120} × `tiers_up` {0, 2}, on mexica b65 and splats-1 b120.
+  - R-tables, plus the table of his 65 vs ours.
+
 ## Status
 - [x] Lead evidence and decisions
 - [x] P1 E1 up axis, with picture. Code: `gigasplat/plan/tree_plan.py` (`detect_up`, `frame_fix_from_up`, `check_up`, `UpAxisError`); CLI `scripts/proto/growth_tree_s16.py up` -> `work/tree/up.json`, `work/tree/show/s16_up.png`.
