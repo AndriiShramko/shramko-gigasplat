@@ -62,6 +62,45 @@ def test_plan_writes_contract_v1(planned):
     assert pts["P"].dtype == np.float32 and pts["C"].dtype == np.uint8 and len(pts["P"]) == 500
 
 
+@pytest.mark.parametrize("fov", [60.0, 90.0, 120.0])
+def test_layout_covers_sphere_and_every_row_is_needed(fov):
+    views = gp.sphere_views(fov)
+    assert gp.layout_coverage([(y, p) for _, y, p in views], fov) == 1.0
+    pitches = sorted({round(p, 6) for _, _, p in views})
+    assert len(pitches) >= 3                        # ring + at least one row (or cap) up and down
+    for q in pitches:                               # removing any one row leaves a hole
+        rest = [(y, p) for _, y, p in views if round(p, 6) != q]
+        assert gp.layout_coverage(rest, fov) < 1.0, f"row at pitch {q} is not needed"
+
+
+def test_layout_counts_and_ring():
+    assert [gp.ring_count(f) for f in (120, 90, 60)] == [6, 8, 12]
+    v = gp.sphere_views(120.0)
+    ring = [(d, y) for d, y, p in v if p == 0.0]
+    assert [d for d, _ in ring] == ["F", "R", "L", "R2", "L2", "B"] and ring[0][1] == 0.0 and ring[-1][1] == 180.0
+    # 16:9 at 120 deg: the ring reaches elevation 44.3 deg, a view straight up starts at 45.7 deg, so 6 + U + D
+    # leaves a band; the layout closes each pole with 2 views instead (6 + 2 + 2)
+    six_u_d = [(y, 0.0) for _, y in ring] + [(0.0, 90.0), (0.0, -90.0)]
+    assert gp.layout_coverage(six_u_d, 120.0) < 1.0
+    assert len(v) == 10 and [d for d, _, _ in v[6:]] == ["U1F", "U1B", "D1F", "D1B"]
+    assert len(gp.sphere_layout(90.0)) == 22 and len(gp.sphere_layout(60.0)) == 52
+
+
+@pytest.mark.parametrize("fov", [60.0, 63.4, 90.0, 120.0])
+def test_layout_order_every_view_touches_an_earlier_one(fov):
+    pts = gp.fib_sphere()
+    views = gp.sphere_views(fov)
+    seen = gp.in_view(pts, views[0][1], views[0][2], fov)
+    names = [d for d, _, _ in views]
+    up = [i for i, d in enumerate(names) if d.startswith("U")]
+    down = [i for i, d in enumerate(names) if d.startswith("D")]
+    assert names[0] == "F" and names[1:3] == ["R", "L"] and names.index("B") < min(up) and max(up) < min(down)
+    for d, y, p in views[1:]:
+        m = gp.in_view(pts, y, p, fov)
+        assert (m & seen).any(), f"{d} touches no earlier view"
+        seen |= m
+
+
 @pytest.mark.parametrize("how", [None, "swap", "back", "fov"])
 def test_check_pass_and_negative_controls(planned, how, capsys):
     rc = gp.cmd_check(SimpleNamespace(perturb=how))

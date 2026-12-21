@@ -104,7 +104,7 @@ Files: `scripts/proto/growth_tree_show.py`, `scripts/proto/growth_tree_blend.py`
 
 ## Status
 - [x] Diagnosis and lead decisions (this file)
-- [ ] A1 `sphere_layout` committed
+- [x] A1 `sphere_layout` committed: `sphere_layout(fov_h, overlap, row_overlap)` -> [(yaw, pitch)] (+ yaw = left), `sphere_views` adds the names (F R L R2 L2 ... B, U1F U1R ... U, D1F ... D). Counts: 120° -> 10, 90° -> 22, 60° -> 52, 63.4° -> 46. **Deviation from D1:** 6 + U + D at 120° covers only 99.45 % of the sphere (16:9: the ring reaches 44.3° up, a view straight up starts at 45.7°, no roll closes it), so each pole takes a 2-view row at pitch ±70.8° (U1F U1B / D1F D1B), 6 + 2 + 2. Tests `-k layout` 8 passed, NEG OK on 740aece.
 - [ ] A2 D1–D6, contract v2, tests
 - [ ] A3 real tree (default) and plan `120:*`, numbers
 - [ ] B1 v2 reader, grey skipped views
