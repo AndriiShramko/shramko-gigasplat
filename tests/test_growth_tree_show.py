@@ -184,7 +184,7 @@ def test_slider_shows_step_views_in_blender(tree_120):
     nodes = {n["id"]: n for n in tree["nodes"]}
     shortest = min(float(np.linalg.norm(np.subtract(n["position"], nodes[n["parent"]]["position"])))
                    for n in tree["nodes"] if n["parent"])
-    assert r["frustum_m"] == pytest.approx(min(0.25 * shortest, 0.6), abs=1e-3)
+    assert r["frustum_m"] == pytest.approx(min(max(0.08 * shortest, 0.02), 0.2), abs=1e-3)
 
 
 def test_plan_fields_round_trip():

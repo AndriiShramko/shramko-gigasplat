@@ -149,11 +149,11 @@ CAM_SIZE = "gs_cam_size"
 
 
 def ensure_cam_size(scene):
-    """«Размер камер»: scene property (saved in the file), 0.05..2 x the default size; kept across rebuilds."""
+    """«Размер камер»: scene property (saved in the file), 0.1..6 x the default size; kept across rebuilds."""
     if CAM_SIZE not in scene:
         scene[CAM_SIZE] = 1.0
     scene.id_properties_ui(CAM_SIZE).update(
-        min=0.05, max=2.0, soft_min=0.05, soft_max=2.0, step=5, precision=2,
+        min=0.1, max=6.0, soft_min=0.1, soft_max=6.0, step=10, precision=2,
         description="Размер камер: глубина рамок, картинки и номера × от размера по умолчанию; вершины на месте")
 
 
@@ -229,12 +229,12 @@ def tree_view(tree, frustum_m=None):
     gen = sorted((v for v in tree["views"] if not v["skipped"]), key=lambda v: v["order"])
     pos = {k: np.asarray(nd["position"], float) for k, nd in nodes.items()}
     edges = [float(np.linalg.norm(pos[k] - pos[nd["parent"]])) for k, nd in nodes.items() if nd["parent"]]
-    # B2a (maintainer, 21.12.2026): full-sphere boxes of pictures hid the tree. Default frustum depth = 0.25 x the
-    # shortest branch, at most 0.6 m; the slider «Размер камер» scales it 0.05..2 x without a rebuild.
+    # B2a (maintainer, 21.12.2026): full-sphere boxes of pictures hid the tree. Default frustum depth = 0.08 x the
+    # shortest branch, at most 0.2 m (0.25 x read as overlapping balls, 0.3 of that read well); the slider «Размер камер» scales it 0.05..2 x without a rebuild.
     if frustum_m:
         d = float(frustum_m)
     else:
-        d = float(np.clip(0.25 * min(edges), 0.05, 0.6)) if edges else 0.6
+        d = float(np.clip(0.08 * min(edges), 0.02, 0.2)) if edges else 0.2
     corners = []
     for v in gen:
         M = np.asarray(v["c2w"], float)
