@@ -885,7 +885,25 @@ S17b no longer starves: 1,457 views grow over 23 bands to coverage 0.72. The pru
       inside a 4+ view generation is hit exactly). NEG OK against ae86639 (mould_plan.py, tree_wave.py swapped): e1,
       e2, e5 fail; e3 failed only once it checks the candidates (39 pairs 1.6 m apart, tiers 0 / 1: the hall's
       generated stations had no stack). 16 pass (26.3 s); `test_tree_wave_s16f.py` passes.
-  - [ ] 2 E4 generations, requests, contract fields; R2 / R3 on generations; tests
+  - [x] 2 E4 generations (`MouldPlanner.make_generations`, `group_requests`), after pruning and the budget cut, on the
+    kept views. Choices the decision leaves open:
+    - generation = (band, round) numbered over the kept views; the trunk phase (band 0, round 0, the photo and the
+      D3 views) is generation 1. Note: D3 gates trunk-phase views one by one, so generation 1 alone has views that
+      depend on each other (no new rule made; the lead decides whether the trunk phase splits).
+    - "see each other" = share >= 10 % of the smaller view's hit cells; components of that graph, split in the
+      azimuth order into near-equal runs of <= 12 (`np.array_split`); `request` is 1.. within its generation, `gen_k`
+      1.. within its generation (label gen.k); node `gen` = its first; tree `generations` = [{gen, band, round,
+      views, requests: [[view ids]]}]; `wave.generation_stats` has counts and request sizes.
+    - R2 = check_order (a)-(d) ok and Spearman(view gen, view geo_dist) >= 0.95 (the order Spearman is still shown);
+      R3 = mutually visible stations closer than r = b(D) differ by <= 1 generation (node `gen`; ring for old trees),
+      with examples.
+    - Tests: `test_e4_requests_hold_at_most_12_views_that_see_each_other` (synthetic 25-view chain -> 9 / 8 / 8, five
+      lone views alone; on the hall plan every request <= 12, one generation and band / round each, all kept views
+      once, gen grows with order) and `test_e4_r3_on_generations_fails_on_a_hand_built_bad_plan` (two stations 0.3 m
+      apart in one band, gens 3 apart -> R3 FAIL with that pair; 1 apart -> not listed). NEG OK against ae86639: all
+      4 source files swapped -> both fail (KeyError 'gen'); only `tree_requirements.py` swapped -> the R3 test fails
+      because the old ring-based R3 passes the bad plan (3 close pairs, band gap 0). 18 pass with
+      `test_tree_wave_s16f.py` 22 (24.3 s).
   - [ ] 3 real runs work/tree_s17 and work/tree_s17_b120 with R-tables and measures
   - [ ] 4 E6 sweep, default, re-runs
   - [ ] 5 pictures s17c_top / side / vps

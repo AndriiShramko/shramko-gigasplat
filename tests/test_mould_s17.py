@@ -293,3 +293,49 @@ def test_e5_the_budget_is_hit_exactly(hall, mould):
     t = tp.plan(hall, dict(MS, max_views=mv), PHOTO)
     assert t["order_check"]["ok"], t["order_check"]["problems"]
     assert t["n_generated"] == mv, (t["n_generated"], mv, t["wave"]["budget_cut"])
+
+
+def test_e4_requests_hold_at_most_12_views_that_see_each_other(mould):
+    chain = [np.arange(10 * i, 10 * i + 30) for i in range(25)]      # 25 views, neighbours share 2/3: one component
+    lone = [np.arange(1000 + 50 * i, 1000 + 50 * i + 20) for i in range(5)]
+    hus = chain[:10] + lone[:2] + chain[10:] + lone[2:]
+    reqs = mp.group_requests(hus)
+    assert sorted(i for r in reqs for i in r) == list(range(30))
+    assert sorted(len(r) for r in reqs) == [1, 1, 1, 1, 1, 8, 8, 9]   # 25 split into 3 runs in order, the 5 alone
+    assert reqs[0] == list(range(9)) and reqs[1] == [9, 12, 13, 14, 15, 16, 17, 18]
+    gens = mould["generations"]
+    gen = [v for v in mould["views"] if v["order"]]
+    assert [g["gen"] for g in gens] == list(range(1, len(gens) + 1)) and len(gens) >= 3
+    ids = {v["id"]: v for v in gen}
+    seen = []
+    for g in gens:
+        assert sum(len(r) for r in g["requests"]) == g["views"]
+        for q, r in enumerate(g["requests"], 1):
+            assert 1 <= len(r) <= mp.REQ_MAX
+            assert all(ids[i]["gen"] == g["gen"] and ids[i]["request"] == q for i in r)
+            assert all((ids[i]["ring"], ids[i]["round"] or 0) == (g["band"], g["round"]) for i in r)
+            seen += r
+    assert sorted(seen) == sorted(ids)
+    orders = [v["gen"] for v in sorted(gen, key=lambda v: v["order"])]
+    assert orders == sorted(orders)                                  # generations grow with the order
+    byn = {n["id"]: n for n in mould["nodes"]}
+    assert all(byn[v["node"]]["gen"] <= v["gen"] for v in gen)
+
+
+def test_e4_r3_on_generations_fails_on_a_hand_built_bad_plan(hall, mould):
+    import copy
+    t = copy.deepcopy(mould)
+    st = [n for n in t["nodes"] if n["generated"] and n["ring"] and n["ring"] > 0 and n["clearance"] >= 0.6]
+    a, b = st[0], st[1]
+    b["position"] = (np.array(a["position"]) + [0.3, 0.0, 0.0]).tolist()   # 0.3 m apart, the same band
+    b["ring"] = a["ring"]
+    for g_b, bad in ((a["gen"] + 3, True), (a["gen"] + 1, False)):
+        b["gen"] = g_b
+        for v in t["views"]:
+            if v["node"] == b["id"] and v.get("gen") is not None:
+                v["gen"] = g_b
+        r3 = next(r for r in tr.check_requirements(t, hall)["rows"] if r["R"] == "R3")
+        pair = any({x[0], x[1]} == {a["id"], b["id"]} for x in r3["value"].get("examples", []))
+        assert pair == bad, (g_b, r3)
+        if bad:
+            assert r3["pass"] is False

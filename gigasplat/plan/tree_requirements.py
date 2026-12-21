@@ -127,13 +127,17 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None) ->
                      f"{S['clearance_m']:g} m"))
 
     # ---------------------------------------------------------------- R2 order
-    from gigasplat.plan.tree_order import check_order, los_free
+    from gigasplat.plan.tree_order import check_order, los_free, spearman
     rep = check_order(tree, grid, field=field, settings=S)
-    rho = rep["e"]["spearman"]
+    vgen = np.array([float(v["gen"]) if v.get("gen") is not None else float(v.get("ring") or 0) for v in gen])
+    vgeo = np.array([float(v["geo_dist"]) if v.get("geo_dist") is not None else np.nan for v in gen])
+    fin = np.isfinite(vgeo)
+    rho = round(spearman(vgen[fin], vgeo[fin]), 4) if fin.any() else 0.0
     rows.append(_row("R2", rep["ok"] and rho >= SPEARMAN_R2,
                      {"a_split": rep["a"]["nodes_split"], "b_late": rep["b"]["views_after_a_higher_ring_started"],
                       "c_ring_gap": rep["c"]["ring_gap_gt_1"], "d_not_farther": rep["d"]["children_not_farther"],
-                      "spearman": rho}, f"check_order (a)-(d) ok and Spearman >= {SPEARMAN_R2}"))
+                      "spearman_gen": rho, "spearman_order": rep["e"]["spearman"]},
+                     f"check_order (a)-(d) ok and Spearman(generation, geodesic distance) >= {SPEARMAN_R2} (S17c E4)"))
 
     # ---------------------------------------------------------------- b(D) per station
     fov_st = np.array([float(nodes[k].get("fov_h_deg") or 90.0) for k in stations])
@@ -153,10 +157,21 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None) ->
         return I[vis], J[vis]
 
     # ---------------------------------------------------------------- R3 close numbers only behind a wall
+    vg = {}
+    for v in gen:
+        if v.get("gen") is not None:
+            vg[v["node"]] = min(vg.get(v["node"], v["gen"]), v["gen"])
+    sgen = np.array([int(nodes[k]["gen"]) if nodes[k].get("gen") is not None
+                     else vg.get(nodes[k]["id"], ring[j]) for j, k in enumerate(stations)])
     I, J = visible_pairs(dd < bij)
-    bad3 = int((np.abs(ring[I] - ring[J]) > 1).sum()) if len(I) else 0
-    rows.append(_row("R3", bad3 == 0, {"visible_pairs_closer_than_b": int(len(I)), "band_gap_gt_1": bad3},
-                     "visible station pairs closer than b(D) differ by <= 1 band (ring)"))
+    far3 = np.abs(sgen[I] - sgen[J]) > 1 if len(I) else np.zeros(0, bool)
+    rows.append(_row("R3", not far3.any(),
+                     {"visible_pairs_closer_than_r": int(len(I)), "gen_gap_gt_1": int(far3.sum()),
+                      "band_gap_gt_1": int((np.abs(ring[I] - ring[J]) > 1).sum()) if len(I) else 0,
+                      "examples": [[nodes[stations[i]]["id"], nodes[stations[j]]["id"], int(sgen[i]), int(sgen[j]),
+                                    round(float(dd[i, j]), 2)] for i, j in zip(I[far3][:8], J[far3][:8])]},
+                     "mutually visible stations closer than r = b(D) differ by <= 1 generation (S17c E4; ring when a "
+                     "tree has no generations)"))
 
     # ---------------------------------------------------------------- R4 Atlas: half known at its turn
     seen = np.zeros(len(grid.surf), bool)
@@ -288,6 +303,11 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None) ->
          "pitch_mix": pitch_mix([pitch_of(c) for c in C2W]), "coverage_lattice_visible": round(cov_lv, 4),
          "views_for_0.5": vfor[0.5], "views_for_0.8": vfor[0.8],
          "D_median_m": round(float(np.median(Dst)), 2) if len(Dst) else None}
+    gens = tree.get("generations") or []
+    rs = [len(r) for g in gens for r in g["requests"]]
+    M.update(generations=len(gens), requests=len(rs),
+             request_size={"min": min(rs), "median": float(np.median(rs)), "max": max(rs),
+                           "singletons": sum(1 for x in rs if x == 1)} if rs else None)
     failed = [r["R"] for r in rows if r["pass"] is False]
     return {"rows": rows, "ok": not failed, "failed": failed, "measures": M, "check_s": round(time.perf_counter() - t0, 2)}
 

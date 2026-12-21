@@ -1893,6 +1893,8 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
                       "yaw_deg": round(float(v["yaw"]), 4), "pitch_deg": round(float(v["pitch"]), 4),
                       "covers": round(v["covers"], 4), "new_cells": int(v["new_cells"]), "res": v.get("res"),
                       "grown_order": v.get("grown"), "round": v.get("round"),
+                      **({"gen": v.get("gen"), "request": v.get("request"), "gen_k": v.get("gen_k")}
+                         if method == "mould" else {}),
                       "ring": by_id[v["node"]].get("ring"), "tier": by_id[v["node"]].get("tier", 0),
                       "geo_dist": None if by_id[v["node"]].get("geo") is None else round(by_id[v["node"]]["geo"], 3)})
     nodes = []
@@ -1909,6 +1911,7 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
                       "step_trials": nd.get("step_trials", {}), "jump": bool(nd.get("jump", False)),
                       "tier": nd.get("tier", 0), "ring": nd.get("ring"),
                       "geo_dist": None if nd.get("geo") is None else round(nd["geo"], 3),
+                      **({"gen": nd.get("gen")} if method == "mould" else {}),
                       **({"path": np.round(np.array(nd["path"]), 3).tolist()} if nd.get("path") else {})})
     up = grid.meta.get("up", [0.0, 0.0, 1.0])
     tree = {"version": VERSION, "frame": "corrected (+Z up) = frame_fix @ S15 Blender frame",
@@ -1938,6 +1941,8 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
         tree["coverage_of"] = ("reachable surface cells (Grid.reach); a view's new cells count over every surface "
                                "cell, so up tiers get credit for tops the 1.6 m probes do not see")
         tree["wave"] = P.info()
+        if method == "mould":
+            tree["generations"] = P.generations       # S17c E4: [{gen, band, round, views, requests: [[view ids]]}]
         t1 = time.perf_counter()
         rep = check_order(tree, grid, field=P.field)
         tree["order_check"] = rep

@@ -75,7 +75,41 @@ POISSON_R = 1.0             # S2: the candidate Poisson-disk radius in units of 
 SKY_HITS = 0.05
 OBS_K = pg.PAIR_K
 R_STAR = pg.R_STAR          # E1 / E2: Smith 2018 target
+SHARE_MIN = 0.10            # E4: two views see each other when they share >= 10 % (Atlas' lower bound) of the cells
+REQ_MAX = 12                # E4: Atlas takes 6-12 targets per request
 MOULD_DEFAULTS = tp.MOULD_DEFAULTS
+
+
+def group_requests(hus, share_min=SHARE_MIN, cap=REQ_MAX):
+    """E4: Atlas requests of one generation. ``hus[i]`` = the cells view i hit, views in their order (the azimuth
+    sweep). Views i, j see each other when they share >= ``share_min`` of the smaller one's hit cells; the components
+    of that graph are split, in order, into near-equal runs of at most ``cap``. Returns lists of indices, ordered by
+    their first view."""
+    n = len(hus)
+    if not n:
+        return []
+    allc = np.concatenate([np.asarray(h, np.int64) for h in hus])
+    uc, inv = np.unique(allc, return_inverse=True)
+    M = np.zeros((n, len(uc)), np.float32)
+    M[np.repeat(np.arange(n), [len(h) for h in hus]), inv] = 1.0
+    sh = M @ M.T
+    sz = np.diag(sh).copy()
+    adj = sh >= share_min * np.maximum(1.0, np.minimum(sz[:, None], sz[None]))
+    comp = np.full(n, -1)
+    for i in range(n):
+        if comp[i] >= 0:
+            continue
+        comp[i], todo = i, [i]
+        while todo:
+            j = todo.pop()
+            for k in np.flatnonzero(adj[j] & (comp < 0)):
+                comp[k] = i
+                todo.append(int(k))
+    out = []
+    for c in np.unique(comp):
+        idx = np.flatnonzero(comp == c)
+        out += [r.tolist() for r in np.array_split(idx, -(-len(idx) // cap))]
+    return sorted(out, key=lambda r: r[0])
 
 
 class PairBook:
@@ -172,6 +206,7 @@ class MouldPlanner(tp._Planner):
         self.field, self.bands, self.band_w, self.cinfo = None, [], None, {}
         self.order_az = 0.0
         self.trunk_info, self.prune_info, self.pruned_nodes, self.budget_cut = {}, {}, [], None
+        self.generations = []
 
     # ---------------------------------------------------------------- validity
     def valid(self, P):
@@ -753,6 +788,7 @@ class MouldPlanner(tp._Planner):
         self.budget_cut = cut
         for o, e in enumerate(kgen, 1):
             e["order"] = o
+        self.make_generations(kgen)
         alive = [self.nodes[0]] + [nd for nd in self.nodes[1:] if any(e["order"] for e in nd["views"])]
         ids = {id(nd) for nd in alive}
         self.pruned_nodes = [nd for nd in self.nodes if id(nd) not in ids]
@@ -789,11 +825,38 @@ class MouldPlanner(tp._Planner):
         self.views = [dict(e, node=nd["id"], level=nd["depth"], id=f"{nd['id']}-{e['dir']}")
                       for nd in self.nodes + self.pruned_nodes for e in nd["views"]]
 
+    def make_generations(self, kgen):
+        """E4: generation = (band, round) of the kept views, numbered 1, 2, ... outward (the trunk phase, band 0
+        round 0 with the photo, is generation 1); requests by ``group_requests``. Sets view ``gen``, ``request`` (1..
+        within its generation), ``gen_k`` (1.. within its generation, the label gen.k) and node ``gen`` (its first)."""
+        units = {}
+        for e in kgen:
+            units.setdefault((int(e["node"]["ring"]), int(e.get("round") or 0)), []).append(e)
+        self.generations = []
+        for g, ((band, rnd), vs) in enumerate(units.items(), 1):
+            reqs = group_requests([e["hu"] for e in vs])
+            for q, r in enumerate(reqs, 1):
+                for i in r:
+                    vs[i]["request"] = q
+            for k, e in enumerate(vs, 1):
+                e["gen"], e["gen_k"] = g, k
+                nd = e["node"]
+                nd["gen"] = min(nd.get("gen") or g, g)
+            self.generations.append({"gen": g, "band": band, "round": rnd, "views": len(vs),
+                                     "requests": [[f"{vs[i]['node']['id']}-{vs[i]['dir']}" for i in r] for r in reqs]})
+
     def info(self):
         tiers = {}
         for n in self.nodes:
             tiers[n["tier"]] = tiers.get(n["tier"], 0) + 1
-        return {"method": "mould", "bands": len(self.bands), "band_m": round(self.band_w or 0.0, 3),
+        rs = [len(r) for g in self.generations for r in g["requests"]]
+        gs = {"generations": len(self.generations), "requests": len(rs),
+              "request_size": {"min": min(rs), "median": float(np.median(rs)), "max": max(rs),
+                               "singletons": sum(1 for x in rs if x == 1)} if rs else None,
+              "views_per_generation": {"min": min(g["views"] for g in self.generations),
+                                       "median": float(np.median([g["views"] for g in self.generations])),
+                                       "max": max(g["views"] for g in self.generations)} if self.generations else None}
+        return {"method": "mould", "generation_stats": gs, "bands": len(self.bands), "band_m": round(self.band_w or 0.0, 3),
                 "band_stats": self.bands, "nodes_per_tier": tiers, "candidates": self.cinfo, "field": self.field.info,
                 "budget_cut": self.budget_cut, "rings": len(self.bands), "trunk": self.trunk_info,
                 "prune": self.prune_info, "gate": GATE, "gate_target": GATE_TARGET,
