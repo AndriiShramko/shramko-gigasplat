@@ -1026,10 +1026,33 @@ A calibration lane (branch s17-calib, docs/wip/s17-calibration.md) is measuring 
       the photo's 16.5 m depth, geodesic band ~3) takes generations 2-4 before band 1, and with 9 generations in 120
       views that rank error weighs (uncapped, 44 generations: 0.998). R5 / R6 / R8 / R9: lossless pruning keeps all
       2,620 views, and 0.5 coverage needs 1,893 of them in order.
-  - [ ] 3 F4 E6 sweep, default, re-runs
-  - [ ] 4 F5 pictures s17d_top / side / vps
+  - [-] 3 F4 E6 sweep: **dropped by the lead** (21.12.2026, during the sweep). Calibration showed that coverage, R8
+    and R9 are miscalibrated (the maintainer's good web world scores near 0 on them, because of the fixed 20 m reach
+    and the valley-floor walk map); another lane is building a viewer-centric metric. The sweep was stopped after 5
+    of 12 configs. Its rows are kept for reference only, on the old metric, in `work/s17/sweep_s17d.jsonl` (L =
+    lossless F3, A80 / A40 = `prune` "aggressive" at 80 / 40 cells):
+
+    | tiers_up, prune | views | for 0.5 | coverage | R8 | R9 | plan s |
+    |---|---|---|---|---|---|---|
+    | 2 L | 2,046 | 1,751 | 0.581 | 0.175 | 0.582 | 103 |
+    | 2 A80 | 569 | 548 | 0.518 | 0.155 | 0.346 | 239 |
+    | 2 A40 | 998 | 885 | 0.560 | 0.169 | 0.491 | 217 |
+    | 3 L | 2,620 | 1,893 | 0.745 | 0.325 | 0.538 | 125 |
+    | 3 A80 | 733 | 565 | 0.661 | 0.297 | 0.313 | 310 |
+
+    No default was set: `tiers_up` stays 3 and `prune` stays true (lossless). `normalize_settings` accepts
+    `tiers_up` 0..5 (F4's cap, step 1). The 3 L row repeats step 2 exactly (deterministic). Aggressive F3 pruning
+    costs 110-185 s on top of the plan (about 1,900-2,050 sequential removals).
+  - [-] 4 F5 pictures: **dropped by the lead**. `scripts/proto/s17d_show.py` exists (commit c93d982) and was run once
+    on the step-2 tree_s17 (work/tree_s17/show/s17d_top / side / vps.png, not reviewed as a stage deliverable): 0
+    visible pairs closer than r more than 1 generation apart, generations rise outward from the trunk on every layer.
 
 ## Cost notes
+- S17d planner worker: most turns went to waiting for background runs (the 180 s foreground limit makes each wait a
+  turn; the E6 sweep, about 4 min per aggressive config, took 6 waits before the lead dropped it) and to one wasted
+  start (memguard ran the system `python` without OpenEXR; pass the venv interpreter inside memguard). Timing one
+  aggressive prune on the real grid before launching 12 configs, or growing once per `tiers_up` and pruning three
+  ways in one process, would have cut the sweep from ~45 to ~15 minutes.
 - S17c planner worker (steps 1-3): most turns went to reading the planner, prune and requirement code (6 slices) and
   to the second real run: the first "uncapped" run stopped at the S16 safety cap after band 10. Printing the stop
   reason of a hall plan with E1 against S17b's grown count (1,457, just under 1,500) before the real run would have
