@@ -123,7 +123,7 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     * Test `tests/test_scene_points.py`: four thin splats red/green/blue/yellow in front of a probe camera → pixels
       must be those colours (the same assertion failed with grey 79/79/79 while the point-cloud colour was broken);
       active colour `col`, UV map, 6 corners. Lane tests 26 passed (test_growth_tree_show + test_scene_points);
-      negative control against 1ce1ad6-era HEAD (no scene_style): NEG OK (2 failed).
+      negative control against 2d80b6a (no scene_style yet): NEG OK (2 failed).
     * LEFT: (1) lead's request 21.12: merge growth-planner (no-ff, commit 8add8cb has `check_up`/`UpAxisError` in
       `gigasplat/plan/tree_plan.py`), run tests, then call `check_up` on load in the builder: a failing tree must not
       open, write `show/side_slice.png` instead; true up in the old frame is (0.015, 0.099, −0.995) from
