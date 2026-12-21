@@ -34,6 +34,9 @@ smaller steps. If the keep rate rises, that becomes the default.
 
   - One request: 4 targets plus 20 context frames = 24 slots, quote >= 960 credits (unknown-price rule, 40 per slot; `known: false`). The journal has spent 1480, so the send needs a cap >= 2440. Seed, prompt and fields are as in round 1.
   - Watch R3-2: it sits at the start and shares most with frame 000. The planner's known space is the walk fusion, which still includes 000's rays, while the check leaves 000 out. R3-2 will likely be judged as new content (little checked depth), by its edges.
-- [ ] 3 pictures, Blender
+- [x] 3 pictures, Blender. `growth_round_n.py plan-show --round 3` under memguard 3 GB (peak 2.37 GB).
+  - `work/growth/show/r3_00_plan_top.png` is the top map. Rounds are coloured by sending order (round 1 blue, round 2 orange, round 3 green squares) and dropped views are crossed. Each R3 camera carries its known share. The caption gives round 3's known shares against those of rounds 1–2, the 20 context frames and the quote.
+  - `work/growth/round3/round3_plan.blend` is the round-2 result scene (walk, rounds 1–2 by the S13e verdicts) plus the collection `Раунд 3 план, не отправлен` (green tag). It holds 4 cameras and 4 markers in round 3's green; the scene camera is R3-1.
+  - It is open in the Studio window in place of pid 3048: the new pid is 17980. Shot: `r3_00_blender.png`.
 - [ ] 4 command rehearsed
 - [ ] 5 pushed
