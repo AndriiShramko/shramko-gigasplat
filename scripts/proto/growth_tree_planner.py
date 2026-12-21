@@ -103,6 +103,121 @@ def vfov(hfov, aspect=16 / 9):
     return math.degrees(2 * math.atan(math.tan(math.radians(hfov) / 2) / aspect))
 
 
+# ------------------------------------------------------------------------------------- D1: fixed full-sphere layout
+FIB_N = 2000                     # directions of the Fibonacci sphere the coverage is measured on
+
+
+def fib_sphere(n=FIB_N):
+    """n evenly spread unit directions in the node frame (forward -Z, up +Y, left -X)."""
+    i = np.arange(n) + 0.5
+    y = 1.0 - 2.0 * i / n
+    r = np.sqrt(np.clip(1.0 - y * y, 0.0, None))
+    phi = math.pi * (3.0 - math.sqrt(5.0)) * i
+    return np.stack([r * np.cos(phi), y, r * np.sin(phi)], axis=1)
+
+
+def in_view(dirs, yaw, pitch, fov_h, roll=0.0, aspect=16 / 9):
+    """Which unit directions (node frame) fall inside the 16:9 frustum of the view (yaw, pitch, roll)."""
+    c = np.asarray(dirs, float) @ cam_R(yaw, pitch, roll)          # rows = R.T @ d: camera coords, looks -Z
+    z = -c[:, 2]
+    th = math.tan(math.radians(fov_h) / 2)
+    tv = th / aspect
+    return (z > 1e-9) & (np.abs(c[:, 0]) <= th * z + 1e-9) & (np.abs(c[:, 1]) <= tv * z + 1e-9)
+
+
+def ring_count(fov_h, overlap=0.5):
+    """Views of a horizontal ring: yaw step fov_h * (1 - overlap), rounded up to an even count (straight back)."""
+    n = max(2, math.ceil(360.0 / (fov_h * (1.0 - overlap)) - 1e-9))
+    return n + n % 2
+
+
+def _row_rule(pitch, fov_h, overlap):
+    """Fewest views of a row at ``pitch`` whose neighbouring axes are at most fov_h * (1 - overlap) apart."""
+    s = math.sin(math.radians(fov_h * (1.0 - overlap)) / 2) / max(math.cos(math.radians(pitch)), 1e-9)
+    return max(1, math.ceil(360.0 / (2 * math.degrees(math.asin(min(1.0, s)))) - 1e-9))
+
+
+def _row(prefix, pitch, n):
+    """A row of n evenly spaced views from yaw 0 (forward), in the order F, R, L, R2, L2, ... B (+ yaw = left)."""
+    step = 360.0 / n
+    out = [(prefix + "F", 0.0, pitch)]
+    for k in range(1, n // 2 + 1):
+        for side, sgn in (("R", -1.0), ("L", 1.0)):
+            if len(out) == n:
+                break
+            yaw = sgn * k * step
+            if abs(abs(yaw) - 180.0) < 1e-6:
+                out.append((prefix + "B", 180.0, pitch))
+            else:
+                out.append((prefix + side + ("" if k == 1 else str(k)), yaw, pitch))
+    return out
+
+
+def _hemisphere(fov_h, overlap, row_overlap, pts, covered, sign):
+    """Rows above (sign +1) or below (-1) the ring, then the cap U / D: each row steps fov_v * (1 - row_overlap) in
+    pitch and holds the fewest views (starting from the overlap rule) that leave no gap below it on the Fibonacci
+    sphere; the cap is a single view at +-90 when it closes the rest and overlaps the last row by row_overlap."""
+    fv = vfov(fov_h)
+    step_p = fv * (1.0 - row_overlap)
+    el = sign * np.degrees(np.arcsin(np.clip(pts[:, 1], -1, 1)))
+    hemi = el > 1e-9
+    cap = "U" if sign > 0 else "D"
+    views, prev, k = [], 0.0, 1
+    while not covered[hemi].all():
+        if prev + step_p >= 90.0 - 1e-9:
+            m = in_view(pts, 0.0, sign * 90.0, fov_h)
+            if (covered | m)[hemi].all():
+                views.append((cap, 0.0, sign * 90.0))
+                covered = covered | m
+                break
+        p = min(prev + step_p, 90.0)
+        band = hemi if p + fv / 2 >= 90.0 else hemi & (el <= p + 1e-9)
+        for n in range(_row_rule(p, fov_h, overlap), 65):
+            row = _row(f"{cap}{k}", sign * p, n)
+            m = np.zeros(len(pts), bool)
+            for _, y, q in row:
+                m |= in_view(pts, y, q, fov_h)
+            if (covered | m)[band].all():
+                break
+        else:
+            raise RuntimeError(f"no row at pitch {p:.1f} closes the band for FOV {fov_h}")
+        views += row
+        covered = covered | m
+        prev, k = p, k + 1
+    return views, covered
+
+
+def sphere_views(fov_h, overlap=0.5, row_overlap=0.2, n_pts=FIB_N):
+    """D1 + D2: [(dir, yaw_deg, pitch_deg)] relative to the node's forward (+ yaw = left, + pitch = up), in the
+    in-node order: ring F R L R2 L2 ... B, upper rows (U1F U1R ...) and U, lower rows (D1F ...) and D.
+    Every direction of the Fibonacci sphere falls inside at least one view."""
+    pts = fib_sphere(n_pts)
+    ring = _row("", 0.0, ring_count(fov_h, overlap))
+    covered = np.zeros(len(pts), bool)
+    for _, y, p in ring:
+        covered |= in_view(pts, y, p, fov_h)
+    up, covered = _hemisphere(fov_h, overlap, row_overlap, pts, covered, +1)
+    down, covered = _hemisphere(fov_h, overlap, row_overlap, pts, covered, -1)
+    if not covered.all():
+        raise RuntimeError(f"layout for FOV {fov_h} leaves {int((~covered).sum())} directions uncovered")
+    return ring + up + down
+
+
+def sphere_layout(fov_h, overlap=0.5, row_overlap=0.2):
+    """D1: the fixed full-sphere layout of a node with horizontal FOV ``fov_h`` (16:9) as [(yaw_deg, pitch_deg)],
+    relative to the node's forward direction (+ yaw = left, + pitch = up), in the in-node order of D2."""
+    return [(y, p) for _, y, p in sphere_views(fov_h, overlap, row_overlap)]
+
+
+def layout_coverage(views, fov_h, n_pts=FIB_N):
+    """Share of the Fibonacci sphere inside at least one of views = [(yaw, pitch)] (or (yaw, pitch, fov))."""
+    pts = fib_sphere(n_pts)
+    m = np.zeros(len(pts), bool)
+    for v in views:
+        m |= in_view(pts, v[0], v[1], v[2] if len(v) > 2 else fov_h)
+    return float(m.mean())
+
+
 def horiz(v):
     v = np.array([v[0], 0.0, v[2]], float)
     return v / np.linalg.norm(v)
