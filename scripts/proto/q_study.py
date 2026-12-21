@@ -573,16 +573,113 @@ def cmd_q3map(a):
                       "resid_med": float(np.nanmedian(resid))}))
 
 
+def cmd_law(a):
+    """Does the splat follow the frames? log sigma_m ~ log gsd_m (slope 1 = blur set by the best view's pixels);
+    blur in best-view frame px (sigma / gsd) against the non-distance factors; blur_px = k / vppd^b; contact sheet."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from PIL import Image
+    from sklearn.ensemble import HistGradientBoostingRegressor
+    from sklearn.inspection import partial_dependence, permutation_importance
+    tz = dict(np.load(OUT / "targets.npz"))
+    qz = dict(np.load(OUT / "quality.npz"))
+    s = tz["seen"] & np.isfinite(qz["blur_m"]) & (qz["blur_m"] > 0)
+    lg, ls = np.log(tz["gsd_mm"][s] / 1000), np.log(qz["blur_m"][s])
+    rep = {}
+    b, k0 = np.polyfit(lg, ls, 1)
+    rep["log_sigma_vs_log_gsd"] = {"slope": round(float(b), 3), "r": round(float(np.corrcoef(lg, ls)[0, 1]), 3)}
+    for lo, hi in ((0, 10), (10, 30), (30, 1e9)):          # the same slope inside viewer-distance bands
+        m = (tz["view_dist"][s] >= lo) & (tz["view_dist"][s] < hi)
+        bb = np.polyfit(lg[m], ls[m], 1)[0]
+        rep["log_sigma_vs_log_gsd"][f"view_dist {lo}-{hi:g} m"] = round(float(bb), 3)
+    lv, lb = np.log(tz["vppd"][s]), np.log(qz["blur_px"][s])
+    bv, kv = np.polyfit(lv, lb, 1)
+    rep["blur_px_vs_vppd"] = {"exponent": round(float(bv), 3), "k": round(float(np.exp(kv)), 2),
+                              "vppd_for_blur_px": {str(t): round(float(np.exp((np.log(t) - kv) / bv)), 1)
+                                                   for t in (1, 2, 3, 5)}}
+    fpx = qz["blur_m"] / (tz["gsd_mm"] / 1000)             # sigma in best-view frame pixels
+    rep["sigma_frame_px"] = {"median": round(float(np.nanmedian(fpx[s])), 2),
+                             "iqr": np.round(np.nanpercentile(fpx[s], [25, 75]), 2).tolist()}
+    fs = ["gsd_mm", "n_views", "n_good", "par_any", "par_good", "inc", "edge", "theta", "fov", "d_cam", "first",
+          "src", "d_src"]
+    X = np.c_[[np.asarray(tz[f], np.float64) for f in fs]].T[s]
+    y = np.log(fpx[s])
+    left = tz["pos"][s, 0] < np.median(tz["pos"][s, 0])
+    r2, imp = [], np.zeros(len(fs))
+    for trm in (left, ~left):
+        est = HistGradientBoostingRegressor(max_iter=200, min_samples_leaf=200, random_state=0).fit(X[trm], y[trm])
+        r2.append(round(float(est.score(X[~trm], y[~trm])), 3))
+        sub = np.random.default_rng(0).choice(np.flatnonzero(~trm), 15000, replace=False)
+        imp += permutation_importance(est, X[sub], y[sub], n_repeats=3, random_state=0).importances_mean
+    est = HistGradientBoostingRegressor(max_iter=200, min_samples_leaf=200, random_state=0).fit(X, y)
+    sub = np.random.default_rng(1).choice(len(X), 8000, replace=False)
+    pdh, tabs = {}, {}
+    logx = {"gsd_mm", "d_cam", "d_src"}
+    for f in fs:
+        tabs[f] = binned(X[:, fs.index(f)], np.exp(y))
+        if f in ("fov", "src"):
+            continue
+        pdr = partial_dependence(est, X[sub], [fs.index(f)], grid_resolution=25, kind="average")
+        gx, gy = np.asarray(pdr["grid_values"][0]), np.exp(np.asarray(pdr["average"][0]))
+        pdh[f] = halving([[float(u_), 1, float(v_), 0, 0] for u_, v_ in zip(gx, gy)], f in logx)
+        pdh[f]["range"] = [round(float(gy.min()), 2), round(float(gy.max()), 2)]
+    rep["frame_px_model"] = {"r2_spatial_holdout": r2,
+                             "perm_importance": dict(sorted(((f, round(float(v_ / 2), 4)) for f, v_ in zip(fs, imp)),
+                                                            key=lambda t: -t[1])),
+                             "pd_halving": pdh, "binned": tabs}
+    json.dump(rep, open(OUT / "law.json", "w", encoding="utf-8"), indent=1)
+    fig, axs = plt.subplots(2, 3, figsize=(15, 8))
+    hb = axs[0, 0].hexbin(np.exp(lg) * 1000, np.exp(ls) * 1000, xscale="log", yscale="log", bins="log", gridsize=50)
+    xx = np.array([5, 500])
+    axs[0, 0].plot(xx, xx * np.median(fpx[s]), "r--", label=f"sigma = {np.median(fpx[s]):.1f} x GSD")
+    axs[0, 0].set_xlabel("best-view GSD mm/px")
+    axs[0, 0].set_ylabel("splat sigma mm")
+    axs[0, 0].set_title(f"slope {b:.2f}")
+    axs[0, 0].legend()
+    axs[0, 1].hexbin(np.exp(lv), np.exp(lb), xscale="log", yscale="log", bins="log", gridsize=50)
+    vv = np.array([0.5, 60])
+    axs[0, 1].plot(vv, np.exp(kv) * vv ** bv, "r--", label=f"blur = {np.exp(kv):.0f} / vppd^{-bv:.2f}")
+    axs[0, 1].axhline(1, color="w")
+    axs[0, 1].set_xlabel("best view: frame px per viewer degree")
+    axs[0, 1].set_ylabel("blur, display px (1280/90)")
+    axs[0, 1].legend()
+    for ax, f in zip(list(axs[0, 2:]) + list(axs[1]), ("n_views", "first", "d_cam", "par_good")):
+        rows = tabs[f]
+        ax.plot([r[0] for r in rows], [r[2] for r in rows], "o-")
+        ax.fill_between([r[0] for r in rows], [r[3] for r in rows], [r[4] for r in rows], alpha=0.2)
+        if f in logx:
+            ax.set_xscale("log")
+        ax.set_xlabel(f)
+        ax.set_ylabel("sigma in best-view frame px")
+    fig.suptitle(f"mexica: does the splat follow the frames? sigma/GSD model R2 hold-out {r2}")
+    fig.tight_layout()
+    SHOW.mkdir(parents=True, exist_ok=True)
+    fig.savefig(SHOW / "q06_law.png", dpi=90)
+    plt.close(fig)
+    ims = [Image.open(p).convert("RGB") for p in sorted(SHOW.glob("q0*.png"))]
+    tw = 900
+    ims = [im.resize((tw, int(im.height * tw / im.width))) for im in ims]
+    sheet = Image.new("RGB", (2 * tw, sum(im.height for im in ims[::2]) + 10), "white")
+    yy = [0, 0]
+    for i, im in enumerate(ims):
+        sheet.paste(im, ((i % 2) * tw, yy[i % 2]))
+        yy[i % 2] += im.height
+    sheet.save(SHOW / "sheet.png")
+    print(json.dumps({k: v for k, v in rep.items() if k != "frame_px_model"}),
+          json.dumps({k: v for k, v in rep["frame_px_model"].items() if k not in ("binned",)})[:2500])
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("cmd", choices=["targets", "splat", "analyze", "render", "q3map"])
+    p.add_argument("cmd", choices=["targets", "splat", "analyze", "render", "q3map", "law"])
     p.add_argument("--frames", default="")
     p.add_argument("--w", type=int, default=640)
     p.add_argument("--rcap", type=int, default=8)
     p.add_argument("--block", type=int, default=16)
     p.add_argument("--save-all", action="store_true")
     a = p.parse_args()
-    {"targets": cmd_targets, "splat": cmd_splat, "analyze": cmd_analyze, "render": cmd_render, "q3map": cmd_q3map}[a.cmd](a)
+    {"targets": cmd_targets, "splat": cmd_splat, "analyze": cmd_analyze, "render": cmd_render, "q3map": cmd_q3map, "law": cmd_law}[a.cmd](a)
 
 
 if __name__ == "__main__":
