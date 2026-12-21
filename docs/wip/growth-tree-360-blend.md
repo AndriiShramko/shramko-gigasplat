@@ -53,7 +53,12 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   and 4× the triangle scales by 0.3 / 4 with its centre fixed, toggle off removes it from the depsgraph. 22 passed;
   negative control against 0e4d9cf: NEG OK. The button now calls the real CLI: `plan --settings F --out DIR`, then
   `render --out DIR --force` (a new plan reuses picture names); the stub accepts the same.
-- [ ] B3 Studio proof, shots `t6_panel.png`, `t6_all_sphere.png`
+- [~] B3 DROPPED by the lead (21.12.2026, new maintainer feedback, S16 planner coming). Last state: on a copy of the
+  real tree (`work/tree_real_copy`, own window, 100k points) the button started the real planner with `120:*`
+  (`plan --settings F --out DIR`) and the panel showed its progress lines (N0 … N2 in 79 s); stopped there with
+  the proof script, my window closed through the bridge, the planner subprocesses of this worktree stopped. No new
+  crash file (newest still `tree.crash.txt` 12:16). `t6_panel.png` / `t6_all_sphere.png` were never taken.
+- [ ] B3 Studio proof, shots `t6_panel.png`, `t6_all_sphere.png` (superseded, see above)
   - Run 1 (12:45, pid 3208, old framing): replan to `120:*` done (plan 2 s, render 3 s, 37 pictures filled, file saved),
     slider 1 → 37 → 1 (73 steps, 0 mismatches), no new crash file, peak private 1.64 GB, minimum available 2.06 GB.
   - Run 2 (12:49) closed pid 3208 (the window the maintainer was looking at: `studio_open` closes this worktree's
