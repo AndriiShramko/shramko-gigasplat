@@ -66,7 +66,7 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   `--flip-up`. 24 passed; negative control against 9415ce1: NEG OK. NOT done: the `check_up` gate (waits for
   `gigasplat.plan.tree_plan.check_up` to land in growth-planner; then: run on every build, refuse to open a failing
   tree, write `show/side_slice.png`).
-- [ ] C2b Blender display (lead, 21.12.2026: style (d) points as default, check_up gate, real Studio window numbers).
+- [x] C2b Blender display (lead, 21.12.2026: style (d) points as default, check_up gate, real Studio window numbers).
   - [x] 1. Grey point cloud fixed. Cause: Blender 5.3 colours an imported 3DGS point cloud from `radiance:base`
     only, in every Solid colour type (probe of four splats in the builder's tree.blend: TEXTURE, Attribute (VERTEX),
     MATERIAL all the same grey 65/73/87/73; a `col` attribute set to magenta was ignored); the C1 builder removed
@@ -95,8 +95,17 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     committed 2.49 GB): `work/c2/render_eye.png`, `render_above.png` (skulls, bridges, snow in colour; colour
     share 44 % / 27 %), the tree itself is under the snow there; `render_trunk.png` from 0.8 m behind the trunk:
     22 of 44 picture centres in frame equal their own image's centre (± 40), the rest covered by lines/discs.
-  - [ ] 4. real tree in own Studio window (`scripts/proto/growth_tree_c2_window.py`): peak memory, open time,
-    shots eye height + above; close own window only.
+  - [x] 4. Real tree (`work/tree_real_c2/tree.blend`, 2M splats, 121 views, up from up.json) in this worktree's own
+    Studio window (`scripts/proto/growth_tree_c2_window.py`, watchdog launch, memory sampled from the launch):
+    available before 3.83 GB; window answered with the file loaded after 4.0 s; peak private 2.57 GB (2.48 GB
+    after the first full draw); minimum available 2.18 GB (watchdog floor 2 GB: little room for a second
+    window or the planner). Shots `work/c2/c2_window_eye.png` and `c2_window_above.png` checked by eye: point
+    cloud in colour, fanged skull, membranes and snow at eye height; skull walls, bone bridges, icy floor from
+    above; the camera ball is under the snow (old v2 tree), only the screen-space numbers show where.
+    `c2_window_above_tree_only.png` (scene hidden) taken, not looked at. Own window pid 11868 closed; no other
+    Blender ran (the maintainer's window was not open at the time).
+  - C2b done. Next for the lead: the S16 planner's v3 tree (corrected frame, nodes above ground) through the
+    same build; KIRI (b) still not tried.
 - [~] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view). Try 2 done,
   builder default = discs (see «Try 2» below); left: merge + check_up gate, grey point cloud in tree.blend, KIRI.
   Tools: `scripts/proto/scene_quality_study.py` (steps quat,discs,tri,points,sheet; report `work/scene_study/report.json`,
@@ -195,3 +204,4 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   fast when the window pid is gone. The B2a size slider was added mid-stage; one test plus one proof run covered it.
 - C1 (21.12.2026): most turns went to the quaternion check (3 runs: a kth bound, then no planar neighbourhoods at all) and to Blender 5 changes (Workbench colour enum `VERTEX`, `--python-exit-code`). Cheaper: a 5-line probe of the Blender enum and a run on 1 % of the splats before the full run.
 - C1 try 2 (21.12.2026): most turns went to the point cloud inside tree.blend (invisible with `radius` only, then grey with `col`; 8 Blender probe runs). Cheaper: probe a new display inside the real tree.blend first, not in a factory scene, and render one 64 px frame before writing the builder branch.
+- C2b (21.12.2026): most turns went to proving a camera pixel on the real tree (its cameras sit under the corrected ground, so eye/above views cannot see them; a third view from behind the trunk was needed). Cheaper: a 4-variant Blender probe first (it found the grey cause in one run), and checking node heights against the ground before choosing proof views.
