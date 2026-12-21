@@ -57,6 +57,7 @@ S17d (the brief's "Decisions S17d"):
 Scoring and pair rules come from ``photogrammetry`` (copied in form from view-planning-v2b, commit b59bd65); the
 geodesic field, ``check_order``, validity and the tree contract v3 from the S16 code (``tree_order``, ``tree_plan``),
 pruning from ``tree_wave``."""
+import functools
 import heapq
 import math
 
@@ -290,6 +291,14 @@ def admit(kf, gain, need):
 def score(gain, kf):
     """D2: the ranking score; half-known views win."""
     return np.asarray(gain, np.float64) * np.minimum(1.0, np.asarray(kf, np.float64) / GATE_TARGET)
+
+
+@functools.lru_cache(maxsize=8192)
+def _rot(yaw, pitch):
+    """S18b: ``tp.cam_rot`` cached per (yaw, pitch) of the band layout (read-only: one array per pair)."""
+    R = tp.cam_rot(yaw, pitch)
+    R.flags.writeable = False
+    return R
 
 
 def mould_band_top(S):
@@ -724,7 +733,7 @@ class MouldPlanner(tp._Planner):
             n_band = 0
             if vst:
                 vst = np.array(vst)
-                Rs = [tp.cam_rot(y, p) for y, p in zip(vy, vp)]
+                Rs = [_rot(y, p) for y, p in zip(vy, vp)]
                 O = [C["pos"][s] + tp.OFFSET * (-R[:, 2]) for s, R in zip(vst, Rs)]
                 A = self.cast_rays(O, Rs, vf, LO_W, LO_H)
                 self.n_lo += len(vst)

@@ -247,10 +247,11 @@ class ViewerMould(mp.MouldPlanner):
         self.tneed = tg.need[sel] * vc.NEED_FACTOR
         self.tflat = np.linalg.norm(self.tnrm, axis=1) < 1e-6
         T = len(sel)
+        self.vis_tmax = float(min(VIEW_TMAX, self.tneed.max() / GPX_FLOOR + 1.0)) if T else VIEW_TMAX
         self.tcov, self.tpair = np.zeros(T, bool), np.zeros(T, bool)
         self.tobs, self.tnobs = np.zeros((T, PAIR_OBS, 3), np.float32), np.zeros(T, np.int64)
         self.vinfo.update(viewpoints=int(len(tg.vps)), dropped_enclosed=tg.dropped_enclosed, targets_all=int(len(tg)),
-                          targets_plan=int(T), tiers_up=int(S["tiers_up"]), need_factor=vc.NEED_FACTOR,
+                          targets_plan=int(T), tiers_up=int(S["tiers_up"]), vis_tmax_m=round(self.vis_tmax, 1), need_factor=vc.NEED_FACTOR,
                           frame=[vc.ATLAS_W, vc.ATLAS_H], fovs=list(VIEW_FOVS),
                           min_gain_weight=S["min_gain_weight"], prune_min_weight=S["prune_min_weight"],
                           seconds_targets=round(time.perf_counter() - t0, 1))
@@ -267,19 +268,22 @@ class ViewerMould(mp.MouldPlanner):
             cos_inc, cos_los = math.cos(math.radians(vc.INC_DEG)), math.cos(math.radians(vc.LOS_DEG))
             for a in range(0, len(miss), 64):
                 Q = np.array(miss[a:a + 64], np.float64)
-                h, t = g.march(np.repeat(Q, D, 0), np.tile(dirs, (len(Q), 1)), tmax=VIEW_TMAX, maxit=vc.MAXIT)
+                # S18b: rays stop at the farthest distance any target can be resolved at (exact: a target further
+                # than the first hit is hidden either way, and none passes the GSD test beyond vis_tmax)
+                h, t = g.march(np.repeat(Q, D, 0), np.tile(dirs, (len(Q), 1)),
+                               tmax=getattr(self, "vis_tmax", VIEW_TMAX), maxit=vc.MAXIT)
                 self.rays += len(Q) * D
                 depth = np.where(h >= 0, t, np.inf).reshape(len(Q), D)
                 for j, q in enumerate(Q):
                     rel = self.tpos - q
                     dist = np.linalg.norm(rel, axis=1)
-                    u = rel / np.maximum(dist, 1e-9)[:, None]
-                    vis = dist <= depth[j, vc.cube_index(u, VIS_N)] + VIS_TOL_VOX * g.vox + VIS_TOL_REL * dist
-                    geo = (self.tflat | (-np.einsum("ij,ij->i", rel, self.tnrm) >= cos_inc * dist)
-                           | (np.einsum("ij,ij->i", rel, self.tvd) >= cos_los * dist))
-                    ok = vis & geo & (GPX_FLOOR * dist <= self.tneed) & (dist > 1e-6)
-                    self.vis_cache[miss[a + j]] = (np.flatnonzero(ok), rel[ok].astype(np.float32),
-                                                   dist[ok].astype(np.float32))
+                    c = np.flatnonzero((GPX_FLOOR * dist <= self.tneed) & (dist > 1e-6))   # cheap tests first
+                    r, d = rel[c], dist[c]
+                    geo = (self.tflat[c] | (-np.einsum("ij,ij->i", r, self.tnrm[c]) >= cos_inc * d)
+                           | (np.einsum("ij,ij->i", r, self.tvd[c]) >= cos_los * d))
+                    c, r, d = c[geo], r[geo], d[geo]
+                    vis = d <= depth[j, vc.cube_index(r / d[:, None], VIS_N)] + VIS_TOL_VOX * g.vox + VIS_TOL_REL * d
+                    self.vis_cache[miss[a + j]] = (c[vis], r[vis].astype(np.float32), d[vis].astype(np.float32))
         out = [self.vis_cache[k] for k in keys]
         if len(self.vis_cache) > CACHE_MAX:
             for k in list(self.vis_cache)[:len(self.vis_cache) - CACHE_MAX]:
@@ -289,16 +293,25 @@ class ViewerMould(mp.MouldPlanner):
     def view_targets(self, O, R, FOV):
         """Target ids each view (centre O, rotation R, horizontal FOV) covers (V1, planning approximation)."""
         O = np.asarray(O, np.float64).reshape(-1, 3)
-        st = O + tp.OFFSET * np.array([np.asarray(r)[:, 2] for r in R])      # views stand OFFSET ahead of the station
-        out = []
-        for (ids, rel, dist), r, f, o, s in zip(self.station_vis(st), R, FOV, O, st):
-            th = math.tan(math.radians(f) / 2)
-            loc = (rel - (o - s)) @ np.asarray(r, np.float64)
-            z = -loc[:, 2]
-            m = (z > 1e-6) & (np.abs(loc[:, 0]) <= th * (1 - vc.BORDER) * z) \
-                & (np.abs(loc[:, 1]) <= th * (1 - vc.BORDER) * vc.ATLAS_H / vc.ATLAS_W * z) \
-                & (2 * th / vc.ATLAS_W * dist <= self.tneed[ids])
-            out.append(ids[m])
+        Rm = np.array([np.asarray(r, np.float64) for r in R]).reshape(-1, 3, 3)
+        st = O + tp.OFFSET * Rm[:, :, 2]                                    # views stand OFFSET ahead of the station
+        vis = self.station_vis(st)
+        th = np.tan(np.radians(np.asarray(FOV, np.float64)) / 2)
+        groups = {}
+        for k, v in enumerate(vis):                     # S18b: all views of one station in one product
+            groups.setdefault(id(v), []).append(k)
+        out = [None] * len(O)
+        for ks in groups.values():
+            ids, rel, dist = vis[ks[0]]
+            ks = np.array(ks)
+            loc = np.einsum("vnd,vde->vne", rel[None].astype(np.float64) - (O[ks] - st[ks])[:, None], Rm[ks])
+            z = -loc[..., 2]
+            t = th[ks][:, None]
+            m = (z > 1e-6) & (np.abs(loc[..., 0]) <= t * (1 - vc.BORDER) * z) \
+                & (np.abs(loc[..., 1]) <= t * (1 - vc.BORDER) * vc.ATLAS_H / vc.ATLAS_W * z) \
+                & (2 * t / vc.ATLAS_W * dist[None] <= self.tneed[ids][None])
+            for i, k in enumerate(ks):
+                out[k] = ids[m[i]]
         return out
 
     # ---------------------------------------------------------------- V1 gain on the targets
@@ -366,6 +379,12 @@ class ViewerMould(mp.MouldPlanner):
     # ---------------------------------------------------------------- V2 FOV candidates
     def band_views(self, C, sts):
         vst, vy, vp, vf = [], [], [], []
+        sts = np.asarray(sts, np.int64)
+        if len(sts) and len(self.tW) and "pos" in C:     # S18b: a station whose visible unpaired weight is under the floor gets none
+            need = float(self.S["min_new_cells"]) / GAIN_UNITS                # (exact: a view's gain is at most it)
+            bound = np.array([self.tW[ids[~self.tpair[ids]]].sum() for ids, _, _ in self.station_vis(C["pos"][sts])])
+            self.skipped_stations = getattr(self, "skipped_stations", 0) + int((bound < need).sum())
+            sts = sts[bound >= need]
         for s in sts:
             fs = [f for f in VIEW_FOVS if f <= float(C["fov"][s]) + 0.5] or [float(C["fov"][s])]
             for y, p in self.layout(int(C["tier"][s])):
@@ -412,5 +431,6 @@ class ViewerMould(mp.MouldPlanner):
         return dict(self.vinfo, coverage_plan=round(self.coverage(), 4),
                     pair_share_plan=round(float(self.tW[self.tpair].sum()), 4) if len(self.tW) else 0.0,
                     views_for_plan={"0.5": first(0.5), "0.6": first(0.6)}, gain_units=GAIN_UNITS,
+                    stations_skipped_by_bound=int(getattr(self, "skipped_stations", 0)),
                     measure="planning approximation (station cube visibility, target sample); R5 / R8 / R9 use "
                             "viewer_cover.tree_measure")
