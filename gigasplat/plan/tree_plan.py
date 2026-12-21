@@ -383,36 +383,36 @@ class Grid:
         t = np.zeros(n, np.float32)
         tm = np.float32(min(tmax * inv, 3.0e38))
 
-        one, two, half = np.float32(1), np.float32(2), np.float32(0.5)
+        lut = _STEP_LUT
         for _ in range(maxit):
             if not idx.size:
                 break
-            q = np.floor(P).astype(np.intp)
+            q = P.astype(np.intp)                  # truncation: (-1, 0) maps to 0, half a voxel at the grid edge
             qu = q.view(np.uintp)                  # negative -> huge: one comparison per axis
             ok = (qu[:, 0] < s0) & (qu[:, 1] < s1) & (qu[:, 2] < s2)
-            q0, q1, q2 = q[:, 0], q[:, 1], q[:, 2]
-            if not ok.all():
-                out = ~ok
-                tout[idx[out]] = t[out] * vox
-                idx, P, D, t, q0, q1, q2 = idx[ok], P[ok], D[ok], t[ok], q0[ok], q1[ok], q2[ok]
-            f = (q0 * s1 + q1) * s2 + q2
+            f = (q[:, 0] * s1 + q[:, 1]) * s2 + q[:, 2]
+            allok = ok.all()
+            if not allok:
+                f[~ok] = 0
             kk = dist[f]                           # one random gather: occupied <=> dist 0 (build_grid)
             oc = kk == 0
+            if not allok:
+                oc &= ok
             if oc.any():
                 hit[idx[oc]] = f[oc]
-                tout[idx[oc]] = t[oc] * vox
-                fr = ~oc
-                idx, P, D, t, f, kk = idx[fr], P[fr], D[fr], t[fr], f[fr], kk[fr]
-            k = kk.astype(np.float32)
-            # dist >= 2: no occupied voxel among the 26 neighbours, so a 1-voxel step cannot skip one (S16b F4)
-            step = np.where(k >= two, np.maximum(k - two, one), half)
-            t += step
+            step = lut[kk]
+            tn = t + step
+            live = tn <= tm
+            live &= ~oc
+            if not allok:
+                live &= ok
+            if not live.all():                     # hits, rays out of the grid or past tmax: t before this step
+                dead = ~live
+                tout[idx[dead]] = t[dead] * vox
+                idx, P, D, tn, step = idx[live], P[live], D[live], tn[live], step[live]
             P += D * step[:, None]
-            live = t <= tm
-            if not live.all():
-                tout[idx[~live]] = t[~live] * vox
-                idx, P, D, t = idx[live], P[live], D[live], t[live]
-        if idx.size:
+            t = tn
+        if idx.size:                               # still marching after maxit steps: no hit
             tout[idx] = t * vox
         return hit, tout
 
@@ -443,6 +443,11 @@ class Grid:
             acc -= o[:, None] * (off / np.linalg.norm(off))
         nn = np.linalg.norm(acc, axis=1)
         return np.where(nn[:, None] > 1e-6, acc / np.maximum(nn, 1e-9)[:, None], 0.0)
+
+
+# march step per distance-field value (voxels): dist >= 2 means no occupied voxel among the 26 neighbours, so a
+# 1-voxel step cannot skip one (S16b F4); dist 1: half a voxel; larger: dist - 2 (stage 2)
+_STEP_LUT = np.array([0.5, 0.5] + [max(k - 2.0, 1.0) for k in range(2, 256)], np.float32)
 
 
 def _dilate(a, cube):
@@ -1053,7 +1058,9 @@ _BASE_RAYS = {}
 
 LO_W, LO_H = 16, 9       # S16b F4: the coarse ray grid that ranks views in the queue (48 x 27 decides and counts)
 LO_SCALE0 = 3.0          # first guess of new cells at 48 x 27 per new cell at 16 x 9 (then the running median)
-PREFETCH = 12            # queue entries looked at to fill one march batch
+PREFETCH = 4             # queue entries looked at to fill one march batch
+MARCH_MAXIT = 64         # march steps per planner cast: rays still marching (grazing a surface) count as no hit
+COARSE_SAFETY = 1.2      # a coarse-ranked view whose rank x this is below min_new_cells is dropped
 
 
 def _base_rays(fov, w=RAYS_W, h=RAYS_H):
@@ -1095,7 +1102,7 @@ class _Planner:
     def cast(self, o, d, tmax=np.inf):
         """(cell or -1, distance, coverage-valid) of each ray."""
         g = self.g
-        hit, t = g.march(o, d, tmax=tmax)
+        hit, t = g.march(o, d, tmax=tmax, maxit=MARCH_MAXIT)
         self.rays += len(o)
         cell = np.full(len(o), -1, np.int64)
         valid = np.zeros(len(o), bool)
@@ -1485,7 +1492,7 @@ class _Planner:
                 else:
                     self.refresh_est(nd)
                     pr = e["est"]
-                if pr * EST_SAFETY < S["min_new_cells"]:
+                if pr * (COARSE_SAFETY if e["lo_marched"] else EST_SAFETY) < S["min_new_cells"]:
                     e["queued"] = False            # dropped; measured if its node becomes real
                     continue
                 if self.heap and pr < -self.heap[0][0]:

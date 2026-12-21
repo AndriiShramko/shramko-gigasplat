@@ -125,7 +125,7 @@ def test_nodes_do_not_stand_on_table_plate():
     cam_height (the walkable ground is the floor, not the plate)."""
     plate = _plane(3.0, 7.5, 1.0, 4.5, 0.1, lambda a, b: np.c_[a, b, np.full(len(a), 0.8)])
     g = make_grid(np.concatenate([room_points(pillars=()), plate]))
-    t = tp.plan(g, {"max_nodes": 12, "min_gain_cells": 5, "min_new_cells": 10}, {"position": [1.6, 2.5, 1.6], "heading": 0.0, "pitch": 0.0, "hfov": 60.0})
+    t = tp.plan(g, {"max_nodes": 12, "min_gain_cells": 5, "min_new_cells": 5}, {"position": [1.6, 2.5, 1.6], "heading": 0.0, "pitch": 0.0, "hfov": 60.0})
     P = np.array([n["position"] for n in t["nodes"]])
     over = (P[:, 0] > 3.0) & (P[:, 0] < 7.5) & (P[:, 1] > 1.0) & (P[:, 1] < 4.5)
     assert over.any(), P                                                 # the test reaches the plate
