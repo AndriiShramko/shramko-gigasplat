@@ -44,6 +44,16 @@ S17c (the brief's "Decisions S17c"):
 - E5 the budget keeps whole generations (band, round) and fills the next one with its best-scoring views (gain x
   min(1, known / 0.5)) that pass the gate against the kept earlier generations, up to ``max_views`` exactly.
 
+S17d (the brief's "Decisions S17d"):
+- F1 a new station may not stand within r (the mean of the two b(D), as R3) of a station it sees whose generation is
+  <= g - 2, g the generation it would join (``spacing_at``; growth numbers generations as they form, ``g0``).
+- F2 every trunk-phase view (the photo, each gated trunk view, each view of a stepped station) is its own generation.
+- F3 sequential pruning (``prune_sequential``): remove the single view with the smallest exclusive contribution
+  (cells it alone covers plus R >= 2 cells it alone holds), recount the views that share its cells, repeat. By
+  default (``prune`` true) only views whose contribution is 0 qualify, so no cell loses coverage or R >= 2;
+  ``prune = "aggressive"`` lets views under ``prune_min_cells`` go. Ties: the latest view first (as H10's reverse
+  walk). A later view may still not fall under ``GATE`` known; a view that would make one fall stays for good.
+
 Scoring and pair rules come from ``photogrammetry`` (copied in form from view-planning-v2b, commit b59bd65); the
 geodesic field, ``check_order``, validity and the tree contract v3 from the S16 code (``tree_order``, ``tree_plan``),
 pruning from ``tree_wave``."""
@@ -73,6 +83,7 @@ STEP_DEPTH = 1.0 / 3.0      # D3 (Atlas): move about a third of the typical dept
 TURN_FRAC = 0.5             # D3 (Atlas): turn about half the FOV
 STEP_ANGLES = (0.0, -0.25, 0.25, -0.45, 0.45)   # D3: stepped stations at these fractions of the photo FOV off its axis
 NN_MIN = 0.5                # S2 / R7: two stations that see each other are never closer than NN_MIN x r
+F1_GAP = 2                  # S17d F1: no visible station within r from generation <= g - F1_GAP
 POISSON_R = 1.0             # S2: the candidate Poisson-disk radius in units of r / layer density
 SKY_HITS = 0.05
 OBS_K = pg.PAIR_K
@@ -155,9 +166,120 @@ class PairBook:
         s = s[self.R[s] >= R_STAR - 1e-9]
         return int((self.r_of(s, kept, v) < R_STAR - 1e-9).sum()) if len(s) else 0
 
+    def crit(self, segs, kept):
+        """F3: for every cell in ``segs`` with R >= R_STAR and every kept view w on it, whether R without w falls
+        under R_STAR. Returns (w, critical) per (cell, w) pair."""
+        segs = np.asarray(segs, np.int64)
+        segs = segs[self.R[segs] >= R_STAR - 1e-9]
+        if not len(segs):
+            return np.zeros(0, np.int64), np.zeros(0, bool)
+        lo, hi = self.s0[segs], self.s1[segs]
+        cnt = hi - lo
+        idx = np.repeat(lo - (np.cumsum(cnt) - cnt), cnt) + np.arange(int(cnt.sum()))
+        g = np.repeat(np.arange(len(segs)), cnt)
+        mk = kept[self.v[idx]]
+        idx, g = idx[mk], g[mk]
+        n = np.bincount(g, minlength=len(segs))
+        gs = np.cumsum(n) - n
+        m = n[g]                                       # rows of each pair = the kept rows of its cell
+        pair = np.repeat(np.arange(len(idx)), m)
+        row = np.repeat(gs[g], m) + (np.arange(int(m.sum())) - np.repeat(np.cumsum(m) - m, m))
+        keep = row != np.repeat(np.arange(len(idx)), m)
+        pair, row = pair[keep], idx[row[keep]]
+        Rp = np.zeros(len(idx))
+        if len(pair):
+            gg, R = pg.pair_R(pair, self.v[row], self.u[row], self.q[row])
+            Rp[gg] = R
+        return self.v[idx], Rp < R_STAR - 1e-9
+
+    def seg_views(self, segs, kept):
+        """The kept views on each of ``segs``: (seg position, view)."""
+        lo, hi = self.s0[segs], self.s1[segs]
+        cnt = hi - lo
+        idx = np.repeat(lo - (np.cumsum(cnt) - cnt), cnt) + np.arange(int(cnt.sum()))
+        g = np.repeat(np.arange(len(segs)), cnt)
+        m = kept[self.v[idx]]
+        return g[m], self.v[idx[m]]
+
     def drop(self, v, kept):
         s = self.segs_of[v]
         self.R[s] = self.r_of(s, kept, -1)
+
+
+def prune_sequential(hits, nhit, book, min_cells, min_overlap=GATE, fixed=None, aggressive=False, chunk=20000):
+    """F3 on the generated views in their order (index 0 = first). ``hits[i]`` = (cells, ray counts) view i hit,
+    ``nhit[i]`` its rays that hit, ``book`` the ``PairBook`` of the covered cells (``book.R`` is kept current).
+    Returns (kept mask, overlap before, overlap after, steps, blocked)."""
+    n = len(hits)
+    kept = np.ones(n, bool)
+    if not n:
+        return kept, np.zeros(0), np.zeros(0), 0, 0
+    nhit = np.maximum(1, np.asarray(nhit, np.float64))
+    hv = np.concatenate([np.full(len(c), i, np.int64) for i, (c, _) in enumerate(hits)])
+    hc = np.concatenate([np.asarray(c, np.int64) for c, _ in hits])
+    hn = np.concatenate([np.asarray(w, np.float64) for _, w in hits])
+    o = np.lexsort((hv, hc))
+    hv, hc, hn = hv[o], hc[o], hn[o]
+    ucell, start = np.unique(hc, return_index=True)
+    end = np.r_[start[1:], len(hc)]
+    first = np.repeat(hv[start], end - start)
+    ov = np.bincount(hv, weights=hn * (first < hv), minlength=n)
+    ov0 = ov / nhit
+    seg_of = np.split(np.searchsorted(ucell, np.concatenate([np.asarray(c, np.int64) for c, _ in hits])),
+                      np.cumsum([len(c) for c, _ in hits])[:-1])
+
+    def gate_loss(v):
+        """tree_wave.prune_order (ii): the rays each later view would lose from its known share without v."""
+        sg = seg_of[v]
+        lo, hi = start[sg], end[sg]
+        cnt = hi - lo
+        rows = np.repeat(np.arange(len(sg)), cnt)
+        pidx = np.repeat(lo, cnt) + (np.arange(int(cnt.sum())) - np.repeat(np.cumsum(cnt) - cnt, cnt))
+        m = kept[hv[pidx]]
+        rows, pidx = rows[m], pidx[m]
+        f_ = np.flatnonzero(np.r_[True, rows[1:] != rows[:-1]])
+        sec = f_ + 1
+        has2 = np.r_[rows, -1][np.minimum(sec, len(rows))] == rows[f_]
+        sel = (hv[pidx[f_]] == v) & has2
+        return np.bincount(hv[pidx[sec[sel]]], weights=hn[pidx[sec[sel]]], minlength=n)
+
+    nk = (book.s1 - book.s0).astype(np.int64)          # kept views per covered cell
+    uniq = np.array([int((nk[s] == 1).sum()) for s in book.segs_of], np.int64)
+    loss = np.zeros(n, np.int64)
+    allseg = np.arange(len(book.s0))
+    for a in range(0, len(allseg), chunk):
+        w, cr = book.crit(allseg[a:a + chunk], kept)
+        loss += np.bincount(w[cr], minlength=n)
+    thr = int(min_cells) if aggressive else 1
+    fixm = np.zeros(n, bool)
+    fixm[list(fixed or [])] = True
+    blocked = np.zeros(n, bool)
+    steps = 0
+    while True:
+        cand = np.flatnonzero(kept & ~fixm & ~blocked & (uniq + loss < thr))
+        if not len(cand):
+            break
+        con = uniq[cand] + loss[cand]
+        v = int(cand[np.lexsort((-cand, con))[0]])     # the smallest contribution; ties: the latest view
+        gl = gate_loss(v)
+        aff = np.flatnonzero(gl > 0)
+        if len(aff) and ((ov[aff] / nhit[aff] >= min_overlap - 1e-12)
+                         & ((ov[aff] - gl[aff]) / nhit[aff] < min_overlap - 1e-12)).any():
+            blocked[v] = True
+            continue
+        segs = book.segs_of[v]
+        w0, c0 = book.crit(segs, kept)
+        kept[v] = False
+        book.drop(v, kept)
+        w1, c1 = book.crit(segs, kept)
+        loss += np.bincount(w1[c1], minlength=n) - np.bincount(w0[c0], minlength=n)
+        loss[v] = 0
+        nk[segs] -= 1
+        g1, h1 = book.seg_views(segs[nk[segs] == 1], kept)
+        np.add.at(uniq, h1, 1)
+        ov -= gl
+        steps += 1
+    return kept, ov0, ov / nhit, steps, int(blocked.sum())
 
 
 def admit(kf, gain, need):
@@ -209,6 +331,7 @@ class MouldPlanner(tp._Planner):
         self.order_az = 0.0
         self.trunk_info, self.prune_info, self.pruned_nodes, self.budget_cut = {}, {}, [], None
         self.generations = []
+        self.gen_cnt = 0                           # F1 / F2: generations formed so far in growth
 
     # ---------------------------------------------------------------- validity
     def valid(self, P):
@@ -414,11 +537,11 @@ class MouldPlanner(tp._Planner):
         self.curve.append([self.n_gen, round(self.coverage(), 4)])
         return e
 
-    def new_node(self, pos, heading, fov, hag, tier, ring, geo, b, ci=None):
+    def new_node(self, pos, heading, fov, hag, tier, ring, geo, b, ci=None, g0=None):
         nd = {"id": f"N{len(self.nodes)}", "parent": None, "depth": ring, "via_view": None, "pos": pos,
               "heading": heading, "fov": fov, "hag": float(hag), "step": None, "real": True, "tier": int(tier),
               "ring": int(ring), "geo": float(geo), "clearance": float(self.g.clearance(pos[None])[0]), "views": [],
-              "b": float(b), "ci": ci}
+              "b": float(b), "ci": ci, "g0": g0}
         self.nodes.append(nd)
         return nd
 
@@ -440,6 +563,7 @@ class MouldPlanner(tp._Planner):
         kind = np.array([kd for *_, kd in lay])
         self.emit(st, st["heading"], pitch, hfov, A, 0, float(self.gains(A, [0])[0]), 1.0, 1.0, 0, photo=True)
         st["views"][-1]["order"] = 1
+        st["views"][-1]["g0"] = self.gen_cnt = 1          # F2: the photo is generation 1
         self.known_prev |= self.known
         hit0 = A["c"][0] >= 0
         D_photo = float(np.median(A["t"][0][hit0])) if hit0.sum() >= SKY_HITS * hit0.size else None
@@ -466,6 +590,8 @@ class MouldPlanner(tp._Planner):
             y, p, f, kd = lay[i]
             e = self.emit(st, st["heading"] + y, p, f, A, i, float(gn[j]), float(kf[j]), float(hits[j]), 0)
             e["order"] = self.n_gen
+            self.gen_cnt += 1
+            e["g0"] = self.gen_cnt                      # F2: each gated trunk view its own generation
             e["dir"] = f"W{int(round(y)) % 360}P{int(round(p))}" if kd == "wide" else f"N{int(round(y)) % 360}"
             self.known_prev |= self.known
         st["generated"] = len(st["views"])
@@ -522,7 +648,7 @@ class MouldPlanner(tp._Planner):
             sc = score(gn, kf)
             k = int(sk[idx[np.flatnonzero(ok)[np.argmax(sc[ok])]]])
             done[k] = True
-            if not self.spacing_at(P[k], float(bst[k]), 0):
+            if not self.spacing_at(P[k], float(bst[k]), 0, self.gen_cnt + 1):
                 continue
             nd = None
             while nd is None or len(nd["views"]) < self.vmax:
@@ -540,11 +666,14 @@ class MouldPlanner(tp._Planner):
                 left[i] = False
                 _, y, p = lay[i]
                 if nd is None:
-                    nd = self.new_node(P[k], y, fill, hag[k], 0, 0, self.field.at(P[k][None])[0], bst[k])
+                    nd = self.new_node(P[k], y, fill, hag[k], 0, 0, self.field.at(P[k][None])[0], bst[k],
+                                       g0=self.gen_cnt + 1)
                     nd["step_from_trunk"] = True
                     self.trunk_info["steps"] += 1
                 e = self.emit(nd, y, p, fill, A, i, float(gn[j]), float(kf[j]), float(hits[j]), 0)
                 e["order"] = self.n_gen
+                self.gen_cnt += 1
+                e["g0"] = self.gen_cnt                  # F2
                 self.known_prev |= self.known
 
     # ---------------------------------------------------------------- S6 bands, D1 rounds
@@ -566,7 +695,7 @@ class MouldPlanner(tp._Planner):
         trunk = {"id": "N0", "parent": None, "depth": 0, "via_view": None, "pos": pos, "heading": heading,
                  "fov": hfov, "hag": hag, "step": None, "real": True, "tier": 0, "ring": 0,
                  "geo": float(self.field.at(pos)[0]), "clearance": float(self.g.clearance(pos[None])[0]),
-                 "views": [], "b": float(pg.spacing(D_t, hfov))}
+                 "views": [], "b": float(pg.spacing(D_t, hfov)), "g0": 1}
         self.nodes.append(trunk)
         self.grow_trunk_mould(trunk, (pitch, hfov))
         C = self.candidates(pos, hfov)
@@ -613,6 +742,7 @@ class MouldPlanner(tp._Planner):
                 for r in range(1, MAX_ROUNDS + 1):
                     if self.n_gen >= MAX_GROWN:
                         break
+                    g_r = self.gen_cnt + 1                  # F1: the generation this round would form
                     kf, _ = self.known_frac(A, allv)
                     wgt = np.minimum(1.0, kf / GATE_TARGET)
                     gate = (kf >= GATE) & ~used & ~dead[vst] & ~closed[vst]
@@ -637,7 +767,7 @@ class MouldPlanner(tp._Planner):
                         if cnt.get(s, 0) >= self.vmax:
                             done[i] = True
                             continue
-                        if not real[s] and not self.spacing_ok(C, s, real):
+                        if not real[s] and not self.spacing_ok(C, s, real, g_r):
                             dead[s] = True
                             info["spacing_killed"] += 1
                             continue
@@ -653,13 +783,14 @@ class MouldPlanner(tp._Planner):
                         if not real[s]:
                             real[s] = True
                             nodes_of[s] = self.new_node(C["pos"][s], vy[i], vf[i], C["hag"][s], C["tier"][s], k,
-                                                        C["geo"][s], C["b"][s], ci=s)
+                                                        C["geo"][s], C["b"][s], ci=s, g0=g_r)
                         cnt[s] = cnt.get(s, 0) + 1
                         used[i] = True
                         full.pop(i, None)
                         e = self.emit(nodes_of[s], vy[i], vp[i], vf[i], F, 0, gf, float(kfi[0]), float(hits[0]),
                                       self.n_gen)
                         e["round"] = r
+                        e["g0"] = g_r
                         chosen.append(e)
                         if len(chosen) % REFRESH == 0 and heap:
                             live = np.array(sorted({j for _, j in heap if not done[j]}), np.int64)
@@ -668,6 +799,8 @@ class MouldPlanner(tp._Planner):
                                 heap = [(-float(x), int(j)) for x, j in zip(gl, live) if x > 0]
                                 heapq.heapify(heap)
                     self.number_band(chosen)
+                    if chosen:
+                        self.gen_cnt = g_r
                     self.known_prev |= self.known
                     info["rounds"].append([int(gate.sum()), len(chosen)])
                     for e in chosen:
@@ -683,25 +816,30 @@ class MouldPlanner(tp._Planner):
                 return f"bands {k - empty + 1}..{k} added no view (gain >= {need} cells and >= {GATE:.0%} known)"
         return f"no stations beyond band {top}"
 
-    def spacing_at(self, p, b, band):
+    def spacing_at(self, p, b, band, gen=None):
         """S2 / R7: no station that sees p is closer than 0.5 r (r = mean of the two). R3 and check_order (c): none
         that sees it within max(r, band width) is more than one band lower (the 26-neighbour geodesic field reads up
-        to ~8 % long, so a pair just under a band width apart can fall two bands apart)."""
+        to ~8 % long, so a pair just under a band width apart can fall two bands apart). F1: none that sees it within r
+        has a generation <= ``gen`` - 2 (``gen`` the generation it would join)."""
         others = [(n["pos"], n["b"], n["ring"]) for n in self.nodes if n.get("b") is not None]
+        g0 = np.array([n.get("g0") or 0 for n in self.nodes if n.get("b") is not None])
         if not others:
             return True
         Q = np.array([o for o, _, _ in others])
         bb = 0.5 * (np.array([x for _, x, _ in others]) + b)
         rg = np.array([x for _, _, x in others])
         d = np.linalg.norm(Q - p, axis=1)
-        close = np.flatnonzero((d < NN_MIN * bb) | ((d < np.maximum(bb, self.band_w or 0.0)) & (rg < band - 1)))
+        far = (d < np.maximum(bb, self.band_w or 0.0)) & (rg < band - 1)
+        if gen is not None:
+            far |= (d < bb) & (g0 <= gen - F1_GAP)
+        close = np.flatnonzero((d < NN_MIN * bb) | far)
         if not len(close):
             return True
         vis = los_free(self.g, np.repeat(np.asarray(p)[None], len(close), 0), Q[close])
         return not vis.any()
 
-    def spacing_ok(self, C, s, real):
-        return self.spacing_at(C["pos"][s], float(C["b"][s]), int(C["band"][s]))
+    def spacing_ok(self, C, s, real, gen=None):
+        return self.spacing_at(C["pos"][s], float(C["b"][s]), int(C["band"][s]), gen)
 
     def number_band(self, chosen):
         """S6: a continuous azimuth sweep around the trunk, station by station (views of a station by yaw)."""
@@ -727,24 +865,31 @@ class MouldPlanner(tp._Planner):
 
     # ---------------------------------------------------------------- D5 pruning, S7 budget, output
     def prune_mould(self, gen):
-        """D5: H10 (``tree_wave.prune_order``) on the generated views in order; the photo is fixed, a later view may
-        not fall under GATE known. Returns the kept mask."""
-        from gigasplat.plan.tree_wave import prune_order
+        """F3 sequential pruning (``prune_sequential``) of the generated views in order; the photo is fixed, a later
+        view may not fall under GATE known. Returns the kept mask."""
+        import time
         S = self.S
         mc = S["prune_min_cells"] or 2 * S["min_new_cells"]
-        self.prune_info = {"views_before": len(gen), "prune_min_cells": mc, "coverage_before": round(self.coverage(), 4)}
+        aggressive = S["prune"] == "aggressive"
+        self.prune_info = {"views_before": len(gen), "mode": "aggressive" if aggressive else "lossless",
+                           "prune_min_cells": mc if aggressive else None,
+                           "coverage_before": round(self.coverage(), 4)}
         if not S["prune"] or not gen:
             return np.ones(len(gen), bool)
-        nix = {id(nd): k for k, nd in enumerate(self.nodes)}
+        t0 = time.perf_counter()
         book = PairBook([e["cu"] for e in gen], [e["cu_u"] for e in gen], [e["cu_q"] for e in gen])   # E2
         r2_before = int((book.R >= R_STAR - 1e-9).sum())
-        kept, ov0, ov1 = prune_order([(e["hu"], e["hcnt"]) for e in gen], [e["cu"] for e in gen],
-                                     [e["nhit"] for e in gen], mc, GATE,
-                                     fixed=[j for j, e in enumerate(gen) if e["photo"]],
-                                     node_of=[nix[id(e["node"])] for e in gen], pairs=book)
+        cov_before = int(len(book.s0))
+        kept, ov0, ov1, steps, blocked = prune_sequential(
+            [(e["hu"], e["hcnt"]) for e in gen], [e["nhit"] for e in gen], book, mc, GATE,
+            fixed=[j for j, e in enumerate(gen) if e["photo"]], aggressive=aggressive)
+        nk = np.zeros(len(book.s0), np.int64)
+        np.add.at(nk, np.concatenate([book.segs_of[j] for j in np.flatnonzero(kept)]), 1)
         self.prune_info.update(cells_R2_before=r2_before, cells_R2_after=int((book.R >= R_STAR - 1e-9).sum()),
-                               views_pruned=int((~kept).sum()),
-                               known_below_gate_after=int((ov1[kept][1:] < GATE - 1e-9).sum()))
+                               cells_covered_before=cov_before, cells_covered_after=int((nk > 0).sum()),
+                               views_pruned=int((~kept).sum()), steps=steps, blocked_by_gate=blocked,
+                               known_below_gate_after=int((ov1[kept][1:] < GATE - 1e-9).sum()),
+                               seconds=round(time.perf_counter() - t0, 1))
         return kept
 
     def finalize_mould(self):
@@ -758,7 +903,7 @@ class MouldPlanner(tp._Planner):
         cut = None
         if S["max_views"] > 0 and len(kgen) > S["max_views"]:
             mv = S["max_views"]
-            unit = [(e["node"]["ring"], e.get("round") or 0) for e in kgen]
+            unit = [e["g0"] for e in kgen]              # F2: generations as formed in growth
             n_keep = 0
             for j in range(1, len(kgen) + 1):            # the last whole generation (band, round) within the budget
                 if j <= mv and (j == len(kgen) or unit[j] != unit[j - 1]):
@@ -779,8 +924,9 @@ class MouldPlanner(tp._Planner):
                 if e["photo"] or kf >= GATE - 1e-9:
                     take.append(j)
             take = set(take)
+            e0 = kgen[n_keep]
             cut = f"after {n_keep} views (whole generations) + {len(take)} of {len(part)} views of band " \
-                  f"{unit[n_keep][0]} round {unit[n_keep][1]} (best score, gate passed) = {n_keep + len(take)} <= {mv}"
+                  f"{e0['node']['ring']} round {e0.get('round') or 0} (best score, gate passed) = {n_keep + len(take)} <= {mv}"
             stay = [e for j, e in enumerate(kgen) if j < n_keep or j in take]
             for j, e in enumerate(kgen):
                 if not (j < n_keep or j in take):
@@ -833,9 +979,10 @@ class MouldPlanner(tp._Planner):
         within its generation), ``gen_k`` (1.. within its generation, the label gen.k) and node ``gen`` (its first)."""
         units = {}
         for e in kgen:
-            units.setdefault((int(e["node"]["ring"]), int(e.get("round") or 0)), []).append(e)
+            units.setdefault(int(e["g0"]), []).append(e)      # F2: (band, round), each trunk-phase view alone
         self.generations = []
-        for g, ((band, rnd), vs) in enumerate(units.items(), 1):
+        for g, vs in enumerate(units.values(), 1):
+            band, rnd = int(vs[0]["node"]["ring"]), int(vs[0].get("round") or 0)
             reqs = group_requests([e["hu"] for e in vs])
             for q, r in enumerate(reqs, 1):
                 for i in r:

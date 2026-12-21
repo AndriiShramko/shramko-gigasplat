@@ -971,6 +971,31 @@ A calibration lane (branch s17-calib, docs/wip/s17-calibration.md) is measuring 
     `tiers_up` at 3 (tree_plan.py "tiers_up and tiers_down must be 0..3"); lift it to 5 for the sweep.
   - [ ] 5 pictures s17c_top / side / vps (`scripts/proto/s17b_show.py` is the base; colour by node `gen`, label
     gen.k from the views' `gen` / `gen_k`)
+  - S17c steps 4 and 5 moved to S17d steps 3 and 4.
+- Stage S17d (planner worker, 21.12.2026), F1-F5:
+  - [x] 1 F1, F2, F3 in `mould_plan.py`, F4's cap in `tree_plan.normalize_settings` (`tiers_up` 0..5; `prune` also
+    takes "aggressive"). Choices the decisions leave open:
+    - F1: growth numbers generations as they form (`gen_cnt`, node / view `g0`): a band's round forms the next one
+      when it chooses a view. `spacing_at(p, b, band, gen)` also refuses a station when a station it sees stands
+      within r = the mean of the two b(D) (R3's r) and has `g0` <= gen - 2 (`F1_GAP`). The band rule (check (c))
+      stays. Pruning only removes generations, so the final numbers (`make_generations`, compressed) keep the gaps.
+    - F2: each trunk-phase view (the photo, the gated trunk views, each view of a stepped station) is its own unit
+      for `make_generations` and the E5 budget cut; stepped stations are refused by F1 like any other.
+    - F3: `prune_sequential` (PairBook `crit` / `seg_views` batch the recount over the removed view's cells). Default
+      `prune` true = lossless: only views with contribution 0 qualify (the threshold is 1). `prune = "aggressive"`:
+      views under `prune_min_cells` qualify (lossy). Ties go to the latest view. The H10 gate rule (ii) stays; a view
+      it blocks stays for good. `wave.prune` reports mode, steps, blocked, R >= 2 and covered cells before / after.
+    - Tests (3 new in `tests/test_mould_s17.py`): f1 (a station 0.75 r from a visible one of generation 3 is refused
+      for generation 5, allowed for 4 and beyond r; the hall plan passes R3), f2 (trunk views are generations 1..m,
+      band 1 round 1 is m + 1), f3 (lossless pruning removes views and loses no covered and no R >= 2 cell, the order
+      before pruning rebuilt from `pruned_from`; contrast: aggressive at 200 cells loses R >= 2 cells). The S17b
+      0.5 r test's contrast also switches F1 off (`F1_GAP`), because F1 refuses the same pairs. NEG OK against 1812dc9
+      (mould_plan.py and tree_plan.py swapped): f1 fails (the old `spacing_at` has no generation; at 0.75 r in one
+      band it would accept); f2 fails with trunk generations [1, 1, 1, ...]; f3 fails with 105 pruned, 734 R >= 2
+      cells and 143 covered cells lost. 21 pass (69.2 s).
+  - [ ] 2 real runs tree_s17 / tree_s17_b120 with R-tables
+  - [ ] 3 F4 E6 sweep, default, re-runs
+  - [ ] 4 F5 pictures s17d_top / side / vps
 
 ## Cost notes
 - S17c planner worker (steps 1-3): most turns went to reading the planner, prune and requirement code (6 slices) and

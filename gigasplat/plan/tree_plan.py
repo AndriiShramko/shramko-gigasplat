@@ -918,6 +918,9 @@ def normalize_settings(settings=None) -> dict:
               "trunk_narrow", "node_views_min", "node_views_max", "prune_min_cells"):
         S[k] = int(S[k])
     for k in ("prune", "ring_shrink"):
+        if k == "prune" and str(S[k]).strip().lower() == "aggressive":
+            S[k] = "aggressive"           # S17d F3: the mould prunes views under prune_min_cells too (lossy)
+            continue
         S[k] = S[k] if isinstance(S[k], bool) else str(S[k]).strip().lower() not in ("0", "false", "no", "off", "")
     if not (1 <= S["node_views_min"] <= S["node_views_max"] <= 64) or S["prune_min_cells"] < 0:
         raise ValueError("need 1 <= node_views_min <= node_views_max <= 64 and prune_min_cells >= 0")
@@ -929,8 +932,8 @@ def normalize_settings(settings=None) -> dict:
         raise ValueError("growth must be 'mould', 'wave' or 'greedy'")
     if not (1 <= S["trunk_narrow"] <= 4 and 1.0 <= S["trunk_fill_fov"] <= 170.0):
         raise ValueError("trunk_narrow must be 1..4 and trunk_fill_fov 1..170 deg")
-    if not (0 <= S["tiers_up"] <= 3 and 0 <= S["tiers_down"] <= 3):
-        raise ValueError("tiers_up and tiers_down must be 0..3")
+    if not (0 <= S["tiers_up"] <= 5 and 0 <= S["tiers_down"] <= 3):      # S17d F4 (S17c E6): up to 5 up layers
+        raise ValueError("tiers_up must be 0..5 and tiers_down 0..3")
     if not (0.0 < S["tier_density_up"] <= 1.0 and 0.0 < S["tier_density_down"] <= 1.0):
         raise ValueError("tier densities must be in (0, 1]")
     if min(S["ring_m"], S["node_gap"], S["tier_dz_up"], S["tier_dz_down"]) <= 0:

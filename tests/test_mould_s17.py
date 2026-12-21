@@ -79,6 +79,7 @@ def test_no_two_visible_stations_closer_than_half_b(hall, mould, monkeypatch):
     t = tp.plan(hall, dense, PHOTO)
     assert _close_visible_pairs(hall, t, t["settings"]) == 0
     monkeypatch.setattr(mp, "NN_MIN", 0.0)     # contrast: the S2 0.5 r rule off (the band-gap rule stays, check (c))
+    monkeypatch.setattr(mp, "F1_GAP", 10 ** 9)   # and S17d F1 off (it refuses the same close pairs from older generations)
     loose = tp.plan(hall, dense, PHOTO)
     assert _close_visible_pairs(hall, loose, loose["settings"]) > 0
 
@@ -339,3 +340,55 @@ def test_e4_r3_on_generations_fails_on_a_hand_built_bad_plan(hall, mould):
         assert pair == bad, (g_b, r3)
         if bad:
             assert r3["pass"] is False
+
+
+# ---------------------------------------------------------------- S17d F1-F3
+def test_f1_a_station_within_r_of_a_visible_station_two_generations_older_is_refused(hall, mould):
+    P = mp.MouldPlanner(hall, tp.normalize_settings(dict(MS, growth="mould")))
+    P.band_w = b = 2.0
+    a = np.array([5.0, 4.0, 1.6])
+    P.nodes = [{"id": "N0", "pos": a, "b": b, "ring": 3, "g0": 3, "views": []}]
+    q = a + [0.75 * b, 0.0, 0.0]                    # between 0.5 r and r, the same band: only F1 can refuse it
+    assert los_free(hall, a[None], q[None])[0]
+    assert not P.spacing_at(q, b, 3, 5)             # generation 3 <= 5 - 2, they see each other: refused
+    assert P.spacing_at(q, b, 3, 4)                 # one generation apart: allowed
+    assert P.spacing_at(a + [1.2 * b, 0.0, 0.0], b, 3, 9)    # beyond r: allowed
+    r3 = next(r for r in tr.check_requirements(mould, hall)["rows"] if r["R"] == "R3")
+    assert r3["pass"], r3                           # the hall plan keeps R3 on generations
+
+
+def test_f2_the_trunk_views_get_generations_1_2_3(mould):
+    gen = sorted((v for v in mould["views"] if v["order"]), key=lambda v: v["order"])
+    trunk = [v for v in gen if v["ring"] == 0]
+    assert len(trunk) >= 2, len(trunk)
+    assert [v["gen"] for v in trunk] == list(range(1, len(trunk) + 1))
+    assert gen[len(trunk)]["gen"] == len(trunk) + 1           # band 1 round 1 follows the last trunk step
+
+
+def _prune_losses(pl):
+    """Cells that had coverage / R >= 2 over all generated views and lost it over the kept ones. The order before
+    pruning is rebuilt from ``pruned_from`` (the kept views fill the other slots in their order)."""
+    allv = [e for nd in pl.nodes + pl.pruned_nodes for e in nd["views"]]
+    pr = {e["pruned_from"]: e for e in allv if e["reason"] == "pruned"}
+    kv = sorted((e for e in allv if e["reason"] is None), key=lambda e: e["order"])
+    free = [o for o in range(1, len(allv) + 1) if o not in pr]
+    seq = sorted([(o, e) for o, e in pr.items()] + list(zip(free, kv)), key=lambda x: x[0])
+    allv = [e for _, e in seq]
+    book = mp.PairBook([e["cu"] for e in allv], [e["cu_u"] for e in allv], [e["cu_q"] for e in allv])
+    kept = np.array([e["reason"] is None for e in allv])
+    Rk = book.r_of(np.arange(len(book.s0)), kept, -1)
+    g, _ = book.seg_views(np.arange(len(book.s0)), kept) if hasattr(book, "seg_views") else (None, None)
+    if g is None:                                   # the old PairBook: count the kept views per cell by hand
+        g = np.concatenate([book.segs_of[j] for j in np.flatnonzero(kept)])
+    cov_lost = int((np.bincount(g, minlength=len(book.s0)) == 0).sum())
+    return int((~kept).sum()), int(((book.R >= mp.R_STAR - 1e-9) & (Rk < mp.R_STAR - 1e-9)).sum()), cov_lost
+
+
+def test_f3_pruning_never_lowers_a_cells_R2_or_coverage(hall):
+    pl = mp.MouldPlanner(hall, tp.normalize_settings(dict(MS, growth="mould"))).run(PHOTO)
+    pruned, r2_lost, cov_lost = _prune_losses(pl)
+    assert pruned > 0 and r2_lost == 0 and cov_lost == 0, (pruned, r2_lost, cov_lost, pl.prune_info)
+    ag = mp.MouldPlanner(hall, tp.normalize_settings(dict(MS, growth="mould", prune="aggressive",
+                                                          prune_min_cells=200))).run(PHOTO)
+    a_pruned, a_r2, a_cov = _prune_losses(ag)                 # contrast: the aggressive setting may lose them
+    assert a_pruned > pruned and a_r2 > 0, (a_pruned, a_r2, a_cov, ag.prune_info)
