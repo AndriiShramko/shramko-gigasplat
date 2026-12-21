@@ -22,7 +22,18 @@ smaller steps. If the keep rate rises, that becomes the default.
 ## Status
 
 - [x] 1 context. `his_frames()` again returns all 17 of his frames as context, with `evidence` False for 000. The check (`growth_check.judge`) still leaves 000 out through `dropped_his` in the calibration. The round-3 context is his 17 plus R1-1, R1-2 and R2-2: 20 frames. The pictures say 000 is in the context but not in the check.
-- [ ] 2 plan
+- [x] 2 plan. `growth_round_n.py plan --round 3 [--window 0.6,0.8]` plans from the fusion after round 2 (his walk plus R1-1, R1-2 and R2-2), then builds `work/growth/round3/request.json` and `plan.json`. `WINDOW` (0.6, 0.8) is now the planner's default; the walk's 0.35–0.85 stays as `WINDOW_WALK`. The previous plan is kept as `round3_plan-s13e.json`.
+  - 109 of 434 candidates fall in the window. It allows 4 views: known 61, 73, 71 and 74 % (mean 70 %), against 39–45 % in round 1 and 38–53 % in round 2.
+
+    | view | position (Blender, m) | yaw, pitch | known | gain | parent |
+    |---|---|---|---|---|---|
+    | R3-1 | −43.2, 64.8, 16.9 | 161°, −60° | 61 % | 0.30 | 001 |
+    | R3-2 | −1.6, 11.8, 3.7 | −101°, +30° | 73 % | 0.20 | 000 |
+    | R3-3 | −45.3, 54.3, 14.1 | 161°, −60° | 71 % | 0.20 | 001 |
+    | R3-4 | −35.5, 55.0, 10.2 | −56°, 0° | 74 % | 0.18 | 001 |
+
+  - One request: 4 targets plus 20 context frames = 24 slots, quote >= 960 credits (unknown-price rule, 40 per slot; `known: false`). The journal has spent 1480, so the send needs a cap >= 2440. Seed, prompt and fields are as in round 1.
+  - Watch R3-2: it sits at the start and shares most with frame 000. The planner's known space is the walk fusion, which still includes 000's rays, while the check leaves 000 out. R3-2 will likely be judged as new content (little checked depth), by its edges.
 - [ ] 3 pictures, Blender
 - [ ] 4 command rehearsed
 - [ ] 5 pushed

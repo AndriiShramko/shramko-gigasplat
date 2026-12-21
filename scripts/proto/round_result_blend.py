@@ -7,7 +7,10 @@ in the real image colours; dropped views tinted red, object names ending «вы�
 
 Points are camera-facing triangles built in numpy outside Blender (one face, three vertices per point) with a POINT
 colour attribute: the Solid view with colour type VERTEX and flat light shows the image colours; point clouds and loose
-vertices show no colour there."""
+vertices show no colour there.
+
+S13f: ``planned`` adds the next round's planned cameras (not sent yet) in ``Раунд N план, не отправлен``, each a camera
+and a marker in the round's colour; the scene camera is then the first planned one."""
 from __future__ import annotations
 
 import sys
@@ -88,6 +91,17 @@ def run(args: dict) -> dict:
             if len(p["rgb"]):  # a view without valid depth gets its camera and marker only
                 bl.add_object(f"{v['name']} точки{tail}", tri_mesh(f"{v['name']} точки{tail}", p["tri"], p["rgb"]), c)
             n_pts += len(p["rgb"])
+    pl = args.get("planned")
+    n_planned = 0
+    if pl:
+        c = bl.collection(f"Раунд {pl['n']} план, не отправлен")
+        c.color_tag = "COLOR_04"
+        first = None
+        for v in pl["views"]:
+            o = cam(f"{v['name']} камера план", v["c2w"], args["lens_mm"], c, 1.5)
+            first = first or o
+            marker(f"{v['name']} метка план", np.asarray(v["c2w"])[:3, 3], 0.6, v["marker_rgb"], c)
+            n_planned += 1
     scene = bpy.context.scene
     scene.render.resolution_x, scene.render.resolution_y = 1280, 720
     if first is not None:
@@ -100,8 +114,8 @@ def run(args: dict) -> dict:
                 if space.type == "VIEW_3D":
                     set_view(space, args["view"])
     bpy.ops.wm.save_as_mainfile(filepath=args["blend"], compress=True)
-    return {"blend": args["blend"], "points": int(n_pts), "cameras": len(args["trunk"]) + sum(len(r["views"]) for r in
-                                                                                         args["rounds"])}
+    return {"blend": args["blend"], "points": int(n_pts), "planned": n_planned,
+            "cameras": len(args["trunk"]) + sum(len(r["views"]) for r in args["rounds"]) + n_planned}
 
 
 def set_view(space, view):

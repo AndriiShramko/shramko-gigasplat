@@ -1150,10 +1150,12 @@ def verdicts(n, src=None):
     return {s["name"]: s["verdict"] == "agrees" for s in json.loads(fa.read_text(encoding="utf-8"))["real"]}
 
 
-def stage_result_blend(upto, open_window=True, srcs=None, out_dir=None, shot=None):
+def stage_result_blend(upto, open_window=True, srcs=None, out_dir=None, shot=None, name=None, planned=None):
     """Write <out_dir>/round<upto>_result.blend (walk, rounds 1..upto kept and dropped; default out_dir
     work/growth/round<upto>) headless, then open it in the Studio window in place of the one before. ``srcs`` maps a
-    round to the folder of its returned frames (default work/growth/round<n>/real; the rehearsal passes its mock folder)."""
+    round to the folder of its returned frames (default work/growth/round<n>/real; the rehearsal passes its mock folder).
+    ``planned`` (S13f): dict(n, views=[dict(name, c2w, marker_rgb)]) of the next round's planned cameras, drawn in
+    their own collection before the send; ``name`` replaces the file's stem."""
     from gigasplat.blender.run import run_script
 
     memguard.require_free("round result points")
@@ -1197,18 +1199,21 @@ def stage_result_blend(upto, open_window=True, srcs=None, out_dir=None, shot=Non
           f"{STUDIO_POINTS}, cap {MAX_POINTS})")
     if total > min(MAX_POINTS, STUDIO_POINTS):
         raise SystemExit(f"{total} points > {min(MAX_POINTS, STUDIO_POINTS)}")
+    if planned:
+        cam_P += [np.asarray(v["c2w"])[None, :3, 3] for v in planned["views"]]
     cp = np.concatenate(cam_P)
     lo, hi = cp.min(0), cp.max(0)
     view = dict(centre=((lo + hi) / 2).tolist(), distance=float(max(hi[:2] - lo[:2]) / 2 * 2.6 + 25),
                 euler=[0.85, 0.0, 0.35])
     trunk = [dict(name=f"{int(n):03d}", c2w=np.vstack([np.hstack([R, P_[:, None]]), [0, 0, 0, 1]]).tolist())
              for n, P_, R in zip(z["trunk_n"], z["trunk_P"], z["trunk_R"])]
-    blend = (out_dir / f"round{upto}_result.blend").resolve()
+    blend = (out_dir / f"{name or f'round{upto}_result'}.blend").resolve()
     args = dict(walk=str((tmp / "walk.npz").resolve()), path=z["trunk_P"].tolist(), trunk=trunk, rounds=rounds,
+                planned=planned,
                 lens_mm=float(fx_of(S["hfov"])) * 36.0 / gp.W_IMG, blend=str(blend), view=view)
     (out_dir / "result_view.json").write_text(json.dumps(view), encoding="utf-8")
     r = run_script(HERE / "round_result_blend.py", args, out_dir / "blender_logs", timeout_s=900,
-                   tag=f"round{upto}_result")
+                   tag=name or f"round{upto}_result")
     print(f"blend: {r.get('blend')} ({r.get('points')} points, {r.get('cameras')} cameras, {r.get('seconds')} s)")
     if open_window:
         studio_open(blend, view, shot or SHOW / f"r{upto}_05_blender.png")
