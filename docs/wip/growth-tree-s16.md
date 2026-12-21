@@ -431,6 +431,19 @@ The plan is virtual: nothing is spent until the generation. So:
     are not the cause (up tier 15 of 47 kept views, down 1). Not changed: the order rules (H3, H6) are the
     maintainer's. To use the budget, the wave would need to refill after pruning (plan again with the pruned budget
     freed) or a sparser ring (ring_m / node_gap 8 m); both are his call.
+- Stage 7 (S16e planner worker, K1-K3, stage-6 tests, final plans):
+  - [x] 1 K1 budget after pruning (`tree_wave.py`): the wave grows with only the safety cap (1,500); `prune()` (run
+    when `prune` is on or `max_views` > 0) prunes, then cuts the kept views beyond `max_views` from the end of the
+    wave order (reason "budget", `budget_from` = old order; nodes left without views go to `wave.pruned_nodes`).
+    `wave.budget`: `max_views`, `views_grown`, `views_kept_before_budget`, `views_cut_by_budget`, `rings_cut_whole`,
+    `cut` (ring, azimuth, node, partial). Views carry `grown_order` (order while growing). Stop reason names the
+    budget, the whole rings cut, the cut azimuth and the wave's own stop. Tests `tests/test_tree_wave_s16g.py` (2):
+    the capped plan's views are exactly the uncapped plan's first B, every ring before the last kept one complete,
+    check_order ok; n_generated == B with pruned views inside the kept span. NEG OK against 224f467. s16d + s16f +
+    s16g + tree_plan_s16: 26 pass, 1 xfail, 9.1 s.
+  - [ ] 2 H8 relay maze, H2 shrink, cliff tests
+  - [ ] 3 K2 sweep on the real grid
+  - [ ] 4 Final real plans, pictures, render b120
 
 ## Cost notes
 - S16d stage-6 planner worker: most turns went to designing the relay rule (what "food beyond, through a corridor" means when corridor walls are themselves food) before any scene existed; a scratch maze printing food per candidate in turn 2 would have shown that a straight corridor never needs a relay and saved ~3 turns. The real b120 try was one command (memguard, 3 s); the H8 maze, shrink and cliff tests did not fit the 30-reply budget.

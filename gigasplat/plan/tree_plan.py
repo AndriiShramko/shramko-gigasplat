@@ -1876,6 +1876,7 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
                       "color": colour_of(v["order"], n) if v["order"] else GREY, "level": v["level"],
                       "yaw_deg": round(float(v["yaw"]), 4), "pitch_deg": round(float(v["pitch"]), 4),
                       "covers": round(v["covers"], 4), "new_cells": int(v["new_cells"]), "res": v.get("res"),
+                      "grown_order": v.get("grown"),
                       "ring": by_id[v["node"]].get("ring"), "tier": by_id[v["node"]].get("tier", 0),
                       "geo_dist": None if by_id[v["node"]].get("geo") is None else round(by_id[v["node"]]["geo"], 3)})
     nodes = []

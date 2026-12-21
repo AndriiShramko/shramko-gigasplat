@@ -119,6 +119,8 @@ def prune_order(hits, covs, nhit, min_cells, min_overlap, fixed=None, node_of=No
 class WavePlanner(tp._Planner):
     def __init__(self, grid, S):
         super().__init__(grid, S)
+        # S16e K1: the wave grows with no budget (only the safety cap); max_views counts the views kept after pruning
+        self.max_keep, self.budget, self.budget_info = S["max_views"], tp.MAX_VIEWS_SAFETY, None
         self.reach = grid.surf          # new cells count over every surface cell: up tiers see tops the probes miss
         self.n_surf_cov = 0
         self.field, self.C, self.rings, self.cut = None, None, [], None
@@ -156,7 +158,7 @@ class WavePlanner(tp._Planner):
         self.covered[nc] = True
         self.known[e["hu"]] = True
         self.n_gen += 1
-        e["order"], e["reason"] = self.n_gen, None
+        e["order"], e["reason"], e["grown"] = self.n_gen, None, self.n_gen
         self.curve.append([self.n_gen, round(self.n_cov / max(1, self.n_reach), 5)])
         nd = e["node"]
         self.gv["o"].append(e["o"])
@@ -660,8 +662,7 @@ class WavePlanner(tp._Planner):
                 for e in pick:
                     if self.n_gen >= self.budget:
                         self.cut = {"ring": k, "azimuth_deg": round(nd["az"], 1), "node": nd["id"]}
-                        msg = f"view budget {S['max_views']}" if S["max_views"] > 0 else \
-                            f"view safety cap {tp.MAX_VIEWS_SAFETY}"
+                        msg = f"view safety cap {tp.MAX_VIEWS_SAFETY}"
                         return added, f"{msg}: ring {k} cut at azimuth {nd['az']:.0f} deg (node {nd['id']})"
                     self.measure(e)
                     r = None if nd["relay"] and e["empty"] <= tp.SKY else self.rule(e, overlap=False)
@@ -719,12 +720,41 @@ class WavePlanner(tp._Planner):
                 "prune_min_cells": mc}
         seers = self.seers()
         unseen = [k for k, v in seers.items() if not v]
-        kept, ov0, ov1 = prune_order([(e["hu"], e["hcnt"]) for e in gen], [e["cu"] for e in gen],
-                                     [e["nhit"] for e in gen], mc, S["min_overlap"],
-                                     fixed=[j for j, e in enumerate(gen) if e["photo"]],
-                                     node_of=[e["node"]["k"] for e in gen], seers={k: v for k, v in seers.items() if v})
+        if S["prune"]:
+            kept, ov0, ov1 = prune_order([(e["hu"], e["hcnt"]) for e in gen], [e["cu"] for e in gen],
+                                         [e["nhit"] for e in gen], mc, S["min_overlap"],
+                                         fixed=[j for j, e in enumerate(gen) if e["photo"]],
+                                         node_of=[e["node"]["k"] for e in gen],
+                                         seers={k: v for k, v in seers.items() if v})
+        else:
+            kept = np.ones(n, bool)
+            ov0 = ov1 = np.array([e["overlap_frac"] for e in gen], np.float64)
+        # S16e K1: the budget counts kept views only; the excess is cut from the end of the wave order (whole outer
+        # rings first, then the last ring by azimuth from its end), so H3 / H6 hold by construction. A kept node's
+        # parent and seers belong to earlier rings, hence to the kept prefix.
+        kb = int(kept.sum())
+        cut = np.zeros(n, bool)
+        self.budget_info = {"max_views": self.max_keep, "views_grown": n, "views_kept_before_budget": kb,
+                            "views_cut_by_budget": 0, "rings_cut_whole": [], "cut": None}
+        if 0 < self.max_keep < kb:
+            idx = np.flatnonzero(kept)
+            cut[idx[self.max_keep:]] = True
+            kept &= ~cut
+            ring_of = np.array([e["node"]["ring"] for e in gen])
+            r_cut = sorted(set(ring_of[cut].tolist()))
+            whole = [r for r in r_cut if not (kept & (ring_of == r)).any()]
+            nd = gen[idx[self.max_keep]]["node"]
+            self.cut = {"ring": int(nd["ring"]), "azimuth_deg": round(nd["az"], 1), "node": nd["id"],
+                        "partial": int(nd["ring"]) not in whole}
+            self.budget_info.update(views_cut_by_budget=int(cut.sum()), rings_cut_whole=[int(r) for r in whole],
+                                    cut=self.cut)
+            self.stop = (f"view budget {self.max_keep} (kept views): rings {whole} cut whole; ring {nd['ring']} cut at "
+                         f"azimuth {nd['az']:.0f} deg (node {nd['id']}); the wave grew {n} views and stopped: "
+                         f"{self.stop}")
         for j, e in enumerate(gen):
-            if not kept[j]:
+            if cut[j]:
+                e["budget_from"], e["order"], e["reason"] = e["order"], None, "budget"
+            elif not kept[j]:
                 e["pruned_from"], e["order"], e["reason"] = e["order"], None, "pruned"
         alive = np.zeros(len(self.nodes), bool)
         alive[0] = True
@@ -773,7 +803,7 @@ class WavePlanner(tp._Planner):
         self.curve = [[o, round(float(cum[o - 1]) / max(1, self.n_reach), 5)] for o in range(1, len(kgen) + 1)]
         info.update({"views_after": len(kgen), "coverage_after": round(self.coverage(), 4),
                      "nodes_after": len(self.nodes), "nodes_dropped": [nd["id"] for nd in self.pruned_nodes],
-                     "views_pruned": int((~kept).sum()), "reparented": repar,
+                     "views_pruned": int((~kept & ~cut).sum()), "reparented": repar,
                      "nodes_without_seer_before": len(unseen), "nodes_lost_seer": lost,
                      "overlap_below_min_before": int((ov0[kept] < S["min_overlap"]).sum()),
                      "overlap_below_min_after": int((ov1[kept] < S["min_overlap"]).sum())})
@@ -804,7 +834,7 @@ class WavePlanner(tp._Planner):
         self.grow_trunk(root, photo=(pitch, hfov))
         self.build_candidates()
         self.stop = self.wave()
-        if S["prune"]:
+        if S["prune"] or self.max_keep > 0:
             self.prune()
         self.finalize()
         return self
@@ -821,8 +851,7 @@ class WavePlanner(tp._Planner):
         k = 1
         while True:
             if self.n_gen >= self.budget:
-                return f"view budget {S['max_views']}: after ring {k - 1}" if S["max_views"] > 0 else \
-                    f"view safety cap {tp.MAX_VIEWS_SAFETY}"
+                return f"view safety cap {tp.MAX_VIEWS_SAFETY}: after ring {k - 1}"
             if self.coverage() >= S["target_coverage"]:
                 return f"target coverage {S['target_coverage']:.2f} reached"
             if k > top:
@@ -850,7 +879,7 @@ class WavePlanner(tp._Planner):
                 "placed_per_tier": placed, "candidates": int(len(self.C["geo"])), "cand_step_m": self.C["step"],
                 "field": self.field.info, "cut": self.cut, "relays": [n["id"] for n in self.nodes if n.get("relay")],
                 "shrunk": {n["id"]: n["shrink"] for n in self.nodes if n.get("shrink")},
-                "food_spheres": len(self.fcache), "prune": self.prune_info,
+                "food_spheres": len(self.fcache), "prune": self.prune_info, "budget": self.budget_info,
                 "pruned_nodes": [{"id": n["id"], "position": np.round(n["pos"], 4).tolist(), "ring": n["ring"],
                                   "tier": n["tier"], "geo_dist": round(n["geo"], 3), "parent": n["parent"]}
                                  for n in self.pruned_nodes],
