@@ -486,6 +486,55 @@ The plan is virtual: nothing is spent until the generation. So:
     each; (2) render the b120 views detached, log `work/tree_s16_b120/render.log` (the old `views/` and
     `render_log.json` there are from the S16c greedy plan: move them aside first); (3) the H2 shrink and H8 maze
     tests of step 2.
+- Stage 8 (S16h planner worker: why the uncapped wave stops at 0.28, fix inside H1-H6):
+  - [x] 1 Classification. `scripts/proto/s16h_wave_diag.py` (`DiagWave` records every ring candidate's fate; lattice =
+    `grid.lat`, E2-validated; `--set key=value` overrides settings). Default uncapped plan (stage-7 code, ring_m 10;
+    log `work/tree_s16h/diag0.log`, `diag/reasons.json`): 49 nodes, 153 kept views, coverage 0.2778 of 129,951
+    reachable cells, 0.2813 of 127,824 lattice-visible (valid lattice point within 20 m); stop "rings 7..8 added no
+    view". First failing reason, share of the uncovered (of reachable):
+
+    | class | share |
+    |---|---|
+    | w1 no valid lattice point sees it | 0.021 (0.015) |
+    | w2 seeing points outside the geodesic field | 0.000 |
+    | w3 wave stopped before that ring | 0.429 (0.310) |
+    | w4 no parent (G1: no earlier view saw the spot) | 0.031 (0.022) |
+    | w5 node placed, views miss / node views failed / low food | 0.026 + 0.004 + 0 = 0.030 (0.022) |
+    | w6 pruned (H10) | 0.019 (0.014) |
+    | w7 other: no candidate of rings <= 8 sees it 0.377, gap to an older node 0.059, gap in ring 0.033 | 0.469 (0.338) |
+
+    Root cause of w3 + "no candidate" (0.81 of the uncovered): `build_candidates` required an occupied voxel in the
+    exact 0.15 m column under each candidate (`ground_below`); on the sparse far terrain that column is mostly empty
+    although the walkable ground (0.6 m cells) is there: 640 of the 672 valid lattice spots beyond ring 6 failed it,
+    so rings 7-8 had 1 and 0 candidates and the wave ended (scratch check, log `work/tree_s16h/candcheck.log`).
+    Pictures (looked at): `work/tree_s16h/show/s16h_reasons.png` (pink w3 west / north-west, dark red "no candidate"
+    north-east and south-west), `work/tree_s16h/show/s16h_order_top.png` (numbers by first view order, blue first ...
+    red last: the wave runs outward from the trunk, rings in order).
+  - [~] 2 Fix. Done: candidates over the walk map take the walkable ground when the exact column under them is empty
+    (`build_candidates`, tier >= 0, not over filled walk; the same in `shrink`); check_up already uses the walk map.
+    Measured with the fix (uncapped, `--set max_nodes=1500`; logs `work/tree_s16h/diag_yr*.log`, `diag_z*.log`):
+
+    | ring_m = node_gap | prune_min_cells | kept views | coverage reach / lattice-visible | plan s | main uncovered |
+    |---|---|---|---|---|---|
+    | 10 | 80 (default) | 152 | 0.275 / 0.279 | 1.9 | w3 0.31, "no candidate" 0.17, w4 0.11 (of reachable) |
+    | 8 | 80 | 210 | 0.326 / 0.329 | 2.8 | w3 0.28, no candidate 0.14, w4 0.12 |
+    | 6 | 80 | 252 | 0.347 / 0.348 | 4.2 | w3 0.28, w4 0.14, no candidate 0.09 |
+    | 4 | 80 | 417 | 0.567 / 0.569 | 9.5 | w6 0.160, w4 0.150 (NE plateau), w5 0.05 |
+    | 4 | 40 | 591 | 0.660 / 0.662 | 9.5 | w4 0.150, w6 0.067 |
+    | 4 | 20 | 768 | 0.704 / 0.707 | 9.9 | w4 0.150, w6 0.022 |
+
+    At 4 m the wave now covers the whole scene except the raised north-east plateau next to the trunk (w4: 14,895 of
+    16,903 parentless candidates there see no node within 20 m; the tier-0 lattice cannot step onto it, stage 4 d2/d4)
+    and what pruning drops. `max_nodes` 400 (safety cap, counts grown nodes) binds at 4 m (stop "node cap 400" at ring
+    46); the runs above lift it to 1500. Tried and reverted: a parentless candidate waiting for the next ring
+    (`ring_wait`): +0.003 at 10 m, 0.000 at 4 m. Up tier at 10 m: `tier_density_up` 1.0 -> 0.339, + `tiers_up` 2 ->
+    0.362 (vs 0.275).
+    LEFT, in order: (a) test for the ground fix with a negative control (a floor with empty voxel columns under the
+    candidate lattice: candidates exist; old code: none); (b) the NE plateau: try up-tier parents (tier_density_up 1.0
+    and tiers_up 2 at 4 m with max_nodes 1500) and a parent rule that accepts a view ray passing within cand_step of
+    the spot; (c) choose prune_min_cells (views for 0.5 / 0.8 decide); (d) `max_nodes` default 1500; (e) plan time 9.5 s
+    at 4 m (target 5 s: profile, food spheres of 4,036 candidates and 53 rings); (f) steps 3-4 of the stage-8 brief
+    (sweep 4-14 m, K2 default, plans into work/tree_s16h, _b120, _120_b120, curve, check_order).
 
 ## Cost notes
 - S16e stage-7 planner worker: most turns went to the step-2 scenes (cliff, shrink scan, maze) and to a scratch script that failed to import because the shared venv's editable install points at the blender-panel worktree (scripts need `PYTHONPATH=<worktree>`); the K1 change, the sweep (12 s) and the three plans (3-4 s each) took one command each. Running the cheap real runs first and the scene tests last, and checking what `show` draws before planning the pictures, would have left room for step 4's pictures.
