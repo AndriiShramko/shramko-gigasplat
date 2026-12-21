@@ -356,15 +356,20 @@ def tree_view(tree, frustum_m=None):
     return d, yaw, right, up, dict(centre=centre.tolist(), distance=distance, euler=[PITCH, 0.0, yaw])
 
 
-def load_image(path, name, w, h):
-    """The picture, or (planned, not rendered yet) an empty image pointing at its file: ``fill_images`` loads it."""
+PLACEHOLDER_W, PLACEHOLDER_H = 32, 18
+
+
+def load_image(path, name, w, h, rgb=None):
+    """The picture, or (planned, not rendered yet) a small placeholder in the view's dimmed colour that remembers its
+    file (``gs_file``): ``fill_images`` loads the picture once it exists."""
     path = Path(path).resolve()
     if path.is_file():
         img = bpy.data.images.load(str(path), check_existing=False)
     else:
-        img = bpy.data.images.new(name, int(w), int(h))
-        img.source = "FILE"
-        img.filepath = str(path)
+        c = 0.25 + 0.5 * np.asarray(rgb if rgb is not None else (0.5, 0.5, 0.5), float)
+        img = bpy.data.images.new(name, PLACEHOLDER_W, PLACEHOLDER_H)
+        img.generated_color = (*c.tolist(), 1.0)
+        img["gs_file"] = str(path)
     img.name = name
     return img
 
@@ -399,17 +404,19 @@ def run(args: dict) -> dict:
     centre = np.mean([nd["position"] for nd in tree["nodes"]], axis=0)
     style = args.get("scene_style") or "triangles"
     Rm = np.asarray(R, np.float32) if R is not None else np.eye(3, dtype=np.float32)
+    # v3: the tree is in the planner's corrected frame, the PLY (S15 frame) needs frame_fix (``ply_frame``) first
+    Rp = Rm @ np.asarray(args.get("ply_frame") or np.eye(3), np.float32)
     if style == "points":  # S15 C1 winner: the splats themselves, Blender's PLY point cloud
         from growth_tree_show import ply_to_tree_frame
 
         del P
-        po = splat_points("Сцена точки", args["ply"], Rm @ ply_to_tree_frame().astype(np.float32), sc)
+        po = splat_points("Сцена точки", args["ply"], Rp @ ply_to_tree_frame().astype(np.float32), sc)
         C = range(len(po.data.attributes["position"].data))
         r = None
     elif style == "discs":
         del P
         with np.load(args["discs"]) as z:
-            V, C = (z["verts"] @ Rm.T).astype(np.float32), z["rgb"]
+            V, C = (z["verts"] @ Rp.T).astype(np.float32), z["rgb"]
         pm = disc_mesh("Сцена точки", V, C)
         pm.materials.append(image_mat("Сцена точки", colour_atlas(pm, C, k=V.shape[1])))
         del V
@@ -509,8 +516,15 @@ def fill_images() -> int:
     k = 0
     for v in views(bpy.context.scene).values():
         img = bpy.data.images.get(v["image"])
-        if img is None or not Path(bpy.path.abspath(img.filepath)).is_file():
+        if img is None:
             continue
+        f = img.get("gs_file") or bpy.path.abspath(img.filepath)
+        if not f or not Path(f).is_file():
+            continue
+        if img.source != "FILE":  # the placeholder becomes the picture
+            img.filepath = str(f)
+            img.source = "FILE"
+            del img["gs_file"]
         img.reload()
         set_preview(img)
         k += 1
@@ -556,8 +570,8 @@ def build_tree(scene, tree, root, d, yaw):
         cams.append(objs[0])
         cm = colour_mat(f"{tag} цвет", v["color"])
         objs.append(lines(f"{tag} рамка", frustum_segs(hw, hh, d), t_line, cm, vc, M))
-        img = load_image(root / v["image"], tag, v["w"], v["h"])
-        previews.append(set_preview(img) if (root / v["image"]).is_file() else None)
+        img = load_image(root / v["image"], tag, v["w"], v["h"], v["color"])
+        previews.append(set_preview(img))  # a placeholder gets its preview too: the panel shows it until render
         objs.append(image_plane(f"{tag} картинка", hw, hh, d, image_mat(f"{tag} картинка", img), vc, M))
         base = c2w[:3, :3] @ [0.0, 0.0, -d] + c2w[:3, 3]
         lp = base + np.array([0.0, 0.0, hh + 0.9 * size])
@@ -725,7 +739,12 @@ def check(blend, steps, probe=None):
         apex = cam.matrix_world.translation.copy()
         return (w[0] - w[1]).length, apex, ((w[0] + w[2]) / 2 - apex).length
 
+    out["nodes_pos"] = {o.name: [round(c, 4) for c in o.location] for o in branch if o.name.startswith("узел")}
+    cam0 = next(o for o in vcs[0].objects if o.name.endswith("камера"))
+    out["cam1_c2w"] = [[round(x, 5) for x in row] for row in cam0.matrix_world]
+    out["placeholders"] = sum(1 for c in vcs for i in [bpy.data.images.get(c.name)] if i is not None and "gs_file" in i)
     po = bpy.data.objects["Сцена точки"]
+    out["points_matrix"] = [[round(x, 5) for x in row] for row in po.matrix_world]
     if po.type == "POINTCLOUD":
         out.update(cloud_check(scene, vl, po, probe))
     elif scene.get("gs_scene_style") == "discs":
@@ -770,7 +789,6 @@ def check(blend, steps, probe=None):
         scene[SHOW_SCENE] = True
         pts["shown_when_on"] = first_tri() is not None
         out["points"] = pts
-        out["nodes_pos"] = {o.name: [round(c, 4) for c in o.location] for o in branch if o.name.startswith("узел")}
         out["points_z_mean"] = round(float(cen[:, 2].mean()), 4)
     base = geom()
     out["cam_size"] = {}

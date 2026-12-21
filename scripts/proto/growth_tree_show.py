@@ -73,15 +73,27 @@ def validate(tree, root=None, allow_missing_images=False) -> list[str]:
     if not isinstance(tree, dict):
         return ["tree.json is not a JSON object"]
     version = tree.get("version")
-    if version not in (1, 2) or isinstance(version, bool):
-        errs.append(f"version is {version!r}, contract v1/v2 expects 1 or 2")
-    for key, typ in (("ply", str), ("photo", str), ("points", str), ("n_generated", int), ("nodes", list),
-                     ("views", list)) + ((("settings", dict),) if version == 2 else ()):
+    if version not in (1, 2, 3) or isinstance(version, bool):
+        errs.append(f"version is {version!r}, contract v1/v2/v3 expects 1, 2 or 3")
+    v3 = version == 3  # S16 planner (tree_plan.plan): v2 fields in the corrected frame + up, frame_fix, photo {...}
+    req = (() if v3 else (("ply", str), ("photo", str))) + (("points", str), ("n_generated", int), ("nodes", list),
+                                                            ("views", list))
+    for key, typ in req + ((("settings", dict),) if version in (2, 3) else ()):
         if not isinstance(tree.get(key), typ) or isinstance(tree.get(key), bool):
             errs.append(f"key {key!r} is missing or not {typ.__name__}")
+    if v3:
+        if not _vec(tree.get("up"), 3):
+            errs.append("v3: up is not 3 numbers")
+        ff = tree.get("frame_fix")
+        if not (isinstance(ff, list) and len(ff) == 4 and all(_vec(r, 4) for r in ff)):
+            errs.append("v3: frame_fix is not 4x4 numbers")
+        elif not np.allclose(np.asarray(ff, float)[:3, :3].T @ np.asarray(ff, float)[:3, :3], np.eye(3), atol=1e-3):
+            errs.append("v3: frame_fix is not a rotation")
+        if tree.get("ply") is not None and not isinstance(tree.get("ply"), str):
+            errs.append("v3: ply is not a path")
     if errs:
         return errs
-    v2 = version == 2
+    v2 = version in (2, 3)
     nodes: dict = {}
     for i, n in enumerate(tree["nodes"]):
         nid = n.get("id") if isinstance(n, dict) else None
@@ -217,16 +229,91 @@ def load_tree(path, allow_missing_images=False) -> dict:
     tree = json.loads(path.read_text(encoding="utf-8"))
     errs = validate(tree, path.parent, allow_missing_images)
     if errs:
-        raise SystemExit(f"{path}: not a valid tree.json v1/v2 ({len(errs)} errors):\n  " + "\n  ".join(errs[:40]))
+        raise SystemExit(f"{path}: not a valid tree.json v1/v2/v3 ({len(errs)} errors):\n  " + "\n  ".join(errs[:40]))
     return tree
 
 
+def is_v3(tree) -> bool:
+    return tree.get("version") == 3
+
+
+def ply_frame(tree) -> np.ndarray:
+    """Tree frame of the PLY (``ply_to_tree_frame``) -> the tree's own frame: v3 is the planner's corrected frame
+    (``frame_fix`` @ the S15 Blender frame), so its splats need ``frame_fix``; v1/v2 trees are in the S15 frame."""
+    return np.asarray(tree["frame_fix"], float)[:3, :3] if is_v3(tree) else np.eye(3)
+
+
+def find_grid(tree, tree_path) -> pathlib.Path | None:
+    """The planner's occupancy grid of a v3 tree: ``tree["grid"]["path"]`` when written, else ``grid_<key>.npz`` in
+    the tree's folder, in ``../tree`` beside it (the planner's work/tree) or in this worktree's work/tree."""
+    g = tree.get("grid") or {}
+    if g.get("path") and pathlib.Path(g["path"]).is_file():
+        return pathlib.Path(g["path"])
+    if not g.get("key"):
+        return None
+    root = pathlib.Path(tree_path).resolve().parent
+    for d in (root, root.parent / "tree", ROOT / "work" / "tree"):
+        p = d / f"grid_{g['key']}.npz"
+        if p.is_file():
+            return p
+    return None
+
+
+def grid_meta(path) -> dict:
+    with np.load(path, allow_pickle=False) as z:
+        return json.loads(str(z["meta"]))
+
+
+def tree_ply(tree, tree_path) -> str | None:
+    """The splat PLY of the tree: ``tree["ply"]`` (v1/v2, optional in v3), else the PLY its grid was built from."""
+    if tree.get("ply"):
+        return tree["ply"]
+    g = find_grid(tree, tree_path)
+    return grid_meta(g).get("ply") if g is not None else None
+
+
+NODE_RADIUS = 0.3  # splats this close to a node: the node sits inside the scene
+
+
+def node_check(tree, tree_path, R=None, grid=None, radius=NODE_RADIUS) -> dict:
+    """Every node against the scene as it is shown (``R``: tree -> display). With the planner's occupancy grid (v3,
+    corrected frame): the ground under the node (top of the first occupied voxel below it, and the walkable ground),
+    whether the node's own voxel is occupied, its clearance. Always: splats of points.npz within ``radius``.
+    Returns counts and the worst nodes."""
+    root = pathlib.Path(tree_path).parent
+    Rm = np.eye(3) if R is None else np.asarray(R, float)
+    with np.load(root / tree["points"]) as z:
+        P = z["P"].astype(np.float32) @ Rm.T.astype(np.float32)
+    ids = [n["id"] for n in tree["nodes"]]
+    N = np.asarray([n["position"] for n in tree["nodes"]], float) @ Rm.T
+    near = np.array([int((((P - p.astype(np.float32)) ** 2).sum(1) < radius * radius).sum()) for p in N])
+    out = dict(nodes=len(N), radius_m=radius, points=len(P), splats_near_zero=int((near == 0).sum()),
+               splats_near_max=int(near.max()), splats_near_max_node=ids[int(near.argmax())])
+    if grid is not None:
+        gb = grid.ground_below(N)
+        hag = N[:, 2] - gb
+        occ = grid.occupied(N)
+        clr = grid.clearance(N)
+        out.update(grid=True, above_ground=int(np.sum(np.isfinite(hag) & (hag > 0))), no_ground_under=int(
+            np.sum(~np.isfinite(gb))), height_min_m=round(float(np.nanmin(hag)), 3), height_max_m=round(float(
+                np.nanmax(hag)), 3), inside_occupied=int(occ.sum()), clearance_min_m=round(float(clr.min()), 3))
+        if grid.walk is not None:
+            wa = N[:, 2] - grid.walk_at(N)
+            out.update(above_walkable=int(np.sum(np.isfinite(wa) & (wa > 0))),
+                       walk_height_min_m=round(float(np.nanmin(wa)), 3))
+        out["bad"] = [ids[i] for i in np.flatnonzero(~(np.isfinite(hag) & (hag > 0)) | occ)][:10]
+    return out
+
+
 def skip_label(v) -> str:
-    """Label of a skipped view: «уже известно 93 %» or «пусто (небо)» (v2 ``skip_reason``; v1: its ``known``)."""
+    """Label of a skipped view: «уже известно 93 %», «пусто (небо)» or (S16) «ничего нового» (v2/v3
+    ``skip_reason``; v1: its ``known``)."""
     sr = v.get("skip_reason") or ""
     m = re.search(r"(\d+)\s*%", sr)
     if "empty" in sr or "sky" in sr:
         return "пусто (небо)"
+    if "nothing new" in sr:
+        return "ничего нового"
     return f"уже известно {m.group(1) if m else round(100 * float(v.get('known', 0.0)))} %"
 
 
@@ -523,11 +610,15 @@ def display_rotation(tree, flip_up=False, up=None):
     """World -> display rotation, or None when nothing changes. ``up`` (given), else ``tree["up"]`` (contract v3),
     goes to +Z the way the planner corrects its frame (``tree_plan.frame_fix_from_up``: up on the -Z side is a half
     turn about X first, then the smallest tilt), so the display is the planner's corrected frame; ``flip_up`` adds
-    a half turn about X on top. The builder never picks the axis itself."""
+    a half turn about X on top. The builder never picks the axis itself. A v3 tree is in the corrected frame already
+    (its "up" is the old frame's): its nodes and cameras are shown as stored, only the PLY gets ``ply_frame``."""
     from gigasplat.plan.tree_plan import frame_fix_from_up
 
     u = up if up is not None else tree.get("up")
-    R = frame_fix_from_up(u)[:3, :3] if u is not None else np.eye(3)
+    if is_v3(tree):
+        R = np.eye(3)
+    else:
+        R = frame_fix_from_up(u)[:3, :3] if u is not None else np.eye(3)
     if flip_up:
         R = np.diag([1.0, -1.0, -1.0]) @ R
     return None if np.allclose(R, np.eye(3)) else R
@@ -542,6 +633,8 @@ def read_up(path) -> list[float]:
 def resolve_up(tree, tree_path, up=None):
     """The up axis the tree is shown with -> (up or None, source): ``up`` given (a vector, "x,y,z", or a path to an
     up.json) > tree.json v3 ``"up"`` > the planner's ``up.json`` beside tree.json > none (the tree's +Z as stored)."""
+    if up is not None and is_v3(tree):
+        raise ValueError("a tree.json v3 is in the planner's corrected frame already: --up is for v1/v2 trees only")
     if up is not None:
         if isinstance(up, str) and up.count(",") == 2:
             return [float(x) for x in up.split(",")], "argument"
@@ -750,18 +843,29 @@ def build_blend(tree_path, frustum_m=None, max_points=STUDIO_POINTS, check_steps
     os.environ["GIGASPLAT_MEM_LIMIT_GB"] = str(MEM_LIMIT_GB)
     os.environ["GIGASPLAT_MIN_FREE_GB"] = str(MIN_FREE_GB)
     tree_path = pathlib.Path(tree_path).resolve()
-    tree = load_tree(tree_path)
+    tree = json.loads(tree_path.read_text(encoding="utf-8"))
+    tree = load_tree(tree_path, allow_missing_images=is_v3(tree))  # v3: a plan before render shows placeholders
     up, up_source = resolve_up(tree, tree_path, up)
-    up_rep = up_gate(tree, tree_path, display_rotation(tree, flip_up, up), up_source) if gate else None
+    R = display_rotation(tree, flip_up, up)
+    up_rep = up_gate(tree, tree_path, R, up_source) if gate else None
+    grid_file = find_grid(tree, tree_path) if is_v3(tree) else None
+    grid = None
+    if grid_file is not None:
+        from gigasplat.plan.tree_plan import load_grid
+
+        grid = load_grid(grid_file)
+    nodes_rep = node_check(tree, tree_path, R, grid)
+    nodes_rep["grid_file"] = str(grid_file) if grid_file else None
+    del grid
     blend = tree_path.parent / "tree.blend"
     if scene_style not in SCENE_STYLES:
         raise ValueError(f"scene_style {scene_style!r} not in {SCENE_STYLES}")
-    ply = tree.get("ply")
+    ply = tree_ply(tree, tree_path)
     if scene_style != "triangles" and not (ply and pathlib.Path(ply).is_file()):
         scene_style = "triangles"
     args = dict(tree=str(tree_path), blend=str(blend), frustum_m=frustum_m, max_points=int(max_points),
                 check_steps=list(check_steps or []), flip_up=bool(flip_up), scene_style=scene_style, ply=ply,
-                probe=probe, up=up)
+                probe=probe, up=up, ply_frame=ply_frame(tree).tolist())
     if scene_style == "discs":
         args["discs"] = str(tree_path.parent / "scene_discs.npz")
         scene_discs(ply, args["discs"])
@@ -770,6 +874,7 @@ def build_blend(tree_path, frustum_m=None, max_points=STUDIO_POINTS, check_steps
     r["n"] = tree["n_generated"]
     r["scene_style"] = scene_style
     r["up"] = up_rep if up_rep is not None else dict(up=up, source=up_source, gate="off")
+    r["nodes_check"] = nodes_rep
     return r
 
 
@@ -855,6 +960,7 @@ def main(argv=None):
         print(f"blend: {r['blend']} ({r['views']} views, {r['skipped']} skipped, {r['points']} points, frustum "
               f"{r['frustum_m']} m, {r['seconds']} s in Blender); up {r['up']['up']} from {r['up']['source']}, "
               f"node warnings {len(r['up'].get('node_warnings', []))}")
+        print("nodes: " + json.dumps(r["nodes_check"], ensure_ascii=False))
         if a.open:
             studio_show(r["blend"], r["n"], pathlib.Path(a.tree).parent / "show")
 

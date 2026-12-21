@@ -95,6 +95,8 @@ class GIGASPLAT_PT_growth(bpy.types.Panel):
         # the viewport overlay shows the newest picture large; here a smaller square leaves room for «План»
         scale = max(5.0, 0.6 * (context.region.width - 1.6 * unit) / unit)
         box.template_icon(icon_value=pv.icon_id, scale=scale)  # a square button: squeezing it shrinks the picture
+        if "gs_file" in img:  # a planned view before render: its colour placeholder
+            box.label(text="Картинка ещё не нарисована (заглушка)", icon="TIME")
         box.label(text="Белая рамка — новейшая картинка")
 
 

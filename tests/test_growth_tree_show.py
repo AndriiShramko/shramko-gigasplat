@@ -323,3 +323,66 @@ def test_up_gate_refuses_upside_down_tree_and_passes_with_up(tmp_path):
     a = gts.build_blend(orig, check_steps=[1], timeout_s=110)["check"]
     for k, xyz in a["nodes_pos"].items():  # shown in the corrected frame = as the tree was before it was turned
         assert r["check"]["nodes_pos"][k] == pytest.approx(xyz, abs=1e-3), k
+
+
+V3_UP = [0.015448, 0.098987, -0.994969]  # the real S16 up (old frame): frame_fix is nearly a half turn about X
+
+
+def _as_v3(tmp_path, n_points=20000):
+    """The synth tree as the S16 planner writes it: v3 in the corrected frame (nodes, c2w and points.npz as stored),
+    ``up``/``frame_fix`` of the old frame, photo as a dict, no ``ply`` key, no pictures yet (plan before render)."""
+    from gigasplat.plan.tree_plan import frame_fix_from_up
+
+    path = gts.synth(tmp_path / "v3", n_points=n_points)
+    tree = json.loads(path.read_text(encoding="utf-8"))
+    tree.update(version=3, up=V3_UP, frame_fix=frame_fix_from_up(V3_UP).tolist(),
+                photo={"file": tree["photo"], "hfov": 60.0})
+    del tree["ply"]
+    for v in tree["views"]:
+        if v["image"]:
+            (path.parent / v["image"]).unlink()
+    path.write_text(json.dumps(tree), encoding="utf-8")
+    return path, tree
+
+
+def test_v3_tree_read_in_corrected_frame(tmp_path):
+    """S16 v3: valid without pictures, cameras not turned (display rotation none), the PLY gets frame_fix, the gate
+    runs with +Z on the corrected points, --up is refused, every node is checked against the points."""
+    from gigasplat.plan.tree_plan import frame_fix_from_up
+
+    path, tree = _as_v3(tmp_path)
+    assert gts.validate(tree, path.parent, allow_missing_images=True) == []
+    assert gts.display_rotation(tree) is None
+    assert np.allclose(gts.ply_frame(tree), frame_fix_from_up(V3_UP)[:3, :3])
+    with pytest.raises(ValueError, match="corrected frame"):
+        gts.resolve_up(tree, path, "0,0,1")
+    up, src = gts.resolve_up(tree, path)
+    g = gts.up_gate(tree, path, gts.display_rotation(tree, False, up), src)
+    assert g["ok"] and g["up"] == [0.0, 0.0, 1.0]
+    nc = gts.node_check(tree, path)
+    assert nc["nodes"] == len(tree["nodes"]) and nc["points"] == 20000 and "splats_near_zero" in nc
+
+
+def test_v3_tree_in_blender_cameras_as_stored_ply_turned(tmp_path):
+    from gigasplat.blender.run import find_blender
+    from gigasplat.geometry.ply import write_ply
+    from gigasplat.geometry.splats import Splats
+
+    if find_blender() is None:
+        pytest.skip("no Blender")
+    path, tree = _as_v3(tmp_path)
+    tree["ply"] = str(tmp_path / "four.ply")
+    write_ply(tree["ply"], Splats(np.eye(4, 3, dtype=np.float32), np.full((4, 3), -1.0, np.float32),
+                                  np.tile([1, 0, 0, 0], (4, 1)).astype(np.float32), np.full(4, 6.0, np.float32),
+                                  np.zeros((4, 3), np.float32), np.zeros((4, 0), np.float32)))
+    path.write_text(json.dumps(tree), encoding="utf-8")
+    r = gts.build_blend(path, check_steps=[1], timeout_s=110)
+    c = r["check"]
+    assert r["scene_style"] == "points" and r["up"]["ok"] and r["up"]["up"] == [0.0, 0.0, 1.0]
+    for nd in tree["nodes"]:  # nodes as stored
+        assert c["nodes_pos"][f"узел {nd['id']}"] == pytest.approx(nd["position"], abs=1e-3), nd["id"]
+    assert np.allclose(c["cam1_c2w"], _gen(tree)[0]["c2w"], atol=1e-4)  # camera #1 as stored
+    want = np.asarray(tree["frame_fix"])[:3, :3] @ gts.ply_to_tree_frame()
+    assert np.allclose(np.asarray(c["points_matrix"])[:3, :3], want, atol=1e-4)  # only the PLY is turned
+    assert c["placeholders"] == tree["n_generated"] and c["preview"] is not None
+    assert c["1"]["views_dg"] == 1
