@@ -345,9 +345,6 @@ DEFAULT_SETTINGS = {"fov_schedule": [["photo", 1], [90, 1], [120, None]], "overl
                     "skip_known": 0.9, "max_depth": 3, "max_nodes": 15, "max_views": 160, "render_w": 480,
                     "render_h": 270}
 PHOTO_FOV = 60.0  # the synthetic photo's FOV
-COVER_TOL_DEG = 1.5  # TEMP layout: a direction this close to a frustum edge counts as covered
-
-
 def load_settings(path=None) -> dict:
     """``DEFAULT_SETTINGS`` updated from ``path`` (settings.json) when it exists."""
     s = json.loads(json.dumps(DEFAULT_SETTINGS))
@@ -367,77 +364,12 @@ def fov_for_level(schedule, level, photo_fov=PHOTO_FOV) -> float:
     return photo_fov if fov == "photo" else float(fov)
 
 
-def fov_v_deg(fov_h):
-    return math.degrees(2.0 * math.atan(math.tan(math.radians(fov_h) / 2.0) * 9.0 / 16.0))
+def planner():
+    """Worker A's planner module: D1 ``sphere_layout``, ``fib_sphere`` and ``in_view`` (the same layout as the real
+    tree)."""
+    import growth_tree_planner
 
-
-def fib_sphere(n=2000):
-    i = np.arange(n) + 0.5
-    z = 1.0 - 2.0 * i / n
-    r = np.sqrt(1.0 - z * z)
-    phi = math.pi * (3.0 - math.sqrt(5.0)) * i
-    return np.stack([r * np.cos(phi), r * np.sin(phi), z], 1)
-
-
-def view_R(yaw, pitch):
-    """Rotation of a view at (yaw, pitch) relative to a node looking along +Y."""
-    return c2w_look(np.zeros(3), look_dir(yaw, pitch))[:3, :3]
-
-
-def in_view(dirs, R, fov_h, tol=COVER_TOL_DEG):
-    c = dirs @ R  # x right, y up, z back
-    f = -c[:, 2]
-    th = math.tan(math.radians(min(fov_h / 2 + tol, 89.0)))
-    tv = math.tan(math.radians(min(fov_v_deg(fov_h) / 2 + tol, 89.0)))
-    return (f > 1e-9) & (np.abs(c[:, 0]) <= th * f) & (np.abs(c[:, 1]) <= tv * f)
-
-
-def _ring(n, pitch):
-    """D2 order on one row: F, R1, L1, R2, L2 … and B last (positive yaw turns left)."""
-    step = 360.0 / n
-    out = [(0.0, pitch)]
-    for k in range(1, (n + 1) // 2):
-        out += [(-k * step, pitch), (k * step, pitch)]
-    if n % 2 == 0:
-        out.append((180.0, pitch))
-    return out
-
-
-def _sphere_layout_temp(fov_h, overlap=0.5, row_overlap=0.2):
-    """TEMP copy of D1 until worker A commits ``growth_tree_planner.sphere_layout``: ring at pitch 0 with yaw step
-    fov_h·(1 − overlap) (even count, so it holds straight back), then rows at ± k·fov_v·(1 − row_overlap) and U, D,
-    until every direction of a 2,000-point Fibonacci sphere falls in a view. Order: ring, upper rows, U, lower, D."""
-    fv = fov_v_deg(fov_h)
-    n = math.ceil(360.0 / (fov_h * (1.0 - overlap)) - 1e-9)
-    n += n % 2
-    pstep = fv * (1.0 - row_overlap)
-    dirs = fib_sphere()
-    rows = 0
-    while True:
-        up, down = [], []
-        for k in range(1, rows + 1):
-            p = k * pstep
-            m = max(2, math.ceil(n * math.cos(math.radians(p)) - 1e-9))
-            m += m % 2
-            up += _ring(m, p)
-            down += _ring(m, -p)
-        lay = _ring(n, 0.0) + up + [(0.0, 90.0)] + down + [(0.0, -90.0)]
-        cov = np.zeros(len(dirs), bool)
-        for y, p in lay:
-            cov |= in_view(dirs, view_R(y, p), fov_h)
-        if cov.all() or (rows + 1) * pstep >= 90.0:
-            return lay
-        rows += 1
-
-
-def layout_fn():
-    """D1 from the planner module (worker A) when it is there, else the TEMP copy."""
-    try:
-        from growth_tree_planner import sphere_layout
-
-        return sphere_layout
-    except Exception:  # noqa: BLE001 - not merged yet, or the planner cannot load here
-        return _sphere_layout_temp
+    return growth_tree_planner
 
 
 def view_names(layout) -> list[str]:
@@ -479,8 +411,8 @@ def synth_plan(out, settings=None, n_points=200_000, seed=0, log=print, pause_s=
     (out / "views").mkdir(parents=True, exist_ok=True)
     s = {**load_settings(), **settings} if isinstance(settings, dict) else load_settings(settings)
     rng = np.random.default_rng(seed)
-    sphere_layout = layout_fn()
-    dirs = fib_sphere()
+    gp = planner()
+    dirs = gp.fib_sphere(gp.FIB_N)
     nodes, views, look = [], [], {}
     for nid, parent, via_dir, step in SYNTH_NODES:
         if len(nodes) >= int(s["max_nodes"]):
@@ -496,14 +428,14 @@ def synth_plan(out, settings=None, n_points=200_000, seed=0, log=print, pause_s=
             fwd, level = look[via], par["level"] + 1
             pos = np.asarray(par["position"]) + step * fwd
         fov = fov_for_level(s["fov_schedule"], level)
-        lay = sphere_layout(fov, s["overlap"], s["row_overlap"])
+        lay = gp.sphere_layout(fov, s["overlap"], s["row_overlap"])
         log(f"plan: node {nid}, level {level}: {len(lay)} views at {fov:g} deg")
         cov = np.zeros(len(dirs), bool)
         yaw0 = yaw_of(fwd)
         for (yaw, pitch), name in zip(lay, view_names(lay)):
             vfov = PHOTO_FOV if not views else fov  # view 1 is the photo: its own FOV in every schedule
             vd = look_dir(yaw0 + yaw, pitch)
-            rel = in_view(dirs, view_R(yaw, pitch), vfov)
+            rel = gp.in_view(dirs, yaw, pitch, vfov)
             covers = float((rel & ~cov).mean())
             cov |= rel
             if not views:
@@ -641,7 +573,7 @@ def main(argv=None):
                          "--settings)")
     ap.add_argument("--out", default="work/tree_synth", help="synth: output folder")
     ap.add_argument("--settings", help="synth/plan/render: settings.json (plan/render: the tree is its folder)")
-    ap.add_argument("--pause", type=float, default=0.0, help="plan/render: seconds of pause per step (shows progress)")
+    ap.add_argument("--pause", type=float, default=0.4, help="plan/render: seconds of pause per step (shows progress)")
     ap.add_argument("--points", type=int, default=200_000, help="synth: number of scene points")
     ap.add_argument("--tree", help="validate/blend: path to tree.json")
     ap.add_argument("--open", action="store_true", help="blend: open in the Studio window and take the t5 shots")

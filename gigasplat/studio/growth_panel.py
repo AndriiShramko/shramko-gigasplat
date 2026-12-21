@@ -10,6 +10,9 @@ pictures in the Solid view (colour type TEXTURE, flat light). Without the add-on
 from __future__ import annotations
 
 import json
+import re
+import sys
+from pathlib import Path
 
 import bpy
 from bpy.app.handlers import persistent
@@ -31,7 +34,13 @@ def views(scene) -> dict:
     return _CACHE["views"]
 
 
+_ROW = re.compile(r"^([UD])(\d+)([FRLB]\d*)$")  # v2 rows above / below the ring: U1R2 = row 1 up, right 2
+
+
 def dir_ru(d: str) -> str:
+    m = _ROW.match(d)
+    if m:
+        return f"{DIR_RU[m.group(1)]} {m.group(2)} · {dir_ru(m.group(3))}"
     base = d.rstrip("0123456789")
     return DIR_RU.get(base, base) + (f" {d[len(base):]}" if d[len(base):] else "")
 
@@ -179,7 +188,257 @@ def setup_window(step: int | None = None) -> dict:
         pass
     res = set_step(step if step is not None else int(scene[STEP]))
     res["areas"] = n_areas
+    try:
+        res["settings"] = str(load_fields(scene))
+    except Exception as e:  # noqa: BLE001 - a broken settings.json shows in the panel, never as a crash
+        _JOB["note"] = f"настройки не прочитаны: {e}"
     return res
+
+
+# --------------------------------------------------------------------------------------- «План (настройки)» (S15)
+FIELDS = ("trunk_photo", "trunk_fov", "trunk_levels", "mid_fov", "mid_levels", "wide_fov", "overlap_pct", "skip_pct",
+          "max_depth", "max_nodes")
+_JOB: dict = {"job": None, "note": ""}
+
+
+def _plan_settings_class():
+    """The fields as a PropertyGroup (built with type(): this module's postponed annotations would hide them)."""
+    P = bpy.props
+    fov = dict(min=20.0, max=170.0, precision=0, step=500)
+    ann = {
+        "trunk_photo": P.BoolProperty(name="фото", default=True, description="Ствол с углом самой фотографии"),
+        "trunk_fov": P.FloatProperty(name="Угол ствола", default=60.0, **fov),
+        "trunk_levels": P.IntProperty(name="Уровней с ним", default=1, min=0, max=10),
+        "mid_fov": P.FloatProperty(name="Средний угол", default=90.0, **fov),
+        "mid_levels": P.IntProperty(name="Уровней с ним", default=1, min=0, max=10),
+        "wide_fov": P.FloatProperty(name="Широкий угол (все глубже)", default=120.0, **fov),
+        "overlap_pct": P.IntProperty(name="Перекрытие соседних %", default=50, min=0, max=90),
+        "skip_pct": P.IntProperty(name="Пропускать, если известно больше %", default=90, min=50, max=100),
+        "max_depth": P.IntProperty(name="Глубина", default=3, min=0, max=8),
+        "max_nodes": P.IntProperty(name="Узлов максимум", default=15, min=1, max=200),
+        "extra": P.IntProperty(default=0),
+    }
+    return type("GIGASPLAT_PG_tree_plan", (bpy.types.PropertyGroup,), {"__annotations__": ann})
+
+
+GIGASPLAT_PG_tree_plan = _plan_settings_class()
+
+
+def _tp():
+    from gigasplat.studio import tree_plan
+
+    return tree_plan
+
+
+def _proto():
+    p = str(Path(__file__).resolve().parents[2] / "scripts" / "proto")
+    if p not in sys.path:
+        sys.path.insert(0, p)
+    import growth_tree_blend
+
+    return growth_tree_blend
+
+
+def load_fields(scene):
+    """Fields from settings.json beside the tree (else the tree's own settings, else the defaults)."""
+    tp, tj = _tp(), scene.get("gs_tree")
+    if not tj or not hasattr(scene, "gs_plan"):
+        return None
+    sp = tp.settings_path(tj)
+    f = tp.to_fields(tp.load(sp, tj))
+    for k in FIELDS + ("extra",):
+        setattr(scene.gs_plan, k, f[k])
+    return sp
+
+
+def fields(scene) -> dict:
+    return {k: getattr(scene.gs_plan, k) for k in FIELDS}
+
+
+def save_fields(scene):
+    tp, tj = _tp(), scene["gs_tree"]
+    sp = tp.settings_path(tj)
+    return tp.save(sp, tp.from_fields(fields(scene), tp.load(sp, tj)))
+
+
+def _redraw():
+    for win in bpy.context.window_manager.windows:
+        for area in win.screen.areas if win.screen else []:
+            area.tag_redraw()
+
+
+def _wrap(text: str, width: int = 44) -> list[str]:
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        if cur and len(cur) + 1 + len(w) > width:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = f"{cur} {w}".strip()
+    return lines + ([cur] if cur else [])
+
+
+class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", TAB
+    bl_label = "План (настройки)"
+    bl_parent_id = "GIGASPLAT_PT_growth"
+
+    @classmethod
+    def poll(cls, context):
+        return is_tree(context.scene) and hasattr(context.scene, "gs_plan")
+
+    def draw(self, context):
+        scene, layout, tp = context.scene, self.layout, _tp()
+        pg, job = scene.gs_plan, _JOB["job"]
+        col = layout.column(align=True)
+        col.enabled = not (job and job.running)
+        row = col.row(align=True)
+        row.prop(pg, "trunk_photo", toggle=True)
+        sub = row.row(align=True)
+        sub.enabled = not pg.trunk_photo
+        sub.prop(pg, "trunk_fov")
+        col.prop(pg, "trunk_levels")
+        col.separator()
+        col.prop(pg, "mid_fov")
+        col.prop(pg, "mid_levels")
+        col.separator()
+        col.prop(pg, "wide_fov")
+        col.separator()
+        col.prop(pg, "overlap_pct")
+        col.prop(pg, "skip_pct", text="Пропускать, если известно > %")
+        col.prop(pg, "max_depth")
+        col.prop(pg, "max_nodes")
+        if pg.extra:
+            col.label(text=f"в файле ещё {pg.extra} промежуточн. угла: не показаны", icon="INFO")
+        sch = tp.from_fields(fields(scene))["fov_schedule"]
+        layout.label(text=f"Схема углов: {tp.schedule_text(sch)}")
+        layout.label(text=tp.levels_line(json.loads(scene.get("gs_levels", "[]"))))
+        row = layout.row(align=True)
+        row.scale_y = 1.6
+        row.operator("gigasplat.tree_plan_save", text="Сохранить", icon="FILE_TICK")
+        if job and job.running:
+            row.operator("gigasplat.tree_replan_cancel", text="Отменить", icon="CANCEL")
+        else:
+            row.operator("gigasplat.tree_replan", text="Пересчитать план", icon="FILE_REFRESH")
+        msgs = []
+        if job is not None:
+            icon = {"error": "ERROR", "done": "CHECKMARK"}.get(job.state, "TIME")
+            msgs.append((job.progress(), icon))
+        if _JOB["note"]:
+            msgs.append((_JOB["note"], "INFO"))
+        for text, icon in msgs:
+            box = layout.box()
+            for i, ln in enumerate(_wrap(text)):
+                box.label(text=ln, icon=icon if i == 0 else "BLANK1")
+
+
+class GIGASPLAT_OT_tree_plan_save(bpy.types.Operator):
+    bl_idname = "gigasplat.tree_plan_save"
+    bl_label = "Сохранить настройки плана"
+    bl_description = "Записать поля в settings.json рядом с деревом"
+
+    @classmethod
+    def poll(cls, context):
+        return is_tree(context.scene) and hasattr(context.scene, "gs_plan")
+
+    def execute(self, context):
+        try:
+            _JOB["note"] = f"сохранено: {save_fields(context.scene)}"
+        except Exception as e:  # noqa: BLE001
+            _JOB["note"] = f"не сохранено: {e}"
+        _redraw()
+        return {"FINISHED"}
+
+
+def after_plan(context, tree_json) -> str:
+    """The plan is written: the frusta are rebuilt from it (pictures follow after render), the slider at N."""
+    r = _proto().rebuild(tree_json)
+    setup_window(step=int(context.scene["gs_n"]))
+    return f"дерево перестроено: {r['views']} картинок, {r['skipped']} пропущено; ждём картинки"
+
+
+def after_render(context) -> str:
+    k = _proto().fill_images()
+    set_step(int(context.scene[STEP]))
+    try:
+        bpy.ops.wm.save_mainfile()
+        saved = "файл сохранён"
+    except Exception as e:  # noqa: BLE001 - an unsaved file is a note, not a failure
+        saved = f"файл не сохранён: {e}"
+    return f"картинки на месте: {k}; {saved}"
+
+
+class GIGASPLAT_OT_tree_replan(bpy.types.Operator):
+    """Save the fields, run plan then render as subprocesses (memory guard 3 GB), polled by a modal timer so Blender
+    stays responsive; rebuild the frusta after plan, fill the pictures in after render; errors show in the panel."""
+    bl_idname = "gigasplat.tree_replan"
+    bl_label = "Пересчитать план"
+    bl_description = "Сохранить настройки, запустить планировщик (план, затем картинки) и перестроить дерево"
+    _timer = None
+
+    @classmethod
+    def poll(cls, context):
+        job = _JOB["job"]
+        return is_tree(context.scene) and hasattr(context.scene, "gs_plan") and not (job and job.running)
+
+    def execute(self, context):
+        return self.invoke(context, None)
+
+    def invoke(self, context, event):
+        try:
+            job = _tp().Job(save_fields(context.scene)).start()
+        except Exception as e:  # noqa: BLE001
+            _JOB.update(job=None, note=f"планировщик не запустился: {e}")
+            _redraw()
+            return {"CANCELLED"}
+        _JOB.update(job=job, note="")
+        wm = context.window_manager
+        self._timer = wm.event_timer_add(0.5, window=context.window)
+        wm.modal_handler_add(self)
+        _redraw()
+        return {"RUNNING_MODAL"}
+
+    def modal(self, context, event):
+        if event.type != "TIMER":
+            return {"PASS_THROUGH"}
+        job = _JOB["job"]
+        if job is None:
+            return self._end(context)
+        try:
+            done = job.poll()
+            if done == "plan":
+                _JOB["note"] = after_plan(context, job.tree)
+                job.advance()
+            elif done == "render":
+                _JOB["note"] = after_render(context)
+                job.advance()
+        except BaseException as e:  # noqa: BLE001 - SystemExit of the contract check too: shown, never a crash
+            job.fail(f"{type(e).__name__}: {e}")
+        _redraw()
+        return {"PASS_THROUGH"} if job.running else self._end(context)
+
+    def _end(self, context):
+        if self._timer is not None:
+            context.window_manager.event_timer_remove(self._timer)
+            self._timer = None
+        _redraw()
+        return {"FINISHED"}
+
+
+class GIGASPLAT_OT_tree_replan_cancel(bpy.types.Operator):
+    bl_idname = "gigasplat.tree_replan_cancel"
+    bl_label = "Отменить пересчёт"
+
+    def execute(self, context):
+        job = _JOB["job"]
+        if job is not None and job.running:
+            job.fail("отменено")
+        _redraw()
+        return {"FINISHED"}
+
+
+CLASSES = (GIGASPLAT_PG_tree_plan, GIGASPLAT_PT_growth_plan, GIGASPLAT_OT_tree_plan_save, GIGASPLAT_OT_tree_replan,
+           GIGASPLAT_OT_tree_replan_cancel)
 
 
 def _setup_soon():
@@ -195,6 +454,11 @@ def _on_load(_dummy=None):
 def register():
     if not hasattr(bpy.types, GIGASPLAT_PT_growth.__name__):
         bpy.utils.register_class(GIGASPLAT_PT_growth)
+    for cls in CLASSES:
+        if not getattr(cls, "is_registered", False):
+            bpy.utils.register_class(cls)
+    if not hasattr(bpy.types.Scene, "gs_plan"):
+        bpy.types.Scene.gs_plan = bpy.props.PointerProperty(type=GIGASPLAT_PG_tree_plan)
     if _on_load not in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.append(_on_load)
     if not _HANDLES and not bpy.app.background:
@@ -207,5 +471,12 @@ def unregister():
         bpy.app.handlers.load_post.remove(_on_load)
     while _HANDLES:
         bpy.types.SpaceView3D.draw_handler_remove(_HANDLES.pop(), "WINDOW")
+    if _JOB["job"] is not None:
+        _JOB["job"].cancel()
+    if hasattr(bpy.types.Scene, "gs_plan"):
+        del bpy.types.Scene.gs_plan
+    for cls in reversed(CLASSES):
+        if getattr(cls, "is_registered", False):
+            bpy.utils.unregister_class(cls)
     if hasattr(bpy.types, GIGASPLAT_PT_growth.__name__):
         bpy.utils.unregister_class(GIGASPLAT_PT_growth)

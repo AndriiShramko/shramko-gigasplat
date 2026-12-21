@@ -55,14 +55,15 @@ def test_synth_follows_contract_v2(synth_tree):
 
 
 def test_schedule_120_everywhere(tree_120):
-    """``120:*``: every generated view is 120 deg except the photo, and a node holds 6 ring views + U + D."""
+    """``120:*``: every generated view is 120 deg except the photo, and every node holds the planner's 120 deg layout
+    (D1 ``sphere_layout``: 6 ring views + 2 up + 2 down, since 6 + U + D leaves a gap at 16:9)."""
     path, tree = tree_120
     assert gts.validate(tree, path.parent) == []
     gen = _gen(tree)
     assert gen[0]["fov_h_deg"] == gts.PHOTO_FOV and all(v["fov_h_deg"] == 120.0 for v in gen[1:])
     for n in tree["nodes"]:
-        assert sum(v["node"] == n["id"] for v in tree["views"]) == 8, n["id"]
-    assert gts.views_per_level(tree)[0] == (0, 8, 0)
+        assert sum(v["node"] == n["id"] for v in tree["views"]) == len(gts.planner().sphere_layout(120.0)), n["id"]
+    assert gts.views_per_level(tree)[0] == (0, len(gts.planner().sphere_layout(120.0)), 0)
 
 
 def test_skip_known_1_generates_everything(tmp_path):
@@ -176,6 +177,60 @@ def test_slider_shows_step_views_in_blender(tree_120):
         shown_nodes = sum(o <= k for o in first_orders.values())
         assert got["branch"] == shown_nodes + (shown_nodes - 1), (k, got)  # spheres + lines to non-root nodes
         assert got["skipped"] == sum(s <= k for s in steps.values()), (k, got)
+
+
+def test_plan_fields_round_trip():
+    from gigasplat.studio import tree_plan as tp
+
+    s = tp.load(None)
+    f = tp.to_fields(s)
+    assert (f["trunk_photo"], f["trunk_levels"], f["mid_fov"], f["mid_levels"], f["wide_fov"]) == (True, 1, 90, 1, 120)
+    assert tp.from_fields(f, s) == s
+    f.update(trunk_levels=0, mid_levels=0, wide_fov=120.0, skip_pct=100)
+    s120 = tp.from_fields(f, s)
+    assert s120["fov_schedule"] == [[120, None]] and s120["skip_known"] == 1.0
+    assert tp.schedule_text(s["fov_schedule"]) == "photo:1,90:1,120:*" and tp.schedule_text(s120["fov_schedule"]) == "120:*"
+    assert tp.to_fields(s120)["trunk_levels"] == 0 and tp.to_fields(s120)["wide_fov"] == 120.0
+    assert tp.levels_line([(0, 52, 0), (1, 42, 2)]) == "Видов: ствол 52, ветка 1 42 · пропущено 2"
+
+
+def test_replan_job_runs_plan_then_render(tmp_path):
+    """The button's job with the synthetic stub planner: plan writes tree.json v2 from settings.json, render the
+    pictures; a planner that fails ends in the error state with its message, not an exception."""
+    from gigasplat.studio import tree_plan as tp
+
+    sp = tp.save(tmp_path / "settings.json", tp.from_fields(dict(tp.to_fields(tp.load(None)), trunk_levels=0,
+                                                                 mid_levels=0, wide_fov=120.0)))
+    seen = []
+    job = tp.run_blocking(tp.Job(sp, steps=tp.commands(sp, python=sys.executable, planner=PROTO / "growth_tree_show.py")),
+                          on_step=lambda s: seen.append((s, (tmp_path / "tree.json").is_file())), timeout_s=120)
+    assert job.state == "done" and seen == [("plan", True), ("render", True)], (job.state, job.error, job.tail(5))
+    tree = json.loads((tmp_path / "tree.json").read_text(encoding="utf-8"))
+    assert gts.validate(tree, tmp_path) == [] and tree["settings"]["fov_schedule"] == [[120, None]]
+    bad = tp.run_blocking(tp.Job(sp, steps=tp.commands(sp, python=sys.executable, planner=tmp_path / "none.py")))
+    assert bad.state == "error" and "план" in bad.error
+
+
+def test_panel_replan_rebuilds_tree_in_blender(tmp_path):
+    """Headless Blender, as the button does it: fields 120:* saved to settings.json, plan, rebuild in the open file
+    (frusta), render, pictures filled in; the slider then shows all N views of the new tree."""
+    from gigasplat.blender.run import find_blender, run_script
+
+    if find_blender() is None:
+        pytest.skip("no Blender")
+    path = gts.synth(tmp_path / "t", n_points=5000)
+    r0 = gts.build_blend(path, timeout_s=110)
+    r = run_script(Path(__file__).parent / "blender_replan_check.py",
+                   dict(blend=r0["blend"], python=sys.executable, planner=str(PROTO / "growth_tree_show.py")),
+                   tmp_path / "logs", timeout_s=170, tag="replan")
+    tree = json.loads(path.read_text(encoding="utf-8"))
+    n = tree["n_generated"]
+    assert r["state"] == "done" and r["steps"] == ["plan", "render"], r
+    assert r["fields_before"]["trunk_photo"] and r["fields_before"]["mid_fov"] == 90.0
+    assert tree["settings"]["fov_schedule"] == [[120, None]] and r["fields_after"]["trunk_levels"] == 0
+    assert r["n_before"] == r0["views"] != r["n_after"] == n and r["step"] == n
+    assert r["visible_at_n"] == n and r["filled"] == n, r
+    assert r["skipped_objs"] == sum(v["skipped"] for v in tree["views"])
 
 
 def test_blend_refuses_broken_tree(synth_tree, tmp_path):
