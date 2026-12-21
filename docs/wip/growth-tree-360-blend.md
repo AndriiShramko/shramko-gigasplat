@@ -171,7 +171,7 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     (a work dir of its own, so this worktree's proof scripts never close it). Ready now: `<copy>` =
     `work/c3/tree_s16` (default v3 tree, tree.blend built, tree.json restored to the default plan) or
     `work/c3/tree_s16_120` (built with all 2M splats; rebuild it with `--max-splats 300000` first).
-- [~] C4 Blender display: keys, colour by order, height tiers (worker, 21.12.2026). Contract: growth-planner
+- [x] C4 Blender display: keys, colour by order, height tiers (worker, 21.12.2026). Contract: growth-planner
   `docs/wip/growth-tree-s16.md` «Decisions S16d» H5 (node `tier`/`ring`/`geo_dist`, view `ring`/`tier`, settings
   `ring_m`, `tiers_*`, `tier_dz_*`, `tier_density_*`). Logic without bpy: `gigasplat/studio/tree_nav.py`.
   - [x] 1-3 code + tests. Keys (add-on keymap «3D View», registered by `growth_panel.register`, operator
@@ -204,7 +204,25 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     excludes pruned. Synth tree has a relay N1 and a pruned dead end NX (4 views). Lane tests (show + scene points +
     tree_nav) 54 passed. The 5 lane tests broken by de46ca4 (synthetic trees, default style points, no PLY) now pass
     `scene_style="triangles"`. Negative control of the C4 test against de46ca4: NEG OK.
-  - [ ] 4. window proof (shots in `work/c4/show/`).
+  - [x] 4. Window proof (`scripts/proto/growth_tree_c4_window.py`, own work dir `work/studio_c4`, watchdog launch;
+    synthetic v3 tree 5 nodes, 103 views, 3 skipped, 4 pruned, 20k triangles). Last run: window pid 14304, open
+    2.9 s, peak private 1.58 GB, min available 1.83 GB; the window's user keymap «3D View» carries the 12 add-on
+    items (addon 12, user 12); operators through the bridge: Alt+Home → 1, Alt+→ → 2, 3, Alt+↓ → 53 (N1),
+    Alt+↑ → 1, Alt+End → 103, Alt+↑ → 53, Shift+Alt+← → 52 in camera view. Own window closed each run (pids 2816,
+    10560, 9632, 14304); the maintainer's Blender (pid 22424) untouched. Shots `work/c4/show/`: `c4_panel_order.png`
+    (order colours blue trunk → red N3, «Цвет» switch, «Показать отсохшие (4)», key help), `c4_panel_page1.png`
+    (counts, «Видов до усушки 107 → после 103», «Ярусы, узлов: ↓1 1 · 0 2 · ↑1 1 · ↑2 1», trunk fields grey),
+    `c4_panel_page2.png` (H8–H10 fields and «Высота (ярусы)» grey with «ждёт планировщик»), `c4_colour_tier.png`
+    (N2 ↓1 blue, N1 ↑1 / N3 ↑2 orange, trunk green), `c4_key_look.png`; all looked at. `c4_colour_level.png`,
+    `c4_key_home/child/end/parent.png`, `c4_panel_page3.png` taken, not looked at. Fixes from the shots: the colour
+    switch is a column (three in a row read «уровень ве…»), help texts ≤ 17 letters («следующая генерац…» was
+    cut), «Камер в узле: мин / макс» one per row, and looking through a camera sets its near clip to 1.6 × depth ×
+    «Размер камер» (its own flat number disc and the node's other frusta had filled the view; now the scene shows).
+    NOT verified: real keyboard presses (Blender only simulates events with `--enable-event-simulate`; the keymap
+    items are checked in the window's keyconfig and the operators run through the bridge); the toggle «Показать
+    отсохшие» and the «проход» label only headless (no shot with them on); the planner's real H5/H7–H10 keys (none
+    in this worktree's `settings_defaults()` yet: every new field is grey). For the lead: the S16d grids/trees with
+    `relay`, `pruned`, per-view FOV come from growth-planner, not merged here.
 - [~] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view). Try 2 done,
   builder default = discs (see «Try 2» below); left: merge + check_up gate, grey point cloud in tree.blend, KIRI.
   Tools: `scripts/proto/scene_quality_study.py` (steps quat,discs,tri,points,sheet; report `work/scene_study/report.json`,
@@ -305,3 +323,4 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
 - C1 try 2 (21.12.2026): most turns went to the point cloud inside tree.blend (invisible with `radius` only, then grey with `col`; 8 Blender probe runs). Cheaper: probe a new display inside the real tree.blend first, not in a factory scene, and render one 64 px frame before writing the builder branch.
 - C2b (21.12.2026): most turns went to proving a camera pixel on the real tree (its cameras sit under the corrected ground, so eye/above views cannot see them; a third view from behind the trunk was needed). Cheaper: a 4-variant Blender probe first (it found the grey cause in one run), and checking node heights against the ground before choosing proof views.
 - C3 (21.12.2026): most turns went to reading the builder, panel and planner code before step 1 (four files, ~2000 lines) and to the window memory budget (window + grid + plan only fit with 300k splats). Cheaper: a docs/agent-map.md with the builder/panel entry points and the frame rules, and a memory line in the brief ("window X GB + grid Y GB vs available") before planning a live window run.
+- C4 (21.12.2026): most turns went to the two lead additions arriving mid-stage (H7, then H8-H10: each a new round of fields, builder, tests) and to four window runs (a format-brace bug, build before closing the old window, then two rounds of fixes seen only in shots: cut labels, the camera's own disc in the look-through view). Cheaper: send all contract additions in the brief, and give the proof script a dry run of its bridge snippets plus a 'look through one camera' check before the first full window run.

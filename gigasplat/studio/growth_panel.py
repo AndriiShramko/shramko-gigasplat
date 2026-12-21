@@ -282,6 +282,7 @@ def setup_window(step: int | None = None) -> dict:
 
 # ------------------------------------------------------------------------------- C4 keys: cameras and nodes
 FRAME_K = 8.0  # framing a camera: view distance = this × its frustum depth × «Размер камер» (its node's ball fits)
+LOOK_CLIP_K = 1.6  # looking through a camera: near clip = this × frustum depth × «Размер камер»
 _KEYMAPS: list = []
 
 
@@ -303,6 +304,9 @@ def frame_camera(scene, v: dict, cam, look: bool) -> int:
             if r3 is None:
                 continue
             if look:
+                # its own number disc and the node's other frusta sit within ~1.2 × depth of the apex and filled
+                # the camera view (window proof C4): clip them, the scene beyond stays
+                cam.data.clip_start = max(0.05, LOOK_CLIP_K * d)
                 scene.camera = cam
                 r3.view_perspective = "CAMERA"
             else:
@@ -475,7 +479,7 @@ def _plan_settings_class():
         # S16d H8–H10: views per node, pruning of dead ends
         "node_views_min": P.IntProperty(name="Камер в узле: мин", default=1, min=1, max=6,
                                         description="Не меньше стольких видов у узла (node_views_min)", **up),
-        "node_views_max": P.IntProperty(name="макс", default=12, min=1, max=12,
+        "node_views_max": P.IntProperty(name="Камер в узле: макс", default=12, min=1, max=12,
                                         description="Не больше стольких видов у узла (node_views_max)", **up),
         "prune": P.BoolProperty(name="Усушка (убрать лишние)", default=False,
                                 description="Убрать тупиковые ветки и лишние виды после роста (prune)", **up),
@@ -737,14 +741,10 @@ class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
         col.prop(pg, "max_nodes")
         col.prop(pg, "max_views")
         missing = [k for k in tp.NODE_FIELDS if not tp.planner_has(k)]
-        row = col.row(align=True)  # H8–H10, grey until the planner has them
-        for k in ("node_views_min", "node_views_max"):
-            sub = row.row(align=True)
-            sub.enabled = k not in missing
-            sub.prop(pg, k)
-        row = col.row(align=True)
-        row.enabled = "prune" not in missing
-        row.prop(pg, "prune")
+        for k in tp.NODE_FIELDS:  # H8–H10, grey until the planner has them; one per row («Камер в у…» was cut)
+            row = col.row(align=True)
+            row.enabled = k not in missing
+            row.prop(pg, k)
         if missing:
             col.label(text="серые поля: ждёт планировщик", icon="TIME")
         if pg.extra:

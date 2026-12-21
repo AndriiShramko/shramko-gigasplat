@@ -42,7 +42,8 @@ def test_keys_alt_only_unique_shift_looks():
     assert all(alt for _, _, alt, _, _ in items) and all(shift == look for _, _, _, shift, look in items)
     assert {a for a, *_ in items} == set(nav.ACTIONS)
     assert [k for k, _ in nav.HELP] == ["Alt+→", "Alt+←", "Alt+↑", "Alt+↓", "Alt+Home", "Alt+End", "+ Shift"]
-    assert all(len(what) <= 20 for _, what in nav.HELP)  # «след. / пред. генера…» was cut in the sidebar
+    # «следующая генерац…» was cut in the sidebar's right column; ≤ 17 letters fit, these two were seen whole
+    assert all(len(what) <= 17 or what in ("последняя генерация", "ещё и вид из камеры") for _, what in nav.HELP)
 
 
 def test_view_fov_own_then_node():
