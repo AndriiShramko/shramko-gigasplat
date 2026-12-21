@@ -1521,7 +1521,26 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
       R4's per-generation known the GATE-0 plan's min is 0.255 and did not separate (open: find a contrast). Suite
       s19 + s18 + s18c + s18d + order_zone_s18 + viewer_cover + mould_s17 before these two edits: 34 passed,
       2 failed (these two), 1 xfailed (81.6 s); after them the two files were rerun only by the two tests.
+  - [x] 1b (S19b worker) the gain finished:
+    - GSD floor `viewer_cover.GSD_FLOOR_M` 0.030: the measure's vppd = (pi / 180) x viewer distance / max(GSD at the
+      target, 30 mm), GSD = camera distance x cos^0.6 theta / f; so a viewer nearer than 25.8 m never reaches vppd 15.
+      In the planner the need is floored at 30 mm too (`tneed`, `tree_measure`), a guard only: the need at x 1 is
+      >= 80 mm/px (G_MIN 20 mm x 2^2 octaves), so the planner's coverage gain never rewarded finer GSD.
+    - Pair stop at R = 2 (`viewer_plan.PAIR_R`): the pair gain, the second look's `near_pair_gain` and the plan's
+      `tpair` count only a target's second covering view; a third view gains nothing. Not changed: R8's measured pair
+      share (`viewer_cover.pair_mask`, any pair among the first 48 views) and `prune_viewer`'s pair check (first 8).
+      The lane Q "<= 2 x the best view's GSD" clause of the pair is not in the gain.
+    - Test `tests/test_gain_s19.py::test_gsd_floor_and_pair_stop_at_r2` (hall: 2 cameras at ~2 mm/px cover 0.02+,
+      at detail 0; a 20 deg third view of a 2-view target gains 0 and sets no pair). 1 passed. **NEG OK** against
+      ffe0986 three ways: both files (at detail 0.0175 != 0), `viewer_cover.py` alone (same), `viewer_plan.py`
+      alone (gain 1.0 instead of 0.25 of the weight).
+    - `s18_compare.py`: R6's reference is his 65 measured live at need x 1 (as `s18_run.py`), and the rows carry
+      coverage at detail and the vppd 15 / 24 shares.
+    - Suite (gain_s19, mould_s17, order_zone_s18, planner_gate_s18c, r7_evenness_s18d, viewer_cover,
+      viewer_plan_s18, viewer_plan_s19; no Blender): **36 passed, 1 skipped, 1 xfailed in 66.8 s**.
   - [ ] 2 mexica (uncapped and b65), [ ] 3 splats-1 (uncapped and b120, pictures), [ ] 4 verdict, [ ] Y8 sweep.
+    Runs: `bash work/s19logs/runs.sh` (memguard 3 GB / 2 GB free, retries 15 min), sequential for clean timings,
+    outputs `work/s19/mexica`, `work/s19/mexica_b65`, `work/tree_s19`, `work/tree_s19_b120`, logs `work/s19logs`.
 
 ## Cost notes
 - S19 planner worker (about 48 calls): most turns went to reading the mould planner and viewer planner by slices
