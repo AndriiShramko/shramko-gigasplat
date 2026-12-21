@@ -177,6 +177,12 @@ def test_slider_shows_step_views_in_blender(tree_120):
         shown_nodes = sum(o <= k for o in first_orders.values())
         assert got["branch"] == shown_nodes + (shown_nodes - 1), (k, got)  # spheres + lines to non-root nodes
         assert got["skipped"] == sum(s <= k for s in steps.values()), (k, got)
+    pts = chk["points"]  # scene points: constant angular size from the tree, own slider and toggle
+    assert pts["angle_deg_median"] == pytest.approx(0.25, rel=0.02) and pts["angle_deg_spread"] < 0.01, pts
+    assert 0.003 - 1e-6 <= pts["rad_range"][0] and pts["rad_range"][1] <= 0.3 + 1e-6, pts
+    for z in ("0.3", "4.0"):
+        assert pts[z]["ratio"] == pytest.approx(float(z), rel=1e-3) and pts[z]["centre_moved"] < 1e-5, pts
+    assert pts["hidden_when_off"] and pts["shown_when_on"], pts
     for z, got in chk["cam_size"].items():  # «Размер камер»: picture and depth scale about the apex, apex stays
         assert got["width_ratio"] == pytest.approx(float(z), rel=1e-3), (z, got)
         assert got["depth_ratio"] == pytest.approx(float(z), rel=1e-3), (z, got)

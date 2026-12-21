@@ -72,6 +72,11 @@ class GIGASPLAT_PT_growth(bpy.types.Panel):
             row = layout.row()
             row.scale_y = 1.5
             row.prop(scene, f'["{CAM_SIZE}"]', text="Размер камер", slider=True)
+        if "gs_point_size" in scene.keys():
+            row = layout.row(align=True)
+            row.scale_y = 1.3
+            row.prop(scene, '["gs_point_size"]', text="Размер точек сцены", slider=True)
+            row.prop(scene, '["gs_show_scene"]', text="Показать сцену", toggle=True)
         layout.label(text=f"Показаны картинки 1…{step} из {n}")
         v = views(scene).get(step)
         if v is None:

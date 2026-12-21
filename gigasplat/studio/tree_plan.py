@@ -4,8 +4,8 @@ then ``render`` as subprocesses (one at a time, under ``gigasplat.memguard`` 3 G
 from their log. The panel polls the job from a modal timer, rebuilds the frusta after ``plan`` and fills the pictures
 in after ``render``.
 
-The planner is ``scripts/proto/growth_tree.py`` (worker A, contract v2: ``plan --settings <file>`` writes
-``<settings dir>/tree.json``). ``GIGASPLAT_TREE_PLANNER`` points the button at another script with the same CLI, e.g.
+The planner is ``scripts/proto/growth_tree.py`` (worker A, contract v2: ``plan --settings <file> --out <dir>`` writes
+``<dir>/tree.json``). ``GIGASPLAT_TREE_PLANNER`` points the button at another script with the same CLI, e.g.
 the synthetic stub ``scripts/proto/growth_tree_show.py``.
 """
 from __future__ import annotations
@@ -104,7 +104,11 @@ def commands(settings_file, python=None, planner=None) -> list[tuple[str, list[s
     py = python or os.environ.get("GIGASPLAT_PYTHON") or sys.executable
     script = planner or os.environ.get(PLANNER_ENV) or str(REPO / "scripts" / "proto" / "growth_tree.py")
     guard = [py, "-m", "gigasplat.memguard", "--limit-gb", "3", "--min-free-gb", "2", "--"]
-    return [(step, guard + [py, str(script), step, "--settings", str(settings_file)]) for step in ("plan", "render")]
+    out = str(Path(settings_file).resolve().parent)
+    # the planner's CLI (growth_tree_planner.add_commands): plan --settings F --out DIR; render --out DIR --force
+    # (--force: a new plan reuses picture names, so old pictures must be redrawn)
+    return [("plan", guard + [py, str(script), "plan", "--settings", str(settings_file), "--out", out]),
+            ("render", guard + [py, str(script), "render", "--out", out, "--force"])]
 
 
 class Job:

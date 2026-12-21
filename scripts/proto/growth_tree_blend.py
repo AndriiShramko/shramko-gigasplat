@@ -196,13 +196,56 @@ def colour_atlas(me, C):
     return img
 
 
-def point_radius(P):
-    """Triangle size from the point spacing: occupied cells of a 256^3 grid ~ surface area, spacing = sqrt(area/n)."""
-    lo, hi = np.percentile(P, 1, axis=0), np.percentile(P, 99, axis=0)
-    c = float(np.max(hi - lo)) / 256 or 1.0
-    ijk = np.clip(np.floor((P - lo) / c), 0, 255).astype(np.int64)
-    k = len(np.unique(ijk[:, 0] + 256 * ijk[:, 1] + 65536 * ijk[:, 2]))
-    return float(np.clip(1.0 * c * math.sqrt(k / len(P)), 0.003, 0.5))
+POINT_DEG = 0.25  # a scene point's angular size seen from the tree
+POINT_SIZE, SHOW_SCENE = "gs_point_size", "gs_show_scene"
+POINT_MOD = "Размер точек"
+
+
+def point_radii(P, centre, deg=POINT_DEG):
+    """Per point, a triangle as large as ``deg`` seen from the tree's centre (constant angular size), 3 mm .. 0.3 m.
+    One size from the whole scene's spacing made far points metre-wide and buried the tree (lead, 21.12.2026)."""
+    dist = np.linalg.norm(np.asarray(P, np.float32) - np.asarray(centre, np.float32), axis=1)
+    return np.clip(dist * math.radians(deg) / 2.0, 0.003, 0.3).astype(np.float32)
+
+
+def scene_point_controls(obj, scene):
+    """«Размер точек сцены» (0.1..5 x, a Geometry Nodes Scale Elements on faces about each triangle's own centre, its
+    factor driven by the scene property: no rebuild) and «Показать сцену» (drives the object's visibility)."""
+    if POINT_SIZE not in scene:
+        scene[POINT_SIZE] = 1.0
+    scene.id_properties_ui(POINT_SIZE).update(min=0.1, max=5.0, soft_min=0.1, soft_max=5.0, step=5, precision=2,
+                                              description="Размер точек сцены × (каждый треугольник вокруг себя)")
+    if SHOW_SCENE not in scene:
+        scene[SHOW_SCENE] = True
+    ng = bpy.data.node_groups.new("Размер точек сцены", "GeometryNodeTree")
+    ng.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    ng.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    gi, go = ng.nodes.new("NodeGroupInput"), ng.nodes.new("NodeGroupOutput")
+    val = ng.nodes.new("ShaderNodeValue")  # driven below: Blender 5 has no ID-property inputs on the modifier
+    val.name = val.label = "Масштаб"
+    val.outputs[0].default_value = 1.0
+    se = ng.nodes.new("GeometryNodeScaleElements")
+    se.domain = "FACE"
+    ng.links.new(gi.outputs["Geometry"], se.inputs["Geometry"])
+    ng.links.new(val.outputs[0], se.inputs["Scale"])
+    ng.links.new(se.outputs["Geometry"], go.inputs["Geometry"])
+    mod = obj.modifiers.new(POINT_MOD, "NODES")
+    mod.node_group = ng
+
+    def drive(path, var_path, expr, name, owner=obj):
+        drv = owner.driver_add(path).driver
+        drv.type = "SCRIPTED"
+        var = drv.variables.new()
+        var.name, var.type = name, "SINGLE_PROP"
+        var.targets[0].id_type = "SCENE"
+        var.targets[0].id = scene
+        var.targets[0].data_path = var_path
+        drv.expression = expr
+
+    drive('nodes["Масштаб"].outputs[0].default_value', f'["{POINT_SIZE}"]', "p", "p", owner=ng)
+    for prop in ("hide_viewport", "hide_render"):
+        drive(prop, f'["{SHOW_SCENE}"]', "v < 0.5", "v")
+    return obj
 
 
 def set_preview(img, w_max=PREVIEW_W):
@@ -288,13 +331,16 @@ def run(args: dict) -> dict:
     if n_all > int(args["max_points"]):
         sel = np.sort(np.random.default_rng(0).choice(n_all, int(args["max_points"]), replace=False))
         P, C = P[sel], C[sel]
-    r = point_radius(P)
+    centre = np.mean([nd["position"] for nd in tree["nodes"]], axis=0)
+    r = point_radii(P, centre)
     ang = np.radians([90.0, 210.0, 330.0])
     offs = np.cos(ang)[:, None] * right[None] + np.sin(ang)[:, None] * up[None]
-    pm = tri_mesh("Сцена точки", (P[:, None, :] + r * offs[None]).astype(np.float32), C)
+    pm = tri_mesh("Сцена точки", (P[:, None, :] + r[:, None, None] * offs[None]).astype(np.float32), C)
     del P
     pm.materials.append(image_mat("Сцена точки", colour_atlas(pm, C)))
-    bl.add_object("Сцена точки", pm, sc)
+    scene_point_controls(bl.add_object("Сцена точки", pm, sc), scene)
+    scene["gs_tree_centre"] = [float(c) for c in centre]
+    r = np.percentile(r, [0, 50, 100]).round(4).tolist()
 
     meta, cams, previews, n_skip = build_tree(scene, tree, root, d, yaw)
     set_slider(scene, tree, tree_path, meta, view, mid)
@@ -307,7 +353,7 @@ def run(args: dict) -> dict:
                     set_view(space, view)
     bpy.ops.wm.save_as_mainfile(filepath=args["blend"], compress=True)
     res = {"blend": args["blend"], "views": n, "skipped": n_skip, "points": int(len(C)), "points_all": n_all,
-           "point_radius": round(r, 4), "frustum_m": round(d, 3), "preview": previews[0], "view": view}
+           "point_radius": r, "frustum_m": round(d, 3), "preview": previews[0], "view": view}
     if args.get("check_steps"):
         res["check"] = check(args["blend"], args["check_steps"])
     return res
@@ -520,6 +566,40 @@ def check(blend, steps):
         apex = cam.matrix_world.translation.copy()
         return (w[0] - w[1]).length, apex, ((w[0] + w[2]) / 2 - apex).length
 
+    po = bpy.data.objects["Сцена точки"]
+    co = np.empty(len(po.data.vertices) * 3, np.float32)
+    po.data.vertices.foreach_get("co", co)
+    tri = co.reshape(-1, 3, 3)
+    cen = tri.mean(1)
+    rad = np.linalg.norm(tri[:, 0] - cen, axis=1)
+    dist = np.linalg.norm(cen - np.asarray(scene["gs_tree_centre"], np.float32), axis=1)
+    free = (rad > 0.0031) & (rad < 0.299)
+
+    def first_tri():
+        scene.update_tag()
+        vl.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        if po.name not in {o.name for o in dg.objects}:
+            return None
+        me = po.evaluated_get(dg).data
+        t = np.array([list(me.vertices[i].co) for i in range(3)])
+        return float(np.linalg.norm(t[0] - t.mean(0))), t.mean(0)
+
+    t1 = first_tri()
+    pts = {"angle_deg_median": round(float(np.degrees(np.median(2 * rad[free] / dist[free]))), 4),
+           "angle_deg_spread": round(float(np.degrees(np.ptp(2 * rad[free] / dist[free]))), 5),
+           "clipped_share": round(float(1 - free.mean()), 4), "rad_range": [round(float(rad.min()), 4),
+                                                                          round(float(rad.max()), 4)]}
+    for z in (0.3, 4.0):
+        scene[POINT_SIZE] = z
+        tz = first_tri()
+        pts[str(z)] = dict(ratio=round(tz[0] / t1[0], 4), centre_moved=round(float(np.linalg.norm(tz[1] - t1[1])), 6))
+    scene[POINT_SIZE] = 1.0
+    scene[SHOW_SCENE] = False
+    pts["hidden_when_off"] = first_tri() is None
+    scene[SHOW_SCENE] = True
+    pts["shown_when_on"] = first_tri() is not None
+    out["points"] = pts
     base = geom()
     out["cam_size"] = {}
     for z in (0.3, 2.0):

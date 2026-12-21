@@ -45,6 +45,14 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     out smaller than that. The large «newest picture» overlay is unchanged.
   - Headless test: at 0.3× and 2× the picture width and the apex→picture distance scale by exactly 0.3 and 2, the
     apex moves 0; default depth = min(0.25 × shortest, 0.6). 22 passed; negative control against d03079f: NEG OK.
+- [x] B2b (lead, 21.12.2026) scene points. Each point's triangle is 0.25° seen from the tree centre (mean of the node
+  positions), clipped to 0.003–0.3 m (one scene-wide size had made far points metre-wide and buried the tree).
+  «Размер точек сцены» (`gs_point_size`, 0.1–5×, saved in the file): Geometry Nodes Scale Elements on faces whose factor
+  is a Value node driven by the scene property (Blender 5 has no ID-property inputs on the NODES modifier). «Показать
+  сцену» (`gs_show_scene`) drives the points object's visibility. Headless check: median angular size 0.25°, at 0.3×
+  and 4× the triangle scales by 0.3 / 4 with its centre fixed, toggle off removes it from the depsgraph. 22 passed;
+  negative control against 0e4d9cf: NEG OK. The button now calls the real CLI: `plan --settings F --out DIR`, then
+  `render --out DIR --force` (a new plan reuses picture names); the stub accepts the same.
 - [ ] B3 Studio proof, shots `t6_panel.png`, `t6_all_sphere.png`
   - Run 1 (12:45, pid 3208, old framing): replan to `120:*` done (plan 2 s, render 3 s, 37 pictures filled, file saved),
     slider 1 → 37 → 1 (73 steps, 0 mismatches), no new crash file, peak private 1.64 GB, minimum available 2.06 GB.

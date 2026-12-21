@@ -571,7 +571,8 @@ def main(argv=None):
     ap.add_argument("cmd", choices=["synth", "validate", "blend", "plan", "render"],
                     help="plan/render: the planner's stub for the panel button (synthetic tree v2 in the folder of "
                          "--settings)")
-    ap.add_argument("--out", default="work/tree_synth", help="synth: output folder")
+    ap.add_argument("--out", help="synth: output folder (default work/tree_synth); plan/render: the tree folder")
+    ap.add_argument("--force", action="store_true", help="render: accepted like the planner's (always redraws)")
     ap.add_argument("--settings", help="synth/plan/render: settings.json (plan/render: the tree is its folder)")
     ap.add_argument("--pause", type=float, default=0.4, help="plan/render: seconds of pause per step (shows progress)")
     ap.add_argument("--points", type=int, default=200_000, help="synth: number of scene points")
@@ -581,6 +582,7 @@ def main(argv=None):
     ap.add_argument("--max-points", type=int, default=STUDIO_POINTS, help="blend: scene points shown (random subsample)")
     a = ap.parse_args(argv)
     if a.cmd == "synth":
+        a.out = a.out or "work/tree_synth"
         st = a.settings or (pathlib.Path(a.out) / "settings.json")
         p = synth(a.out, a.points, settings=str(st))
         tree = json.loads(p.read_text(encoding="utf-8"))
@@ -588,12 +590,12 @@ def main(argv=None):
         print(f"synth: {p} ({'valid' if not errs else errs}); views per level (generated, skipped): "
               f"{views_per_level(tree)}")
     elif a.cmd in ("plan", "render"):
-        if not a.settings:
-            raise SystemExit("plan/render need --settings <tree dir>/settings.json")
-        out = pathlib.Path(a.settings).resolve().parent
+        if not (a.out or a.settings):
+            raise SystemExit("plan/render need --out <tree dir> or --settings <tree dir>/settings.json")
+        out = pathlib.Path(a.out).resolve() if a.out else pathlib.Path(a.settings).resolve().parent
         say = lambda m: print(m, flush=True)  # noqa: E731 - the panel reads progress from this log
         if a.cmd == "plan":
-            synth_plan(out, a.settings, log=say, pause_s=a.pause)
+            synth_plan(out, a.settings or str(out / "settings.json"), log=say, pause_s=a.pause)
         else:
             synth_render(out, log=say, pause_s=a.pause)
     elif a.cmd == "validate":
