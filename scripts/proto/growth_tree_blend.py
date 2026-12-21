@@ -145,6 +145,39 @@ def drive_hide(obj, scene, expr):
         drv.expression = expr
 
 
+CAM_SIZE = "gs_cam_size"
+
+
+def ensure_cam_size(scene):
+    """«Размер камер»: scene property (saved in the file), 0.05..2 x the default size; kept across rebuilds."""
+    if CAM_SIZE not in scene:
+        scene[CAM_SIZE] = 1.0
+    scene.id_properties_ui(CAM_SIZE).update(
+        min=0.05, max=2.0, soft_min=0.05, soft_max=2.0, step=5, precision=2,
+        description="Размер камер: глубина рамок, картинки и номера × от размера по умолчанию; вершины на месте")
+
+
+def pivot_at_apex(name, M, objs, coll, scene):
+    """An empty at the view's apex (its c2w) parents ``objs`` without moving them; its scale follows «Размер камер»
+    through simple drivers, so the frustum, picture and number scale about the apex while the slider drags."""
+    pv = bl.add_object(name, None, coll, M)
+    pv.empty_display_size = 0.001
+    inv = M.inverted()
+    for ob in objs:
+        ob.parent = pv
+        ob.matrix_parent_inverse = inv
+    for i in range(3):
+        drv = pv.driver_add("scale", i).driver
+        drv.type = "SCRIPTED"
+        var = drv.variables.new()
+        var.name, var.type = "z", "SINGLE_PROP"
+        var.targets[0].id_type = "SCENE"
+        var.targets[0].id = scene
+        var.targets[0].data_path = f'["{CAM_SIZE}"]'
+        drv.expression = "z"
+    return pv
+
+
 def colour_atlas(me, C):
     """The points' colours as one packed image, one pixel per point, and a UV map putting each triangle on its pixel:
     Solid view with colour type TEXTURE then shows the points and the pictures together (Material Preview would need
@@ -196,16 +229,23 @@ def tree_view(tree, frustum_m=None):
     gen = sorted((v for v in tree["views"] if not v["skipped"]), key=lambda v: v["order"])
     pos = {k: np.asarray(nd["position"], float) for k, nd in nodes.items()}
     edges = [float(np.linalg.norm(pos[k] - pos[nd["parent"]])) for k, nd in nodes.items() if nd["parent"]]
+    # B2a (maintainer, 21.12.2026): full-sphere boxes of pictures hid the tree. Default frustum depth = 0.25 x the
+    # shortest branch, at most 0.6 m; the slider «Размер камер» scales it 0.05..2 x without a rebuild.
     if frustum_m:
         d = float(frustum_m)
     else:
-        d = float(np.clip(0.45 * np.median(edges), 0.4, 4.0)) if edges else 1.5
+        d = float(np.clip(0.25 * min(edges), 0.05, 0.6)) if edges else 0.6
+    corners = []
+    for v in gen:
+        M = np.asarray(v["c2w"], float)
+        hw = d * math.tan(math.radians(v["fov_h_deg"]) / 2)
+        hh = hw * v["h"] / v["w"]
+        corners += [M[:3, :3] @ [sx * hw, sy * hh, -d] + M[:3, 3] for sx in (-1, 1) for sy in (-1, 1)]
     yaw = math.atan2(-nodes[gen[0]["node"]]["forward"][0], nodes[gen[0]["node"]]["forward"][1])
     rot = Euler((PITCH, 0.0, yaw), "XYZ").to_matrix()
     right, up = np.array(rot.col[0]), np.array(rot.col[1])
     fwd_h = np.array([-math.sin(yaw), math.cos(yaw), 0.0])
-    pts = np.array([p for p in pos.values()] + [np.asarray(v["c2w"])[:3, :3] @ [0, 0, -d] + np.asarray(v["c2w"])[:3, 3]
-                                                  for v in gen])
+    pts = np.array([p for p in pos.values()] + corners)
     lo, hi = pts.min(0) - d * 0.6, pts.max(0) + d * 0.6
     w_span = float(np.ptp(pts @ right) + 1.2 * d)
     d_span = float(np.ptp(pts @ fwd_h) + 1.2 * d)
@@ -355,6 +395,9 @@ def build_tree(scene, tree, root, d, yaw):
     tc.color_tag = "COLOR_05"
     white, black = colour_mat("белый", (1.0, 1.0, 1.0)), colour_mat("чёрный", (0.0, 0.0, 0.0))
     t_line, t_hi, size = 0.015 * d, 0.05 * d, 0.34 * d
+    ensure_cam_size(scene)
+    edges = [float(np.linalg.norm(pos[k] - pos[nd["parent"]])) for k, nd in nodes.items() if nd["parent"]]
+    e_min = min(edges) if edges else 4.0 * d  # structure sizes: from the branches, not the cameras
     meta, cams, previews = [], [], []
     for v in gen:
         o = v["order"]
@@ -388,8 +431,10 @@ def build_tree(scene, tree, root, d, yaw):
             drive_hide(ob, scene, f"s < {o}")
         hl = lines(f"{tag} выделение", frustum_segs(hw * 1.02, hh * 1.02, d), t_hi, white, vc, M)
         drive_hide(hl, scene, f"s != {o}")
+        pivot_at_apex(f"{tag} вершина", M, objs[1:] + [hl], vc, scene)  # the camera itself stays as it is
         meta.append(dict(order=o, id=v["id"], node=v["node"], dir=v["dir"], known=v["known"], empty=v["empty"],
-                         image=img.name, color=v["color"]))
+                         image=img.name, color=v["color"], apex=c2w[:3, 3].round(4).tolist(),
+                         label=np.asarray(lp).round(4).tolist(), r=round(0.8 * size, 4)))
 
     bc = bl.collection(BRANCH_C, tc)
     for k, nd in nodes.items():
@@ -397,9 +442,9 @@ def build_tree(scene, tree, root, d, yaw):
             continue
         o = first[k]["order"]
         cm = bpy.data.materials[f"#{o:03d} {first[k]['id']} цвет"]
-        drive_hide(sphere(f"узел {k}", pos[k], 0.1 * d, cm, bc), scene, f"s < {o}")
+        drive_hide(sphere(f"узел {k}", pos[k], 0.05 * e_min, cm, bc), scene, f"s < {o}")
         if nd["parent"]:
-            drive_hide(lines(f"ветвь {nd['parent']} → {k}", [(pos[nd["parent"]], pos[k])], 0.05 * d, cm, bc), scene,
+            drive_hide(lines(f"ветвь {nd['parent']} → {k}", [(pos[nd["parent"]], pos[k])], 0.015 * e_min, cm, bc), scene,
                        f"s < {o}")
 
     kc = bl.collection(SKIP_C)
@@ -416,6 +461,7 @@ def build_tree(scene, tree, root, d, yaw):
                      0.45 * size, pale, kc)]
         for ob in objs:
             drive_hide(ob, scene, f"s < {steps[v['id']]}")
+        pivot_at_apex(f"{v['id']} пропущен вершина", M, objs, kc, scene)
     return meta, cams, previews, len(skipped)
 
 
@@ -463,6 +509,24 @@ def check(blend, steps):
                                                           for o in c.objects)],
             branch=sum(o.name in vis for o in branch),
             skipped=sum(o.name in vis for o in skc.objects if o.name.endswith("пропущен")))
+
+    def geom():  # the last view: picture width, apex (camera) position, apex -> picture centre
+        scene.update_tag()
+        vl.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        pl = next(o for o in vcs[-1].objects if o.name.endswith("картинка")).evaluated_get(dg)
+        cam = next(o for o in vcs[-1].objects if o.name.endswith("камера")).evaluated_get(dg)
+        w = [pl.matrix_world @ v.co for v in pl.data.vertices]
+        apex = cam.matrix_world.translation.copy()
+        return (w[0] - w[1]).length, apex, ((w[0] + w[2]) / 2 - apex).length
+
+    base = geom()
+    out["cam_size"] = {}
+    for z in (0.3, 2.0):
+        scene[CAM_SIZE] = z
+        g = geom()
+        out["cam_size"][str(z)] = dict(width_ratio=round(g[0] / base[0], 4), depth_ratio=round(g[2] / base[2], 4),
+                                       apex_moved=round((g[1] - base[1]).length, 6))
     return out
 
 

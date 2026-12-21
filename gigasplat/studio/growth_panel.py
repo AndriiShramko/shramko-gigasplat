@@ -18,6 +18,8 @@ import bpy
 from bpy.app.handlers import persistent
 
 STEP = "gs_step"
+CAM_SIZE = "gs_cam_size"  # «Размер камер» (growth_tree_blend.pivot_at_apex): frusta, pictures, numbers × this
+LABEL_MIN_PX = 13  # a number smaller than this on screen is drawn again by the overlay at this size
 TAB = "Gigasplat"
 DIR_RU = {"F": "вперёд", "R": "вправо", "L": "влево", "U": "вверх", "D": "вниз", "B": "назад"}
 _CACHE: dict = {}
@@ -66,6 +68,10 @@ class GIGASPLAT_PT_growth(bpy.types.Panel):
         col = layout.column()
         col.scale_y = 2.2
         col.prop(scene, f'["{STEP}"]', text="Шаг генерации", slider=True)
+        if CAM_SIZE in scene.keys():
+            row = layout.row()
+            row.scale_y = 1.5
+            row.prop(scene, f'["{CAM_SIZE}"]', text="Размер камер", slider=True)
         layout.label(text=f"Показаны картинки 1…{step} из {n}")
         v = views(scene).get(step)
         if v is None:
@@ -81,9 +87,44 @@ class GIGASPLAT_PT_growth(bpy.types.Panel):
             box.label(text="нет превью картинки", icon="ERROR")
             return
         unit = 20.0 * context.preferences.system.ui_scale
-        scale = max(5.0, (context.region.width - 1.6 * unit) / unit)
+        # the viewport overlay shows the newest picture large; here a smaller square leaves room for «План»
+        scale = max(5.0, 0.6 * (context.region.width - 1.6 * unit) / unit)
         box.template_icon(icon_value=pv.icon_id, scale=scale)  # a square button: squeezing it shrinks the picture
         box.label(text="Белая рамка — новейшая картинка")
+
+
+def _draw_small_numbers(ctx, scene, region, ui, blf):
+    """Minimum on-screen size of the view numbers: a 3D number (disc + text, scaled by «Размер камер») that comes out
+    under LABEL_MIN_PX on screen is drawn again here, in screen pixels, at its place. 3D text itself cannot keep a
+    screen size: Blender has no screen-space text object, and drivers cannot see the view's zoom."""
+    rv3d = ctx.region_data
+    if rv3d is None:
+        return
+    from bpy_extras.view3d_utils import location_3d_to_region_2d
+    from mathutils import Vector
+
+    s = float(scene.get(CAM_SIZE, 1.0))
+    step = int(scene[STEP])
+    right = rv3d.view_rotation @ Vector((1.0, 0.0, 0.0))
+    px = LABEL_MIN_PX * ui
+    blf.size(0, px)
+    blf.enable(0, blf.SHADOW)
+    blf.shadow(0, 3, 0.0, 0.0, 0.0, 1.0)
+    for order, v in views(scene).items():
+        if order > step or "label" not in v:
+            continue
+        apex = Vector(v["apex"])
+        p = apex + s * (Vector(v["label"]) - apex)
+        c = location_3d_to_region_2d(region, rv3d, p)
+        e = location_3d_to_region_2d(region, rv3d, p + right * (s * v["r"]))
+        if c is None or e is None or (e - c).length * 2.0 >= px:
+            continue
+        txt = str(order)
+        tw, th = blf.dimensions(0, txt)
+        blf.color(0, *v["color"], 1.0)
+        blf.position(0, c.x - tw / 2, c.y - th / 2, 0)
+        blf.draw(0, txt)
+    blf.disable(0, blf.SHADOW)
 
 
 def _draw_overlay():
@@ -93,19 +134,20 @@ def _draw_overlay():
     scene, region = ctx.scene, ctx.region
     if not is_tree(scene) or region is None:
         return
-    v = views(scene).get(int(scene[STEP]))
-    img = bpy.data.images.get(v["image"]) if v else None
-    if img is None or not img.size[0]:
-        return
     import blf
     import gpu
     from gpu_extras.batch import batch_for_shader
 
+    ui = ctx.preferences.system.ui_scale
+    _draw_small_numbers(ctx, scene, region, ui, blf)
+    v = views(scene).get(int(scene[STEP]))
+    img = bpy.data.images.get(v["image"]) if v else None
+    if img is None or not img.size[0]:
+        return
     try:
         tex = gpu.texture.from_image(img)
     except Exception:  # noqa: BLE001 - a missing file: no overlay
         return
-    ui = ctx.preferences.system.ui_scale
     w = region.width * 0.30
     h = w * img.size[1] / img.size[0]
     x, y = 16 * ui, 16 * ui
@@ -290,6 +332,27 @@ class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
     def draw(self, context):
         scene, layout, tp = context.scene, self.layout, _tp()
         pg, job = scene.gs_plan, _JOB["job"]
+        # counts, button and job state first: the sidebar cuts off the bottom of a long panel
+        sch = tp.from_fields(fields(scene))["fov_schedule"]
+        layout.label(text=tp.levels_line(json.loads(scene.get("gs_levels", "[]"))))
+        layout.label(text=f"Схема углов: {tp.schedule_text(sch)}")
+        row = layout.row(align=True)
+        row.scale_y = 1.6
+        row.operator("gigasplat.tree_plan_save", text="Сохранить", icon="FILE_TICK")
+        if job and job.running:
+            row.operator("gigasplat.tree_replan_cancel", text="Отменить", icon="CANCEL")
+        else:
+            row.operator("gigasplat.tree_replan", text="Пересчитать план", icon="FILE_REFRESH")
+        msgs = []
+        if job is not None:
+            icon = {"error": "ERROR", "done": "CHECKMARK"}.get(job.state, "TIME")
+            msgs.append((job.progress(), icon))
+        if _JOB["note"]:
+            msgs.append((_JOB["note"], "INFO"))
+        for text, icon in msgs:
+            box = layout.box()
+            for i, ln in enumerate(_wrap(text)):
+                box.label(text=ln, icon=icon if i == 0 else "BLANK1")
         col = layout.column(align=True)
         col.enabled = not (job and job.running)
         row = col.row(align=True)
@@ -310,26 +373,6 @@ class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
         col.prop(pg, "max_nodes")
         if pg.extra:
             col.label(text=f"в файле ещё {pg.extra} промежуточн. угла: не показаны", icon="INFO")
-        sch = tp.from_fields(fields(scene))["fov_schedule"]
-        layout.label(text=f"Схема углов: {tp.schedule_text(sch)}")
-        layout.label(text=tp.levels_line(json.loads(scene.get("gs_levels", "[]"))))
-        row = layout.row(align=True)
-        row.scale_y = 1.6
-        row.operator("gigasplat.tree_plan_save", text="Сохранить", icon="FILE_TICK")
-        if job and job.running:
-            row.operator("gigasplat.tree_replan_cancel", text="Отменить", icon="CANCEL")
-        else:
-            row.operator("gigasplat.tree_replan", text="Пересчитать план", icon="FILE_REFRESH")
-        msgs = []
-        if job is not None:
-            icon = {"error": "ERROR", "done": "CHECKMARK"}.get(job.state, "TIME")
-            msgs.append((job.progress(), icon))
-        if _JOB["note"]:
-            msgs.append((_JOB["note"], "INFO"))
-        for text, icon in msgs:
-            box = layout.box()
-            for i, ln in enumerate(_wrap(text)):
-                box.label(text=ln, icon=icon if i == 0 else "BLANK1")
 
 
 class GIGASPLAT_OT_tree_plan_save(bpy.types.Operator):

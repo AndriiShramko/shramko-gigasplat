@@ -32,6 +32,24 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   740aece for the panel tests: NEG OK (3 failed).
   - TODO: re-test the button against A's real `growth_tree.py plan/render --settings` once A's v2 CLI lands; the
     panel passes `--settings` to `render` too and expects `tree.json` in the settings file's folder.
+- [x] B2a (coordinator, maintainer's request 21.12.2026) «Размер камер» and a tree that reads at first open.
+  - Scene property `gs_cam_size` (saved in the file, 0.05–2.0, soft min 0.05) as a slider under «Шаг генерации».
+    Every view (and every skipped view) has an empty «вершина» at its apex parenting the frustum, the white highlight,
+    the picture plane and the number disc/text; the empty's scale has simple drivers `z` = gs_cam_size, so everything
+    scales about the apex with no rebuild. The camera object itself is not scaled.
+  - Default frustum depth = 0.25 × the shortest branch, at most 0.6 m (synth: 2.5 m → 0.625 → 0.6 m).
+  - Node spheres (r = 0.05 × shortest branch) and branch lines (r = 0.015 × shortest branch) no longer depend on the
+    camera size; frustum lines are 0.015 × depth, so branches are about 4× thicker at the default size.
+  - Readable numbers: a 3D number cannot keep a screen size (Blender has no screen-space text object, and a driver
+    cannot see the view's zoom), so the viewport overlay draws the number again at 13 px wherever the 3D disc comes
+    out smaller than that. The large «newest picture» overlay is unchanged.
+  - Headless test: at 0.3× and 2× the picture width and the apex→picture distance scale by exactly 0.3 and 2, the
+    apex moves 0; default depth = min(0.25 × shortest, 0.6). 22 passed; negative control against d03079f: NEG OK.
 - [ ] B3 Studio proof, shots `t6_panel.png`, `t6_all_sphere.png`
+  - Run 1 (12:45, pid 3208, old framing): replan to `120:*` done (plan 2 s, render 3 s, 37 pictures filled, file saved),
+    slider 1 → 37 → 1 (73 steps, 0 mismatches), no new crash file, peak private 1.64 GB, minimum available 2.06 GB.
+  - Run 2 (12:49) closed pid 3208 (the window the maintainer was looking at: `studio_open` closes this worktree's
+    own window first); its window pid 20940 was then saved and closed by the watchdog at 12:52 (available 1.94 GB,
+    private 1.68 GB, no crash file). The machine sits near the 2 GB floor: proofs now use 100k scene points.
 
 ## Cost notes

@@ -177,6 +177,14 @@ def test_slider_shows_step_views_in_blender(tree_120):
         shown_nodes = sum(o <= k for o in first_orders.values())
         assert got["branch"] == shown_nodes + (shown_nodes - 1), (k, got)  # spheres + lines to non-root nodes
         assert got["skipped"] == sum(s <= k for s in steps.values()), (k, got)
+    for z, got in chk["cam_size"].items():  # «Размер камер»: picture and depth scale about the apex, apex stays
+        assert got["width_ratio"] == pytest.approx(float(z), rel=1e-3), (z, got)
+        assert got["depth_ratio"] == pytest.approx(float(z), rel=1e-3), (z, got)
+        assert got["apex_moved"] < 1e-5, (z, got)
+    nodes = {n["id"]: n for n in tree["nodes"]}
+    shortest = min(float(np.linalg.norm(np.subtract(n["position"], nodes[n["parent"]]["position"])))
+                   for n in tree["nodes"] if n["parent"])
+    assert r["frustum_m"] == pytest.approx(min(0.25 * shortest, 0.6), abs=1e-3)
 
 
 def test_plan_fields_round_trip():
