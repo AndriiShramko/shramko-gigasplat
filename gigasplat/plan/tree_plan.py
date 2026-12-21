@@ -1,0 +1,1210 @@
+"""S16 growth tree on an occupancy grid (docs/wip/growth-tree-s16.md). Pure numpy: importable in Blender's Python.
+
+Frames. "current" = the Blender frame the S15 planner and points.npz used: raw PLY (x, y, z) -> (x, z, -y), which
+assumed the PLY is OpenCV y-down (growth_tree.py line 14: "assumed, to be confirmed with the pose"; never confirmed).
+"corrected" = ``frame_fix @ current``: +Z up, found from the geometry (E1). The grid, the plan and tree.json v3 are in
+the corrected frame. Cameras are ``rub`` (look -Z, +Y up), like Blender cameras.
+
+E1  ``detect_up`` (RANSAC ground plane, content side), ``frame_fix_from_up``, ``check_up`` (hard gate).
+E2  ``build_grid`` (occupancy from splats, distance field, ground map, surface and reachable cells), ``Grid``,
+    ``save_grid`` / ``load_grid``.
+E3-E6 ``plan`` (in the second half of this file).
+"""
+from __future__ import annotations
+
+import hashlib
+import heapq
+import json
+import math
+import time
+from pathlib import Path
+
+import numpy as np
+
+VERSION = 3
+
+# ------------------------------------------------------------------------------------------------- E1: up axis
+UP_VOX = 0.25                    # voxel of the downsampled cloud the ground plane is fitted on
+PLANE_TOL = 0.3                  # RANSAC inlier distance, m (World Labs ground is a ~1 m thick layer)
+PLANE_ITERS = 1200
+PLANE_MIN_SHARE = 0.02           # the dominant plane must hold at least this share of the occupied voxels
+PLANE_UP_COS = math.cos(math.radians(20.0))   # the ground plane's normal within 20 deg of up
+OFF_PLANE_M = 1.0                # voxels farther than this from the plane count as "content" (thick ground layer)
+# Gate thresholds, measured on splats-1.ply (21.12.2026, voxels 0.25 m): corrected frame up 0.75 / deep 0.16 /
+# far 0.87; the S15 (upside-down) frame 0.21 / 0.62 / 0.12. The lead's first numbers (up >= 0.80, deep "near
+# empty") reject the real, correctly oriented scene, whose terrain falls away at the edges; these sit between.
+UP_SHARE_MIN = 0.60              # gate: of the content voxels, share on the up side
+DEEP_M = 2.0                     # "under the ground" = deeper than this below the ground plane
+DEEP_SHARE_MAX = 0.30            # gate: share of all occupied voxels that lie deeper than DEEP_M under the ground
+FAR_Q = 99.0                     # far voxels: beyond this percentile of the distance from the ground plane's centre
+FAR_UP_MIN = 0.70                # gate: share of the far (sky, distant) voxels on the up side
+NODE_CLEAR_MIN = 0.5             # gate: every node clears occupied voxels by this, m
+
+
+class UpAxisError(RuntimeError):
+    """The scene's up axis failed ``check_up``: nothing is planned."""
+
+
+def _unit(v):
+    v = np.asarray(v, np.float64).reshape(3)
+    return v / max(np.linalg.norm(v), 1e-12)
+
+
+def voxel_down(points, vox=UP_VOX):
+    """Centres of the occupied voxels of a point cloud (one point per voxel)."""
+    p = np.asarray(points, np.float64)
+    k = np.floor(p / vox).astype(np.int64)
+    lo = k.min(0)
+    k -= lo
+    dims = k.max(0) + 1
+    key = np.unique((k[:, 0] * dims[1] + k[:, 1]) * dims[2] + k[:, 2])
+    ijk = np.stack(np.unravel_index(key, tuple(int(d) for d in dims)), 1)
+    return (ijk + lo + 0.5) * vox
+
+
+def fit_plane(pts, tol=PLANE_TOL, iters=PLANE_ITERS, seed=0, sample=60000):
+    """RANSAC plane n.x + d = 0 (|n| = 1) with the most inliers, refined by least squares; (n, d, inlier mask)."""
+    pts = np.asarray(pts, np.float64)
+    rng = np.random.default_rng(seed)
+    P = pts if len(pts) <= sample else pts[rng.choice(len(pts), sample, replace=False)]
+    tri = rng.integers(0, len(P), (iters, 3))
+    a, b, c = P[tri[:, 0]], P[tri[:, 1]], P[tri[:, 2]]
+    n = np.cross(b - a, c - a)
+    nn = np.linalg.norm(n, axis=1)
+    ok = nn > 1e-9
+    n, a = n[ok] / nn[ok, None], a[ok]
+    d = -(n * a).sum(1)
+    best, bi = -1, 0
+    for s in range(0, len(n), 64):
+        cnt = (np.abs(P @ n[s:s + 64].T + d[s:s + 64]) < tol).sum(0)
+        j = int(np.argmax(cnt))
+        if cnt[j] > best:
+            best, bi = int(cnt[j]), s + j
+    n, d = n[bi], d[bi]
+    m = np.abs(pts @ n + d) < tol
+    for _ in range(3):
+        q = pts[m]
+        if len(q) < 3:
+            break
+        c0 = q.mean(0)
+        n = np.linalg.svd(q - c0, full_matrices=False)[2][2]
+        d = -float(n @ c0)
+        m = np.abs(pts @ n + d) < tol
+    return n, float(d), m
+
+
+def _side_stats(V, n, d):
+    """Signed heights of voxel centres over the plane (n oriented by the caller)."""
+    h = V @ n + d
+    above, below = int((h > OFF_PLANE_M).sum()), int((h < -OFF_PLANE_M).sum())
+    return h, above, below
+
+
+def detect_up(points, vox=UP_VOX, far_q=99.0):
+    """E1: the true up from geometry. The dominant planar layer of the voxel-downsampled cloud; its normal points to
+    the side where the content stands. Cross-check: the far sparse points (beyond the ``far_q`` percentile of the
+    distance from the plane's centre) lie on the up side."""
+    V = voxel_down(points, vox)
+    n, d, inl = fit_plane(V)
+    h, above, below = _side_stats(V, n, d)
+    if below > above:
+        n, d, h, above, below = -n, -d, -h, below, above
+    centre = V[inl].mean(0)
+    p = np.asarray(points, np.float64)
+    r = np.linalg.norm(p - centre, axis=1)
+    far = p[r > np.percentile(r, far_q)]
+    hf = far @ n + d
+    return {"up": n.tolist(), "plane_d": d, "ground_level_point": (centre - (centre @ n + d) * n).tolist(),
+            "voxels": int(len(V)), "plane_inliers": int(inl.sum()), "plane_share": round(float(inl.mean()), 4),
+            "content_up": above, "content_down": below,
+            "up_share": round(above / max(1, above + below), 4),
+            "far_points": int(len(far)), "far_up_share": round(float((hf > 0).mean()) if len(far) else 0.0, 4)}
+
+
+def _rot_a_to_b(a, b):
+    a, b = _unit(a), _unit(b)
+    v, c = np.cross(a, b), float(a @ b)
+    s = np.linalg.norm(v)
+    if s < 1e-12:
+        return np.eye(3)
+    K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + K + K @ K * ((1 - c) / s ** 2)
+
+
+def frame_fix_from_up(up):
+    """4x4 rotation current -> corrected (+Z up). Up on the -Z side: 180 deg about X first (so an exactly upside-down
+    scene gets (x, y, z) -> (x, -y, -z)), then the smallest tilt that brings up onto +Z."""
+    u = _unit(up)
+    F = np.eye(3)
+    if u[2] < 0:
+        F = np.diag([1.0, -1.0, -1.0])
+        u = F @ u
+    M = np.eye(4)
+    M[:3, :3] = _rot_a_to_b(u, [0.0, 0.0, 1.0]) @ F
+    return M
+
+
+def check_up(grid_or_points, up=None, nodes=None, base=None):
+    """Hard gate of the up axis. ``grid_or_points``: a ``Grid`` (corrected frame, ``up`` default +Z) or an N x 3 cloud
+    (``up`` in its frame). Checks: a dominant ground plane exists and is perpendicular to up; >= UP_SHARE_MIN of the
+    occupied voxels off the plane lie on the up side; <= DEEP_SHARE_MAX lie deeper than 2 m under it; >= FAR_UP_MIN
+    of the far voxels lie on the up side; every node (positions, optional) is above the plane and, on a Grid, above
+    its local ground with clearance >= 0.5 m. ``base``: an earlier report on the same data, whose plane part is
+    reused (only the nodes are checked). Returns a report with ``ok`` and ``problems``."""
+    grid = grid_or_points if isinstance(grid_or_points, Grid) else None
+    u = _unit(up if up is not None else [0.0, 0.0, 1.0])
+    if base is not None:
+        rep = dict(base, problems=[p for p in base["problems"] if not p.startswith("node ")], nodes=[])
+        n, d = np.array(base["plane_normal"], np.float64), float(base["plane_d"])
+    else:
+        pts = grid.occupied_centres() if grid is not None else np.asarray(grid_or_points, np.float64)
+        V = voxel_down(pts)
+        n, d, inl = fit_plane(V)
+        if n @ u < 0:
+            n, d = -n, -d
+        h, above, below = _side_stats(V, n, d)
+        centre = V[inl].mean(0) if inl.any() else V.mean(0)
+        r = np.linalg.norm(V - centre, axis=1)
+        far = r > np.percentile(r, FAR_Q)
+        rep = {"up": u.tolist(), "plane_normal": n.tolist(), "plane_d": d, "plane_share": round(float(inl.mean()), 4),
+               "plane_cos_up": round(float(n @ u), 4), "up_share": round(above / max(1, above + below), 4),
+               "deep_share": round(float((h < -DEEP_M).mean()), 4),
+               "far_up_share": round(float((h[far] > 0).mean()) if far.any() else 0.0, 4),
+               "ground_level": round(float(centre @ u - (centre @ n + d) * (n @ u)), 4), "problems": [], "nodes": []}
+    P = rep["problems"]
+    if base is None:
+        if rep["plane_share"] < PLANE_MIN_SHARE:
+            P.append(f"no dominant ground plane (best plane holds {rep['plane_share']:.1%} of the voxels)")
+        if rep["plane_cos_up"] < PLANE_UP_COS:
+            P.append(f"the dominant plane is not perpendicular to up (cos {rep['plane_cos_up']:.2f})")
+        if rep["up_share"] < UP_SHARE_MIN:
+            P.append(f"only {rep['up_share']:.0%} of the content stands on the up side (need {UP_SHARE_MIN:.0%}): "
+                     f"the scene is upside down or up is wrong")
+        if rep["deep_share"] > DEEP_SHARE_MAX:
+            P.append(f"{rep['deep_share']:.0%} of the occupied voxels lie > {DEEP_M:g} m under the ground "
+                     f"(allowed {DEEP_SHARE_MAX:.0%})")
+        if rep["far_up_share"] < FAR_UP_MIN:
+            P.append(f"only {rep['far_up_share']:.0%} of the far (sky) voxels lie on the up side "
+                     f"(need {FAR_UP_MIN:.0%})")
+    for k, p in enumerate(np.asarray(nodes if nodes is not None else [], np.float64).reshape(-1, 3)):
+        hp = float(p @ n + d)
+        row = {"node": k, "above_plane": round(hp, 3)}
+        bad = hp <= 0
+        if grid is not None:
+            g = float(grid.ground_below(p[None])[0])
+            row["height_above_ground"] = None if not np.isfinite(g) else round(float(p[2] - g), 3)
+            row["clearance"] = round(float(grid.clearance(p[None])[0]), 3)
+            bad = bad or not np.isfinite(g) or p[2] - g <= 0 or row["clearance"] < NODE_CLEAR_MIN - 1e-6
+        rep["nodes"].append(row)
+        if bad:
+            P.append(f"node {k} at {np.round(p, 2).tolist()} is under the ground or inside an object: {row}")
+    rep["ok"] = not P
+    return rep
+
+
+# --------------------------------------------------------------------------------------------------- E2: grid
+GRID_DEFAULTS = {"vox": 0.15, "min_opacity": 0.3, "sigma": 2.0, "pct": 99.5, "margin": 1.0, "cell": 4,
+                 "dist_cap": 16, "max_raster_r": 6, "probe_step": 2.0, "probe_rays": 1024, "probe_height": 1.6,
+                 "probe_range": 20.0}
+GRID_FORMAT = 1
+_OFF26 = np.array([(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1) if (i, j, k) != (0, 0, 0)])
+
+
+def fib_dirs(n):
+    """n evenly spread unit directions (Fibonacci sphere), z from +1 to -1."""
+    i = np.arange(n) + 0.5
+    z = 1.0 - 2.0 * i / n
+    r = np.sqrt(np.clip(1.0 - z * z, 0.0, None))
+    phi = math.pi * (3.0 - math.sqrt(5.0)) * i
+    return np.stack([r * np.cos(phi), r * np.sin(phi), z], axis=1)
+
+
+class Grid:
+    """Occupancy grid in the corrected frame (+Z up). occ / dist are flat C-order arrays over ``shape``; ``dist`` is
+    the capped distance to the nearest occupied voxel in voxel steps (alternating cube / cross dilation, about
+    Euclidean); ``ground`` is the top-down height map (top face of the highest occupied voxel, NaN = none);
+    ``surf`` / ``reach`` are flat arrays over the coverage cells (``cell`` voxels a side)."""
+
+    def __init__(self, origin, vox, shape, occ, dist, ground, surf, reach, cell, meta):
+        self.origin = np.asarray(origin, np.float64)
+        self.vox = float(vox)
+        self.shape = tuple(int(s) for s in shape)
+        self.occ, self.dist, self.ground = occ, dist, ground
+        self.surf, self.reach, self.cell, self.meta = surf, reach, int(cell), meta
+        self.cshape = tuple(-(-s // self.cell) for s in self.shape)
+        self.n_reach = int(reach.sum())
+
+    # ------------------------------------------------------------------ indices
+    def ijk(self, p):
+        return np.floor((np.asarray(p, np.float64) - self.origin) / self.vox).astype(np.int64)
+
+    def inb(self, q):
+        s = self.shape
+        return (q[:, 0] >= 0) & (q[:, 0] < s[0]) & (q[:, 1] >= 0) & (q[:, 1] < s[1]) & (q[:, 2] >= 0) & (q[:, 2] < s[2])
+
+    def flat(self, q):
+        return (q[:, 0] * self.shape[1] + q[:, 1]) * self.shape[2] + q[:, 2]
+
+    def unflat(self, f):
+        return np.stack(np.unravel_index(f, self.shape), 1)
+
+    def cell_of(self, f):
+        q = self.unflat(f) // self.cell
+        return (q[:, 0] * self.cshape[1] + q[:, 1]) * self.cshape[2] + q[:, 2]
+
+    def centre(self, q):
+        return self.origin + (np.asarray(q, np.float64) + 0.5) * self.vox
+
+    def occupied_centres(self, max_n=600000, seed=0):
+        f = np.flatnonzero(self.occ)
+        if len(f) > max_n:
+            f = np.sort(np.random.default_rng(seed).choice(f, max_n, replace=False))
+        return self.centre(self.unflat(f))
+
+    def bounds(self):
+        return self.origin, self.origin + np.array(self.shape) * self.vox
+
+    # ------------------------------------------------------------------ queries
+    def occupied(self, p):
+        q = self.ijk(np.atleast_2d(p))
+        ok = self.inb(q)
+        out = np.zeros(len(q), bool)
+        out[ok] = self.occ[self.flat(q[ok])]
+        return out
+
+    def clearance(self, p, cap=1.5):
+        """Distance (m) from each point to the nearest occupied voxel (its cube), exact within ``cap``."""
+        p = np.atleast_2d(np.asarray(p, np.float64))
+        r = int(math.ceil(cap / self.vox)) + 1
+        ax = np.arange(-r, r + 1)
+        off = np.stack(np.meshgrid(ax, ax, ax, indexing="ij"), -1).reshape(-1, 3)
+        out = np.full(len(p), cap)
+        q0 = self.ijk(p)
+        for s in range(0, len(p), 64):
+            q = q0[s:s + 64, None, :] + off[None]
+            qq = q.reshape(-1, 3)
+            ok = self.inb(qq)
+            occ = np.zeros(len(qq), bool)
+            occ[ok] = self.occ[self.flat(qq[ok])]
+            occ = occ.reshape(q.shape[:2])
+            c = self.origin + (q + 0.5) * self.vox
+            gap = np.maximum(np.abs(p[s:s + 64, None, :] - c) - 0.5 * self.vox, 0.0)
+            dd = np.where(occ, np.linalg.norm(gap, axis=2), np.inf)
+            out[s:s + 64] = np.minimum(dd.min(1), cap)
+        return out
+
+    def ground_below(self, p, z_from=None):
+        """Top face z of the first occupied voxel going down from each point (or from ``z_from``); NaN if none."""
+        p = np.atleast_2d(np.asarray(p, np.float64))
+        z0 = p[:, 2] if z_from is None else np.broadcast_to(np.asarray(z_from, np.float64), len(p))
+        q = self.ijk(np.c_[p[:, :2], z0])
+        out = np.full(len(p), np.nan)
+        sx, sy, sz = self.shape
+        ok = (q[:, 0] >= 0) & (q[:, 0] < sx) & (q[:, 1] >= 0) & (q[:, 1] < sy) & (q[:, 2] >= 0)
+        if not ok.any():
+            return out
+        idx = np.flatnonzero(ok)
+        kk = np.minimum(q[idx, 2], sz - 1)
+        cols = self.occ.reshape(sx, sy, sz)[q[idx, 0], q[idx, 1]]          # (m, sz)
+        mask = cols & (np.arange(sz)[None] <= kk[:, None])
+        has = mask.any(1)
+        top = sz - 1 - np.argmax(mask[:, ::-1], axis=1)
+        out[idx[has]] = self.origin[2] + (top[has] + 1) * self.vox
+        return out
+
+    def column_tops(self, x, y):
+        """z of the top faces of the occupied runs in the column at (x, y), bottom to top."""
+        q = self.ijk([[x, y, self.origin[2]]])[0]
+        sx, sy, sz = self.shape
+        if not (0 <= q[0] < sx and 0 <= q[1] < sy):
+            return np.array([])
+        col = self.occ.reshape(sx, sy, sz)[q[0], q[1]]
+        k = np.flatnonzero(col & ~np.r_[col[1:], False])
+        return self.origin[2] + (k + 1) * self.vox
+
+    def segment_free(self, a, b):
+        """True where the segment a[i] -> b[i] crosses no occupied voxel (samples every vox / 3)."""
+        a, b = np.atleast_2d(a).astype(np.float64), np.atleast_2d(b).astype(np.float64)
+        L = np.linalg.norm(b - a, axis=1)
+        n = max(2, int(math.ceil(L.max() / (self.vox / 3))) + 1)
+        t = np.linspace(0, 1, n)
+        pts = a[:, None, :] + (b - a)[:, None, :] * t[None, :, None]
+        return ~self.occupied(pts.reshape(-1, 3)).reshape(len(a), n).any(1)
+
+    def open_share(self, p, n=64, reach=2.0):
+        """Share of n rays from each point that travel >= reach without hitting an occupied voxel."""
+        p = np.atleast_2d(np.asarray(p, np.float64))
+        D = fib_dirs(n)
+        o = np.repeat(p, n, 0)
+        d = np.tile(D, (len(p), 1))
+        hit, t = self.march(o, d, tmax=reach)
+        return ((hit < 0) | (t >= reach)).reshape(len(p), n).mean(1)
+
+    def march(self, o, d, tmax=np.inf, maxit=1000):
+        """Sphere-traced rays through the grid: (flat index of the first occupied voxel or -1, distance)."""
+        o, d = np.asarray(o, np.float64), np.asarray(d, np.float64)
+        n = len(o)
+        hit, t = np.full(n, -1, np.int64), np.zeros(n)
+        act = np.arange(n)
+        inv, s = 1.0 / self.vox, self.shape
+        occ, dist, vox = self.occ, self.dist, self.vox
+        for _ in range(maxit):
+            if not act.size:
+                break
+            q = np.floor((o[act] + d[act] * t[act, None] - self.origin) * inv).astype(np.int64)
+            ok = (q[:, 0] >= 0) & (q[:, 0] < s[0]) & (q[:, 1] >= 0) & (q[:, 1] < s[1]) & (q[:, 2] >= 0) & (q[:, 2] < s[2])
+            act, q = act[ok], q[ok]
+            f = (q[:, 0] * s[1] + q[:, 1]) * s[2] + q[:, 2]
+            oc = occ[f]
+            hit[act[oc]] = f[oc]
+            act, f = act[~oc], f[~oc]
+            k = dist[f].astype(np.float64)
+            t[act] += np.where(k >= 3, (k - 2) * vox, 0.5 * vox)
+            act = act[t[act] <= tmax]
+        return hit, t
+
+    def normals(self, f):
+        """Outward normals of occupied voxels (from their 26 neighbours); zero where undefined."""
+        q = self.unflat(f)
+        acc = np.zeros((len(f), 3))
+        for off in _OFF26:
+            qq = q + off
+            ok = self.inb(qq)
+            o = np.zeros(len(f), bool)
+            o[ok] = self.occ[self.flat(qq[ok])]
+            acc -= o[:, None] * (off / np.linalg.norm(off))
+        nn = np.linalg.norm(acc, axis=1)
+        return np.where(nn[:, None] > 1e-6, acc / np.maximum(nn, 1e-9)[:, None], 0.0)
+
+
+def _dilate(a, cube):
+    if cube:
+        out = a
+        for ax in range(3):
+            b = out.copy()
+            sl = [slice(None)] * 3
+            sl2 = [slice(None)] * 3
+            sl[ax], sl2[ax] = slice(1, None), slice(None, -1)
+            b[tuple(sl)] |= out[tuple(sl2)]
+            b[tuple(sl2)] |= out[tuple(sl)]
+            out = b
+        return out
+    b = a.copy()
+    for ax in range(3):
+        sl = [slice(None)] * 3
+        sl2 = [slice(None)] * 3
+        sl[ax], sl2[ax] = slice(1, None), slice(None, -1)
+        b[tuple(sl)] |= a[tuple(sl2)]
+        b[tuple(sl2)] |= a[tuple(sl)]
+    return b
+
+
+def _inv_sym3(c):
+    """Inverse of symmetric 3x3 matrices given as (xx, xy, xz, yy, yz, zz) -> same layout."""
+    a, b, cc, d, e, f = (c[:, i] for i in range(6))
+    A = d * f - e * e
+    B = -(b * f - e * cc)
+    C = b * e - d * cc
+    D = a * f - cc * cc
+    E = -(a * e - b * cc)
+    F = a * d - b * b
+    det = a * A + b * B + cc * C
+    return np.stack([A, B, C, D, E, F], 1) / det[:, None]
+
+
+def build_grid(pos, cov6, opacity, params=None, ground_level=None, meta=None, log=print):
+    """E2: occupancy grid (corrected frame) from splats: opacity > min_opacity, each splat rasterised by its
+    ``sigma``-sigma ellipsoid (voxel centres within Mahalanobis ``sigma`` of a covariance widened by (vox/4)^2, plus
+    its own voxel), inside the central ``pct`` % extent per axis (+ margin). Then the distance field, the top-down
+    ground map, surface cells, and reachable cells (hit by rays from probes at ``probe_height`` over the ground on a
+    ``probe_step`` lattice, within ``probe_range``)."""
+    P = dict(GRID_DEFAULTS, **(params or {}))
+    t0 = time.perf_counter()
+    vox = P["vox"]
+    keep = np.asarray(opacity) > P["min_opacity"]
+    pos = np.asarray(pos, np.float64)[keep]
+    cov6 = np.asarray(cov6, np.float64)[keep]
+    q = (100.0 - P["pct"]) / 2.0
+    lo = np.percentile(pos, q, axis=0) - P["margin"]
+    hi = np.percentile(pos, 100.0 - q, axis=0) + P["margin"]
+    shape = tuple(int(x) for x in np.ceil((hi - lo) / vox))
+    inside = np.all((pos >= lo) & (pos < lo + np.array(shape) * vox), axis=1)
+    pos, cov6 = pos[inside], cov6[inside]
+    occ = np.zeros(shape, bool)
+    q0 = np.floor((pos - lo) / vox).astype(np.int64)
+    occ[q0[:, 0], q0[:, 1], q0[:, 2]] = True
+    ext = P["sigma"] * np.sqrt(np.maximum(cov6[:, [0, 3, 5]], 0.0))
+    r = np.minimum(np.ceil(ext / vox - 0.5).astype(np.int64).max(1), P["max_raster_r"])
+    w = (vox / 4.0) ** 2
+    ci = _inv_sym3(cov6 + np.array([w, 0, 0, w, 0, w]))
+    hist = {}
+    lim = P["sigma"] ** 2
+    for R in range(1, int(r.max()) + 1 if len(r) else 1):
+        g = np.flatnonzero(r == R)
+        hist[R] = int(len(g))
+        if not len(g):
+            continue
+        ax = np.arange(-R, R + 1)
+        offs = np.stack(np.meshgrid(ax, ax, ax, indexing="ij"), -1).reshape(-1, 3)
+        offs = offs[np.any(offs != 0, axis=1)]
+        for s in range(0, len(g), 200000):
+            gg = g[s:s + 200000]
+            qg, pg, cg = q0[gg], pos[gg], ci[gg]
+            for off in offs:
+                qq = qg + off
+                dv = lo + (qq + 0.5) * vox - pg
+                m = (cg[:, 0] * dv[:, 0] ** 2 + cg[:, 3] * dv[:, 1] ** 2 + cg[:, 5] * dv[:, 2] ** 2 +
+                     2 * (cg[:, 1] * dv[:, 0] * dv[:, 1] + cg[:, 2] * dv[:, 0] * dv[:, 2] +
+                          cg[:, 4] * dv[:, 1] * dv[:, 2])) <= lim
+                qq = qq[m]
+                ok = np.all((qq >= 0) & (qq < np.array(shape)), axis=1)
+                qq = qq[ok]
+                occ[qq[:, 0], qq[:, 1], qq[:, 2]] = True
+    del ci, cov6
+    t_rast = time.perf_counter() - t0
+    log(f"grid {shape} = {np.prod(shape) / 1e6:.1f} M voxels, {len(pos)} splats, raster radius histogram {hist}, "
+        f"occupied {int(occ.sum())}, {t_rast:.1f} s")
+    # distance field (capped, voxel steps)
+    cap = int(P["dist_cap"])
+    dist = np.full(shape, cap, np.uint8)
+    dist[occ] = 0
+    cur = occ
+    for s in range(1, cap):
+        nxt = _dilate(cur, cube=bool(s % 2))
+        dist[nxt & ~cur] = s
+        cur = nxt
+    del cur, nxt
+    t_dist = time.perf_counter() - t0
+    # ground map (top-down)
+    has = occ.any(2)
+    top = shape[2] - 1 - np.argmax(occ[:, :, ::-1], axis=2)
+    ground = np.where(has, lo[2] + (top + 1) * vox, np.nan).astype(np.float32)
+    # surface voxels -> surface cells
+    inner = occ.copy()
+    for ax in range(3):
+        sl, sl2 = [slice(None)] * 3, [slice(None)] * 3
+        sl[ax], sl2[ax] = slice(1, None), slice(None, -1)
+        inner[tuple(sl)] &= occ[tuple(sl2)]
+        inner[tuple(sl2)] &= occ[tuple(sl)]
+        edge = [slice(None)] * 3
+        edge[ax] = 0
+        inner[tuple(edge)] = False
+        edge[ax] = -1
+        inner[tuple(edge)] = False
+    surf_v = occ & ~inner
+    del inner
+    cell = int(P["cell"])
+    cs = tuple(-(-x // cell) for x in shape)
+    pad = np.zeros((cs[0] * cell, cs[1] * cell, cs[2] * cell), bool)
+    pad[:shape[0], :shape[1], :shape[2]] = surf_v
+    surf = pad.reshape(cs[0], cell, cs[1], cell, cs[2], cell).any(axis=(1, 3, 5)).ravel()
+    n_surf_vox = int(surf_v.sum())
+    del pad, surf_v
+    meta = dict(meta or {})
+    meta.update({"format": GRID_FORMAT, "params": P, "ground_level": ground_level, "n_splats": int(len(pos)),
+                 "raster_hist": hist, "occupied": int(occ.sum()), "surface_voxels": n_surf_vox})
+    g = Grid(lo, vox, shape, occ.ravel(), dist.ravel(), ground, surf, np.zeros(len(surf), bool), cell, meta)
+    del occ, dist
+    t_ground = time.perf_counter() - t0
+    # reachable cells: probes on a lattice at probe_height over the ground
+    xs = np.arange(lo[0] + P["probe_step"] / 2, hi[0], P["probe_step"])
+    ys = np.arange(lo[1] + P["probe_step"] / 2, hi[1], P["probe_step"])
+    X, Y = (a.ravel() for a in np.meshgrid(xs, ys, indexing="ij"))
+    gz = g.ground_below(np.c_[X, Y, np.full(len(X), hi[2])])
+    pr = np.c_[X, Y, gz + P["probe_height"]]
+    ok = np.isfinite(gz)
+    if ground_level is not None:
+        ok &= gz >= ground_level - 1.0
+    pr = pr[ok]
+    qq = g.ijk(pr)
+    inb = g.inb(qq)
+    pr, qq = pr[inb], qq[inb]
+    pr = pr[g.dist[g.flat(qq)] >= int(math.ceil(0.5 / vox))]
+    D = fib_dirs(int(P["probe_rays"]))
+    reach = np.zeros(len(surf), bool)
+    for s in range(0, len(pr), 48):
+        o = np.repeat(pr[s:s + 48], len(D), 0)
+        d = np.tile(D, (len(pr[s:s + 48]), 1))
+        hit, _ = g.march(o, d, tmax=P["probe_range"])
+        reach[g.cell_of(hit[hit >= 0])] = True
+    g.reach = reach & surf
+    g.n_reach = int(g.reach.sum())
+    t_all = time.perf_counter() - t0
+    g.meta.update({"probes": int(len(pr)), "surface_cells": int(surf.sum()), "reachable_cells": g.n_reach,
+                   "times_s": {"raster": round(t_rast, 1), "dist": round(t_dist - t_rast, 1),
+                               "ground_surface": round(t_ground - t_dist, 1), "probes": round(t_all - t_ground, 1),
+                               "total": round(t_all, 1)}})
+    log(f"grid built in {t_all:.1f} s: {g.meta['times_s']}, probes {len(pr)}, surface cells {int(surf.sum())}, "
+        f"reachable {g.n_reach}")
+    return g
+
+
+def grid_key(ply_hash, params=None):
+    P = dict(GRID_DEFAULTS, **(params or {}))
+    blob = json.dumps({"ply": ply_hash, "params": P, "format": GRID_FORMAT}, sort_keys=True)
+    return hashlib.sha1(blob.encode()).hexdigest()[:12]
+
+
+def file_hash(path, chunk=1 << 22):
+    h = hashlib.sha1()
+    with open(path, "rb") as f:
+        while True:
+            b = f.read(chunk)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest()
+
+
+def save_grid(g, path):
+    np.savez_compressed(path, origin=g.origin, vox=g.vox, shape=np.array(g.shape), occ=np.packbits(g.occ),
+                        dist=g.dist, ground=g.ground, surf=np.packbits(g.surf), reach=np.packbits(g.reach),
+                        cell=g.cell, meta=json.dumps(g.meta))
+
+
+def load_grid(path) -> Grid:
+    """E7: the cached grid (npz written by ``save_grid``)."""
+    z = np.load(path, allow_pickle=False)
+    shape = tuple(int(s) for s in z["shape"])
+    n = int(np.prod(shape))
+    cell = int(z["cell"])
+    nc = int(np.prod([-(-s // cell) for s in shape]))
+    return Grid(z["origin"], float(z["vox"]), shape, np.unpackbits(z["occ"], count=n).astype(bool), z["dist"],
+                z["ground"], np.unpackbits(z["surf"], count=nc).astype(bool),
+                np.unpackbits(z["reach"], count=nc).astype(bool), cell, json.loads(str(z["meta"])))
+
+
+# ------------------------------------------------------------------------------------- settings and the layout
+DEFAULT_FOV_SCHEDULE = "photo:1,90:1,120:*"   # maintainer 21.12.2026: trunk = photo FOV, branch 1 = 90, deeper = 120
+OFFSET = 0.3                     # parallax offset of a node's views toward their direction (S15)
+RAYS_W, RAYS_H = 48, 27          # E6: ray grid of a view
+CAND_RAYS = 768                  # rays of a candidate node's sphere (its new-surface estimate)
+SKY = 0.97                       # a view this empty is skipped as sky
+FIB_N = 2000
+GREY = [0.55, 0.55, 0.55]
+
+
+def parse_fov_schedule(text):
+    """'photo:1,90:1,120:*' -> [['photo', 1], [90, 1], [120, None]] ('*' only in the last entry)."""
+    parts = [p.strip() for p in str(text).split(",") if p.strip()]
+    if not parts:
+        raise ValueError("empty FOV schedule")
+    out = []
+    for i, p in enumerate(parts):
+        fov, sep, n = (s.strip().lower() for s in p.partition(":"))
+        if not sep:
+            raise ValueError(f"{p!r}: expected FOV:levels")
+        if fov != "photo":
+            f = float(fov)
+            if not 1.0 <= f <= 170.0:
+                raise ValueError(f"{p!r}: FOV must be 1..170 deg")
+            fov = int(f) if f.is_integer() else f
+        if n == "*":
+            if i != len(parts) - 1:
+                raise ValueError("'*' is allowed only in the last entry")
+            out.append([fov, None])
+        else:
+            if int(n) < 1:
+                raise ValueError(f"{p!r}: levels must be >= 1")
+            out.append([fov, int(n)])
+    return out
+
+
+def schedule_text(schedule):
+    return ",".join(f"{f}:{'*' if n is None else n}" for f, n in schedule)
+
+
+def fov_for_depth(schedule, depth, photo_fov):
+    level, fov = 0, schedule[-1][0]
+    for f, n in schedule:
+        if n is None or depth < level + n:
+            fov = f
+            break
+        level += n
+    return float(photo_fov) if fov == "photo" else float(fov)
+
+
+def settings_defaults() -> dict:
+    """E7: S15 settings (skip_known is kept for old files and not used) plus the S16 ones."""
+    return {"fov_schedule": parse_fov_schedule(DEFAULT_FOV_SCHEDULE), "overlap": 0.5, "row_overlap": 0.2,
+            "skip_known": 0.9, "max_depth": 99, "max_nodes": 120, "max_views": 1500, "render_w": 480,
+            "render_h": 270, "cam_height": 1.6, "step_m": [1.0, 2.0, 3.0], "min_node_gap": 0.75, "min_new": 0.05,
+            "min_overlap": 0.4, "target_coverage": 0.95, "max_dist": 20.0, "clearance_m": 0.5,
+            "height_range": [0.4, 3.0], "open_min": 0.6, "min_gain": 0.01, "max_incidence": 75.0}
+
+
+def normalize_settings(settings=None) -> dict:
+    S = settings_defaults()
+    S.update({k: v for k, v in (settings or {}).items() if k in S and v is not None})
+    S["fov_schedule"] = parse_fov_schedule(S["fov_schedule"] if isinstance(S["fov_schedule"], str)
+                                           else schedule_text(S["fov_schedule"]))
+    for k in ("overlap", "row_overlap", "skip_known", "cam_height", "min_node_gap", "min_new", "min_overlap",
+              "target_coverage", "max_dist", "clearance_m", "open_min", "min_gain", "max_incidence"):
+        S[k] = float(S[k])
+    for k in ("max_depth", "max_nodes", "max_views", "render_w", "render_h"):
+        S[k] = int(S[k])
+    S["step_m"] = sorted(float(x) for x in (S["step_m"] if isinstance(S["step_m"], (list, tuple))
+                                            else str(S["step_m"]).split(",")))
+    S["height_range"] = [float(x) for x in S["height_range"]]
+    if not (0.0 <= S["overlap"] <= 0.9 and 0.0 <= S["row_overlap"] <= 0.9):
+        raise ValueError("overlap and row_overlap must be 0..0.9")
+    if not S["step_m"] or min(S["step_m"]) <= 0:
+        raise ValueError("step_m must be positive")
+    if min(S["max_nodes"], S["max_views"], S["render_w"], S["render_h"]) < 1:
+        raise ValueError("caps and render size must be positive")
+    return S
+
+
+def _rx(deg):
+    a = math.radians(deg)
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+
+
+def _ry(deg):
+    a = math.radians(deg)
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+
+
+def _rz(deg):
+    a = math.radians(deg)
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+
+
+def vfov(hfov, aspect=16 / 9):
+    return math.degrees(2 * math.atan(math.tan(math.radians(hfov) / 2) / aspect))
+
+
+def _fib_y(n=FIB_N):
+    """Fibonacci sphere in the S15 node frame (forward -Z, up +Y)."""
+    d = fib_dirs(n)
+    return np.stack([d[:, 0], d[:, 2], d[:, 1]], 1)
+
+
+def _in_view(dirs, yaw, pitch, fov_h, aspect=16 / 9):
+    c = np.asarray(dirs, float) @ (_ry(yaw) @ _rx(pitch))
+    z = -c[:, 2]
+    th = math.tan(math.radians(fov_h) / 2)
+    return (z > 1e-9) & (np.abs(c[:, 0]) <= th * z + 1e-9) & (np.abs(c[:, 1]) <= th / aspect * z + 1e-9)
+
+
+def ring_count(fov_h, overlap=0.5):
+    n = max(2, math.ceil(360.0 / (fov_h * (1.0 - overlap)) - 1e-9))
+    return n + n % 2
+
+
+def _row_rule(pitch, fov_h, overlap):
+    s = math.sin(math.radians(fov_h * (1.0 - overlap)) / 2) / max(math.cos(math.radians(pitch)), 1e-9)
+    return max(1, math.ceil(360.0 / (2 * math.degrees(math.asin(min(1.0, s)))) - 1e-9))
+
+
+def _row(prefix, pitch, n):
+    step = 360.0 / n
+    out = [(prefix + "F", 0.0, pitch)]
+    for k in range(1, n // 2 + 1):
+        for side, sgn in (("R", -1.0), ("L", 1.0)):
+            if len(out) == n:
+                break
+            yaw = sgn * k * step
+            if abs(abs(yaw) - 180.0) < 1e-6:
+                out.append((prefix + "B", 180.0, pitch))
+            else:
+                out.append((prefix + side + ("" if k == 1 else str(k)), yaw, pitch))
+    return out
+
+
+def _hemisphere(fov_h, overlap, row_overlap, pts, covered, sign):
+    fv = vfov(fov_h)
+    step_p = fv * (1.0 - row_overlap)
+    el = sign * np.degrees(np.arcsin(np.clip(pts[:, 1], -1, 1)))
+    hemi = el > 1e-9
+    cap = "U" if sign > 0 else "D"
+    views, prev, k = [], 0.0, 1
+    while not covered[hemi].all():
+        if prev + step_p >= 90.0 - 1e-9:
+            m = _in_view(pts, 0.0, sign * 90.0, fov_h)
+            if (covered | m)[hemi].all():
+                views.append((cap, 0.0, sign * 90.0))
+                covered = covered | m
+                break
+        p = min(prev + step_p, 90.0)
+        band = hemi if p + fv / 2 >= 90.0 else hemi & (el <= p + 1e-9)
+        for n in range(_row_rule(p, fov_h, overlap), 65):
+            row = _row(f"{cap}{k}", sign * p, n)
+            m = np.zeros(len(pts), bool)
+            for _, y, q in row:
+                m |= _in_view(pts, y, q, fov_h)
+            if (covered | m)[band].all():
+                break
+        else:
+            raise RuntimeError(f"no row at pitch {p:.1f} closes the band for FOV {fov_h}")
+        views += row
+        covered = covered | m
+        prev, k = p, k + 1
+    return views, covered
+
+
+_LAYOUTS = {}
+
+
+def sphere_views(fov_h, overlap=0.5, row_overlap=0.2):
+    """S15 D1 + D2: [(dir, yaw, pitch)] relative to the node's forward (+ yaw = left, + pitch = up): ring F R L ... B,
+    upper rows and U, lower rows and D; every direction of the Fibonacci sphere falls in a view."""
+    key = (round(float(fov_h), 4), round(float(overlap), 4), round(float(row_overlap), 4))
+    if key not in _LAYOUTS:
+        pts = _fib_y()
+        ring = _row("", 0.0, ring_count(fov_h, overlap))
+        covered = np.zeros(len(pts), bool)
+        for _, y, p in ring:
+            covered |= _in_view(pts, y, p, fov_h)
+        up, covered = _hemisphere(fov_h, overlap, row_overlap, pts, covered, +1)
+        down, covered = _hemisphere(fov_h, overlap, row_overlap, pts, covered, -1)
+        _LAYOUTS[key] = ring + up + down
+    return list(_LAYOUTS[key])
+
+
+def sphere_layout(fov_h, overlap=0.5, row_overlap=0.2):
+    return [(y, p) for _, y, p in sphere_views(fov_h, overlap, row_overlap)]
+
+
+def is_ring_dir(d):
+    return d in ("F", "FW", "B") or (d[:1] in ("R", "L") and (len(d) == 1 or d[1:].isdigit()))
+
+
+def node_layout(fov, S, photo=None):
+    """[(dir, yaw, pitch, fov)]; ``photo`` = (pitch, hfov) at the trunk: view 1, in place of F when the trunk FOV is
+    the photo's, else followed by FW."""
+    lay = [(d, y, p, float(fov)) for d, y, p in sphere_views(float(fov), S["overlap"], S["row_overlap"])]
+    if photo is None:
+        return lay
+    ph = ("F", 0.0, float(photo[0]), float(photo[1]))
+    if abs(float(fov) - float(photo[1])) < 0.5:
+        return [ph] + lay[1:]
+    return [ph, ("FW",) + lay[0][1:]] + lay[1:]
+
+
+def cam_rot(heading, pitch):
+    """rub rotation (columns right, up, back) in the corrected frame: heading about +Z (0 = +X, + = left), pitch up."""
+    h, p = math.radians(heading), math.radians(pitch)
+    f = np.array([math.cos(p) * math.cos(h), math.cos(p) * math.sin(h), math.sin(p)])
+    right = np.array([math.sin(h), -math.cos(h), 0.0])
+    up = np.cross(right, f)
+    return np.stack([right, up, -f], 1)
+
+
+def heading_of(v):
+    return math.degrees(math.atan2(v[1], v[0]))
+
+
+def view_rays(R, fov_h, w=RAYS_W, h=RAYS_H):
+    th = math.tan(math.radians(fov_h) / 2)
+    tv = th * h / w * (16 / 9) / (w / h) if False else th / (16 / 9)
+    x = ((np.arange(w) + 0.5) / w * 2 - 1) * th
+    y = (1 - (np.arange(h) + 0.5) / h * 2) * tv
+    X, Y = np.meshgrid(x, y)
+    d = np.stack([X.ravel(), Y.ravel(), -np.ones(w * h)], 1)
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    return d @ np.asarray(R).T
+
+
+def _in_frustum(dirs, R, fov_h, aspect=16 / 9):
+    c = np.asarray(dirs, float) @ np.asarray(R, float)
+    z = -c[:, 2]
+    th = math.tan(math.radians(fov_h) / 2)
+    return (z > 1e-9) & (np.abs(c[:, 0]) <= th * z + 1e-9) & (np.abs(c[:, 1]) <= th / aspect * z + 1e-9)
+
+
+def turbo(t):
+    t = float(np.clip(t, 0.0, 1.0))
+    r = 0.13572138 + t * (4.61539260 + t * (-42.66032258 + t * (132.13108234 + t * (-152.94239396 + t * 59.28637943))))
+    g = 0.09140261 + t * (2.19418839 + t * (4.84296658 + t * (-14.18503333 + t * (4.27729857 + t * 2.82956604))))
+    b = 0.10667330 + t * (12.64194608 + t * (-60.58204836 + t * (110.36276771 + t * (-89.90310912 + t * 27.34824973))))
+    return [round(float(np.clip(c, 0, 1)), 4) for c in (r, g, b)]
+
+
+def colour_of(order, n):
+    return turbo(0.0 if n <= 1 else (order - 1) / (n - 1))
+
+
+# -------------------------------------------------------------------------------------------------- E3-E6: plan
+class _Planner:
+    def __init__(self, grid, S):
+        self.g, self.S = grid, S
+        self.covered = np.zeros(len(grid.reach), bool)      # reachable cells seen within max_dist, incidence ok
+        self.known = np.zeros(len(grid.reach), bool)        # cells hit by any generated view (registration)
+        self.cos_inc = math.cos(math.radians(S["max_incidence"]))
+        self.nodes, self.views, self.log = [], [], []
+        self.n_gen, self.rays = 0, 0
+        self.cand_dirs = fib_dirs(CAND_RAYS)
+        self.cell_area = (grid.vox * grid.cell) ** 2
+        self.ground_level = grid.meta.get("ground_level")
+
+    # ---------------------------------------------------------------- rays
+    def cast(self, o, d, tmax=np.inf):
+        """(cell or -1, distance, coverage-valid) of each ray."""
+        g = self.g
+        hit, t = g.march(o, d, tmax=tmax)
+        self.rays += len(o)
+        cell = np.full(len(o), -1, np.int64)
+        valid = np.zeros(len(o), bool)
+        h = np.flatnonzero(hit >= 0)
+        if len(h):
+            cell[h] = g.cell_of(hit[h])
+            n = g.normals(hit[h])
+            cosv = -(n * d[h]).sum(1)
+            inc_ok = (np.linalg.norm(n, axis=1) < 1e-6) | (cosv >= self.cos_inc)
+            valid[h] = inc_ok & (t[h] <= self.S["max_dist"]) & g.reach[cell[h]]
+        return cell, t, valid
+
+    def score(self, P):
+        """New surface (in cells) each candidate's sphere would see: solid-angle weighted rays on uncovered cells."""
+        n = len(self.cand_dirs)
+        o = np.repeat(P, n, 0)
+        d = np.tile(self.cand_dirs, (len(P), 1))
+        cell, t, valid = self.cast(o, d, tmax=self.S["max_dist"])
+        new = valid & ~self.covered[np.maximum(cell, 0)]
+        w = np.where(new, (4 * math.pi / n) * t ** 2 / self.cell_area, 0.0)
+        return w.reshape(len(P), n).sum(1)
+
+    # ---------------------------------------------------------------- validity (E2)
+    def validate(self, P, parent=None):
+        """mask, clearance, height above ground, reason per candidate (cheap checks first)."""
+        g, S = self.g, self.S
+        P = np.atleast_2d(P)
+        k = len(P)
+        ok = np.ones(k, bool)
+        why = np.array([""] * k, dtype=object)
+        q = g.ijk(P)
+        inb = g.inb(q)
+        why[~inb] = "outside"
+        ok &= inb
+        gz = np.full(k, np.nan)
+        gz[ok] = g.ground_below(P[ok])
+        hag = P[:, 2] - gz
+        lo, hi = S["height_range"]
+        bad = ok & ~(np.isfinite(hag) & (hag >= lo - 1e-6) & (hag <= hi + 1e-6))
+        why[bad] = "height"
+        ok &= ~bad
+        if self.ground_level is not None:
+            bad = ok & (P[:, 2] < self.ground_level)
+            why[bad] = "under ground plane"
+            ok &= ~bad
+        clr = np.zeros(k)
+        if ok.any():
+            clr[ok] = g.clearance(P[ok])
+        bad = ok & (clr < S["clearance_m"] - 1e-6)
+        why[bad] = "clearance"
+        ok &= ~bad
+        if ok.any():
+            op = np.zeros(k)
+            op[ok] = g.open_share(P[ok])
+            bad = ok & (op < S["open_min"])
+            why[bad] = "enclosed"
+            ok &= ~bad
+        if parent is not None and ok.any():
+            idx = np.flatnonzero(ok)
+            free = g.segment_free(np.repeat(np.atleast_2d(parent), len(idx), 0), P[idx])
+            why[idx[~free]] = "path blocked"
+            ok[idx[~free]] = False
+        return ok, clr, hag, why
+
+    def place_trunk(self, p0):
+        S, g = self.S, self.g
+        ok, clr, hag, why = self.validate(p0[None])
+        if ok[0]:
+            return p0, float(clr[0]), float(hag[0]), "photo position is valid"
+        tops = g.column_tops(p0[0], p0[1])
+        cands = [np.array([p0[0], p0[1], z + S["cam_height"]]) for z in tops if z + S["cam_height"] > p0[2]]
+        if cands:
+            C = np.array(cands)
+            ok, clr, hag, _ = self.validate(C)
+            if ok.any():
+                i = int(np.flatnonzero(ok)[0])
+                return C[i], float(clr[i]), float(hag[i]), f"moved straight up ({why[0]} at the photo position)"
+        for r in np.arange(0.5, 20.01, 0.5):
+            m = max(8, int(2 * math.pi * r / 0.5))
+            a = np.linspace(0, 2 * math.pi, m, endpoint=False)
+            X, Y = p0[0] + r * np.cos(a), p0[1] + r * np.sin(a)
+            zf = max(p0[2], self.ground_level if self.ground_level is not None else p0[2]) + 3.0
+            gz = g.ground_below(np.c_[X, Y, np.full(m, zf)])
+            C = np.c_[X, Y, gz + S["cam_height"]]
+            fin = np.isfinite(gz)
+            if not fin.any():
+                continue
+            C = C[fin]
+            ok, clr, hag, _ = self.validate(C)
+            if ok.any():
+                i = int(np.flatnonzero(ok)[np.argmin(np.linalg.norm(C[ok] - p0, axis=1))])
+                return C[i], float(clr[i]), float(hag[i]), f"moved to the nearest valid place ({why[0]})"
+        raise RuntimeError(f"no valid trunk position within 20 m of {np.round(p0, 2).tolist()}")
+
+    # ---------------------------------------------------------------- views (E5)
+    def grow(self, node, photo=None):
+        S, g = self.S, self.g
+        lay = node_layout(node["fov"], S, photo)
+        trunk = node["depth"] == 0
+        Rs, Os = [], []
+        for d, yaw, pitch, fov in lay:
+            R = cam_rot(node["heading"] + yaw, pitch)
+            off = 0.0 if (trunk and photo is not None and d == "F") else OFFSET
+            Rs.append(R)
+            Os.append(node["pos"] + off * (-R[:, 2]))
+        rays = [view_rays(R, fov) for R, (_, _, _, fov) in zip(Rs, lay)]
+        nr = RAYS_W * RAYS_H
+        o = np.repeat(np.array(Os), nr, 0)
+        cell, t, valid = self.cast(o, np.concatenate(rays))
+        cell, valid = cell.reshape(len(lay), nr), valid.reshape(len(lay), nr)
+        pts = fib_dirs(FIB_N)
+        seen_dirs = np.zeros(FIB_N, bool)
+        entries = []
+        for i, (d, yaw, pitch, fov) in enumerate(lay):
+            m = _in_frustum(pts, Rs[i], fov)
+            covers = float((m & ~seen_dirs).mean())
+            seen_dirs |= m
+            entries.append({"i": i, "dir": d, "yaw": yaw, "pitch": pitch, "fov": fov, "R": Rs[i], "o": Os[i],
+                            "covers": covers, "photo": trunk and photo is not None and d == "F",
+                            "ring": is_ring_dir(d) and abs(pitch) < 1e-9})
+        node["coverage"] = float(seen_dirs.mean())
+
+        def measure(e):
+            c, v = cell[e["i"]], valid[e["i"]]
+            hitm = c >= 0
+            empty = 1.0 - hitm.mean()
+            new = v & ~self.covered[np.maximum(c, 0)]
+            kn = hitm & self.known[np.maximum(c, 0)]
+            return float(new.mean()), float(kn.sum() / max(1, hitm.sum())), float(empty)
+
+        def decide(e, retry):
+            new, ov, empty = measure(e)
+            e.update(new_frac=new, overlap_frac=ov, empty=empty)
+            if e["photo"]:
+                return None
+            if empty > SKY:
+                return "sky"
+            if new < S["min_new"]:
+                return "nothing new"
+            if not (trunk and e["ring"]) and ov < S["min_overlap"]:
+                return "no overlap" if retry else "defer"
+            return None
+
+        def generate(e):
+            c, v = cell[e["i"]], valid[e["i"]]
+            self.covered[c[v]] = True
+            self.known[c[c >= 0]] = True
+            self.n_gen += 1
+            e["order"] = self.n_gen
+
+        deferred, capped = [], False
+        for e in entries:
+            if self.n_gen >= S["max_views"]:
+                e["reason"], capped = "view cap", True
+                continue
+            r = decide(e, False)
+            if r == "defer":
+                deferred.append(e)
+                continue
+            e["reason"] = r
+            if r is None:
+                generate(e)
+        changed = True
+        while deferred and changed:
+            changed = False
+            for e in list(deferred):
+                if self.n_gen >= S["max_views"]:
+                    break
+                r = decide(e, False)
+                if r == "defer":
+                    continue
+                e["reason"] = r
+                deferred.remove(e)
+                changed = True
+                if r is None:
+                    generate(e)
+        for e in deferred:
+            e["reason"] = "view cap" if self.n_gen >= S["max_views"] else "no overlap"
+        for e in entries:
+            e.setdefault("order", None)
+            self.views.append(dict(e, node=node["id"], level=node["depth"], id=f"{node['id']}-{e['dir']}"))
+        node["generated"] = sum(1 for e in entries if e["order"])
+        return capped
+
+    def candidates(self, node):
+        S = self.S
+        if node["depth"] + 1 > S["max_depth"]:
+            return []
+        out = []
+        for v in self.views:
+            # S16 decision: walk along every ring view that is generated or skipped for "nothing new" / "no overlap"
+            # (a doorway node whose ring views were all seen through the door must still be able to step through)
+            if v["node"] != node["id"] or not v["ring"] or v["reason"] in ("sky", "view cap"):
+                continue
+            f = -v["R"][:, 2]
+            fh = np.array([f[0], f[1], 0.0])
+            fh /= max(np.linalg.norm(fh), 1e-9)
+            for step in S["step_m"]:
+                xy = node["pos"][:2] + step * fh[:2]
+                gz = self.g.ground_below(np.r_[xy, node["pos"][2] + 0.5][None])[0]
+                if not np.isfinite(gz):
+                    continue
+                out.append({"pos": np.r_[xy, gz + S["cam_height"]], "step": step, "via": v["id"],
+                            "heading": heading_of(fh), "parent": node})
+        if not out:
+            return []
+        P = np.array([c["pos"] for c in out])
+        ok, clr, hag, why = self.validate(P, parent=node["pos"])
+        good = []
+        for c, k, cl, h, w in zip(out, ok, clr, hag, why):
+            if k:
+                c.update(clearance=float(cl), hag=float(h))
+                good.append(c)
+            else:
+                self.log.append(f"{c['via']} +{c['step']:g} m: {w}")
+        return good
+
+    def gap_ok(self, c):
+        P = np.array([n["pos"] for n in self.nodes])
+        return bool(np.linalg.norm(P - c["pos"], axis=1).min() >= self.S["min_node_gap"] * c["step"] - 1e-9)
+
+    def coverage(self):
+        return float(self.covered.sum() / max(1, self.g.n_reach))
+
+    def run(self, photo_pose):
+        S, g = self.S, self.g
+        c2w = np.asarray(photo_pose.get("c2w", np.eye(4)), np.float64)
+        p0 = np.asarray(photo_pose.get("position", c2w[:3, 3]), np.float64)
+        f = -c2w[:3, 2]
+        heading = float(photo_pose.get("heading", heading_of(f) if np.hypot(f[0], f[1]) > 1e-6 else 0.0))
+        pitch = float(photo_pose.get("pitch", math.degrees(math.asin(np.clip(f[2], -1, 1)))))
+        hfov = float(photo_pose.get("hfov", 60.0))
+        pos, clr, hag, how = self.place_trunk(p0)
+        self.trunk_moved = float(np.linalg.norm(pos - p0))
+        self.trunk_how = how
+        self.log.append(f"trunk: {how}; moved {self.trunk_moved:.2f} m")
+        root = {"id": "N0", "parent": None, "depth": 0, "via_view": None, "pos": pos, "heading": heading,
+                "fov": fov_for_depth(S["fov_schedule"], 0, hfov), "clearance": clr, "hag": hag, "step": None}
+        self.nodes.append(root)
+        self.photo_hfov = hfov
+        capped = self.grow(root, photo=(pitch, hfov))
+        heap, seq = [], 0
+
+        def push(cands, score=None):
+            nonlocal seq
+            if not cands:
+                return
+            sc = self.score(np.array([c["pos"] for c in cands])) if score is None else score
+            for c, s in zip(cands, np.atleast_1d(sc)):
+                c["score"] = float(s)
+                heapq.heappush(heap, (-round(float(s), 1), c["parent"]["depth"] + 1, seq, c))
+                seq += 1
+
+        push(self.candidates(root))
+        need = S["min_gain"] * max(1, g.n_reach)
+        stop = None
+        while stop is None:
+            if capped or self.n_gen >= S["max_views"]:
+                stop = f"view cap {S['max_views']}"
+            elif self.coverage() >= S["target_coverage"]:
+                stop = f"target coverage {S['target_coverage']:.2f} reached"
+            elif len(self.nodes) >= S["max_nodes"]:
+                stop = f"node cap {S['max_nodes']}"
+            elif not heap:
+                stop = "no valid frontier node left"
+            if stop:
+                break
+            _, _, _, c = heapq.heappop(heap)
+            if not self.gap_ok(c):
+                continue
+            s = float(self.score(c["pos"][None])[0])
+            if heap and s < -heap[0][0] - 0.05:
+                push([c], score=[s])
+                continue
+            if s < need:
+                stop = f"no frontier node adds >= {S['min_gain']:.0%} of the surface (best {s / max(1, g.n_reach):.2%})"
+                break
+            par = c["parent"]
+            node = {"id": f"N{len(self.nodes)}", "parent": par["id"], "depth": par["depth"] + 1, "via_view": c["via"],
+                    "pos": c["pos"], "heading": c["heading"], "clearance": c["clearance"], "hag": c["hag"],
+                    "step": c["step"], "fov": fov_for_depth(S["fov_schedule"], par["depth"] + 1, hfov),
+                    "est_new": s}
+            self.nodes.append(node)
+            n0 = len(self.views)
+            capped = self.grow(node)
+            if node["generated"] == 0:
+                self.log.append(f"{node['id']} (via {c['via']}) generated nothing: dropped")
+                self.nodes.pop()
+                del self.views[n0:]
+                continue
+            push(self.candidates(node))
+        self.stop = stop
+        return self
+
+
+def _level_stats(P):
+    out = {}
+    for n in P.nodes:
+        s = out.setdefault(str(n["depth"]), {"fov": round(n["fov"], 2), "nodes": 0, "views": 0, "generated": 0,
+                                              "skipped": 0, "skip_reasons": {}})
+        mine = [v for v in P.views if v["node"] == n["id"]]
+        s["nodes"] += 1
+        s["views"] += len(mine)
+        s["generated"] += sum(1 for v in mine if v["order"])
+        for v in mine:
+            if not v["order"]:
+                s["skipped"] += 1
+                s["skip_reasons"][v["reason"]] = s["skip_reasons"].get(v["reason"], 0) + 1
+    return out
+
+
+def plan(grid, settings=None, photo_pose=None) -> dict:
+    """E7: the growth tree on ``grid`` (corrected frame). ``photo_pose``: {"c2w": 4x4 rub in the corrected frame,
+    "hfov": deg} (or "position" / "heading" / "pitch"); None = origin, heading +X, 60 deg. Returns tree.json v3.
+    Raises UpAxisError (and plans nothing) when ``check_up`` fails on the grid or on the planned nodes."""
+    t0 = time.perf_counter()
+    S = normalize_settings(settings)
+    gate = grid.meta.get("up_check") or check_up(grid)
+    if not gate["ok"]:
+        raise UpAxisError("up-axis check failed, nothing planned: " + "; ".join(gate["problems"]))
+    t_gate = time.perf_counter() - t0
+    P = _Planner(grid, S).run(photo_pose or {"position": [0.0, 0.0, 0.0], "heading": 0.0, "pitch": 0.0,
+                                             "hfov": 60.0})
+    t_plan = time.perf_counter() - t0 - t_gate
+    node_gate = check_up(grid, nodes=[n["pos"] for n in P.nodes], base=gate)
+    if not node_gate["ok"]:
+        raise UpAxisError("planned nodes failed the up-axis check: " + "; ".join(node_gate["problems"][:5]))
+    gen = sorted((v for v in P.views if v["order"]), key=lambda v: v["order"])
+    n = len(gen)
+    views = []
+    for v in P.views:
+        c2w = np.eye(4)
+        c2w[:3, :3], c2w[:3, 3] = v["R"], v["o"]
+        views.append({"id": v["id"], "node": v["node"], "dir": v["dir"], "order": v["order"],
+                      "skipped": v["order"] is None, "skip_reason": v["reason"],
+                      "known": round(v["overlap_frac"], 4), "empty": round(v["empty"], 4),
+                      "new_frac": round(v["new_frac"], 4), "overlap_frac": round(v["overlap_frac"], 4),
+                      "fov_h_deg": round(float(v["fov"]), 4), "w": S["render_w"], "h": S["render_h"],
+                      "c2w": np.round(c2w, 7).tolist(),
+                      "image": f"views/{v['order']:03d}_{v['id']}.png" if v["order"] else None,
+                      "color": colour_of(v["order"], n) if v["order"] else GREY, "level": v["level"],
+                      "yaw_deg": round(float(v["yaw"]), 4), "pitch_deg": round(float(v["pitch"]), 4),
+                      "covers": round(v["covers"], 4)})
+    nodes = []
+    for nd in P.nodes:
+        h = math.radians(nd["heading"])
+        nodes.append({"id": nd["id"], "parent": nd["parent"], "depth": nd["depth"], "level": nd["depth"],
+                      "via_view": nd["via_view"], "position": np.round(nd["pos"], 6).tolist(),
+                      "forward": [round(math.cos(h), 7), round(math.sin(h), 7), 0.0],
+                      "fov_h_deg": round(float(nd["fov"]), 4), "coverage": round(nd.get("coverage", 0.0), 4),
+                      "height_above_ground": round(float(nd["hag"]), 3), "clearance": round(float(nd["clearance"]), 3),
+                      "step_m": nd["step"], "generated": nd.get("generated", 0)})
+    up = grid.meta.get("up", [0.0, 0.0, 1.0])
+    return {"version": VERSION, "frame": "corrected (+Z up) = frame_fix @ S15 Blender frame",
+            "up": up, "frame_fix": grid.meta.get("frame_fix", np.eye(4).tolist()),
+            "trunk_moved_m": round(P.trunk_moved, 3), "trunk_note": P.trunk_how,
+            "coverage_total": round(P.coverage(), 4), "stop_reason": P.stop, "settings": S,
+            "fov_schedule": S["fov_schedule"], "n_generated": n, "points": "points.npz", "nodes": nodes,
+            "views": views, "up_check": {k: gate.get(k) for k in ("ok", "up_share", "deep_share", "far_up_share",
+                                                                   "plane_share", "ground_level")},
+            "summary": {"plan_s": round(t_plan, 2), "gate_s": round(t_gate, 2), "rays": P.rays, "nodes": len(P.nodes), "generated": n,
+                        "reachable_cells": grid.n_reach, "levels": _level_stats(P), "log": P.log[-400:]}}
