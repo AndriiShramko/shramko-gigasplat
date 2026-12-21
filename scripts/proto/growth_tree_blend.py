@@ -178,10 +178,33 @@ def pivot_at_apex(name, M, objs, coll, scene):
     return pv
 
 
-def colour_atlas(me, C):
-    """The points' colours as one packed image, one pixel per point, and a UV map putting each triangle on its pixel:
-    Solid view with colour type TEXTURE then shows the points and the pictures together (Material Preview would need
-    EEVEE, which does not fit the 3 GB guard)."""
+def disc_mesh(name, verts, rgb):
+    """(n, k, 3) polygon corners (the splats as flat ellipses, growth_tree_show.scene_discs), (n, 3) uint8 sRGB ->
+    mesh of n k-gons with the colour twice: the active POINT byte colour ``col`` (Solid / Attribute) and a packed
+    atlas on the UV map (Solid / Texture, the Studio's mode, beside the pictures)."""
+    n, k = int(verts.shape[0]), int(verts.shape[1])
+    me = bpy.data.meshes.new(name)
+    me.vertices.add(k * n)
+    me.vertices.foreach_set("co", np.ascontiguousarray(verts, np.float32).ravel())
+    me.loops.add(k * n)
+    me.loops.foreach_set("vertex_index", np.arange(k * n, dtype=np.int32))
+    me.polygons.add(n)
+    me.polygons.foreach_set("loop_start", np.arange(0, k * n, k, dtype=np.int32))
+    me.update(calc_edges=True)
+    ca = me.color_attributes.new("col", "BYTE_COLOR", "POINT")
+    rgba = np.ones((n, 4), np.float32)
+    rgba[:, :3] = np.asarray(rgb, np.float32) / 255.0
+    ca.data.foreach_set("color_srgb", np.repeat(rgba, k, axis=0).ravel())
+    del rgba
+    me.color_attributes.active_color = ca
+    me.color_attributes.render_color_index = me.color_attributes.active_color_index
+    return me
+
+
+def colour_atlas(me, C, k=3):
+    """The points' colours as one packed image, one pixel per point, and a UV map putting each face (``k`` corners:
+    a triangle, or a disc's polygon) on its pixel: Solid view with colour type TEXTURE then shows the points and the
+    pictures together (Material Preview would need EEVEE, which does not fit the 3 GB guard)."""
     n = len(C)
     side = int(math.ceil(math.sqrt(n)))
     img = bpy.data.images.new("Сцена цвета", side, side, alpha=False)
@@ -192,7 +215,7 @@ def colour_atlas(me, C):
     i = np.arange(n)
     uv = np.stack([(i % side + 0.5) / side, (i // side + 0.5) / side], 1).astype(np.float32)
     layer = me.uv_layers.new(name="UVMap")
-    layer.data.foreach_set("uv", np.repeat(uv, 3, axis=0).ravel())
+    layer.data.foreach_set("uv", np.repeat(uv, k, axis=0).ravel())
     return img
 
 

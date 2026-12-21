@@ -545,6 +545,74 @@ def reframe_tree(tree, R):
     return t
 
 
+# ------------------------------------------------------------------------------------------- scene as splat discs
+SCENE_STYLES = ("discs", "triangles")
+SCENE_STYLE = "discs"        # S15 C1 study winner (see docs/wip/growth-tree-360-blend.md)
+DISC_MAX = 1_000_000         # the Studio window budget (3 GB): 1M hexagons
+DISC_SIDES = 6
+DISC_MIN_OPACITY = 0.3
+
+
+def quat_wxyz_to_R(q) -> np.ndarray:
+    """(n, 4) quaternions stored w, x, y, z (S15 C1 check) -> (n, 3, 3) rotation matrices."""
+    q = np.asarray(q, np.float64)
+    q = q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-12)
+    w, x, y, z = q.T
+    return np.stack([1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
+                     2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
+                     2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)], 1).reshape(-1, 3, 3)
+
+
+def ply_to_tree_frame() -> np.ndarray:
+    """Raw PLY -> the tree frame (Blender axes, before the display rotation): PLY <-> Y-up flip, then Y-up -> Z-up."""
+    from gigasplat.blender.axes import to_blender
+
+    return to_blender(np.eye(3)).T @ np.diag([1.0, -1.0, -1.0])
+
+
+def scene_discs(ply, out, max_discs=DISC_MAX, sides=DISC_SIDES, min_opacity=DISC_MIN_OPACITY):
+    """Each splat of the world (opacity >= ``min_opacity``) as a flat 1-sigma ellipse polygon in the plane of its two
+    largest axes, tree frame, SH0 colour 0.5 + 0.28209 f_dc in sRGB bytes. More than ``max_discs``: the ones with the
+    largest opacity x area (they cover the most of any view). -> ``out`` npz: verts (n, sides, 3) float32, rgb (n, 3)
+    uint8, info. Cached: reused while the PLY (size, mtime) and the settings are the same."""
+    from gigasplat.geometry.ply import read_ply
+
+    ply, out = pathlib.Path(ply), pathlib.Path(out)
+    st = ply.stat()
+    info = dict(ply=str(ply), size=st.st_size, mtime=int(st.st_mtime), max_discs=int(max_discs), sides=int(sides),
+                min_opacity=float(min_opacity))
+    if out.is_file():
+        with np.load(out) as z:
+            if "info" in z.files and json.loads(str(z["info"]))["key"] == info:
+                return json.loads(str(z["info"]))
+    s = read_ply(ply)
+    op = 1.0 / (1.0 + np.exp(-np.asarray(s.logit_opacity, np.float64)))
+    sc = np.exp(np.asarray(s.log_scale, np.float64))
+    srt = np.sort(sc, 1)
+    keep = np.nonzero(op >= min_opacity)[0]
+    if len(keep) > max_discs:
+        w = op[keep] * srt[keep, 2] * srt[keep, 1]
+        keep = np.sort(keep[np.argpartition(-w, max_discs - 1)[:max_discs]])
+    B = ply_to_tree_frame()
+    pos = np.asarray(s.pos, np.float64)[keep] @ B.T
+    R = B[None] @ quat_wxyz_to_R(np.asarray(s.quat)[keep])
+    sc = sc[keep]
+    ax = np.argsort(sc, 1)
+    ar = np.arange(len(keep))
+    e1 = R[ar, :, ax[:, 2]] * sc[ar, ax[:, 2]][:, None]
+    e2 = R[ar, :, ax[:, 1]] * sc[ar, ax[:, 1]][:, None]
+    del R
+    t = 2 * np.pi * np.arange(sides) / sides
+    verts = (pos[:, None, :] + np.cos(t)[None, :, None] * e1[:, None, :]
+             + np.sin(t)[None, :, None] * e2[:, None, :]).astype(np.float32)
+    rgb = (np.clip(0.5 + 0.28209479 * np.asarray(s.f_dc, np.float64)[keep], 0, 1) * 255 + 0.5).astype(np.uint8)
+    res = dict(key=info, discs=int(len(keep)), of=int(len(op)),
+               major_m_median=round(float(np.median(np.linalg.norm(e1, axis=1))), 4))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(out, verts=verts, rgb=rgb, op=op[keep].astype(np.float32), info=json.dumps(res))
+    return res
+
+
 def views_per_level(tree) -> list[tuple[int, int, int]]:
     """[(level, generated, skipped)] for the panel line «Видов: ствол N, ветка 1 N, …»."""
     lv = {n["id"]: n.get("level", n.get("depth", 0)) for n in tree["nodes"]}
