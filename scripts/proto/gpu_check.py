@@ -46,6 +46,7 @@ def main():
     ap.add_argument("--tag", required=True)
     ap.add_argument("--view", default="v00")
     ap.add_argument("--sh-ply", action="store_true")
+    ap.add_argument("--uncapped", type=int, help="width: numpy with no rcap against GPU at this width")
     a = ap.parse_args()
     from PIL import Image
     gt = tb.OUT / "gt"
@@ -59,6 +60,23 @@ def main():
     z = np.load(gt / f"{a.view}.npz")
     g_dep, g_seen = z["depth"], z["seen"]
     tb.GPU = gr
+    if a.uncapped:          # numpy without the rcap footprint cut vs GPU, both at a small width (numpy stays feasible)
+        k = a.uncapped / cam.width
+        cs = tb.SimpleNamespace(**dict(vars(cam), width=a.uncapped, height=int(round(cam.height * k)), fx=cam.fx * k,
+                                       fy=cam.fy * k, cx=cam.cx * k, cy=cam.cy * k))
+        sc = tb.load_scene(a.tag)
+        t0 = time.perf_counter()
+        n_img, n_dep = tb.render(sc, cs, rcap=a.uncapped * 3 // 4)   # cut at 3/4 of the width, not 48 px
+        t_np = time.perf_counter() - t0
+        g_img, g_dep = gr.render(sc, cs)
+        u8, n8 = tb.to_u8(g_img), tb.to_u8(n_img)
+        Image.fromarray(np.concatenate([u8, n8], 1)).save(out / f"{a.view}_w{a.uncapped}_gpu_vs_numpy_uncapped.png")
+        z0 = np.zeros(n_dep.shape, bool)
+        res = dict(view=a.view, width=a.uncapped, numpy_uncapped_s=round(t_np, 1),
+                   **compare(u8, g_dep, z0, n8, n_dep, z0))
+        json.dump(res, open(out / f"check_{a.view}_w{a.uncapped}.json", "w"), indent=1)
+        print(json.dumps(res))
+        return
     res = dict(view=a.view, numpy_render_s=v.get("render_s"), gpu=None)
     for mode in (["dc", "ply"] if a.sh_ply else ["dc"]):
         tb.SH_PLY = mode == "ply"

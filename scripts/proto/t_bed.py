@@ -133,7 +133,7 @@ def load_scene(tag, ply=None):
         OUT.mkdir(parents=True, exist_ok=True)
         np.savez(cache, pos=s.pos, smax=s._s, f_dc=s.f_dc, op=s.op, cov6=s.cov6, n_all=s.n_all)
     if GPU is not None and SH_PLY:
-        s.sh = GPU.load_sh(ply, CROP.get(tag), MIN_OP)
+        s.sh = GPU.load_sh(ply, CROP.get(tag), MIN_OP, n=len(s.op))
         assert s.sh is None or len(s.sh) == len(s.op), "SH rows do not line up with the cached scene"
     return s
 

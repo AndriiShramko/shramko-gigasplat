@@ -46,7 +46,7 @@ def _read_ply(path):
     return np.memmap(path, dt, "r", offset=len(head), shape=(n,))
 
 
-def load_sh(path, crop=None, min_op=0.05, chunk=1_000_000):
+def load_sh(path, crop=None, min_op=0.05, chunk=1_000_000, n=None):
     """N x K x 3 SH coefficients (float32, f_dc first) of the PLY rows that t_bed.load_ply_scene keeps (same crop,
     same opacity cut, same order), so it lines up with the cached scene; None if the PLY has no f_rest."""
     v = _read_ply(path)
@@ -54,7 +54,7 @@ def load_sh(path, crop=None, min_op=0.05, chunk=1_000_000):
     if not rest:
         return None
     k = len(rest) // 3
-    parts = []
+    out, at = None, 0
     for a in range(0, len(v), chunk):
         r = np.array(v[a:a + chunk])
         if crop is not None:
@@ -62,10 +62,12 @@ def load_sh(path, crop=None, min_op=0.05, chunk=1_000_000):
             r = r[(r["x"] >= lo[0]) & (r["x"] <= hi[0]) & (r["y"] >= lo[1]) & (r["y"] <= hi[1]) &
                   (r["z"] >= lo[2]) & (r["z"] <= hi[2])]
         r = r[1 / (1 + np.exp(-r["opacity"].astype(np.float64))) >= min_op]
-        dc = np.c_[r["f_dc_0"], r["f_dc_1"], r["f_dc_2"]].astype(np.float32)[:, None, :]
-        fr = np.stack([r[n] for n in rest], 1).astype(np.float32).reshape(len(r), 3, k).transpose(0, 2, 1)
-        parts.append(np.concatenate([dc, fr], 1))
-    return np.concatenate(parts)
+        if out is None:     # filled in place: the scan's SH is 1.3 GB at 7.5 M splats, no second copy
+            out = np.empty((n or len(v), k + 1, 3), np.float32)
+        out[at:at + len(r), 0] = np.c_[r["f_dc_0"], r["f_dc_1"], r["f_dc_2"]]
+        out[at:at + len(r), 1:] = np.stack([r[n_] for n_ in rest], 1).reshape(len(r), 3, k).transpose(0, 2, 1)
+        at += len(r)
+    return out[:at]
 
 
 def _upload(sc):
@@ -76,10 +78,10 @@ def _upload(sc):
     _DEV.clear()
     torch.cuda.empty_cache()
     dev = torch.device("cuda")
-    c = sc.cov6
+    c = torch.from_numpy(np.ascontiguousarray(sc.cov6, np.float32)).to(dev)    # xx xy xz yy yz zz
     d = dict(n=len(sc.op),
              means=torch.from_numpy(np.ascontiguousarray(sc.pos, np.float32)).to(dev),
-             covars=torch.from_numpy(np.ascontiguousarray(c, np.float32)).to(dev),
+             covars=c[:, [0, 1, 2, 1, 3, 4, 2, 4, 5]].reshape(-1, 3, 3).contiguous(),     # gsplat 1.5.3: N x 3 x 3
              opac=torch.from_numpy(np.ascontiguousarray(sc.op, np.float32)).to(dev))
     sh = getattr(sc, "sh", None)
     if sh is not None:
