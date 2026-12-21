@@ -391,7 +391,21 @@ The maintainer reads order numbers as "generations": close in space must mean cl
 
 Plans without `gen` (older ones) fall back to the current behaviour.
 
-- [ ] 1. Display by generation.
+- [x] 1. Display by generation (865888a). `tree_nav.gen_info(views)` is the one source: generations only when
+  every generated view has `gen` (else None = the order behaviour, also for a mixed plan); k / m by order inside the
+  generation; N = the last generation. `tree_nav.move` → (step, camera, note): Alt+→ / Alt+← select the first camera
+  of the next / previous generation (from anywhere inside the current one) and set the step to its last view;
+  Shift looks through that camera; ↑ ↓ Home End as `target`. Builder: labels «2·4 ↓1» (`label_text(o, tier, gen,
+  k)`), colour mode «генерация» (id `order`) = `order_colour(gen, N)`, so a node's sphere and branch (its first
+  view's material) take its generation's colour; meta carries gen / k / m / request, `gs_nodes` node gen. Panel:
+  `gen_line` under the slider «генерация 2 из 3 · кадр 4 из 6 · запрос 3», the card / overlay caption «2·4 · #9 ·
+  узел N2 …», the operator report «генерация G · #at · узел». Fixture `growth_tree_show.synth_v3_generations` (14
+  views: N0 gen 1 req 1; N1 + N2 gen 2, req 2 and 3; N3 gen 3 req 4; `with_gen=False` = fallback). New
+  `tests/test_tree_generations.py` (+ `tests/blender_gen_check.py`, headless Blender on both blends): 16 passed.
+  Negative control against e278207 (tree_nav, growth_panel, growth_tree_blend swapped): NEG OK, 15 failed (the
+  Blender test by AssertionError), 1 passed = the fixture test (the fixture lives in growth_tree_show, not swapped).
+  Lane tests (generations, tree_nav, growth_tree_show, scene_points): 72 passed, 0 failed.
+  - Label of the panel's colour button «порядок» is now «генерация».
   - Label each view as «gen·k»: k is its 1-based place inside the generation, by `order`.
   - Colour views and stations by generation, on the same temperature ramp now used for order, spread over generations.
   - The slider still steps one view at a time.
