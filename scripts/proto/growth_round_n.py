@@ -7,6 +7,8 @@ image, camera, depth and confidence as World Labs returned it. Targets: the view
 Stages (from the worktree root, under the memory guard):
     build     request.json (local file names, no asset ids, no key) and plan.json with the quote in work/growth/round<N>
     mock      the body through the mock backend: upload, journal, budget guard, one POST, wait, download, resume
+    policy-mock  a 403 CONTENT_POLICY on an optional confidence map: dropped, noted in the journal, sent once more;
+              on a required image: the run stops
     rehearse  THE WHOLE PAID COMMAND on the mock transport with a dummy key: the atlas path with the lane's real journal
               (so the cap counts round 1), one POST, a resume that does not POST, a cap that refuses, then the agreement
               check, the next plan, the pictures and round<N>_result.blend headless; the mock renders his walk points
@@ -146,6 +148,71 @@ def stage_mock(n):
           f"{body['modelParameters'].get('seed')}; the body passed the OpenAPI check")
     if posts != 1:
         raise SystemExit("mock: the resume posted again")
+
+
+def stage_policy_mock(n):
+    """S13e: a 403 CONTENT_POLICY naming an optional asset (a confidence map) drops it and sends once more; one naming
+    a required asset (an image) stops the run. On copies of round n's request in rdir(n)/policy_mock; nothing paid."""
+    from gigasplat.api.client import AtlasClient, RunStopped
+    from gigasplat.api.mock import MockAtlas
+
+    class PolicyMock(MockAtlas):
+        def __init__(self, key, **kw):
+            super().__init__(**kw)
+            self.policy_key = key  # "confidenceAsset" or "imageAsset": which asset the first POST refuses
+
+        def _task(self, task, key, body):
+            if task == "atlasGenerate" and self.policy_key:
+                ctx = body["contextFrames"][3]
+                aid = (ctx["depth"] if self.policy_key == "confidenceAsset" else ctx)[self.policy_key]["assetId"]
+                self.policy_key = None
+                return 403, {"detail": f"asset {aid} is not available under the content policy",
+                             "code": "CONTENT_POLICY"}, None
+            return super()._task(task, key, body)
+
+    base = rdir(n) / "policy_mock"
+    if base.exists():
+        shutil.rmtree(base)
+    out = {}
+    for case in ("confidenceAsset", "imageAsset"):
+        req = base / case
+        req.mkdir(parents=True)
+        for f in ("request.json", "plan.json"):
+            shutil.copy(rdir(n) / f, req / f)
+        before = json.loads((req / "request.json").read_text(encoding="utf-8"))
+        mock = PolicyMock(case)
+        jp = req / "journal.jsonl"
+        with AtlasClient.for_mock(mock, profile="mock") as client:
+            try:
+                a = r1.run_request(client, "mock", "mock", jp, req / "out", req_dir=req, n=n)
+                b = r1.run_request(client, "mock", "mock", jp, req / "out", req_dir=req, n=n)
+                res = f"{len(a)}/{len(b)} frames"
+            except RunStopped as exc:
+                res = f"stopped: {exc}"
+        posts = mock.task_requests("atlasGenerate")
+        lines = [json.loads(x) for x in jp.read_text(encoding="utf-8").splitlines()]
+        after_ = json.loads((req / "request.json").read_text(encoding="utf-8"))
+        ctx3 = before["contextFrames"][3]
+        out[case] = dict(result=res, posts=len(posts), states=[ln["state"] for ln in lines],
+                         notes=sorted({ln["note"] for ln in lines if ln.get("note")}),
+                         second_body_has_conf3=(len(posts) > 1 and "confidenceAsset" in
+                                                posts[1]["body"]["contextFrames"][3]["depth"]),
+                         request_json_changed=after_ != before,
+                         dropped_file=ctx3["depth"].get("confidenceAsset", {}).get("assetId")
+                         if not after_["contextFrames"][3]["depth"].get("confidenceAsset") else None,
+                         log=(req / "policy_drops.log").read_text(encoding="utf-8").strip()
+                         if (req / "policy_drops.log").exists() else None)
+        print(f"{case}: {json.dumps(out[case], indent=1)}")
+    c, i = out["confidenceAsset"], out["imageAsset"]
+    ok = (c["posts"] == 2 and c["states"] == ["submitting", "failed", "submitting", "submitted", "succeeded"]
+          and c["notes"] and not c["second_body_has_conf3"] and c["request_json_changed"] and c["log"]
+          and c["result"].endswith("frames") and i["posts"] == 1 and i["result"].startswith("stopped")
+          and not i["request_json_changed"] and i["log"] is None)
+    (base / "result.json").write_text(json.dumps(dict(out, passed=bool(ok)), indent=1), encoding="utf-8")
+    print(f"policy mock: {'PASSED' if ok else 'FAILED'}: optional confidence dropped and sent once more (2 POSTs, a "
+          f"resume posts nothing); a refused image stops the run after 1 POST")
+    if not ok:
+        raise SystemExit("policy mock failed")
 
 
 def walk_splats():
@@ -462,7 +529,7 @@ def after(n, src, show, out_dir, open_window):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("stage", choices=["build", "mock", "rehearse", "send", "after"])
+    ap.add_argument("stage", choices=["build", "mock", "policy-mock", "rehearse", "send", "after"])
     ap.add_argument("--round", type=int, default=2)
     ap.add_argument("--paid-send", action="store_true", help="send: the paid POST (only on the maintainer's go)")
     ap.add_argument("--no-window", action="store_true", help="after: write the .blend headless, open nothing")
@@ -473,6 +540,8 @@ def main():
         stage_build(a.round)
     elif a.stage == "mock":
         stage_mock(a.round)
+    elif a.stage == "policy-mock":
+        stage_policy_mock(a.round)
     elif a.stage == "rehearse":
         stage_rehearse(a.round)
     elif a.stage == "send":

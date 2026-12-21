@@ -84,5 +84,5 @@ Rounds 1 and 2 keep 3 of 8 views. Yet in `r2_04_overlay.png` the accepted points
 - [ ] 3 calibration
 - [ ] 4 re-judge table
 - [ ] 5 rebuild, Blender reopened
-- [ ] 6 content-policy retry
+- [x] 6 content-policy retry. `run_request` catches the stop after a 403 whose detail says `CONTENT_POLICY` and names one uploaded asset. If the body holds that asset only under an optional key (`confidenceAsset`, a mask), it drops the key, rewrites `request.json` without it, logs the note to `policy_drops.log` and stdout, and sends once more with the journal's `note` field set (new field, every line of the retry carries it). A refused image or depth stops the run as before. Mock test `growth_round_n.py policy-mock --round 2`: a refused confidence map gives 2 POSTs (`submitting, failed, submitting, submitted, succeeded`) and a resume that posts nothing; a refused image stops after 1 POST. Journal, client, budget and mock tests: 36 passed.
 - [ ] 7 pushed

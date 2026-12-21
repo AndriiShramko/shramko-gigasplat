@@ -188,6 +188,61 @@ def substitute(body, ids):
     return ids.get(body, body) if isinstance(body, str) else body
 
 
+OPTIONAL_ASSETS = ("confidenceAsset", "maskAsset")  # a frame stays a frame without these
+
+
+def local_assets_remote(body, ids):
+    """The uploaded asset ids still in ``body``."""
+    want = set(ids.values())
+    out = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+        elif isinstance(x, str) and x in want:
+            out.append(x)
+    walk(body)
+    return list(dict.fromkeys(out))
+
+
+def policy_drop(line, body, ids):
+    """After a 403 whose detail says CONTENT_POLICY and names an asset that the body holds only under an optional key
+    (a confidence or mask map): -> (body without that key, journal note). None for anything else (the run stops)."""
+    det = line.get("error_detail") or ""
+    if line.get("state") != "failed" or str(line.get("error_code")) != "403" or "CONTENT_POLICY" not in det:
+        return None
+    named = [a for a in ids.values() if a in det]
+    if len(named) != 1:
+        return None
+    aid = named[0]
+    where, required = [], []
+
+    def walk(x, path):
+        if isinstance(x, dict):
+            out = {}
+            for k, v in x.items():
+                if isinstance(v, dict) and v.get("assetId") == aid:
+                    (where if (k in OPTIONAL_ASSETS or "mask" in k.lower()) else required).append(f"{path}.{k}")
+                    if k in OPTIONAL_ASSETS or "mask" in k.lower():
+                        continue
+                out[k] = walk(v, f"{path}.{k}")
+            return out
+        if isinstance(x, list):
+            return [walk(v, f"{path}[{i}]") for i, v in enumerate(x)]
+        return x
+    new = walk(body, "body")
+    if required or not where:
+        return None
+    local = {v: k for k, v in ids.items()}[aid]
+    name = pathlib.PurePosixPath(local[len(LOCAL):]).name
+    return new, (f"403 CONTENT_POLICY on optional {name} ({aid}) at {', '.join(where)}: dropped from the body, "
+                 f"sent once more")
+
+
 def run_request(client, backend, profile, journal_path, dst, req_dir=None, n=1, budget=BUDGET):
     """Upload (free), one task through the journal and the budget guard, wait, download the frames. ``req_dir``
     holds request.json and plan.json of round ``n`` (default round 1's folder); ``budget`` caps spent + estimate."""
@@ -211,7 +266,27 @@ def run_request(client, backend, profile, journal_path, dst, req_dir=None, n=1, 
                         step=f"maze2/round{n}")
     guard = BudgetGuard.for_backend(backend, budget, profile=profile)
     journal = J.Journal(journal_path)
-    res = client.run_task(journal, req, guard, retry_failed=os.environ.get("GS_RETRY_FAILED") == "1")
+    from gigasplat.api.client import RunStopped
+    try:
+        res = client.run_task(journal, req, guard, retry_failed=os.environ.get("GS_RETRY_FAILED") == "1")
+    except RunStopped as exc:  # S13e: a 403 CONTENT_POLICY on an optional asset: drop it, send once more
+        drop = policy_drop(exc.line, body, ids)
+        if drop is None:
+            raise
+        body, note = drop
+        print(f"journal note: {note}")
+        with open(req_dir / "policy_drops.log", "a", encoding="utf-8") as f:
+            f.write(f"{exc.line.get('ts')} {note}\n")
+        plain = json.loads((req_dir / "request.json").read_text(encoding="utf-8"))
+        local = {v: k for k, v in ids.items()}
+        (req_dir / "request.json").write_text(json.dumps(substitute(body, local), indent=1), encoding="utf-8")
+        assert sum(1 for _ in local_assets(plain)) == len(local_assets(substitute(body, local))) + 1
+        req = J.TaskRequest(project=req.project, scene=req.scene, level=n, request_id=req.request_id, task=req.task,
+                            body=body, credits_est=q.credits, price_known=q.known, profile=profile, backend=backend,
+                            asset_hashes={a: client.asset_hashes[a] for a in local_assets_remote(body, ids)},
+                            step=req.step, note=note)
+        guard = BudgetGuard.for_backend(backend, budget, profile=profile)
+        res = client.run_task(journal, req, guard, retry_failed=True)
     line = res.line
     print(f"journal: state {line['state']}, op {line.get('op_id')}, estimate {q.display()}")
     if not res.succeeded:

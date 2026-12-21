@@ -27,7 +27,7 @@ from gigasplat.jobs.budget import BudgetGuard, BudgetRefused
 STATES = ("planned", "submitting", "submitted", "succeeded", "failed", "refused", "needs_check", "expired")
 FIELDS = ("ts", "project", "scene", "level", "request_id", "step", "idem_key", "task", "request_sha256", "state",
           "op_id", "credits_est", "price_known", "credits_actual", "profile", "backend", "error_code",
-          "error_detail")
+          "error_detail", "note")
 FROZEN_MESSAGE = "frozen: body changed, not resent"
 
 
@@ -192,6 +192,7 @@ class TaskRequest:
     backend: str
     asset_hashes: dict[str, str] = field(default_factory=dict)
     step: str | None = None  # logical step id; default ``<scene>/L<level>/<request id>``
+    note: str | None = None  # why this body differs from the planned one (e.g. an asset dropped after CONTENT_POLICY)
 
     @property
     def key(self) -> str:
@@ -205,7 +206,7 @@ class TaskRequest:
         return dict(project=self.project, scene=self.scene, level=self.level, request_id=self.request_id,
                     step=self.step_id, idem_key=key, task=self.task,
                     request_sha256=request_sha256(self.body, self.asset_hashes), credits_est=self.credits_est,
-                    price_known=self.price_known, profile=self.profile, backend=self.backend)
+                    price_known=self.price_known, profile=self.profile, backend=self.backend, note=self.note)
 
 
 def step_lines(lines: list[dict], req: TaskRequest) -> list[dict]:
