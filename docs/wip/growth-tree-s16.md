@@ -194,6 +194,17 @@ The plan is virtual: nothing is spent until the generation. So:
 - **K3 Spearman (e).** It stays a reported number. If it is below 0.85 on the chosen default, find out which views break it and note them.
 - **Plan time** ≤ 5 s uncapped on the real grid is still the target; if the full wave plus pruning exceeds it, say by how much and where the time goes.
 
+## Decisions S16f (lead, stage 9)
+
+- **L1 Plateau.** Nodes on the upper tier may be parents of ground-tier nodes and of other upper-tier nodes. The 3D wave is one field and the tiers are part of it. A ground node on the plateau may grow from an upper-tier node that saw it. Keep G1: the spot must be seen by a generated view.
+- **L2 `max_nodes`** defaults to 1500. The budget is `max_views`, not a node cap.
+- **L3 Choice rule.**
+  - Sweep `ring_m` ∈ {4, 6} × `prune_min_cells` ∈ {20, 40, 80}, uncapped.
+  - Default: the pair with the fewest kept views reaching coverage 0.5 of the lattice-visible cells.
+  - Ties: the higher final coverage.
+  - Report the views for 0.5, 0.7 and 0.8 (reached or not), and the b120 coverage of each pair.
+- **L4 Plan time.** Profile the 4 m run and bring it to ≤ 5 s by caching or vectorising, not by changing results. If that is impossible, report the floor and where the time goes.
+
 ## Status
 - [x] Lead evidence and decisions
 - [x] P1 E1 up axis, with picture. Code: `gigasplat/plan/tree_plan.py` (`detect_up`, `frame_fix_from_up`, `check_up`, `UpAxisError`); CLI `scripts/proto/growth_tree_s16.py up` -> `work/tree/up.json`, `work/tree/show/s16_up.png`.
