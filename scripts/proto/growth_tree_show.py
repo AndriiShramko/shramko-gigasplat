@@ -828,8 +828,33 @@ def views_per_level(tree) -> list[tuple[int, int, int]]:
 
 
 # --------------------------------------------------------------------------------------------- blend + Studio
+def scene_splats(ply, out_dir, max_splats) -> pathlib.Path:
+    """At most ``max_splats`` splats of ``ply`` (the largest opacity x area of the two largest axes: they cover the
+    most of any view) as ``<out_dir>/scene_splats_<N>.ply``, for a window that must leave room for the live planner.
+    Cached while the PLY (size, mtime) is the same; ``ply`` itself when it has no more than that."""
+    from gigasplat.geometry.ply import read_ply, write_ply
+
+    ply = pathlib.Path(ply)
+    st = ply.stat()
+    out = pathlib.Path(out_dir) / f"scene_splats_{int(max_splats)}.ply"
+    key = dict(ply=str(ply), size=st.st_size, mtime=int(st.st_mtime), max_splats=int(max_splats))
+    side = out.with_suffix(".json")
+    if out.is_file() and side.is_file() and json.loads(side.read_text(encoding="utf-8")).get("key") == key:
+        return out
+    s = read_ply(ply)
+    if len(s.pos) <= max_splats:
+        return ply
+    op = 1.0 / (1.0 + np.exp(-np.asarray(s.logit_opacity, np.float64)))
+    srt = np.sort(np.exp(np.asarray(s.log_scale, np.float64)), 1)
+    w = op * srt[:, 2] * srt[:, 1]
+    keep = np.sort(np.argpartition(-w, int(max_splats) - 1)[:int(max_splats)])
+    write_ply(out, s.take(keep))
+    side.write_text(json.dumps(dict(key=key, of=int(len(s.pos)), kept=int(len(keep)))), encoding="utf-8")
+    return out
+
+
 def build_blend(tree_path, frustum_m=None, max_points=STUDIO_POINTS, check_steps=None, script=None, timeout_s=600.0,
-                flip_up=False, scene_style=SCENE_STYLE, probe=None, up=None, gate=True):
+                flip_up=False, scene_style=SCENE_STYLE, probe=None, up=None, gate=True, max_splats=None):
     """Validate, then build ``<tree dir>/tree.blend`` headless in Blender under the memory guard (3 GB, stop below
     2 GB free). ``check_steps``: after saving, reopen the file and count the visible views at each step.
     ``scene_style``: «points» (the splats of ``tree["ply"]`` as Blender's PLY point cloud, default), «discs» (flat
@@ -863,6 +888,8 @@ def build_blend(tree_path, frustum_m=None, max_points=STUDIO_POINTS, check_steps
     ply = tree_ply(tree, tree_path)
     if scene_style != "triangles" and not (ply and pathlib.Path(ply).is_file()):
         scene_style = "triangles"
+    if scene_style == "points" and max_splats:
+        ply = str(scene_splats(ply, tree_path.parent, max_splats))
     args = dict(tree=str(tree_path), blend=str(blend), frustum_m=frustum_m, max_points=int(max_points),
                 check_steps=list(check_steps or []), flip_up=bool(flip_up), scene_style=scene_style, ply=ply,
                 probe=probe, up=up, ply_frame=ply_frame(tree).tolist())
@@ -926,6 +953,9 @@ def main(argv=None):
     ap.add_argument("--max-points", type=int, default=STUDIO_POINTS, help="blend: scene points shown (random subsample)")
     ap.add_argument("--flip-up", action="store_true", help="blend: show the scene and cameras upside down (a half turn about X), until tree.json v3 carries the planner's up axis")
     ap.add_argument("--scene-style", choices=SCENE_STYLES, default=SCENE_STYLE, help="blend: how the scene is shown: points (the splats as Blender point cloud, default), discs, triangles")
+    ap.add_argument("--max-splats", type=int, default=None,
+                    help="blend, points style: show at most this many splats (largest opacity x area), e.g. 300000 "
+                         "to leave memory for the live planner in the window (default: all)")
     ap.add_argument("--up", help="blend: the scene's up axis, 'x,y,z' or the planner's up.json (default: tree.json v3 "
                                  "'up', else up.json beside tree.json); a tree failing check_up is not opened")
     a = ap.parse_args(argv)
@@ -954,7 +984,8 @@ def main(argv=None):
         from gigasplat.plan.tree_plan import UpAxisError
 
         try:
-            r = build_blend(a.tree, a.frustum_m, a.max_points, flip_up=a.flip_up, scene_style=a.scene_style, up=a.up)
+            r = build_blend(a.tree, a.frustum_m, a.max_points, flip_up=a.flip_up, scene_style=a.scene_style, up=a.up,
+                            max_splats=a.max_splats)
         except UpAxisError as e:
             raise SystemExit(f"blend refused: {e}") from None
         print(f"blend: {r['blend']} ({r['views']} views, {r['skipped']} skipped, {r['points']} points, frustum "
