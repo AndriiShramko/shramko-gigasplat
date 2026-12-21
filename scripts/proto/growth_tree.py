@@ -42,7 +42,8 @@ from gigasplat.geometry.render import render as oracle_render  # noqa: E402
 PLY = Path(r"C:\!AndriiShramko\work\!scans\!Worldlabs-worlds\v02\best\splats-1.ply")
 PHOTO = PLY.parent / "Gemini_Generated_Image_0d136f12918e8779.jpeg"
 OUT = ROOT / "work" / "tree"
-W, H = 640, 360                      # render size of every generated view (16:9 like the photo 2720x1530)
+W, H = 480, 270                      # render size of every generated view (16:9 like the photo 2720x1530); 640x360
+#                                      peaked at 2.70 GB of the 3 GB limit (21.12.2026), so the lead's 480x270 is used
 PLAN_W, PLAN_H = 160, 90             # depth size for the step search (final shares are measured at W x H)
 WIDE_FOV = 90.0                      # horizontal FOV of every node after node 0
 KNOWN_LO, KNOWN_HI, KNOWN_TARGET, SKIP_ABOVE = 0.40, 0.70, 0.50, 0.90
