@@ -1538,11 +1538,45 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
       coverage at detail and the vppd 15 / 24 shares.
     - Suite (gain_s19, mould_s17, order_zone_s18, planner_gate_s18c, r7_evenness_s18d, viewer_cover,
       viewer_plan_s18, viewer_plan_s19; no Blender): **36 passed, 1 skipped, 1 xfailed in 66.8 s**.
-  - [ ] 2 mexica (uncapped and b65), [ ] 3 splats-1 (uncapped and b120, pictures), [ ] 4 verdict, [ ] Y8 sweep.
-    Runs: `bash work/s19logs/runs.sh` (memguard 3 GB / 2 GB free, retries 15 min), sequential for clean timings,
-    outputs `work/s19/mexica`, `work/s19/mexica_b65`, `work/tree_s19`, `work/tree_s19_b120`, logs `work/s19logs`.
+    Runs: `bash work/s19logs/runs.sh "name:scene:out[:key=value]" ...` (memguard 3 GB / 2 GB free, retries 15 min),
+    sequential for clean timings; logs `work/s19logs/<name>.log`; tables `scripts/proto/s19_table.py <dirs>`.
+  - [x] 1c (S19b) **prune / exact-gate cascade found and fixed** (commit 0fab083). First runs (pre-fix summaries in
+    `work/s19/pre_fix/`): mexica grew 106 views (plan coverage 0.866), pruning left 55 by its in-order cell model of
+    known, then the exact per-generation gate (Y4, R4) dropped 26 more in a cascade: 29 views, coverage x 1 0.606, R9
+    FAIL 0.30. splats-1 grew 449 (plan 0.919), pruned 248, the exact gate dropped 191: **10 views**, coverage 0.167.
+    Cause: `prune_viewer`'s gate counted views of the same generation as known. Fix: `prune_viewer(gate_fn=...)`, the
+    drop is allowed only if no kept view newly falls under 0.30 on `exact_gate_known`. mexica after the fix: exact
+    gate drops 0. Not verified by a test (no call budget left): a bridge-deck test with pruning on asserting
+    `exact_gate_dropped == 0`, with a negative control against 42db54d, is left.
+    Also `look_back` now counts why candidates fail (`below_floor`, `known_below`, `known_above`, `refused_exact`).
+  - [x] 2 mexica from his frame 0 (`work/s19/mexica`, `work/s19/mexica_b65`, his 65 `work/s19/his65`). The 65 cap does
+    not bind: both plans are the same 60 views.
+    - His 65 against ours (need x 1 unless said): coverage 0.3735 vs **0.8083**; x 2 0.7016 vs 0.8265; coverage at
+      vppd >= 15 0.0167 vs 0.0513; >= 15 share 0.0447 vs 0.0635; >= 24 share 0.0047 vs 0.0056; pair share 0.1253 vs
+      0.5465; views to 0.5 / 0.6 at x 1: his never (0.37 at 65) vs 23 / 32; at x 2: 46 / 47 vs 22 / 29. R6's
+      reference falls back to 65 because his set never reaches 0.5 or R5 at x 1.
+    - R-table (both runs): **R1 FAIL** (2 stations not above walkable ground; 0 occupied, min clearance 0.515 m),
+      R2 pass (Spearman ok, (a)-(d) 0), R3 pass (22 visible pairs closer than r, gen gaps 0), R4 pass (min 0.300,
+      max 0.841, median 0.482), R5 pass 0.808, R6 pass, R7 pass (0 pairs < 0.5 b in 3D, X1 CV 0.283, 1 view per
+      station), R8 reported FAIL (tops 0.726), R9 pass (pair 0.5465 >= 0.35).
+    - Stats: 60 views, 57 stations (56 x 1, the trunk x 4), 19 generations, 15 band rounds of 7, 4, 12, 12, 9, 1, 11,
+      8, 2, 12, 5, 2, 10, 3, 1 (before pruning; 99 band views + trunk); **look-back 0 views**: 8 far ends, 140
+      candidates, 88 under the gain floor, 12 known < 0.30, 40 refused by the exact cast, 1 above 0.85. FOV 81 x 60;
+      pitch -90 x 1, -45 x 28, 0 x 18, +6 x 4 (trunk), +30 x 9; plan 48.2 s (b65 53.9 s), check 11 s. Stop: bands
+      9..10 added no view (gain floor 0.001 and the window).
+  - [~] 3 splats-1: `runs.sh` started splats1 then splats1_b120 (logs `work/s19logs/splats1*.log`, outputs
+    `work/tree_s19`, `work/tree_s19_b120`) when this worker stopped; if the log ends "DONE", read the tables with
+    `s19_table.py`, else rerun `bash work/s19logs/runs.sh "splats1:splats1:work/tree_s19"
+    "splats1_b120:splats1:work/tree_s19_b120:max_views=120"`. Then pictures (s18_show, system python) and the
+    one-sentence checks. Open: R1's 2 stations not above walkable on mexica (pruning used to drop them).
+  - [ ] 4 verdict (so far: mexica fails R1 only; Y5 places 0 look-back views on mexica, mostly under the gain floor),
+    [ ] 5 Y8 sweep.
 
 ## Cost notes
+- S19b planner worker (about 45 calls): most turns went to reading the gain and measure code by slices (5 reads) and
+  to the prune / exact-gate cascade, found only after the first full batch (killed and rerun). Checking
+  `prune.exact_gate_dropped` on the first finished plan before queuing the rest, and a docs/agent-map.md entry for the
+  viewer planner's gain / prune / gate hooks, would have saved 4-5 turns; splats-1, pictures, verdict and sweep left.
 - S19 planner worker (about 48 calls): most turns went to reading the mould planner and viewer planner by slices
   (about 8 reads) before writing Y1-Y6, and to the Y5 test on the bridge deck, which has no free station near its far
   ends. A docs/agent-map.md entry for the mould hooks and a larger synthetic test scene ready for plan-level tests
