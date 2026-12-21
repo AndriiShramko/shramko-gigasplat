@@ -1,0 +1,600 @@
+"""S13b: round 1 of the maze walk (walk 2) as one real atlasGenerate request, and what follows from its answer.
+
+Stages (run from the worktree root, numpy under the memory guard):
+    build     request from the normal preset's round 1 (4 targets, the context frames the plan chose), mirroring the web
+              app's own walk-2 bodies; saves work/growth/round1/request.json (local file names, no asset ids, no key)
+    mock      the same body through the mock backend: upload, journal, budget guard, one POST, wait, download
+    blend     light .blend (walk points, path, cameras R1-1..R1-4) for the Studio window
+    send      THE PAID STEP: one POST through AtlasClient.run_task (journal, profile maze2, budget 2000); refuses to run
+              without --paid-send; a second run reuses the journal line (same idempotency key), it does not POST again
+    agree     depth agreement of each returned view with the fused walk depth; --src picks the folder
+    plan2     fuse the agreeing views, plan round 2 (normal preset, not sent), draw r1_01..r1_03
+    selftest  fake returned frames ray-cast from the walk's own occupancy, then agree + plan2 on them (checks the maths)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import pathlib
+import shutil
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(HERE))
+import growth_proto as gp  # noqa: E402
+from growth_proto import FREE, OCC, PRESETS, S, Grid, Known, Plan, cam_dirs, fx_of, yaw_pitch_R  # noqa: E402
+from gigasplat import memguard  # noqa: E402
+from gigasplat.geometry.exr import read_depth, write_depth  # noqa: E402
+
+WEB2 = pathlib.Path(gp.CASES["web2"]["web"])
+BASE = pathlib.Path("work/growth")
+CASE = BASE / "web2"
+OUT = BASE / "round1"
+SHOW = BASE / "show"
+A4 = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)  # p_blender = A4 @ p_api
+SEED, BUDGET, PROFILE, KEY_ENV = 59, 2000.0, "maze2", "WLT_API_KEY_2"
+PRESET = "normal"
+LOCAL = "local:"
+
+
+def load_world():
+    z = np.load(CASE / "world.npz")
+    wj = json.loads((CASE / "world.json").read_text(encoding="utf-8"))
+    S.update(wj["S"])
+    PRESETS.clear()
+    PRESETS.update(wj["presets"])
+    G = Grid(z["lo"], z["shape"], float(z["vox"]))
+    return G, z
+
+
+def manifest():
+    return json.loads((WEB2 / "cameras.json").read_text(encoding="utf-8"))["frames"]
+
+
+def trunk_cams(z):
+    return [dict(P=z["trunk_P"][i], R=z["trunk_R"][i], fx=float(z["trunk_fx"][i]), id=f"{int(z['trunk_n'][i]):03d}")
+            for i in range(len(z["trunk_P"]))]
+
+
+def api_c2w_to_blender(c2w_api):
+    return A4 @ np.asarray(c2w_api, float)
+
+
+def blender_c2w_to_api(c2w_bl):
+    return A4.T @ np.asarray(c2w_bl, float)
+
+
+def walk_prompt():
+    """The walk's prompt from the web app's own atlasGenerate bodies (all 17 must agree)."""
+    prompts = set()
+    for f in sorted((WEB2 / "ops").glob("*.trace.json")):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        if d["taskName"] == "atlasGenerate":
+            r = d["request"]
+            prompts.add((r["prompt"], r["enhancePrompt"], r["returnDepth"], r["base64Outputs"],
+                         json.dumps(sorted((k, v) for k, v in r["modelParameters"].items() if k != "seed"))))
+    if len(prompts) != 1:
+        raise SystemExit(f"walk-2 bodies differ in prompt/fields ({len(prompts)} variants); stop")
+    return prompts.pop()
+
+
+# ---------------------------------------------------------------------------------------------------------------
+def stage_build():
+    from gigasplat.api import convert
+    from gigasplat.jobs.prices import quote
+
+    G, z = load_world()
+    res = json.loads((CASE / "growth.json").read_text(encoding="utf-8"))
+    r1 = res[PRESET]["rounds"][1]
+    views = sorted(r1["views"], key=lambda v: v["order"])
+    if len(r1["requests"]) != 1:
+        raise SystemExit(f"round 1 has {len(r1['requests'])} requests; the approval covers exactly one")
+    K = Known(G, z["L"], z["seen"], z["sky"])
+    fxg = fx_of(S["hfov"])
+    Xs = []
+    for v in views:
+        R = yaw_pitch_R(v["yaw"], v["pitch"])
+        d = cam_dirs(R, fxg, *S["cand_rays"])
+        cls, _, _, lin = K.classify(np.repeat(np.array(v["P"])[None], len(d), 0), d, S["t_cand"], PRESETS[PRESET]["side"])
+        Xs.append(G.centre(lin[cls == 1][:400]))
+    acc = trunk_cams(z)
+    X = np.vstack(Xs)
+    cnt = gp.project_count(acc, X)
+    ranked = [i for i in np.argsort(-cnt, kind="stable") if cnt[i] >= 0.1 * len(X)][:S["ctx_cap"]]
+    ctx_n = sorted(int(acc[i]["id"]) for i in ranked)
+    planned_ctx = r1["requests"][0]["context"]
+    print(f"context frames {ctx_n} ({len(ctx_n)}; plan said {planned_ctx}); overlap counts "
+          f"{ {acc[i]['id']: int(cnt[i]) for i in ranked} }")
+    man = manifest()
+    by_n = {int(pathlib.Path(m["imageAsset"]["localPath"]).stem): m for m in man}
+    intr = dict(man[0]["camera"]["intrinsics"])
+    # pose conversion check on his own frames: Blender c2w back to the API pose must give his pose
+    worst = 0.0
+    for m in man:
+        c2w_bl = gp.c2w_blender(m["camera"])
+        f = convert.c2w_to_frame(blender_c2w_to_api(c2w_bl))
+        q0 = np.array(m["camera"]["extrinsics"]["quaternion"], float)
+        q0 /= np.linalg.norm(q0)
+        worst = max(worst, 1 - abs(float(np.dot(q0, f.quaternion))),
+                    float(np.abs(np.array(f.position) - m["camera"]["extrinsics"]["position"]).max()))
+    if worst > 1e-6:
+        raise SystemExit(f"pose round trip off by {worst:g}")
+    prompt, enhance, depth, b64, mp = walk_prompt()
+    ctx_frames = []
+    for n in ctx_n:
+        m = by_n[n]
+        ctx_frames.append({"imageAsset": {"assetId": LOCAL + m["imageAsset"]["localPath"], "url": None},
+                           "maskAsset": None, "camera": m["camera"],
+                           "depth": {"confidenceAsset": {"assetId": LOCAL + m["depth"]["confidenceAsset"]["localPath"],
+                                                         "url": None},
+                                     "depthAsset": {"assetId": LOCAL + m["depth"]["depthAsset"]["localPath"],
+                                                    "url": None}}})
+    targets, tplan = [], []
+    for v in views:
+        c2w_bl = np.eye(4)
+        c2w_bl[:3, :3], c2w_bl[:3, 3] = yaw_pitch_R(v["yaw"], v["pitch"]), v["P"]
+        f = convert.c2w_to_frame(blender_c2w_to_api(c2w_bl))
+        targets.append({"extrinsics": {"position": list(f.position), "quaternion": list(f.quaternion),
+                                       "coordinateSystem": "rub"}, "intrinsics": intr})
+        tplan.append(dict(name=f"R1-{v['order'] + 1}", order=v["order"], P_blender=v["P"], yaw=v["yaw"],
+                          pitch=v["pitch"], k=v["k"], gain=v["gain"], parent=v["parent"], c2w_blender=c2w_bl.tolist()))
+    body = {"webhookUrl": None, "purgeContentOnOperationCompletion": None, "base64Outputs": b64,
+            "contextFrames": ctx_frames, "targetCameras": targets, "prompt": prompt, "enhancePrompt": enhance,
+            "returnDepth": depth, "modelParameters": dict(json.loads(mp), seed=SEED)}
+    slots = len(targets) + len(ctx_frames)
+    q = quote("atlasGenerate", backend="atlas", targets=len(targets), slots=slots, return_depth=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "request.json").write_text(json.dumps(body, indent=1), encoding="utf-8")
+    plan = dict(case="web2", preset=PRESET, seed=SEED, targets=tplan, context=ctx_n, slots=slots,
+                quote=dict(credits=q.credits, known=q.known, display=q.display(), note=q.note), budget=BUDGET,
+                forecast_round1=dict(targets=len(targets), context=planned_ctx,
+                                     credits_ge=S["credits_per_slot"] * (len(targets) + planned_ctx)))
+    (OUT / "plan.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
+    print(f"request: {len(targets)} targets + {len(ctx_frames)} context, seed {SEED}, price {q.display()} credits "
+          f"(unknown-price rule, 40 per slot), cap {BUDGET:g}; pose round trip {worst:.1e}")
+
+
+def local_assets(body):
+    out = {}
+
+    def walk(x):
+        if isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+        elif isinstance(x, str) and x.startswith(LOCAL):
+            out[x] = WEB2 / x[len(LOCAL):]
+    walk(body)
+    return out
+
+
+def substitute(body, ids):
+    if isinstance(body, dict):
+        return {k: substitute(v, ids) for k, v in body.items()}
+    if isinstance(body, list):
+        return [substitute(v, ids) for v in body]
+    return ids.get(body, body) if isinstance(body, str) else body
+
+
+def run_request(client, backend, profile, journal_path, dst):
+    """Upload (free), one task through the journal and the budget guard, wait, download the frames."""
+    from gigasplat.api.assets import LocalAsset
+    from gigasplat.jobs import journal as J
+    from gigasplat.jobs.budget import BudgetGuard
+    from gigasplat.jobs.prices import quote
+
+    body = json.loads((OUT / "request.json").read_text(encoding="utf-8"))
+    plan = json.loads((OUT / "plan.json").read_text(encoding="utf-8"))
+    ids = {k: client.upload(LocalAsset.from_path(p)) for k, p in local_assets(body).items()}
+    body = substitute(body, ids)
+    q = quote("atlasGenerate", backend=backend, targets=len(body["targetCameras"]), slots=plan["slots"],
+              return_depth=True)
+    if q.credits > BUDGET:
+        raise SystemExit(f"estimate {q.display()} over the cap {BUDGET:g}: not sent")
+    req = J.TaskRequest(project="gigasplat-growth", scene="maze2", level=1, request_id="round1", task="atlasGenerate",
+                        body=body, credits_est=q.credits, price_known=q.known, profile=profile, backend=backend,
+                        asset_hashes={a: client.asset_hashes[a] for a in ids.values()}, step="maze2/round1")
+    guard = BudgetGuard.for_backend(backend, BUDGET, profile=profile)
+    journal = J.Journal(journal_path)
+    res = client.run_task(journal, req, guard)
+    line = res.line
+    print(f"journal: state {line['state']}, op {line.get('op_id')}, estimate {q.display()}")
+    if not res.succeeded:
+        raise SystemExit(f"not succeeded: {line.get('state')} {line.get('error_code')}")
+    op = res.operation
+    opj = op.model_dump(mode="json") if op is not None else {}
+    dst.mkdir(parents=True, exist_ok=True)
+    resp = res.response()
+    frames = []
+    for t, fr in zip(plan["targets"], resp.frames or []):
+        rec = dict(name=t["name"], camera=fr.camera.model_dump(mode="json"))
+        rec["image"] = client.download(fr.imageAsset, dst / f"{t['name']}.jpg").name
+        if fr.depth is not None:
+            rec["depth"] = client.download(fr.depth.depthAsset, dst / f"{t['name']}-depth.exr").name
+            if getattr(fr.depth, "confidenceAsset", None) is not None:
+                rec["confidence"] = client.download(fr.depth.confidenceAsset, dst / f"{t['name']}-confidence.png").name
+        frames.append(rec)
+
+    def strip(x):
+        if isinstance(x, dict):
+            return {k: ("<base64 omitted>" if k == "base64" and v else strip(v)) for k, v in x.items()}
+        if isinstance(x, list):
+            return [strip(v) for v in x]
+        return x
+    opj = strip(opj)
+    found = {}
+
+    def hunt(x, path=""):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if any(w in k.lower() for w in ("credit", "cost", "charge", "price", "usage", "billing")):
+                    found[path + k] = v
+                hunt(v, path + k + ".")
+        elif isinstance(x, list):
+            for i, v in enumerate(x):
+                hunt(v, f"{path}{i}.")
+    hunt(opj)
+    (dst / "operation.json").write_text(json.dumps(opj, indent=1), encoding="utf-8")
+    (dst / "frames.json").write_text(json.dumps(dict(op_id=line.get("op_id"), frames=frames, estimate=q.display(),
+                                                     charge_fields=found), indent=1), encoding="utf-8")
+    print(f"downloaded {len(frames)} frames to {dst}; charge fields in the operation: {found or 'none reported'}")
+    return frames
+
+
+def stage_mock():
+    from gigasplat.api.client import AtlasClient
+    from gigasplat.api.mock import MockAtlas
+
+    dst = OUT / "mock"
+    if dst.exists():
+        shutil.rmtree(dst)
+    mock = MockAtlas()
+    with AtlasClient.for_mock(mock, profile="mock") as client:
+        frames = run_request(client, "mock", "mock", dst / "journal.jsonl", dst)
+        again = run_request(client, "mock", "mock", dst / "journal.jsonl", dst)  # resume: must not POST again
+    posts = mock.posts_by_task["atlasGenerate"]
+    body = mock.task_requests("atlasGenerate")[0]["body"]
+    print(f"mock: {posts} atlasGenerate POST(s) for two runs (want 1), {len(frames)}/{len(again)} frames, "
+          f"{len(body['contextFrames'])} context, {len(body['targetCameras'])} targets; body passed the OpenAPI check")
+    if posts != 1:
+        raise SystemExit("mock: the resume posted again")
+
+
+def registry_key():
+    """WLT_API_KEY_2 from HKCU\\Environment into this process only; the value is never printed or written."""
+    if os.environ.get(KEY_ENV):
+        return
+    import winreg
+
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+        value, _ = winreg.QueryValueEx(k, KEY_ENV)
+    if not value:
+        raise SystemExit(f"{KEY_ENV} is empty in HKCU\\Environment")
+    os.environ[KEY_ENV] = value
+
+
+def stage_send(paid):
+    from gigasplat.api.assets import AssetCache
+    from gigasplat.api.client import AtlasClient
+    from gigasplat.jobs.profiles import get_profile
+
+    plan = json.loads((OUT / "plan.json").read_text(encoding="utf-8"))
+    print(f"about to send: 1 atlasGenerate, {len(plan['targets'])} targets + {len(plan['context'])} context frames, "
+          f"profile {PROFILE}, estimate {plan['quote']['display']} credits, cap {BUDGET:g}")
+    if not paid:
+        print("held: this is the paid step; run again with --paid-send once the maintainer's go is in the lead's chat")
+        return
+    registry_key()
+    prof = get_profile(PROFILE)
+    if prof.key_env != KEY_ENV:
+        raise SystemExit(f"profile {PROFILE} must read {KEY_ENV}")
+    with AtlasClient(prof.api_key(), profile=PROFILE, backend="atlas",
+                     asset_cache=AssetCache(OUT / "assets.jsonl")) as client:
+        run_request(client, "atlas", PROFILE, OUT / "journal.jsonl", OUT / "real")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+def known_points():
+    P, C = [], []
+    for fn in sorted((CASE / "frames_np").glob("*.npz")):
+        f = np.load(fn)
+        ok = np.isfinite(f["pts"]).all(1) & (f["conf"].reshape(-1) >= gp.CONF_MIN)
+        P.append(f["pts"][ok].astype(np.float64))
+        C.append(f["rgb"].reshape(-1, 3)[ok])
+    return np.concatenate(P), np.concatenate(C)
+
+
+def zbuffer(P, R, C, fx, w, h, col=None):
+    loc = (P - C) @ R
+    z = -loc[:, 2]
+    m = z > 0.3
+    s = w / gp.W_IMG
+    u = np.floor(w / 2 + fx * s * loc[m, 0] / z[m]).astype(int)
+    v = np.floor(h / 2 - fx * s * loc[m, 1] / z[m]).astype(int)
+    ins = (u >= 0) & (u < w) & (v >= 0) & (v < h)
+    pix, zz = (v * w + u)[ins], z[m][ins]
+    o = np.lexsort((zz, pix))
+    _, first = np.unique(pix[o], return_index=True)
+    sel = o[first]
+    depth = np.full(w * h, np.nan)
+    depth[pix[sel]] = zz[sel]
+    rgb = None
+    if col is not None:
+        rgb = np.zeros((w * h, 3), np.uint8)
+        rgb[pix[sel]] = col[m][ins][sel]
+        rgb = rgb.reshape(h, w, 3)
+    return depth.reshape(h, w), rgb
+
+
+def returned_c2w(rec):
+    from gigasplat.api import convert
+
+    return api_c2w_to_blender(convert.frame_to_c2w(rec["camera"]["extrinsics"]))
+
+
+def stage_agree(src):
+    memguard.require_free("round-1 agreement")
+    G, z = load_world()
+    meta = json.loads((src / "frames.json").read_text(encoding="utf-8"))
+    plan = json.loads((OUT / "plan.json").read_text(encoding="utf-8"))
+    Pk, Ck = known_points()
+    w, h, blk = 320, 180, 4
+    out = []
+    for rec, t in zip(meta["frames"], plan["targets"]):
+        c2w = returned_c2w(rec)
+        fx = float(rec["camera"]["intrinsics"]["fx"])
+        dk, rgbk = zbuffer(Pk, c2w[:3, :3], c2w[:3, 3], fx, w, h, Ck)
+        dr = read_depth(src / rec["depth"]).astype(np.float64)
+        dr = np.where(np.isfinite(dr) & (dr > 0), dr, np.nan)
+        H, W = dr.shape
+        drs = np.nanmin(dr[:h * blk, :w * blk].reshape(h, blk, w, blk), axis=(1, 3)) if (H, W) == (h * blk, w * blk) \
+            else np.asarray(Image.fromarray(dr.astype(np.float32)).resize((w, h), Image.NEAREST), np.float64)
+        both = np.isfinite(dk) & np.isfinite(drs)
+        rel = np.abs(drs - dk) / dk
+        within5 = float(np.mean(rel[both] <= 0.05)) if both.any() else float("nan")
+        med = float(np.median(rel[both])) if both.any() else float("nan")
+        img = np.asarray(Image.open(src / rec["image"]).convert("RGB").resize((w, h), Image.BILINEAR), np.float64)
+        cdiff = float(np.median(np.abs(img[both] - rgbk[both].astype(np.float64)).mean(1))) if both.any() else float("nan")
+        pose = float(np.linalg.norm(c2w[:3, 3] - np.array(t["P_blender"])))
+        verdict = "agrees" if both.sum() >= 200 and within5 >= S["agree_pass"] else (
+            "too little overlap" if both.sum() < 200 else "disagrees")
+        out.append(dict(name=t["name"], parent=t["parent"], k_planned=t["k"], overlap_px=int(both.sum()),
+                        overlap_share=float(both.mean()), median_rel_err=med, within_5pct=within5,
+                        median_rgb_diff=cdiff, pose_offset_m=pose, verdict=verdict))
+        np.savez_compressed(src / f"{t['name']}-agree.npz", rel=np.where(both, rel, np.nan), known=dk, ret=drs)
+        print(f"{t['name']}: overlap {both.mean() * 100:.0f} % of pixels, median rel err {med * 100:.1f} %, "
+              f"within 5 % {within5 * 100:.0f} %, colour diff {cdiff:.0f}/255, pose offset {pose:.2f} m -> {verdict}")
+    (src / "agreement.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+
+
+def stage_plan2(src, show):
+    from growth_show import Frame, arrow, cams_word, draw_trunk, font, marker, order_colour, snap_rgb, text_halo
+
+    memguard.require_free("round-2 plan")
+    G, z = load_world()
+    meta = json.loads((src / "frames.json").read_text(encoding="utf-8"))
+    agr = {a["name"]: a for a in json.loads((src / "agreement.json").read_text(encoding="utf-8"))}
+    plan = json.loads((OUT / "plan.json").read_text(encoding="utf-8"))
+    res = json.loads((CASE / "growth.json").read_text(encoding="utf-8"))
+    pre = PRESETS[PRESET]
+    K = Known(G, z["L"], z["seen"], z["sky"])
+    cams = trunk_cams(z)
+    fused = []
+    for rec, t in zip(meta["frames"], plan["targets"]):
+        c2w = returned_c2w(rec)
+        keep = agr[t["name"]]["verdict"] == "agrees"
+        cams.append(dict(P=c2w[:3, 3], R=c2w[:3, :3], fx=float(rec["camera"]["intrinsics"]["fx"]), id=t["name"],
+                         dropped=not keep))
+        if not keep:
+            continue
+        dr = read_depth(src / rec["depth"]).astype(np.float64)
+        H, W = dr.shape
+        st = 8
+        vv, uu = np.mgrid[st // 2:H:st, st // 2:W:st]
+        fx = float(rec["camera"]["intrinsics"]["fx"])
+        d = np.stack([(uu + 0.5 - W / 2) / fx, -(vv + 0.5 - H / 2) / fx, -np.ones(uu.shape)], -1).reshape(-1, 3)
+        zd = dr[vv, uu].reshape(-1)
+        rng = zd * np.linalg.norm(d, axis=1)
+        d = d / np.linalg.norm(d, axis=1, keepdims=True) @ c2w[:3, :3].T
+        hit = np.isfinite(rng) & (rng > 0)
+        O = np.repeat(c2w[None, :3, 3], len(d), 0)
+        K.fuse(O, d, np.where(hit, rng, S["t_far"]), hit, np.ones(len(d)), S["t_far"])
+        fused.append(t["name"])
+    p = Plan(G, K, z["trunk_P"], z["trunk_R"], pre)
+    n_front = p.update()
+    cands = gp.candidates(p, K, True)
+    picks = gp.select(cands, cams, pre, 0)
+    acc = [c for c in cams if not c.get("dropped")]
+    fxg = fx_of(S["hfov"])
+    for v in picks:
+        X = G.centre(v["known_lin"][:400]) if len(v["known_lin"]) else v["P"][None] - v["R"][:, 2][None] * 5
+        cnt = gp.project_count(acc, X)
+        v["parent"], v["parent_P"], v["X"] = acc[int(np.argmax(cnt))]["id"], acc[int(np.argmax(cnt))]["P"], X
+    reqs = gp.group(picks, acc) if picks else []
+    lo = sum(S["credits_per_slot"] * q["targets"] for q in reqs)
+    hi = sum(S["credits_per_slot"] * (q["targets"] + q["context"]) for q in reqs)
+    r2 = dict(fused=fused, dropped=[c["id"] for c in cams if c.get("dropped")], frontier_voxels=n_front,
+              openings=p.openings, views=[dict(P=[round(float(x), 2) for x in v["P"]], yaw=round(v["yaw"], 1),
+                                               pitch=round(v["pitch"], 1), k=round(v["k"], 3), gain=round(v["gain"], 3),
+                                               parent=v["parent"], request=v["request"]) for v in picks],
+              requests=reqs, credits_ge=[lo, hi], sent=False)
+    (src / "round2_plan.json").write_text(json.dumps(r2, indent=1), encoding="utf-8")
+    print(f"round 2 (not sent): {len(picks)} views k={[round(v['k'], 2) for v in picks]}, requests "
+          f"{[(q['targets'], q['context']) for q in reqs]}, ≥ {lo}–{hi} credits; fused {fused}, frontier {n_front}")
+    # ---- pictures ----
+    show.mkdir(parents=True, exist_ok=True)
+    tag = "" if src.name == "real" else f" [{src.name}]"
+    rows = []
+    for rec, t in zip(meta["frames"], plan["targets"]):
+        a = agr[t["name"]]
+        new = Image.open(src / rec["image"]).convert("RGB").resize((448, 252))
+        par = WEB2 / f"{t['parent']}.jpg" if (WEB2 / f"{t['parent']}.jpg").exists() else None
+        old = Image.open(par).convert("RGB").resize((448, 252)) if par else Image.new("RGB", (448, 252), (40, 40, 40))
+        rows.append((t, a, new, old))
+    sheet = Image.new("RGB", (40 + 2 * 460, 70 + len(rows) * 300), (255, 255, 255))
+    dr_ = ImageDraw.Draw(sheet)
+    dr_.text((20, 12), f"Раунд 1 на лабиринте: 4 новых кадра World Labs рядом с родительскими кадрами{tag}", fill=(0, 0, 0),
+             font=font(22, True))
+    dr_.text((20, 42), "слева новый кадр, справа ваш кадр, к которому он ближе всего по общей видимой части", fill=(60, 60, 60),
+             font=font(15))
+    for i, (t, a, new, old) in enumerate(rows):
+        y = 70 + i * 300
+        sheet.paste(new, (20, y + 28))
+        sheet.paste(old, (20 + 460, y + 28))
+        col = (20, 120, 40) if a["verdict"] == "agrees" else (190, 30, 30)
+        dr_.text((20, y + 4), f"{t['name']}: известно по плану {t['k'] * 100:.0f} %; совпадение глубины: в пределах 5 % "
+                 f"{a['within_5pct'] * 100:.0f} %, медиана {a['median_rel_err'] * 100:.1f} % — "
+                 f"{'принят' if a['verdict'] == 'agrees' else 'отброшен'}", fill=col, font=font(15, True))
+        dr_.text((20 + 460, y + 4 + 0), f"родитель: кадр {t['parent']}", fill=(0, 0, 0), font=font(15))
+    sheet.save(show / "r1_01_new_views.png")
+    # top map: real state after round 1, round 1 in colour at its returned poses, round 2 as planned
+    crop = res[PRESET]["crop"]
+    fr = Frame(G, crop, z["trunk_P"], False, 1100)
+    c0, c1 = np.array(crop["c0"]), np.array(crop["c1"])
+    st = K.state.reshape(tuple(G.shape))[c0[0]:c1[0], c0[1]:c1[1], c0[2]:c1[2]]
+    snap = np.stack([np.minimum((st == FREE).sum(2), 255), np.minimum((st == OCC).sum(2), 255)]).astype(np.uint8)
+    img = Image.new("RGB", (30 + fr.W + 420, max(120 + fr.H + 50, 700)), (255, 255, 255))
+    img.paste(Image.fromarray(snap_rgb(snap)).resize((fr.W, fr.H)), (30, 120))
+    d2 = ImageDraw.Draw(img)
+    n_tot = len(meta["frames"]) + len(picks)
+    for v in picks:
+        (x, y), (x2, y2) = fr.px(v["P"], 30, 120)[0], fr.px(v["parent_P"], 30, 120)[0]
+        d2.line([x, y, x2, y2], fill=(110, 110, 110), width=1)
+    draw_trunk(d2, fr, z["trunk_P"], z["trunk_n"], 30, 120)
+    for i, c in enumerate(cams[len(z["trunk_P"]):]):
+        x, y = fr.px(c["P"], 30, 120)[0]
+        fwd = -c["R"][:, 2]
+        arrow(d2, x, y, fwd[0], -fwd[1], 22, order_colour(i, n_tot), 3)
+        marker(d2, x, y, 8, order_colour(i, n_tot), True, c.get("dropped"))
+        text_halo(d2, (x + 9, y - 22), c["id"], (0, 0, 0), font(15, True))
+    for j, v in enumerate(picks):
+        x, y = fr.px(v["P"], 30, 120)[0]
+        col = order_colour(len(meta["frames"]) + j, n_tot)
+        fwd = -v["R"][:, 2]
+        arrow(d2, x, y, fwd[0], -fwd[1], 18, col, 3)
+        marker(d2, x, y, 7, col, False)
+        text_halo(d2, (x + 8, y - 20), "2", (0, 0, 0), font(15, True))
+    d2.text((30, 12), f"Лабиринт после раунда 1{tag}: что вернул World Labs и куда идти в раунде 2", fill=(0, 0, 0),
+            font=font(23, True))
+    d2.text((30, 44), f"Раунд 1 ({cams_word(len(meta['frames']))}, кружки) стоит там, где World Labs вернул камеры; "
+            f"раунд 2 ({cams_word(len(picks))}, квадраты) — план, не отправлен; ≥ {lo}–{hi} кредитов", fill=(30, 30, 30),
+            font=font(16))
+    d2.text((30, 68), "Фон: зелёное — открытое пространство по вашим кадрам и принятым кадрам раунда 1, серое — "
+            "поверхности, белое — неизвестно", fill=(90, 90, 90), font=font(15))
+    d2.text((30, 90), f"Принято {len(fused)} из {len(meta['frames'])}; отброшенные перечёркнуты", fill=(150, 30, 30),
+            font=font(15, True))
+    yy = 130
+    for q in reqs:
+        d2.text((30 + fr.W + 20, yy), f"запрос раунда 2: {q['targets']} цели + {q['context']} контекст", fill=(0, 0, 0),
+                font=font(15))
+        yy += 22
+    img.save(show / "r1_02_top_real.png")
+    # depth agreement maps
+    tiles = []
+    for t in plan["targets"]:
+        a = np.load(src / f"{t['name']}-agree.npz")["rel"]
+        rgb = np.full(a.shape + (3,), 225, np.uint8)
+        ok = np.isfinite(a)
+        rgb[ok & (a <= 0.05)] = (40, 170, 60)
+        rgb[ok & (a > 0.05) & (a <= 0.2)] = (245, 200, 40)
+        rgb[ok & (a > 0.2)] = (210, 40, 30)
+        tiles.append((t, Image.fromarray(rgb).resize((560, 315), Image.NEAREST)))
+    am = Image.new("RGB", (40 + 2 * 580, 110 + 2 * 360), (255, 255, 255))
+    d3 = ImageDraw.Draw(am)
+    d3.text((20, 12), f"Совпадение глубины: кадр World Labs против глубины ваших кадров{tag}", fill=(0, 0, 0),
+            font=font(22, True))
+    d3.text((20, 44), "зелёное — расхождение до 5 %, жёлтое — 5–20 %, красное — больше 20 %, серое — ваши кадры этого "
+            "места не видели", fill=(60, 60, 60), font=font(15))
+    for i, (t, tile) in enumerate(tiles):
+        x, y = 20 + (i % 2) * 580, 80 + (i // 2) * 360
+        a = agr[t["name"]]
+        am.paste(tile, (x, y + 26))
+        d3.text((x, y + 2), f"{t['name']}: в пределах 5 % {a['within_5pct'] * 100:.0f} %, общая часть "
+                f"{a['overlap_share'] * 100:.0f} % кадра — {'принят' if a['verdict'] == 'agrees' else a['verdict']}",
+                fill=(0, 0, 0), font=font(15, True))
+    am.save(show / "r1_03_agreement.png")
+    print(f"pictures: {show / 'r1_01_new_views.png'}, {show / 'r1_02_top_real.png'}, {show / 'r1_03_agreement.png'}")
+
+
+def stage_selftest():
+    """Fake answers: depth ray-cast from the walk's own occupancy at the planned target poses, colour from the walk's
+    points. Agreement should come out high (only voxel quantisation differs); a pose or axis bug shows at once."""
+    G, z = load_world()
+    plan = json.loads((OUT / "plan.json").read_text(encoding="utf-8"))
+    body = json.loads((OUT / "request.json").read_text(encoding="utf-8"))
+    dst = OUT / "selftest"
+    dst.mkdir(parents=True, exist_ok=True)
+    K = Known(G, z["L"], z["seen"], z["sky"])
+    Pk, Ck = known_points()
+    w, h = 320, 180
+    frames = []
+    for t, cam in zip(plan["targets"], body["targetCameras"]):
+        c2w = np.array(t["c2w_blender"])
+        fx = float(cam["intrinsics"]["fx"])
+        d = cam_dirs(c2w[:3, :3], fx, w, h)
+        tt, _, _, kind = gp.march(G, K.state == OCC, np.repeat(c2w[None, :3, 3], len(d), 0), d, S["t_far"])
+        zc = np.where(kind == 1, tt * (d @ -c2w[:3, 2]), np.nan).reshape(h, w)
+        write_depth(dst / f"{t['name']}-depth.exr", np.repeat(np.repeat(zc, 4, 0), 4, 1).astype(np.float32))
+        _, rgb = zbuffer(Pk, c2w[:3, :3], c2w[:3, 3], fx, w, h, Ck)
+        Image.fromarray(rgb).resize((1280, 720)).save(dst / f"{t['name']}.jpg")
+        frames.append(dict(name=t["name"], camera=cam, image=f"{t['name']}.jpg", depth=f"{t['name']}-depth.exr"))
+    (dst / "frames.json").write_text(json.dumps(dict(op_id="selftest", frames=frames), indent=1), encoding="utf-8")
+    stage_agree(dst)
+    stage_plan2(dst, dst / "show")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+def stage_blend():
+    from gigasplat.blender.run import run_script
+    from growth_show import order_colour
+
+    G, z = load_world()
+    plan = json.loads((OUT / "plan.json").read_text(encoding="utf-8"))
+    res = json.loads((CASE / "growth.json").read_text(encoding="utf-8"))
+    n_views = res[PRESET]["totals"]["views"]
+    Pk, Ck = known_points()
+    rng = np.random.default_rng(0)
+    keep = rng.choice(len(Pk), size=min(len(Pk), 200_000), replace=False)
+    cams = [dict(name=t["name"], c2w=t["c2w_blender"], rgb=[c / 255 for c in order_colour(t["order"], n_views)])
+            for t in plan["targets"]]
+    trunk = [dict(name=f"{int(n):03d}", c2w=np.vstack([np.hstack([R, P[:, None]]), [0, 0, 0, 1]]).tolist())
+             for n, P, R in zip(z["trunk_n"], z["trunk_P"], z["trunk_R"])]
+    np.savez(OUT / "blend_points.npz", pos=Pk[keep].astype(np.float32), rgb=Ck[keep].astype(np.uint8))
+    args = dict(points=str((OUT / "blend_points.npz").resolve()), path=z["trunk_P"].tolist(), cams=cams, trunk=trunk,
+                lens_mm=float(fx_of(S["hfov"])) * 36.0 / gp.W_IMG, blend=str((OUT / "round1_view.blend").resolve()))
+    r = run_script(HERE / "round1_blend.py", args, OUT / "blender_logs", timeout_s=600)
+    print(f"blend: {r.get('blend')} ({r.get('points')} points, {r.get('cameras')} cameras, {r.get('seconds')} s)")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("stage", choices=["build", "mock", "blend", "send", "agree", "plan2", "selftest"])
+    ap.add_argument("--src", default="real", help="folder under work/growth/round1 with the returned frames")
+    ap.add_argument("--paid-send", action="store_true", help="send: actually POST (the one approved paid request)")
+    a = ap.parse_args()
+    if a.stage == "build":
+        stage_build()
+    elif a.stage == "mock":
+        stage_mock()
+    elif a.stage == "blend":
+        stage_blend()
+    elif a.stage == "send":
+        stage_send(a.paid_send)
+        if a.paid_send:
+            stage_agree(OUT / "real")
+            stage_plan2(OUT / "real", SHOW)
+    elif a.stage == "agree":
+        stage_agree(OUT / a.src)
+    elif a.stage == "plan2":
+        stage_plan2(OUT / a.src, SHOW if a.src == "real" else OUT / a.src / "show")
+    elif a.stage == "selftest":
+        stage_selftest()
