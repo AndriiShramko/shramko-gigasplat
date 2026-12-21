@@ -29,8 +29,10 @@ from gigasplat.plan import tree_plan as tp
 WEB = Path(r"C:\dev\gigasplat-wt\web-import\work\web")
 GRID = Path(r"C:\dev\gigasplat-wt\growth-planner\work\tree\grid_e3841e927e63.npz")
 PLY = r"C:\!AndriiShramko\work\!scans\!Worldlabs-worlds\v02\best\splats-1.ply"
+MEXICA = r"C:\!AndriiShramko\work\!scans\!Worldlabs-worlds\v02\best\mexica-splats-1 (2).ply"   # his world (C1)
 REPO = Path(__file__).resolve().parents[2]
 OUT = REPO / "work" / "s17_calib"
+GRID_DIR = OUT / "grid"
 M_CUR = np.array([[1.0, 0, 0], [0, 0, 1.0], [0, -1.0, 0]])     # raw PLY -> S15 current: (x, y, z) -> (x, z, -y)
 RDF = np.diag([1.0, -1.0, -1.0])                                # OpenCV camera <-> OpenGL / rub camera
 NX, NY = 32, 18
@@ -218,8 +220,77 @@ def cmd_c1(a):
            "grid": str(a.grid), "raw_to_grid": A.tolist(), "chosen": best["name"] if best["accept"] else None,
            "best": best, "candidates": rows}
     OUT.mkdir(parents=True, exist_ok=True)
-    json.dump(out, open(OUT / "c1.json", "w", encoding="utf-8"), indent=1)
-    print("chosen:", out["chosen"], "| per camera:", best["per_camera"])
+    json.dump(out, open(a.c1, "w", encoding="utf-8"), indent=1)
+    print("chosen:", out["chosen"], "| best:", best["name"], "| per camera:", best["per_camera"])
+
+
+# ------------------------------------------------------------------------------ G1: the planning grid of his scene
+def cmd_grid(a):
+    """G1: the grid of ``--ply`` (his scene) the way growth_tree_s16 ``up`` + ``grid`` built grid_e3841e927e63: the
+    same loader, GRID_DEFAULTS and build_grid; this scene's own up axis (detect_up) and frame_fix, the check_up gate
+    before / after. Writes work/s17_calib/grid/grid_<key>.npz, grid.json and up.json."""
+    import time
+    sys.path.insert(0, str(REPO / "scripts" / "proto"))
+    import growth_tree as gt
+    import growth_tree_s16 as s16
+    t0 = time.perf_counter()
+    h = tp.file_hash(a.ply)
+    # his scene is ~2.5 x splats-1 (median radius 52.3 m against 20.4 m): at vox 0.15 / pct 99.5 the grid is 3.5 G
+    # voxels, which no 3 GB limit holds; --vox / --pct override GRID_DEFAULTS (the rest stays as for e3841e927e63)
+    params = {k: v for k, v in (("vox", a.vox), ("pct", a.pct)) if v is not None}
+    key = tp.grid_key(h, params)
+    GRID_DIR.mkdir(parents=True, exist_ok=True)
+    path = GRID_DIR / f"grid_{key}.npz"
+    print(f"ply sha1 {h[:12]}, key {key}, hash {time.perf_counter() - t0:.1f} s", flush=True)
+    if path.exists():
+        print("cached:", path)
+        return
+    t = time.perf_counter()
+    scene, info = gt.load_scene(Path(a.ply))
+    t_load = time.perf_counter() - t
+    cur = s16.current_points(scene)
+    keep = scene.op > tp.GRID_DEFAULTS["min_opacity"]
+    det = tp.detect_up(cur[keep])
+    fix = tp.frame_fix_from_up(det["up"])
+    R = fix[:3, :3]
+    before = tp.check_up(cur[keep], up=[0.0, 0.0, 1.0])
+    after = tp.check_up(cur[keep] @ R.T.astype(np.float32), up=[0.0, 0.0, 1.0])
+    # independent evidence for up: his 65 camera up vectors (rub +Y), Atlas -> raw PLY identity (C1 c1alt)
+    cu = np.array([fix[:3, :3] @ M_CUR @ atlas_c2w(f)[:3, 1] for f in load_frames(a.web)])
+    ang = np.degrees(np.arccos(np.clip(cu[:, 2], -1, 1)))
+    cam_up = {"assumes": "Atlas world -> raw PLY identity (C1 c1alt NN 2.96 m)", "cameras": len(cu),
+              "median_angle_to_up_deg": round(float(np.median(ang)), 2), "max_angle_deg": round(float(ang.max()), 2),
+              "share_within_30deg": round(float((ang <= 30).mean()), 4)}
+    up = {"ply": str(a.ply), "ply_sha1": h, "scene": info, "load_s": round(t_load, 1), "detect": det,
+          "frame_fix": fix.tolist(), "gate_before": before, "gate_after": after, "ground_level": after["ground_level"],
+          "his_camera_up": cam_up}
+    json.dump(up, open(GRID_DIR / "up.json", "w", encoding="utf-8"), indent=1, default=float)
+    print("detect", json.dumps(det, default=float))
+    print("gate before:", before["ok"], before["problems"], "| after:", after["ok"], after["problems"], flush=True)
+    print("his camera up vs corrected +Z:", cam_up, flush=True)
+    if not after["ok"]:
+        # the gate's own plane after the turn is then not the ground (it may be a wall): take the ground level of
+        # detect_up's plane, turned into the corrected frame
+        up["ground_level"] = round(float((R @ np.asarray(det["ground_level_point"]))[2]), 4)
+        up["ground_level_source"] = "detect_up plane (check_up failed after frame_fix)"
+        json.dump(up, open(GRID_DIR / "up.json", "w", encoding="utf-8"), indent=1, default=float)
+        print("NOTE: check_up fails after frame_fix; the grid is built anyway (calibration; the gate result is kept), "
+              f"ground level {up['ground_level']} from detect_up's plane", flush=True)
+    pos = cur @ R.T.astype(np.float32)
+    del cur
+    cov = s16.corrected_cov6(scene.cov6, R)
+    t = time.perf_counter()
+    g = tp.build_grid(pos, cov, scene.op, params=params, ground_level=up["ground_level"],
+                      meta={"up": det["up"], "frame_fix": fix.tolist(), "ply": str(a.ply), "ply_sha1": h, "key": key},
+                      log=lambda s: print(s, flush=True))
+    g.meta["build_s"] = round(time.perf_counter() - t, 1)
+    t = time.perf_counter()
+    tp.save_grid(g, path)
+    g.meta["save_s"] = round(time.perf_counter() - t, 1)
+    json.dump(dict(g.meta, path=str(path), shape=list(g.shape), total_s=round(time.perf_counter() - t0, 1)),
+              open(GRID_DIR / "grid.json", "w", encoding="utf-8"), indent=1, default=float)
+    print(f"grid {g.shape}, build {g.meta['build_s']} s, saved {path} ({path.stat().st_size / 1e6:.0f} MB); up_check "
+          f"{json.dumps({k: g.meta['up_check'].get(k) for k in ('ok', 'up_share', 'deep_share', 'far_up_share', 'plane_share', 'ground_level')})}")
 
 
 # ------------------------------------------------------------------------------ C1 step 4: similarity SPZ <-> PLY
@@ -384,8 +455,8 @@ B120 = Path(r"C:\dev\gigasplat-wt\growth-planner\work\tree_s17_b120\tree.json")
 S17 = Path(r"C:\dev\gigasplat-wt\growth-planner\work\tree_s17\tree.json")
 
 
-def chosen_transform():
-    c1 = json.load(open(OUT / "c1.json", encoding="utf-8"))
+def chosen_transform(path=OUT / "c1.json"):
+    c1 = json.load(open(path, encoding="utf-8"))
     if not c1.get("chosen"):
         raise SystemExit("C1 chose no transform: not the same scene, C2-C4 do not apply")
     b = c1["best"]
@@ -488,7 +559,7 @@ def check_tree(tree, grid, label):
 
 def cmd_c2(a):
     from gigasplat.plan import tree_requirements as tr
-    T, flip, name = chosen_transform()
+    T, flip, name = chosen_transform(a.c1)
     grid = tp.load_grid(a.grid)
     grid.meta["path"] = str(Path(a.grid).resolve())
     fr = load_frames(a.web)
@@ -540,8 +611,14 @@ def cmd_c4(a):
     P = np.array([n["position"] for n in t["nodes"]])
     F = np.array([n["forward"] for n in t["nodes"]])
     order = np.array([v["order"] for v in t["views"]])
+    if a.ours:
+        b = json.load(open(a.ours, encoding="utf-8"))
+    blab = Path(a.ours).parent.name if a.ours else "b120"
     bst = {v["node"] for v in b["views"] if v.get("order")}
-    BP = np.array([n["position"] for n in b["nodes"] if n["id"] in bst])
+    BP = np.array([n["position"] for n in b["nodes"] if n["id"] in bst]).reshape(-1, 3)
+    if (b.get("grid") or {}).get("key") != grid.meta.get("key"):
+        BP = np.zeros((0, 3))           # ours on another scene: nothing to draw for scale
+    BP_all = np.r_[P, BP]
     show = OUT / "show"
     show.mkdir(parents=True, exist_ok=True)
     lo, hi = grid.bounds()
@@ -549,7 +626,8 @@ def cmd_c4(a):
     col = cmap((order - 1) / max(1, order.max() - 1))
     fig, ax = plt.subplots(figsize=(13, 11))
     ax.imshow(grid.ground.T, origin="lower", extent=(lo[0], hi[0], lo[1], hi[1]), cmap="Greys_r", alpha=0.75)
-    ax.scatter(BP[:, 0], BP[:, 1], s=10, c="#9a9a9a", marker="s", label=f"our b120 stations ({len(BP)})")
+    if len(BP):
+        ax.scatter(BP[:, 0], BP[:, 1], s=10, c="#9a9a9a", marker="s", label=f"our {blab} stations ({len(BP)})")
     ax.plot(P[:, 0], P[:, 1], "-", color="k", lw=0.5, alpha=0.4)
     ax.quiver(P[:, 0], P[:, 1], F[:, 0], F[:, 1], color=col, scale=28, width=0.003)
     ax.scatter(P[:, 0], P[:, 1], s=55, c=col, edgecolors="k", linewidths=0.6, zorder=3,
@@ -557,8 +635,8 @@ def cmd_c4(a):
     for p, o in zip(P, order):
         ax.annotate(str(o), (p[0], p[1]), xytext=(4, 4), textcoords="offset points", fontsize=8, weight="bold")
     pad = 15
-    ax.set_xlim(min(P[:, 0].min(), BP[:, 0].min()) - pad, max(P[:, 0].max(), BP[:, 0].max()) + pad)
-    ax.set_ylim(min(P[:, 1].min(), BP[:, 1].min()) - pad, max(P[:, 1].max(), BP[:, 1].max()) + pad)
+    ax.set_xlim(BP_all[:, 0].min() - pad, BP_all[:, 0].max() + pad)
+    ax.set_ylim(BP_all[:, 1].min() - pad, BP_all[:, 1].max() + pad)
     ax.set_aspect("equal")
     ax.set_xlabel("x, m (grid frame)")
     ax.set_ylabel("y, m")
@@ -572,10 +650,11 @@ def cmd_c4(a):
     plt.close(fig)
     h = np.array([np.nan if n["height_above_ground"] is None else n["height_above_ground"] for n in t["nodes"]])
     d = np.linalg.norm(P[:, :2] - P[0, :2], axis=1)
-    bh = BP[:, 2] - grid.walk_at(BP)
-    bd = np.linalg.norm(BP[:, :2] - P[0, :2], axis=1)
     fig, ax = plt.subplots(figsize=(13, 6.5))
-    ax.scatter(bd, bh, s=12, c="#9a9a9a", marker="s", label=f"our b120 stations ({len(BP)})")
+    if len(BP):
+        bh = BP[:, 2] - grid.walk_at(BP)
+        bd = np.linalg.norm(BP[:, :2] - P[0, :2], axis=1)
+        ax.scatter(bd, bh, s=12, c="#9a9a9a", marker="s", label=f"our {blab} stations ({len(BP)})")
     ax.scatter(d, h, s=55, c=col, edgecolors="k", linewidths=0.6, zorder=3, label="his views")
     for x, y, o in zip(d, h, order):
         ax.annotate(str(o), (x, y), xytext=(4, 3), textcoords="offset points", fontsize=8, weight="bold")
@@ -593,9 +672,111 @@ def cmd_c4(a):
     print("wrote", show / "web65_top.png", show / "web65_side.png")
 
 
+# --------------------------------------------------------------------------- G4: our planner on his scene, G3 table
+def cmd_g4(a):
+    """G4: ``tree_plan.plan(method="mould")`` of this worktree (S17c level) on his grid, trunk = his frame 0 pose
+    (his first photo, mapped by the C1 transform), settings of growth-planner work/tree_s17 (read-only); uncapped
+    -> ours_mexica, max_views 65 -> ours_mexica_b65; then check_requirements and the per-view curves."""
+    import subprocess
+    import time
+    T, flip, name = chosen_transform(a.c1)
+    grid = tp.load_grid(a.grid)
+    grid.meta["path"] = str(Path(a.grid).resolve())
+    fr = load_frames(a.web)
+    f0 = next(f for f in fr if int(f["n"]) == 0)
+    o, R = view_to_grid(T, flip, raw_to_grid(grid), atlas_c2w(f0))
+    c2w = np.eye(4)
+    c2w[:3, :3], c2w[:3, 3] = R, o
+    photo = {"c2w": c2w.tolist(), "hfov": hfov_of(f0)}
+    S0 = json.load(open(S17.parent / "settings.json", encoding="utf-8"))
+    rev = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"], capture_output=True,
+                         text=True).stdout.strip()
+    for tag, mv in (("ours_mexica", 0), ("ours_mexica_b65", 65)):
+        if a.only and tag not in a.only:
+            continue
+        out = OUT / tag
+        out.mkdir(parents=True, exist_ok=True)
+        S = tp.normalize_settings(dict(S0, max_views=mv, growth="mould"))
+        st = {}
+        t = time.perf_counter()
+        tree = tp.plan(grid, S, photo, state=st, method="mould")
+        t_plan = time.perf_counter() - t
+        tree["photo"] = {"file": f"his web frame {f0['n']} (first photo)", "c2w": np.round(c2w, 7).tolist(),
+                         "hfov": photo["hfov"], "transform": name}
+        tree["grid"] = {"path": grid.meta["path"], "key": grid.meta.get("key"), "shape": list(grid.shape),
+                        "vox": grid.vox, "reachable_cells": grid.n_reach, "format": grid.meta.get("format")}
+        tree["ply"] = str(grid.meta.get("ply"))
+        tree["code"] = f"s17-calib worktree {rev} (S17c level), settings of growth-planner work/tree_s17, max_views {mv}"
+        json.dump(tree, open(out / "tree.json", "w", encoding="utf-8"), indent=1, ensure_ascii=False, default=float)
+        json.dump(S, open(out / "settings.json", "w", encoding="utf-8"), indent=1)
+        gv = sum(1 for v in tree["views"] if v.get("order"))
+        print(f"{tag}: plan {t_plan:.1f} s, views {gv}, nodes {len(tree['nodes'])}, coverage {tree.get('coverage_total')}"
+              f" of {tree.get('reachable_cells')}, stop {tree.get('stop_reason')}", flush=True)
+        rep = check_tree(tree, grid, tag)
+        rep["plan_s"] = round(t_plan, 1)
+        json.dump(rep, open(out / "requirements.json", "w", encoding="utf-8"), indent=1, default=str)
+
+
+def _rv(rep, R, k):
+    r = next((x for x in rep["rows"] if x["R"] == R), None)
+    return None if r is None else r["value"].get(k)
+
+
+TABLE_ROWS = [
+    ("views", lambda r: r["measures"]["views"]), ("stations", lambda r: r["measures"]["stations"]),
+    ("coverage of lattice-visible (R5)", lambda r: _rv(r, "R5", "coverage_lattice_visible")),
+    ("views for 0.5", lambda r: r["measures"]["views_for_0.5"]),
+    ("views for 0.8", lambda r: r["measures"]["views_for_0.8"]),
+    ("R3 visible close pairs / gen gap > 1", lambda r: f"{_rv(r, 'R3', 'visible_pairs_closer_than_r')} / "
+                                                     f"{_rv(r, 'R3', 'gen_gap_gt_1')}"),
+    ("R4 known min / median / p10", lambda r: f"{_rv(r, 'R4', 'min_known')} / {_rv(r, 'R4', 'median_known')} / "
+                                              f"{_rv(r, 'R4', 'p10_known')}"),
+    ("R4 views < 0.25 / < 0.5", lambda r: f"{_rv(r, 'R4', 'views_below_gate')} / "
+                                          f"{_rv(r, 'R4', 'views_below_half_known')}"),
+    ("R7 CV NN/b / min NN/b", lambda r: f"{_rv(r, 'R7', 'cv_nn_over_b')} / {_rv(r, 'R7', 'min_nn_over_b')}"),
+    ("R7 pairs < b/2 / max views per station", lambda r: f"{_rv(r, 'R7', 'visible_pairs_closer_than_half_b')} / "
+                                                         f"{_rv(r, 'R7', 'max_views_per_station')}"),
+    ("R8 tops from above / aerial views", lambda r: f"{_rv(r, 'R8', 'tops_seen_from_above')} / "
+                                                    f"{_rv(r, 'R8', 'aerial_views')}"),
+    ("R9 share R >= 2 / median R", lambda r: f"{_rv(r, 'R9', 'covered_with_R_ge_2')} / {_rv(r, 'R9', 'median_R')}"),
+    ("R9 consecutive overlap >= 0.3 share / median",
+     lambda r: f"{_rv(r, 'R9', 'consecutive_overlap_ge_0.3')} / {_rv(r, 'R9', 'consecutive_overlap_median')}"),
+    ("pitch mix", lambda r: r["measures"]["pitch_mix"]), ("failed", lambda r: " ".join(r["failed"]) or "none"),
+]
+
+
+def cmd_table(a):
+    """Markdown tables from the requirement files: C3 (his 65 vs our splats-1 plans: shares and R values only, the
+    scenes differ) and G4 (his 65 vs ours on his scene)."""
+    cols = {"his 65 (d20)": OUT / "web65" / "requirements.json",
+            f"his 65 (d{int(a.his_dist)})": OUT / "web65" / f"requirements_d{int(a.his_dist)}.json",
+            "ours b65, his scene": OUT / "ours_mexica_b65" / "requirements.json",
+            "ours uncapped, his scene": OUT / "ours_mexica" / "requirements.json",
+            "b120, splats-1": OUT / "requirements_b120.json", "s17 uncapped, splats-1": OUT / "requirements_s17.json"}
+    reps = {k: json.load(open(p, encoding="utf-8")) for k, p in cols.items() if Path(p).exists()}
+    lines = ["| value | " + " | ".join(reps) + " |", "|---|" + "---|" * len(reps)]
+    for lab, f in TABLE_ROWS:
+        cells = []
+        for r in reps.values():
+            try:
+                v = f(r)
+            except (KeyError, TypeError, StopIteration):
+                v = None
+            cells.append(json.dumps(v).replace("|", "/") if isinstance(v, dict) else str(v))
+        lines.append(f"| {lab} | " + " | ".join(cells) + " |")
+    txt = "\n".join(lines)
+    (OUT / "table.md").write_text(txt + "\n", encoding="utf-8")
+    print(txt)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["c1", "spzdump", "c1sim", "c1alt", "c2", "c3", "c4"])
+    ap.add_argument("cmd", choices=["c1", "spzdump", "c1sim", "c1alt", "grid", "c2", "c3", "c4", "g4", "table"])
+    ap.add_argument("--c1", default=str(OUT / "c1.json"), help="C1 result: c1 writes it, c2 / g4 read the transform")
+    ap.add_argument("--ours", help="c4: a tree.json of ours on the same grid, drawn in grey")
+    ap.add_argument("--only", nargs="*", help="g4: ours_mexica and / or ours_mexica_b65 (default both)")
+    ap.add_argument("--vox", type=float, help="grid: voxel size override (default GRID_DEFAULTS 0.15)")
+    ap.add_argument("--pct", type=float, help="grid: central extent percentile override (default 99.5)")
     ap.add_argument("--his-dist", type=float, default=80.0)
     ap.add_argument("--alt", nargs="*", default=[])
     ap.add_argument("--spz-cache", help="npz of SPZ centres outside the repository (spzdump writes it)")
@@ -611,7 +792,8 @@ def main():
                for c in prep_cams(fr, a.web, picks_of(fr), nx, ny)}
         np.savez(a.spz_cache, pos=pos, n=n, **dep)
         return
-    {"c1": cmd_c1, "c1sim": cmd_c1sim, "c1alt": cmd_c1alt, "c2": cmd_c2, "c3": cmd_c3, "c4": cmd_c4}[a.cmd](a)
+    {"c1": cmd_c1, "c1sim": cmd_c1sim, "c1alt": cmd_c1alt, "grid": cmd_grid, "c2": cmd_c2, "c3": cmd_c3, "c4": cmd_c4,
+     "g4": cmd_g4, "table": cmd_table}[a.cmd](a)
 
 
 if __name__ == "__main__":

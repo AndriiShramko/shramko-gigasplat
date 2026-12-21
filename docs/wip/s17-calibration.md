@@ -92,7 +92,7 @@ Look at each and write one sentence in Status.
 ## Lead decision after C1 (2026-12-21): calibrate on HIS scene
 splats-1.ply is a different world. His 65 views belong to `C:\!AndriiShramko\work\!scans\!Worldlabs-worlds\v02\best\mexica-splats-1 (2).ply` (likely). That is still the right reference: he said a world made from 65 views looks better than our plans. So:
 
-- [ ] G1. Build a planning grid for mexica-splats-1 (2).ply into work/s17_calib/grid/, the same way the planner builds `grid_e3841e927e63` (read `build_grid` and how tree_plan.py loads PLY plus `frame_fix`).
+- [x] G1. Build a planning grid for mexica-splats-1 (2).ply into work/s17_calib/grid/, the same way the planner builds `grid_e3841e927e63` (read `build_grid` and how tree_plan.py loads PLY plus `frame_fix`). **Done, see "G1 result"; the up gate fails on his scene and the voxel is 0.30 m, not 0.15.**
   - Find this scene's up axis and `frame_fix` with the existing `check_up` logic; do not assume the splats-1 values.
   - Record the gate shares.
   - The grid uses the same voxel size and parameters as the splats-1 grid.
@@ -103,6 +103,21 @@ splats-1.ply is a different world. His 65 views belong to `C:\!AndriiShramko\wor
   - Make two runs: uncapped, and `max_views` 65 (his budget). Both go into work/s17_calib/ours_mexica/ and ours_mexica_b65/.
   - Run `check_requirements` on both.
   - Write a table to Status, his 65 vs ours at 65 vs ours uncapped: coverage, R7, R8, R9, R4 known min and median, R3, views for 0.5.
+
+### G1 result (2026-12-21)
+Command: `s17_calib.py grid --vox 0.3 --pct 98 --ply "...mexica-splats-1 (2).ply"` (venv, memguard 3 GB). Output: work/s17_calib/grid/grid_4062001b4651.npz (30 MB), grid.json, up.json, log g1_grid.log. Loader and chain are the same as for e3841e927e63: `growth_tree.load_scene` → `current_points` → `detect_up` → `frame_fix_from_up` → `build_grid`.
+- **Up axis.** detect_up gives up = (−0.016, −0.061, −0.998) in the current frame, so the scene is upside down there, like splats-1. Of the content off its plane, 87.4 % lies on the up side, and 98.3 % of the far voxels do. frame_fix = 180° about X plus a 3.6° tilt. His 65 camera up vectors (Atlas → raw identity) lie a median 6.3° (max 15.8°) from the corrected +Z, all 65 within 30°. So up is right.
+- **check_up gate fails on his scene, in all three places:**
+
+  | where | plane share | plane cos up | up share | deep share | far up share |
+  |---|---|---|---|---|---|
+  | before the turn (up +Z) | 0.016 | 0.998 | 0.126 | 0.819 | 0.017 |
+  | after the turn (points) | 0.013 | 0.18 | 0.534 | 0.427 | 0.278 |
+  | on the grid | 0.009 | 0.60 | 0.625 | 0.350 | 0.996 |
+
+  The limits are plane ≥ 0.02, cos ≥ 0.94, up ≥ 0.60, deep ≤ 0.30, far ≥ 0.70. The scene has no dominant flat ground: the best plane before the turn is the right one (cos 0.998) but holds 1.6 % < 2 %. After the turn, RANSAC picks a wall (cos 0.18 / 0.60), and the shares measured against that wall fail. The gate's limits were measured on splats-1 only (tree_plan.py comment). His good world fails "plane ≥ 2 %" and, against a wall plane, "deep ≤ 30 %". The grid was built anyway. The ground level 10.81 comes from detect_up's plane, because the gate's own plane after the turn is a wall. `plan()` raises UpAxisError on this grid, so G4 must override the scene-level gate (recorded in its tree.json).
+- **Size.** At vox 0.15 / pct 99.5 the grid would be 1665 × 1626 × 1308 = 3.5 G voxels: the bool array alone failed to allocate (3.3 GiB) under memguard 3 GB. His scene's linear size is ~2.5× that of splats-1 (median radius 52.3 m against 20.4 m). Built at **vox 0.30, pct 98** (keeps x −123…77, y −66…143, z −23…114; his cameras span x −42…42, y −36…82, z 7.5…46.5). Every other GRID_DEFAULTS parameter is unchanged; the voxel-counted ones (cell 4, dist_cap 16, max_raster_r 6) therefore double in metres. The result is 675 × 705 × 464 = 220.8 M voxels (e3841e927e63: 242.7 M). Relative to the scene's size, 0.30 / 52.3 is still finer than 0.15 / 20.4.
+- **Build.** 2,000,000 splats (1,880,095 inside the extent), occupied 14.8 M voxels, surface cells 515,475, reachable cells 122,072, probes 4,220. Build 73.7 s (raster 37.8, dist 13.4, probes 15.8); the whole command took 103 s with peak committed memory 2.09 GB.
 
 ## Cost notes
 - C1 (calibration worker): the most turns went into Python environment splits. The venv has OpenEXR and zstandard but no scipy or matplotlib; the system Python is the reverse. That cost three ICP reruns (~4 min each), and 2 GB of free RAM made memguard wait. Cheaper: check the source image, the PLY date and the sha against the brief's claim first. That takes one turn and would have settled "same scene?" before any fitting. A shared env with OpenEXR, zstandard and scipy would also help.
