@@ -193,7 +193,18 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     the debounced live recount; counts show «Ярусы, узлов: ↓1 5 · 0 80 · ↑1 8». Synthetic tree:
     `growth_tree_show.synth_v3_tiers`. Tests `tests/test_tree_nav.py`: 19 passed (18 unit + 1 headless Blender,
     `tests/blender_nav_check.py`).
-  - [ ] 4. negative control, lane tests, window proof (shots in `work/c4/show/`).
+  - [x] 4a. Lead additions H7–H10. Frusta and camera lens use each view's own `fov_h_deg`, the node's only when the
+    view lacks it (`tree_nav.view_fov`; validator the same). Plan box: «Узких кадров у ствола» (1–4, `trunk_narrow`)
+    and «Угол остальных у ствола» (60–120, `trunk_fill_fov`) under the photo row; «Камер в узле: мин» (1–6) / «макс»
+    (1–12) and «Усушка (убрать лишние)» (`node_views_min/max`, `prune`); all grey «ждёт планировщик» while
+    `settings_defaults()` lacks them (today: all). Views `skip_reason: "pruned"`: thin dark-grey frusta and dead
+    branches (node without pictures, not relay) in collection «Отсохшие», no number, hidden until «Показать
+    отсохшие (N)» (`gs_show_pruned`, off). Relay nodes (`relay: true`): «проход» label; a relay without pictures
+    shows with its subtree's first picture. Counts: «Видов до усушки N → после M» when pruned views exist; skipped
+    excludes pruned. Synth tree has a relay N1 and a pruned dead end NX (4 views). Lane tests (show + scene points +
+    tree_nav) 54 passed. The 5 lane tests broken by de46ca4 (synthetic trees, default style points, no PLY) now pass
+    `scene_style="triangles"`. Negative control of the C4 test against de46ca4: NEG OK.
+  - [ ] 4. window proof (shots in `work/c4/show/`).
 - [~] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view). Try 2 done,
   builder default = discs (see «Try 2» below); left: merge + check_up gate, grey point cloud in tree.blend, KIRI.
   Tools: `scripts/proto/scene_quality_study.py` (steps quat,discs,tri,points,sheet; report `work/scene_study/report.json`,

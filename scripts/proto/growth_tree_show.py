@@ -164,7 +164,10 @@ def validate(tree, root=None, allow_missing_images=False) -> list[str]:
         for key in ("known", "empty"):
             if not _num(v.get(key)) or not 0.0 <= v[key] <= 1.0:
                 errs.append(f"view {vid}: {key} is not a number in 0..1")
-        if not _num(v.get("fov_h_deg")) or not 0.0 < v["fov_h_deg"] < 180.0:
+        fov = v.get("fov_h_deg")  # H7: per view; the node's when the view has none
+        if fov is None:
+            fov = next((n.get("fov_h_deg") for n in tree.get("nodes", []) if n.get("id") == v.get("node")), None)
+        if not _num(fov) or not 0.0 < fov < 180.0:
             errs.append(f"view {vid}: fov_h_deg is not in (0, 180)")
         for key in ("w", "h"):
             if not isinstance(v.get(key), int) or isinstance(v.get(key), bool) or v[key] < 1:
@@ -592,7 +595,7 @@ def synth(out, n_points=200_000, settings=None, seed=0) -> pathlib.Path:
     return path
 
 
-SYNTH_TIERS = (0, 0, 1, 0, -1, 0, 2, 0, -1, 1, 0, -2, 0, 3, -3)  # node i gets SYNTH_TIERS[i % 15]
+SYNTH_TIERS = (0, 1, -1, 2, 0, -2, 3, 0, -3, 1, 0, -1, 0, 2, 0)  # node i gets SYNTH_TIERS[i % 15]
 
 
 def synth_v3_tiers(out, n_points=20_000, settings=None) -> pathlib.Path:
@@ -615,6 +618,20 @@ def synth_v3_tiers(out, n_points=20_000, settings=None) -> pathlib.Path:
     for v in tree["views"]:
         nd = nodes[v["node"]]
         v.update(ring=nd["ring"], tier=nd["tier"])
+    # H8–H10: the second node is a relay («проход»); a dead end «NX» off the last node was pruned with 4 views
+    tree["nodes"][1]["relay"] = True
+    last = tree["nodes"][-1]
+    off = np.array([1.5, 1.0, 0.0])
+    src = [v for v in tree["views"] if v["node"] == last["id"] and not v["skipped"]][:4]
+    tree["nodes"].append(dict(last, id="NX", parent=last["id"], relay=False, tier=0, ring=last["ring"] + 1,
+                              depth=last["depth"] + 1, level=last["level"] + 1, via_view=src[0]["id"],
+                              position=(np.asarray(last["position"]) + off).round(4).tolist(),
+                              geo_dist=round(last["geo_dist"] + float(np.linalg.norm(off)), 3)))
+    for v in src:
+        c2w = np.asarray(v["c2w"], float)
+        c2w[:3, 3] += off
+        tree["views"].append(dict(v, id=f"NX-{v['dir']}", node="NX", c2w=c2w.round(6).tolist(), skipped=True,
+                                  skip_reason="pruned", order=None, image=None, color=[0.3, 0.3, 0.3], tier=0))
     path.write_text(json.dumps(tree), encoding="utf-8")
     return path
 

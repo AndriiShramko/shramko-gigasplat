@@ -101,11 +101,14 @@ class GIGASPLAT_PT_growth(bpy.types.Panel):
             row.scale_y = 1.3
             row.prop(scene, '["gs_point_size"]', text="Размер точек сцены", slider=True)
             row.prop(scene, '["gs_show_scene"]', text="Показать сцену", toggle=True)
+        if int(scene.get("gs_pruned", 0)) and "gs_show_pruned" in scene.keys():  # H10, off by default
+            row = layout.row()
+            row.prop(scene, '["gs_show_pruned"]', text=f"Показать отсохшие ({int(scene['gs_pruned'])})",
+                     toggle=True)
         if hasattr(scene, "gs_colour_mode"):
-            layout.label(text="Цвет:")
-            row = layout.row(align=True)
-            row.scale_y = 1.2
-            row.prop(scene, "gs_colour_mode", expand=True)
+            sp = layout.split(factor=0.22)  # names in full: three in a row were cut («уровень ве…»)
+            sp.label(text="Цвет:")
+            sp.column(align=True).prop(scene, "gs_colour_mode", expand=True)
         layout.label(text=f"Показаны картинки 1…{step} из {n}")
         v = views(scene).get(step)
         if v is None:
@@ -463,6 +466,19 @@ def _plan_settings_class():
                                    description="Не больше стольких сгенерированных видов (max_views); 0 = без предела",
                                    **up),
         "extra": P.IntProperty(default=0),
+        # S16d H7 trunk: narrow views (1 = the photo only), the rest of its sphere at one angle
+        "trunk_narrow": P.IntProperty(name="Узких кадров у ствола", default=1, min=1, max=4,
+                                      description="Сколько узких кадров у ствола (1 = только фото), trunk_narrow", **up),
+        "trunk_fill_fov": P.FloatProperty(name="Угол остальных у ствола", default=120.0, min=60.0, max=120.0,
+                                          precision=0, step=500, description="Угол остальных видов ствола, "
+                                          "trunk_fill_fov", **up),
+        # S16d H8–H10: views per node, pruning of dead ends
+        "node_views_min": P.IntProperty(name="Камер в узле: мин", default=1, min=1, max=6,
+                                        description="Не меньше стольких видов у узла (node_views_min)", **up),
+        "node_views_max": P.IntProperty(name="макс", default=12, min=1, max=12,
+                                        description="Не больше стольких видов у узла (node_views_max)", **up),
+        "prune": P.BoolProperty(name="Усушка (убрать лишние)", default=False,
+                                description="Убрать тупиковые ветки и лишние виды после роста (prune)", **up),
         # C4 «Высота (ярусы)», S16d H5 settings under their own names; grey while the planner lacks them
         "tiers_up": P.IntProperty(name="Ярусов вверх", default=0, min=0, max=3, **up),
         "tier_dz_up": P.FloatProperty(name="Шаг вверх, м", default=2.5, min=0.1, max=20.0, precision=2, step=10,
@@ -509,7 +525,7 @@ def load_fields(scene):
     f = tp.to_fields(tp.load(sp, tj))
     _LIVE["loading"] = True  # setting the fields here is not a user's change: no recount
     try:
-        for k in FIELDS + ("extra",) + tp.TIER_FIELDS:
+        for k in FIELDS + ("extra",) + tp.WAIT_FIELDS:
             setattr(scene.gs_plan, k, f[k])
     finally:
         _LIVE["loading"] = False
@@ -517,7 +533,7 @@ def load_fields(scene):
 
 
 def fields(scene) -> dict:
-    return {k: getattr(scene.gs_plan, k) for k in FIELDS + _tp().TIER_FIELDS}
+    return {k: getattr(scene.gs_plan, k) for k in FIELDS + _tp().WAIT_FIELDS}
 
 
 def save_fields(scene):
@@ -652,6 +668,8 @@ class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
                 layout.label(text=ln)
             if len(lines) > 3:
                 layout.label(text=f"… ещё {len(num['levels']) - 9} уровн. (всего {len(num['levels'])})")
+            if tp.prune_line(num):  # H10: views before and after pruning
+                layout.label(text=tp.prune_line(num))
             if num.get("tiers"):  # C4: nodes per height tier
                 for ln in _wrap(_nav().tier_line(num["tiers"]), 30):
                     layout.label(text=ln)
@@ -699,6 +717,13 @@ class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
         sub = row.row(align=True)
         sub.enabled = not pg.trunk_photo
         sub.prop(pg, "trunk_fov")
+        missing = [k for k in tp.TRUNK_FIELDS if not tp.planner_has(k)]
+        for k in tp.TRUNK_FIELDS:  # H7, grey until the planner has them
+            row = col.row(align=True)
+            row.enabled = k not in missing
+            row.prop(pg, k)
+        if missing:
+            col.label(text="серые поля: ждёт планировщик", icon="TIME")
         col.prop(pg, "trunk_levels")
         col.separator()
         col.prop(pg, "mid_fov")
@@ -711,6 +736,17 @@ class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
         col.prop(pg, "max_depth")
         col.prop(pg, "max_nodes")
         col.prop(pg, "max_views")
+        missing = [k for k in tp.NODE_FIELDS if not tp.planner_has(k)]
+        row = col.row(align=True)  # H8–H10, grey until the planner has them
+        for k in ("node_views_min", "node_views_max"):
+            sub = row.row(align=True)
+            sub.enabled = k not in missing
+            sub.prop(pg, k)
+        row = col.row(align=True)
+        row.enabled = "prune" not in missing
+        row.prop(pg, "prune")
+        if missing:
+            col.label(text="серые поля: ждёт планировщик", icon="TIME")
         if pg.extra:
             col.label(text=f"в файле ещё {pg.extra} промежуточн. угла: не показаны", icon="INFO")
         draw_tiers(layout.box(), pg, not (job and job.running))

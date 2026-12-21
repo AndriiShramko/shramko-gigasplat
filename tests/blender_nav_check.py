@@ -65,7 +65,31 @@ def run(args: dict) -> dict:
                                camera=scene.camera.name if scene.camera else None))
     meta = json.loads(scene["gs_views"])
     out["cams"] = {v["order"]: v["cam"] for v in meta}
+    import math
+
+    out["fov"] = {}  # H7: each view's frustum from its own fov_h_deg (camera lens, frame width in its local x)
+    for v in meta:
+        if v["order"] in args.get("fov_orders", []):
+            lens = bpy.data.objects[v["cam"]].data.lens
+            fr = bpy.data.objects[v["mat"].replace(" цвет", " рамка")]
+            xs = [c[0] for c in fr.bound_box]
+            out["fov"][v["order"]] = [math.degrees(2 * math.atan(18.0 / lens)), max(xs) - min(xs)]
     out["labels"] = {v["order"]: bpy.data.objects[v["ink"]].data.body for v in meta}
+
+    def shown_names():
+        scene.update_tag()
+        vl.update()
+        return {o.name for o in bpy.context.evaluated_depsgraph_get().objects}
+
+    # H10 «отсохшие»: thin dark frusta and dead branches, hidden until the toggle; no number (not in the order)
+    dead = [o.name for o in bpy.data.objects if o.name.endswith(" отсохший") or o.name.startswith("отсохшая ветвь")]
+    off = shown_names()
+    scene["gs_show_pruned"] = True
+    on = shown_names()
+    scene["gs_show_pruned"] = False
+    out["pruned"] = dict(objects=len(dead), shown_off=sum(n in off for n in dead), shown_on=sum(n in on for n in dead),
+                         count=int(scene.get("gs_pruned", -1)), in_meta=[v["id"] for v in meta if v["node"] == "NX"])
+    out["relay_labels"] = sorted(o.name for o in bpy.data.objects if o.name.endswith(" проход"))
     out["tiers"] = {v["order"]: v["tier"] for v in meta}
     out["colours"] = {}
     white, black = bpy.data.materials["белый"], bpy.data.materials["чёрный"]
@@ -85,20 +109,20 @@ def run(args: dict) -> dict:
                                     last=list(bpy.data.materials[meta[-1]["mat"]].diffuse_color)[:3])
 
     # «Высота (ярусы)»: the real planner of this worktree has no tier keys yet -> every field grey
-    out["available_real"] = {k: tp.tier_available(k) for k in tp.TIER_FIELDS}
+    out["available_real"] = {k: tp.planner_has(k) for k in tp.WAIT_FIELDS}
     out["numbers"] = gp.live_numbers(scene)
     gp._LIVE["due"] = None
     scene.gs_plan.ring_m = 6.0  # a field change asks for the debounced live recount
     out["due_after_field"] = gp._LIVE["due"] is not None
     gp._LIVE["due"] = None
     out["ground_without_planner"] = sorted(bpy.ops.gigasplat.tree_tier_ground())
-    tp._PD["d"] = dict(tp.planner_defaults(), **{k: tp.TIER_FALLBACK[k] for k in tp.TIER_FIELDS})  # planner landed
+    tp._PD["d"] = dict(tp.planner_defaults(), **{k: tp.TIER_FALLBACK[k] for k in tp.WAIT_FIELDS})  # planner landed
     out["ground_with_planner"] = sorted(bpy.ops.gigasplat.tree_tier_ground())
     out["densities"] = [scene.gs_plan.tier_density_up, scene.gs_plan.tier_density_down]
     out["due_after_ground"] = gp._LIVE["due"] is not None
     gp._LIVE["due"] = None
     s = tp.from_fields(gp.fields(scene), tp.load(tp.settings_path(scene["gs_tree"]), scene["gs_tree"]))
-    out["settings_tiers"] = {k: s.get(k) for k in tp.TIER_FIELDS}
+    out["settings_tiers"] = {k: s.get(k) for k in tp.WAIT_FIELDS}
     gp.unregister()
     out["keymap_after_unregister"] = sum(k.idname == "gigasplat.tree_nav" for k in km.keymap_items)
     return out

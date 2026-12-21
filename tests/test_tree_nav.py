@@ -41,7 +41,40 @@ def test_keys_alt_only_unique_shift_looks():
     assert len(items) == 12 and len({(k, alt, shift) for _, k, alt, shift, _ in items}) == 12
     assert all(alt for _, _, alt, _, _ in items) and all(shift == look for _, _, _, shift, look in items)
     assert {a for a, *_ in items} == set(nav.ACTIONS)
-    assert [k for k, _ in nav.HELP][:5] == ["Alt+→ / ←", "Alt+↑", "Alt+↓", "Alt+Home", "Alt+End"]
+    assert [k for k, _ in nav.HELP] == ["Alt+→", "Alt+←", "Alt+↑", "Alt+↓", "Alt+Home", "Alt+End", "+ Shift"]
+    assert all(len(what) <= 20 for _, what in nav.HELP)  # «след. / пред. генера…» was cut in the sidebar
+
+
+def test_view_fov_own_then_node():
+    """S16d H7: the trunk mixes narrow and fill views, so a view's own angle wins; the node's is the fallback."""
+    nd = {"fov_h_deg": 90.0}
+    assert nav.view_fov({"fov_h_deg": 60.0}, nd) == 60.0 and nav.view_fov({}, nd) == 90.0
+    with pytest.raises(KeyError):
+        nav.view_fov({"id": "x"}, {})
+
+
+def test_validator_takes_node_fov_when_view_has_none(tmp_path):
+    path = gts.synth_v3_tiers(tmp_path / "t", n_points=500)
+    tree = json.loads(path.read_text(encoding="utf-8"))
+    del tree["views"][2]["fov_h_deg"]
+    assert gts.validate(tree, path.parent) == []
+    tree["nodes"][0]["fov_h_deg"] = None
+    assert any("fov_h_deg" in e for e in gts.validate(tree, path.parent))
+
+
+def test_trunk_fields_grey_until_planner_has_them(monkeypatch):
+    s = json.loads(json.dumps(tp.DEFAULTS))
+    monkeypatch.setitem(tp._PD, "d", {})
+    f = tp.to_fields(s)
+    assert (f["trunk_narrow"], f["trunk_fill_fov"]) == (1, 120.0)
+    assert not {"trunk_narrow", "trunk_fill_fov"} & set(tp.from_fields(dict(f, trunk_narrow=3), s))
+    assert not set(tp.NODE_FIELDS) & set(tp.from_fields(dict(f, prune=True), s))
+    monkeypatch.setitem(tp._PD, "d", {"trunk_narrow": 1, "trunk_fill_fov": 120.0, "node_views_min": 2,
+                                      "node_views_max": 8, "prune": True})
+    f = tp.to_fields(s)
+    assert (f["node_views_min"], f["node_views_max"], f["prune"]) == (2, 8, True)
+    out = tp.from_fields(dict(f, trunk_narrow=3, trunk_fill_fov=90.0, prune=False), s)
+    assert out["trunk_narrow"] == 3 and out["trunk_fill_fov"] == 90.0 and out["prune"] is False
 
 
 def test_colours_and_labels():
@@ -64,7 +97,7 @@ def test_tier_fields_grey_until_planner_has_them(monkeypatch):
     s = json.loads(json.dumps(tp.DEFAULTS))
     monkeypatch.setitem(tp._PD, "d", {"overlap": 0.5})  # a planner without the S16d keys
     f = tp.to_fields(s)
-    assert {k: f[k] for k in tp.TIER_FIELDS} == tp.TIER_FALLBACK
+    assert {k: f[k] for k in tp.TIER_FIELDS} == {k: tp.TIER_FALLBACK[k] for k in tp.TIER_FIELDS}
     assert not any(tp.tier_available(k) for k in tp.TIER_FIELDS)
     assert not set(tp.TIER_FIELDS) & set(tp.from_fields(dict(f, tiers_up=2), s))  # nothing written
     pd = {"tiers_up": 1, "tier_dz_up": 3.0, "tier_density_up": 0.6, "tiers_down": 1, "tier_dz_down": 2.0,
@@ -85,6 +118,9 @@ def test_synth_v3_tiers_contract(tmp_path):
     assert all({"tier", "ring"} <= set(v) for v in tree["views"])
     s = tp.summary(tree)
     assert sum(k for _, k in s["tiers"]) == len(tree["nodes"]) and len(s["tiers"]) > 1
+    assert s["pruned"] == 4 and s["relay"] == 1 and s["skipped"] == sum(v["skipped"] for v in tree["views"]) - 4
+    assert tp.prune_line(s) == f"Видов до усушки {s['generated'] + 4} → после {s['generated']}"
+    assert tp.prune_line(dict(s, pruned=0)) is None
     pos = {nd["id"]: nd for nd in tree["nodes"]}
     assert all(nd["geo_dist"] > pos[nd["parent"]]["geo_dist"] for nd in tree["nodes"] if nd["parent"])
 
@@ -105,10 +141,20 @@ def test_keys_colours_tiers_in_blender(tmp_path):
     if find_blender() is None:
         pytest.skip("no Blender")
     path = gts.synth_v3_tiers(tmp_path / "t", n_points=3000)
+    tree = json.loads(path.read_text(encoding="utf-8"))
+    # H7: one node, three angles: views #1 60°, #2 120°, #3 without its own (the node's 90°)
+    trunk = {v["order"]: v for v in tree["views"] if v["order"] in (1, 2, 3)}
+    assert {v["node"] for v in trunk.values()} == {tree["nodes"][0]["id"]}
+    tree["nodes"][0]["fov_h_deg"] = 90.0
+    trunk[1]["fov_h_deg"], trunk[2]["fov_h_deg"] = 60.0, 120.0
+    del trunk[3]["fov_h_deg"]
+    path.write_text(json.dumps(tree), encoding="utf-8")
     gts.build_blend(path, max_points=3000, scene_style="triangles", timeout_s=110)
     r = run_script(Path(__file__).parent / "blender_nav_check.py", dict(blend=str(path.parent / "tree.blend"),
-                   seq=SEQ), tmp_path / "logs", timeout_s=200, tag="nav")
-    tree = json.loads(path.read_text(encoding="utf-8"))
+                   seq=SEQ, fov_orders=[1, 2, 3]), tmp_path / "logs", timeout_s=200, tag="nav")
+    fov = {int(k): v for k, v in r["fov"].items()}
+    assert [round(fov[o][0], 3) for o in (1, 2, 3)] == [60.0, 120.0, 90.0]
+    assert 2.8 < fov[2][1] / fov[1][1] < 3.1  # frame width ~ tan(60°) / tan(30°) = 3
     views = {v["order"]: v for v in tree["views"] if not v["skipped"]}
     nodes = {nd["id"]: nd for nd in tree["nodes"]}
     # keys
@@ -145,3 +191,9 @@ def test_keys_colours_tiers_in_blender(tmp_path):
     assert r["ground_without_planner"] == ["CANCELLED"] and r["ground_with_planner"] == ["FINISHED"]
     assert r["densities"] == [1.0, 1.0] and r["due_after_ground"]
     assert r["settings_tiers"]["tier_density_up"] == 1.0 and r["settings_tiers"]["ring_m"] == 6.0
+    assert r["settings_tiers"]["trunk_narrow"] == 1 and r["settings_tiers"]["trunk_fill_fov"] == 120.0
+    assert r["settings_tiers"]["node_views_max"] == 12 and r["settings_tiers"]["prune"] is False
+    # H8 relay label, H10 pruned views: 4 frusta + 1 dead branch, hidden by default, shown by the toggle, no number
+    assert r["relay_labels"] == [f"узел {tree['nodes'][1]['id']} проход"]
+    p = r["pruned"]
+    assert p == dict(objects=5, shown_off=0, shown_on=5, count=4, in_meta=[]), p

@@ -20,8 +20,9 @@ ACTIONS = tuple(a for a, _, _ in KEYS)
 ACTION_RU = {"next": "следующая генерация", "prev": "предыдущая генерация", "parent": "родительский узел",
              "child": "первая ветка узла", "trunk": "ствол", "last": "последняя генерация"}
 # the panel's help box: (keys, what they do), short lines for the sidebar
-HELP = (("Alt+→ / ←", "след. / пред. генерация"), ("Alt+↑", "родительский узел"), ("Alt+↓", "первая ветка узла"),
-        ("Alt+Home", "ствол"), ("Alt+End", "последняя генерация"), ("+ Shift", "ещё и вид из камеры"))
+HELP = (("Alt+→", "следующая генерация"), ("Alt+←", "предыдущая генерация"), ("Alt+↑", "родительский узел"),
+        ("Alt+↓", "первая ветка узла"), ("Alt+Home", "ствол"), ("Alt+End", "последняя генерация"),
+        ("+ Shift", "ещё и вид из камеры"))
 
 
 def keymap_items():
@@ -119,6 +120,17 @@ def label_text(order: int, tier: int) -> str:
 def label_width(text: str) -> float:
     """Approximate width of ``text`` in Blender's Bfont at size 1 (digits 0.5, space 0.25, arrows 0.65)."""
     return sum(0.65 if ch in "↑↓" else 0.25 if ch == " " else 0.5 for ch in text)
+
+
+def view_fov(view: dict, node: dict | None) -> float:
+    """S16d H7: a view's own ``fov_h_deg`` (the trunk mixes narrow views and ``trunk_fill_fov`` ones); the node's
+    only when the view lacks it."""
+    f = view.get("fov_h_deg")
+    if f is None and node:
+        f = node.get("fov_h_deg")
+    if f is None:
+        raise KeyError(f"view {view.get('id')}: no fov_h_deg, nor on its node")
+    return float(f)
 
 
 def view_tier(view: dict, node: dict | None) -> int:

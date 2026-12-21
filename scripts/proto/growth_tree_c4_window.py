@@ -29,12 +29,11 @@ W = REPO / "work" / "studio_c4"
 GB = 2 ** 30
 out = {}
 
+gr1.close_window(W)  # only a window whose bridge pointer is in this lane's own work dir
 tree_json = gts.synth_v3_tiers(out_dir / "tree_tiers", n_points=20_000)
 b = gts.build_blend(tree_json, max_points=20_000, scene_style="triangles", timeout_s=180)
 blend = Path(b["blend"])
 out.update(blend=str(blend), views=b["views"], skipped=b["skipped"])
-
-gr1.close_window(W)  # only a window whose bridge pointer is in this lane's own work dir
 for _ in range(60):
     if memguard.memory_status()["available"] >= need * GB:
         break
@@ -96,12 +95,12 @@ HEAD = ("import bpy, json\nfrom gigasplat.studio import growth_panel as gp\nscen
         "win = bpy.context.window_manager.windows[0]\n"
         "area = next(a for a in win.screen.areas if a.type == 'VIEW_3D')\n"
         "reg = {r.type: r for r in area.regions}\n")
-SCROLL = HEAD + """with bpy.context.temp_override(window=win, area=area, region=reg['UI']):
+SCROLL = """with bpy.context.temp_override(window=win, area=area, region=reg['UI']):
     for _ in range({n}):
         bpy.ops.view2d.scroll_{way}(page=True)
 print(json.dumps(dict(ok=True)))
 """
-NAV = HEAD + """with bpy.context.temp_override(window=win, area=area, region=reg['WINDOW']):
+NAV = """with bpy.context.temp_override(window=win, area=area, region=reg['WINDOW']):
     res = bpy.ops.gigasplat.tree_nav(action='{action}', look={look})
 r3 = area.spaces.active.region_3d
 act = bpy.context.view_layer.objects.active
@@ -123,9 +122,10 @@ print(json.dumps(dict(addon=count(wm.keyconfigs.addon), user=count(wm.keyconfigs
 """
 out["keymap"] = ex(kc)
 out["shots"] = {"c4_panel_order.png": shot("c4_panel_order.png")}
-ex(SCROLL.format(n=8, way="down"))
-out["shots"]["c4_panel_tiers.png"] = shot("c4_panel_tiers.png")
-ex(SCROLL.format(n=8, way="up"))
+for page in (1, 2, 3):  # the plan box and «Высота (ярусы)» sit between the tree panels and Studio's own
+    ex(HEAD + SCROLL.format(n=1, way="down"))
+    out["shots"][f"c4_panel_page{page}.png"] = shot(f"c4_panel_page{page}.png")
+ex(HEAD + SCROLL.format(n=6, way="up"))
 for mode in ("tier", "level"):
     ex(HEAD + f"scene.gs_colour_mode = '{mode}'\nprint(json.dumps(dict(mode=scene['gs_colour'])))")
     out["shots"][f"c4_colour_{mode}.png"] = shot(f"c4_colour_{mode}.png")
@@ -136,7 +136,7 @@ for action, look, name in (("trunk", False, "c4_key_home.png"), ("next", False, 
                            ("child", False, "c4_key_child.png"), ("parent", False, None),
                            ("last", False, "c4_key_end.png"), ("parent", False, "c4_key_parent.png"),
                            ("prev", True, "c4_key_look.png")):
-    res = ex(NAV.format(action=action, look=look))
+    res = ex(HEAD + NAV.format(action=action, look=look))
     res.update(action=action, look=look)
     if name:
         res["shot"] = name

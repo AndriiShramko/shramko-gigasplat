@@ -32,9 +32,25 @@ for _p in (str(HERE.parents[1]), str(HERE)):
         sys.path.insert(0, _p)
 from gigasplat.blender import bl  # noqa: E402
 from round_result_blend import tri_mesh  # noqa: E402
+from gigasplat.studio.tree_nav import view_fov  # noqa: E402
 
 STEP = "gs_step"
 SCENE_C, TREE_C, BRANCH_C, SKIP_C = "Сцена", "Дерево генерации", "Ветви и узлы", "Пропущены (уже известны)"
+PRUNED_C = "Отсохшие"  # S16d H10: views with skip_reason "pruned" and dead-end branches, «Показать отсохшие»
+SHOW_PRUNED = "gs_show_pruned"
+
+
+def drive_hide_pruned(obj, scene):
+    """Hidden unless «Показать отсохшие» (``gs_show_pruned``) is on."""
+    for prop in ("hide_viewport", "hide_render"):
+        drv = obj.driver_add(prop).driver
+        drv.type = "SCRIPTED"
+        var = drv.variables.new()
+        var.name, var.type = "p", "SINGLE_PROP"
+        var.targets[0].id_type = "SCENE"
+        var.targets[0].id = scene
+        var.targets[0].data_path = f'["{SHOW_PRUNED}"]'
+        drv.expression = "p == 0"
 PREVIEW_W = 480
 PITCH = 0.85  # overview: 49 degrees from straight down
 
@@ -340,7 +356,7 @@ def tree_view(tree, frustum_m=None):
     corners = []
     for v in gen:
         M = np.asarray(v["c2w"], float)
-        hw = d * math.tan(math.radians(v["fov_h_deg"]) / 2)
+        hw = d * math.tan(math.radians(view_fov(v, nodes.get(v["node"]))) / 2)
         hh = hw * v["h"] / v["w"]
         corners += [M[:3, :3] @ [sx * hw, sy * hh, -d] + M[:3, 3] for sx in (-1, 1) for sy in (-1, 1)]
     yaw = math.atan2(-nodes[gen[0]["node"]]["forward"][0], nodes[gen[0]["node"]]["forward"][1])
@@ -475,7 +491,7 @@ def clear_tree():
     """Remove the tree (views, branches, skipped views) and its data; the scene points stay. One ``batch_remove``
     per pass (S16 C3: removing ~5000 objects one by one took most of a 16 s live rebuild in the window)."""
     ids = []
-    for name in (TREE_C, SKIP_C):
+    for name in (TREE_C, SKIP_C, PRUNED_C):
         c = bpy.data.collections.get(name)
         if c is None:
             continue
@@ -546,7 +562,8 @@ def build_tree(scene, tree, root, d, yaw):
 
     nodes = {nd["id"]: nd for nd in tree["nodes"]}
     gen = sorted((v for v in tree["views"] if not v["skipped"]), key=lambda v: v["order"])
-    skipped = [v for v in tree["views"] if v["skipped"]]
+    skipped = [v for v in tree["views"] if v["skipped"] and v.get("skip_reason") != "pruned"]
+    pruned = [v for v in tree["views"] if v["skipped"] and v.get("skip_reason") == "pruned"]  # no order number
     first = {}
     for v in gen:
         first.setdefault(v["node"], v)
@@ -575,7 +592,7 @@ def build_tree(scene, tree, root, d, yaw):
         vc = bl.collection(tag, tc)
         c2w = np.asarray(v["c2w"], float)
         M = Matrix(c2w.tolist())
-        fov = math.radians(v["fov_h_deg"])
+        fov = math.radians(nav.view_fov(v, nd))  # H7: the view's own angle (trunk: narrow + fill views)
         hw = d * math.tan(fov / 2)
         hh = hw * v["h"] / v["w"]
         cd = bpy.data.cameras.new(tag)
@@ -616,15 +633,44 @@ def build_tree(scene, tree, root, d, yaw):
                                     for k, nd in nodes.items()}, ensure_ascii=False)
 
     bc = bl.collection(BRANCH_C, tc)
+    pc = bl.collection(PRUNED_C)
+    if SHOW_PRUNED not in scene.keys():
+        scene[SHOW_PRUNED] = False
+    dark = colour_mat("отсохший", (0.22, 0.22, 0.22))
+    relay_m = colour_mat("проход", (0.85, 0.85, 0.85))
+    kids: dict = {}
     for k, nd in nodes.items():
-        if k not in first:
+        if nd.get("parent"):
+            kids.setdefault(nd["parent"], []).append(k)
+
+    def subtree_first(k):  # the first picture at or below node k (a relay without views shows with it)
+        best, stack = None, [k]
+        while stack:
+            x = stack.pop()
+            if x in first:
+                best = first[x]["order"] if best is None else min(best, first[x]["order"])
+            stack += kids.get(x, [])
+        return best
+
+    for k, nd in nodes.items():
+        if k in first:
+            o = first[k]["order"]
+            cm = bpy.data.materials[f"#{o:03d} {first[k]['id']} цвет"]
+        else:
+            o = subtree_first(k) if nd.get("relay") else None
+            cm = relay_m
+        if o is None:  # H10: a dead end without pictures, retracted: dark branch, «Показать отсохшие»
+            if nd.get("parent") in pos:
+                drive_hide_pruned(lines(f"отсохшая ветвь {nd['parent']} → {k}", [(pos[nd["parent"]], pos[k])],
+                                        0.008 * e_min, dark, pc), scene)
             continue
-        o = first[k]["order"]
-        cm = bpy.data.materials[f"#{o:03d} {first[k]['id']} цвет"]
         drive_hide(sphere(f"узел {k}", pos[k], 0.05 * e_min, cm, bc), scene, f"s < {o}")
         if nd["parent"]:
             drive_hide(lines(f"ветвь {nd['parent']} → {k}", [(pos[nd["parent"]], pos[k])], 0.015 * e_min, cm, bc), scene,
                        f"s < {o}")
+        if nd.get("relay"):  # H8: a node the growth only passes through
+            drive_hide(text(f"узел {k} проход", "проход", pos[k] + np.array([0.0, 0.0, 0.11 * e_min]), yaw,
+                            0.07 * e_min, relay_m, bc), scene, f"s < {o}")
 
     kc = bl.collection(SKIP_C)
     grey, pale = colour_mat("серый", (0.55, 0.55, 0.55)), colour_mat("светло-серый", (0.8, 0.8, 0.8))
@@ -632,7 +678,7 @@ def build_tree(scene, tree, root, d, yaw):
     for v in skipped:
         c2w = np.asarray(v["c2w"], float)
         M = Matrix(c2w.tolist())
-        hw = d * math.tan(math.radians(v["fov_h_deg"]) / 2)
+        hw = d * math.tan(math.radians(view_fov(v, nodes.get(v["node"]))) / 2)
         hh = hw * v["h"] / v["w"]
         base = c2w[:3, :3] @ [0.0, 0.0, -d] + c2w[:3, 3]
         objs = [lines(f"{v['id']} пропущен", frustum_segs(hw, hh, d), 0.4 * t_line, grey, kc, M),
@@ -641,6 +687,14 @@ def build_tree(scene, tree, root, d, yaw):
         for ob in objs:
             drive_hide(ob, scene, f"s < {steps[v['id']]}")
         pivot_at_apex(f"{v['id']} пропущен вершина", M, objs, kc, scene)
+    for v in pruned:  # H10: thin dark-grey «отсохшие» frusta, no number, hidden until «Показать отсохшие»
+        c2w = np.asarray(v["c2w"], float)
+        M = Matrix(c2w.tolist())
+        hw = d * math.tan(math.radians(view_fov(v, nodes.get(v["node"]))) / 2)
+        fr = lines(f"{v['id']} отсохший", frustum_segs(hw, hw * v["h"] / v["w"], d), 0.3 * t_line, dark, pc, M)
+        drive_hide_pruned(fr, scene)
+        pivot_at_apex(f"{v['id']} отсохший вершина", M, [fr], pc, scene)
+    scene["gs_pruned"] = len(pruned)
     return meta, cams, previews, len(skipped)
 
 
