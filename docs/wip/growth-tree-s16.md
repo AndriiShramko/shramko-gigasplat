@@ -177,6 +177,23 @@ Greedy "most new first" across the tree (S16b F2, S16c G2) is what made the orde
 - **H10 Retraction (pruning).** After the wave ends, walk the views in reverse order; drop a view if (i) its unique contribution (cells no other kept view sees) is below `prune_min_cells` (default 2 × `min_new_cells`) and (ii) dropping it keeps every later kept view's overlap with the earlier kept views ≥ `min_overlap`. Drop nodes left with no views; re-check that every kept node still stands in space seen by kept views. Re-number the kept views in the same wave order (H6 still passes). Dropped views stay in tree.json with `skip_reason: "pruned"`. Setting `prune` (default on). Report counts and coverage before and after pruning.
 - H8–H10 each need a test with a negative control, on a synthetic maze: a dead-end corridor with no food gets pruned; a corridor leading to a room keeps its relay.
 
+## Decisions S16e (lead, stage 7): the budget counts kept views only, and ring spacing is set by measurement
+
+The stage-6 diagnosis: the per-view gain now matches greedy. The budget ran out by ring 4 (about 16 m) because the 120 views were counted before pruning: 73 of them added under 80 unique cells.
+
+The plan is virtual: nothing is spent until the generation. So:
+- **K1 Budget after pruning.**
+  - `plan` grows the whole wave with no budget, then prunes (H10).
+  - Only then, if the kept views exceed `max_views`, it cuts from the end of the wave order: whole outer rings first, then the last ring by azimuth from its end.
+  - This keeps H3/H6 by construction. It needs no refill loop.
+  - Record `views_grown`, `views_kept_before_budget`, `views_cut_by_budget`.
+- **K2 Ring spacing by measurement.**
+  - Sweep `ring_m` = `node_gap` ∈ {4, 6, 8, 10} m with the uncapped default. For each value: views after pruning, coverage, views for 0.5, 0.8 and 0.9, plan time.
+  - The default becomes the value with the fewest kept views for 0.8 coverage (ties: the smaller value), provided `check_order` (a)–(d) passes.
+  - Write the table into Status.
+- **K3 Spearman (e).** It stays a reported number. If it is below 0.85 on the chosen default, find out which views break it and note them.
+- **Plan time** ≤ 5 s uncapped on the real grid is still the target; if the full wave plus pruning exceeds it, say by how much and where the time goes.
+
 ## Status
 - [x] Lead evidence and decisions
 - [x] P1 E1 up axis, with picture. Code: `gigasplat/plan/tree_plan.py` (`detect_up`, `frame_fix_from_up`, `check_up`, `UpAxisError`); CLI `scripts/proto/growth_tree_s16.py up` -> `work/tree/up.json`, `work/tree/show/s16_up.png`.
