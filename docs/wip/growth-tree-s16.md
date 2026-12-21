@@ -1187,8 +1187,43 @@ His views are about 40× more efficient. Causes:
       this measure (it has separate texels), so the gain is surface. It is a real gain per view, not a filler. Not
       verified: whether those side surfaces above are real geometry or splat floaters (needs a picture of the
       targets).
+  - [ ] 2 speed. PARTIAL: 625 s -> 273 s (profiled, mexica b65), bar <= 180 s not reached yet.
+    - Profile before (`scripts/proto/s18_profile.py`, cProfile under memguard; `work/s18/prof_b65/profile.txt`):
+      plan 625 s profiled (580 s unprofiled, S18a run). Cumulative: grow_bands 559, viewer cast_rays 479, march
+      312 (station cubes about 100, coarse gate casts about 180 of 38.9 M rays), view_targets 266 (of it
+      station_vis 211, cube_index 46), cam_rot 46 (151 k calls), candidates 33, gains 27, clearance 25,
+      place_trunk 24. 151 k coarse candidate views for 198 grown.
+    - Exact cuts (commit acfe45a, same 65 views and coverage_plan 0.9334 as the S18a tree; profile
+      `work/s18/prof2_b65`): a station whose cube-visible unpaired target weight is under the gain floor gets no
+      candidates (2,383 stations; exact, a view's gain is at most that weight); cached rotations; cheap target tests
+      before the cube lookup; vis tmax cap (no effect on mexica: max need / GSD floor > 300 m). 625 -> 585 s: the
+      per-station view-target einsum took 147 s.
+    - Second round (commit 9a53231; profile `work/s18/prof3_b65`): view targets as one BLAS product per station; the
+      station cube casts only the texels that hold a candidate target (exact); the FOV variants of one direction
+      share the coarse gate cast of the widest (approximation: the gate of a 90 / 120 candidate uses its 144's
+      known fraction; the chosen view's own full cast still decides admit(); 52,518 casts shared). Rays 38.9 M ->
+      9.7 M. Plan **272.7 s profiled** (unprofiled not measured). Top cumulative now: station_vis 107 (march about
+      40, own loop 36, cube_index 20), view_targets 45, coarse cast 31, candidates 31, gains 24, clearance 23,
+      place_trunk 20, node_ok 17.
+    - Result on the exact measure (`work/s18/prof3_b65/compare.json`): coverage 0.908 (S18a tree 0.907, moved
+      +0.001 <= 0.02), pair share 0.801 (0.811), tops 0.828 (0.841), views to 0.5: 12 (12), to 0.6: 24 (22);
+      54 stations, FOV 120 x 37, 144 x 16, 90 x 11, photo 1; pitch -45 x 31, +30 x 18, 0 x 14, +6 x 2; R2 now
+      passes, R3 / R4 / R7 fail as before. Only 16 of 62 non-photo views are the same (FOV choices moved).
+      Tests: test_viewer_plan_s18 4 passed.
+    - Left for the next worker (in order): (1) station_vis' per-station loop (36 s own + cube_index 20 s): do 64
+      stations as one (64 x 30k) matrix, or pre-cut targets by the station's GSD reach; (2) view_targets' own 42 s:
+      test the widest frustum first and the narrower FOVs on its survivors; (3) fixed costs about 90 s
+      (candidates 31 incl. clearance 23, place_trunk 20 of which targets 17, node_ok 17): cache clearance per
+      lattice point; (4) then time one unprofiled run and the exact measure (`s18_compare.py --tree ... --no-his`).
+  - [ ] 3 splats-1 runs (b120 into work/tree_s18_b120/, uncapped into work/tree_s18/). Not started.
+  - [ ] 4 pictures. Not started; `scripts/proto/s18_show.py` is written (s17d_show plus the viewer-zone outline,
+    height over the zone ground, R3 printout) but not run. Grid for splats-1: the path in work/tree/grid.json.
 
 ## Cost notes
+- S18b planner worker: most turns went to waiting on 10-minute profiled mexica plans (3 runs, each 3-4 polls of the
+  180 s foreground limit) and the first exact-cut round, which kept the result identical but saved only 40 s because
+  the profile had hidden einsum inside view_targets. Profiling a 2-band slice of the plan (a `max_bands` setting)
+  instead of the whole plan, and reading the tottime list before choosing cuts, would have halved the waits.
 - S18a planner worker: most turns went to step 1's design inside the 1,000-line mould planner (subclass hooks for
   gains, rays, FOV candidates and pruning) and to one contaminated test run (the negative control swapped files
   while the old suite was importing them). Running the negative control before starting any background suite, and
