@@ -51,5 +51,28 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   - Run 2 (12:49) closed pid 3208 (the window the maintainer was looking at: `studio_open` closes this worktree's
     own window first); its window pid 20940 was then saved and closed by the watchdog at 12:52 (available 1.94 GB,
     private 1.68 GB, no crash file). The machine sits near the 2 GB floor: proofs now use 100k scene points.
+  - Run 3 (12:58, pid 6672, 100k points): the watchdog saved and closed it before the first size shot (1.97 GB
+    available, private 1.53 GB).
+  - Run 4 (13:00, pid 18136, 50k points, opened at 3.77 GB available): B2a proven. Shots
+    `work/tree_synth_v2/show/t6b_size_default.png`, `t6b_size_0.3.png`, `t6b_size_2.png` (default checked by eye:
+    each node a compact ball of pictures, nodes apart, branch lines visible; 0.3× and 2× not looked at). Size drag
+    1.0 → 0.05 → 2.0 → 1.0 in 80 timer steps finished. Then «Пересчитать план» ended in the panel's error box, as
+    designed: the planner's memguard refused, «only 2.0 GB of RAM free, need 2.0 GB»; then the watchdog saved and
+    closed the window (1.95 GB available, peak private 1.50 GB). No new crash file after runs 1–4 (the newest is still
+    `tree.crash.txt` 12:16 from the earlier lane); 0 tracebacks in `work/studio_tree/studio.log`.
+  - LEFT for B3 (a fresh worker): when available memory is at least 4 GB (the window takes ~1.5 GB, the planner's
+    memguard wants 2 GB free, the watchdog quits below 2 GB), run
+    `python -X utf8 scripts/proto/growth_tree_s15_proof.py C:/dev/gigasplat-wt/growth-tree-360-blend` (venv Python).
+    It waits for 3.6 GB, rebuilds the synth v2 tree, opens the Studio window through the watchdog launch, takes the
+    size shots, replans to `120:*` (shot `t6_panel.png` at step 12), drags the slider 1 → N → 1 (shot
+    `t6_all_sphere.png` at N), replans back to the default and leaves the window open for the maintainer at mid. Then
+    look at the shots, record the SUMMARY line (crash files, peak private, minimum available) here, and tick B3.
+  - The maintainer's window: pid 3208 was this worktree's own window; run 2 closed it at 12:49, before the B2a
+    request arrived. No window with «Размер камер» is open for him now. The proof script above leaves one open.
 
 ## Cost notes
+
+- Worker B, 21.12.2026: most turns went to the Studio proof. The watchdog closed three windows because the machine sat
+  at 2 GB available; one bridge call to a dead window waited 120 s. Two things would have made it cheaper: check
+  available memory before opening a window (the proof script now waits for 3.6 GB), and have a proof script fail
+  fast when the window pid is gone. The B2a size slider was added mid-stage; one test plus one proof run covered it.
