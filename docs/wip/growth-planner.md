@@ -99,7 +99,7 @@ settings with defaults, PNG paths, what the stand-in world cannot tell.
 
 - [x] Read World Labs scene.md and example.md; list rules with numbers (design doc §1, W1–W8)
 - [x] Design doc (algorithm, settings, sources; §7 results filled after the prototype)
-- [ ] Occupancy and frontier on the web walk
+- [x] Occupancy and frontier: maze walk web2 (main case, coordinator 21.12) and web walk; k of his own steps measured
 - [ ] Growth simulation, three reach presets
 - [ ] Pictures
 - [ ] Cost notes

@@ -1,8 +1,10 @@
 # Growth planner: the scene grows out of the walked path ("mould in a 3D maze")
 
 Lane S13, decision D29. Prototype: `scripts/proto/growth_proto.py` (offline, no World Labs calls). Pictures:
-`work/growth/show/` (gitignored, free-tier outputs). Numbers in §7 come from the prototype on the maintainer's web
-walk; everything labelled "ours" is a choice to be calibrated by the first real run.
+`work/growth/show/` (gitignored, free-tier outputs). Main case: the maintainer's maze walk (`work/web2`, 17 frames,
+HFOV 68°, each step generated with all previous frames as context, no splats). Round 1 is planned exactly from his
+frames; rounds 2+ are a **forecast** (§6). Second case: his first walk (`work/web`, 65 frames, HFOV 144°, 2M splats).
+Everything labelled "ours" is a choice to be calibrated by the first real run.
 
 ## 0. The problem in one paragraph
 
@@ -65,8 +67,9 @@ context frames, one refined reconstruction of 2,000,000 splats at the end.
 ## 3. Algorithm
 
 ### 3.1 Space model
-- Dense voxel grid over the trunk's bounding box plus the widest reach, voxel size `vox` (default 1.0 m on the web
-  walk: median frame depth 22 m, so about depth / 22; chosen so the grid stays under 1 GB, here a few MB).
+- Dense voxel grid over the trunk's bounding box plus the widest reach, voxel size `vox` = max(0.25, D / 30) m, where
+  D is the median frame depth (maze walk D = 21.1 m, vox 0.7 m, 3.8 M voxels; web walk D = 29.4 m, vox 1.0 m). All
+  lengths below scale with D, so one set of defaults serves a 5 m maze step and a 12 m city step.
 - Per frame (depth at a stride, confidence ≥ 0.3): the end voxel of each ray is a hit, every voxel the ray passes
   before it is a miss; OctoMap log-odds, each voxel once per frame, update × confidence.
 - A ray whose end lies outside the grid, or a pixel World Labs marks as far, is **far**: misses up to the grid
@@ -92,8 +95,8 @@ context frames, one refined reconstruction of 2,000,000 splats at the end.
 
 ### 3.3 Candidate views
 - Sample frontier voxels nearest first (lowest `g`); for each, stand back along the frontier normal (from free to
-  unknown) by `0.25 D` and `0.5 D` (D = median trunk depth), look along the normal, with yaw ±35° and pitch
-  −30° / 0° / +45° (the last only while sky views remain).
+  unknown) by `0.25 D` and `0.5 D` (D = median trunk depth), look along the normal (pitch clipped to −60°…+30°),
+  plus yaw ± HFOV/2, plus pitch +45° while sky views remain. One seed per cell of `min_step`, at most 160 seeds.
 - Valid when the camera voxel is reachable, inside reach, with a clearance ball of `clearance` m all known-free
   (W3), at least `min_step(g)` from every existing camera (W4).
 - Render the known map into the candidate (32 × 18 rays, ray cast with occlusion): a ray ending on an occupied voxel
@@ -101,6 +104,8 @@ context frames, one refined reconstruction of 2,000,000 splats at the end.
   share of new rays whose first unknown voxel lies inside reach, minus voxels already claimed by views picked this
   round.
 - Keep candidates with `k` in the window (W2) and gain ≥ `min_gain`.
+- **Openings** (reported per round): connected pieces (6-neighbour, ≥ 8 voxels) of the frontier, i.e. the places where
+  the known space still opens into unknown space within reach.
 
 ### 3.4 Round
 - Pick up to `round_size` views (default 4, W1): lowest distance band first (band = reach_side / 3, so the mould grows
@@ -127,24 +132,24 @@ Per request ≥ 40 × (targets + context) credits (U2/U4 unknown-price rule), pl
 ≤ 512 frames. The low end prices context at 0 (U4 is doubtful, budget-and-fov §1.5). Measured: nothing on price; the
 web app's request shapes (1 target, 16–63 context) are measured.
 
-## 4. Settings (defaults for a walk like the web walk; units)
+## 4. Settings (relative to D, the median frame depth of the walk; units)
 
-| Setting | Default | tight / normal / wide | Unit | Source |
-|---------|---------|------------------------|------|--------|
-| reach_side (geodesic, horizontal) | 30 | 15 / 30 / 60 | m | maintainer: far more sideways than up; ours |
-| reach_up | 10 | 5 / 10 / 20 | m | ours (⅓ of side) |
-| reach_down | 10 | 5 / 10 / 20 | m | ours |
-| sky_views (pitch > 30°) | 2 | 0 / 2 / 4 | views | ours; level 144° views see up to +60° |
-| round_size | 4 | 4 | views | W1 (3, 3, 4) |
-| known window k (growth) | 0.35–0.75 | same | share | W2 (27 % disagreed, "about half") |
-| known max (detail views) | 0.90 | same | share | W2 (82 % kept) |
-| min_step at the trunk | 4 | same | m | W4; ≈ D/5, his steps are ≈ D/2 |
-| clearance | 2 | same | m | W3; 2 voxels |
-| detail by distance | min_step × (1 + g / (reach_side/2)) | same | — | W8 |
-| HFOV growth / detail / walk | 144 / 90 / 144 | same | ° | web app measured 144 |
-| context cap | 11 | same | frames | W7 |
-| budget | none in the prototype | — | credits | §3.6 |
-| vox | 1.0 | same | m | §3.1 |
+| Setting | Default | tight / normal / wide | Maze walk (D 21.1 m) | Unit | Source |
+|---------|---------|------------------------|----------------------|------|--------|
+| reach_side (geodesic, horizontal) | 1.0 D | 0.5 D / 1.0 D / 2.0 D | 11 / 21 / 42 | m | maintainer: far more sideways than up; ours |
+| reach_up = reach_down | side / 3 | same | 3.7 / 7 / 14 | m | ours |
+| sky_views (pitch > 30°) | 2 | 0 / 2 / 4 | — | views | ours |
+| round_size | 4 | 4 | — | views | W1 (3, 3, 4) |
+| known window k (growth) | 0.35–0.85 | same | — | share | W2 lower bound ("about half", 27 % failed); upper bound from his own steps, measured k p10/50/90 = 0.70 / 0.90 / 0.99 (maze), 0.69 / 0.87 / 0.98 (web) |
+| min_gain | 0.10 | same | — | share of rays | ours |
+| min_step at the trunk | D / 7 | same | 3.0 | m | W4; his maze steps 2.5–7.1 m |
+| detail by distance | min_step × (1 + g / (reach_side/2)) | same | — | — | W8 |
+| clearance | 2 vox | same | 1.4 | m | W3 |
+| stand-back | 0.25 D, 0.5 D | same | 5.3, 10.6 | m | ours |
+| HFOV | as walked | same | 68 | ° | his frames (maze 68, web 144) |
+| context cap | 11 | same | — | frames | W7 |
+| vox | max(0.25, D/30) | same | 0.7 | m | §3.1 |
+| budget | none in the prototype | — | — | credits | §3.6 |
 
 ## 5. Walk mode (D28)
 
@@ -154,14 +159,24 @@ and budget settings and stops at the stop rule, showing each round's cameras col
 drop a view or walk further. He can start another path at any time from a known-free spot; it joins the same frame
 set (§3.2).
 
-## 6. What the offline stand-in can and cannot tell
+## 6. Exact round 1, then a forecast (what it can and cannot tell)
 
-The prototype grows against the 2M splats of his walk as a stand-in world (splat centres with opacity ≥ 0.5, plus a
-floor at the bottom of the splats as closure). It tells how the frontier, the reach and the round rule behave on his
-real geometry, how many views and rounds each reach preset needs, and what that costs. It cannot tell: what the model
-would invent where no frame looked (the stand-in is empty there, so growth into the unseen looks like open space or
-sky); whether a real view agrees (stand-in depth agrees with itself by construction); how a 27 % view really fails;
-real prices.
+**Round 1 is exact**: occupancy, frontier, openings, candidates and their known share come only from his frames
+(depth with confidence ≥ 0.3). What a round returns is not known until World Labs generates it, so rounds 2+ need an
+assumption about the unseen world:
+- **Maze walk (forecast)**: unknown space beyond the frontier is assumed open up to the reach limits and blocked where
+  his frames show walls; a ray of a planned view runs until an occupied voxel or the edge of the reach envelope (a
+  Euclidean box: horizontal distance ≤ reach_side from the nearest trunk frame, height within up/down), and that end
+  is fused as a surface (a backdrop at the reach limit). No agreement gate (nothing to compare with).
+- **Web walk (stand-in)**: a hybrid world: his frames' fused surfaces where they looked, splat voxels (opacity ≥ 0.5)
+  where no frame looked, and a floor at the bottom of the splats. Splats alone failed the check against his own depths
+  (median own / splat distance 1.29, 29 % within 20 %: splat centres float in front of the surfaces), hence the hybrid.
+
+The forecast tells how the frontier, reach, round rule and grouping behave on his real geometry, how many rounds and
+views each reach preset needs, the order of sending, and the cost range. It cannot tell: what the model invents
+behind the frontier (open space keeps the frontier wide, so more walls mean fewer growth views, while more corners
+and occluders mean more detail views: the forecast count is no bound either way); whether a view will agree (the gate is
+untested); how a 27 % view really fails; real prices.
 
 ## 7. Prototype results
 
