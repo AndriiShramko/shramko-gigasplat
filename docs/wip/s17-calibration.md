@@ -163,15 +163,15 @@ So R5, R8 and R9 measured something nobody looks at. The published, sourced view
 
 It has no fixed reach. Far content counts when the viewer only sees it from far.
 
-- [ ] M1. Viewer zone from the trunk, not the lowest surface.
+- [x] M1. Viewer zone from the trunk, not the lowest surface. **Done, see "M1-M3 result".**
   - Walkable cells are flood-filled from the trunk's own ground column: neighbour steps ≤ 0.5 m in height, ≤ 1-cell gaps (ours).
   - Viewpoints stand at 1.6 m over that zone, every 5 m (v2b), plus the tier layers if `tiers_up` > 0.
   - On mexica the trunk is his frame 0, so the zone must be the bridge he walked. Show the zone in the top picture.
-- [ ] M2. Port v2b's coverage (§2.12 steps 1–3, surface targets; report sky separately) into `gigasplat/plan/viewer_cover.py` on the planner grid. Copy the functions, with attribution to the v2b module in the docstring.
+- [x] M2. (Done: `gigasplat/plan/viewer_cover.py`, `tests/test_viewer_cover.py`, 2 passed, NEG OK.) Port v2b's coverage (§2.12 steps 1–3, surface targets; report sky separately) into `gigasplat/plan/viewer_cover.py` on the planner grid. Copy the functions, with attribution to the v2b module in the docstring.
   - Pair share: a covered target with two covering views at a triangulation angle of 11.25–45° (Smith 2018).
   - Tops: up-facing targets (normal·up > 0.7) covered by a view with pitch ≤ −20°.
   - One test with a negative control: a camera facing away covers 0.
-- [ ] M3. Calibrate on his 65 views on the mexica grid, with the M1 zone from his frame 0:
+- [x] M3. (Done: his coverage 0.37 < 0.6, reason = the GSD need against his 144° frames; see "M1-M3 result".) Calibrate on his 65 views on the mexica grid, with the M1 zone from his frame 0:
   - viewer coverage, pair share, tops share;
   - coverage along his order: how many of his views reach 0.5 and 0.8.
 
@@ -179,6 +179,30 @@ It has no fixed reach. Far content counts when the viewer only sees it from far.
 - [ ] M4. The same measure on our splats-1 plans (growth-planner work/tree_s17_b120 and work/tree_s17, read-only; zone from their trunk): one table of his 65 against ours.
 - [ ] M5. Implied thresholds. With the M3 numbers, propose R5, R8 and R9 (his value minus a margin, ours), in one paragraph.
 - [ ] M6. Pictures in work/s17_calib/show/: the zone plus his cameras (top view), and covered or uncovered targets (top view). One sentence each in Status.
+
+### M1-M3 result (2026-12-21)
+Code: `gigasplat/plan/viewer_cover.py` (port of v2b `scripts/proto/vp2b_proto.py` at b59bd65: `cube_dirs`, `HoleTargets`, `surface_cover`, `sky_cover`, `metric`; the §2.12 code lives there, not in `plan/cover.py`, which is the §4.4 greedy level cover). Commands `s17_calib.py m1 | cover | show` (venv for m1 / cover, system Python for show). Numbers in work/s17_calib/viewer/ (zone_*.json, cover_*.json, m3_probe.json).
+- **Need.** v2b's splats-1 scene: preset walkthrough, display quest3 (α 0.0007 rad/px), base 200 mm, path minimum 20 mm, two octaves. Close up, a target therefore needs ≤ 80 mm/px.
+- **Changes on our grid (ours, in the docstring).** Targets are the first-hit voxels. The normal is the viewer-side distance-field normal (`Grid.view_normals`, mean over hits); a zero normal passes the incidence test, as in `build_reach`. Reach means no occupied voxel earlier than 2 voxels before the target.
+- **Zone rule (M1).** Flood fill from the trunk's ground column. A column joins when one of its run tops lies within 0.5 m of the mean of its known 8 neighbours and the 1.8 m head band over that top is free. A gap column (no surface within 0.5 m, free above) next to the zone is crossed. Gaps never chain, so the fill does not pass through walls; the test covers this: the zone of a trunk on a 2 m deck is the deck, and the zone of a trunk on the floor never reaches under the deck.
+- **M1 zone on mexica** (trunk = his frame 0, 3.2 m over the deck at z 9.29): 16,919 columns = **1,523 m²**, x −22…31, y −38…73, z 7.2–22.8 (median 11.1).
+  - Picture `work/s17_calib/show/viewer_zone_mexica.png`. **It follows the bridge and walkways**: a central deck round his first views, one branch north that climbs to z 22, a loop to the east (y 20–45) and one branch south. It does not reach the valley floor.
+  - Of his 65 cameras, 29 stand within 2 m (xy) of the zone and 42 within 5 m. The other 23 stand west over the valley (views 32–36, 38–44, 46, 50, 51) and to the north-east (22–25), up to 33 m off. The cameras over the zone stand 2.1–31.5 m above it (median 9.8 m); 3 of his centres lie inside occupied voxels.
+  - Test viewpoints: 134 at eye height, 472 with tiers_up 3 (b120's settings). The enclosed test drops 27 / 56 of them.
+- **His 65 under the v2b measure** (`cover_mexica.json`):
+
+  | test viewpoints | targets | coverage (solid angle) | pair share (of covered) | tops | views to 0.5 / 0.8 | sky texels covered | v2b hole mean |
+  |---|---|---|---|---|---|---|---|
+  | eye + tiers 3 (472 → 416) | 381,800 | **0.373** | 0.126 (0.338) | **0.0** | never / never | 1,083 of 2,210 | 0.62 |
+  | eye only (134 → 107) | 148,326 | 0.391 | 0.137 (0.351) | 0.0 | never / never | 885 of 1,746 | 0.61 |
+
+  Tops are 0 because none of his 65 views is pitched ≤ −20° (64 level, 1 at −15°). Up-facing targets are 24–29 % of the weight.
+- **Why under 0.6: the GSD need, not the zone and not the depth gap.** 62 of his 65 frames are **144°** wide at 1,280 px (2 are 113°, 1 is 81°). That gives 4.8 mm/px per metre, so a view meets the 80 mm/px need only within 16.6 m of the target. Measured (`m3_probe.json`, tiers 3 | eye):
+  - Of the uncovered weight, 63 % | 58 % is framed by some view, but only by views coarser than the need. Another 22 % | 26 % fails incidence and line of sight, and 15 % | 17 % is blocked. 0 % is outside every frustum.
+  - Coverage with the need ×2 (three octaves) is **0.703 | 0.680**. With ×4 it is 0.855 | 0.825, which equals the no-GSD ceiling of 0.857 | 0.828.
+  - A reach tolerance of 4 / 8 voxels (the 0.25 depth gap) adds only 0.014–0.015 / 0.024–0.028.
+  - Frustum and angles alone, with no GSD and no ray test, give 0.961 | 0.939.
+  - So the zone is right (his frames see 96 % of it), and only the resolution rule separates him from 0.6. Uncovered targets lie at a weighted median of 16 m | 9 m from the viewer; their nearest framing view is at a median 27 m | 24 m.
 
 ## Cost notes
 - C1 (calibration worker): the most turns went into Python environment splits. The venv has OpenEXR and zstandard but no scipy or matplotlib; the system Python is the reverse. That cost three ICP reruns (~4 min each), and 2 GB of free RAM made memguard wait. Cheaper: check the source image, the PLY date and the sha against the brief's claim first. That takes one turn and would have settled "same scene?" before any fitting. A shared env with OpenEXR, zstandard and scipy would also help.

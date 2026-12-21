@@ -892,13 +892,15 @@ def cmd_cover(a):
     S = tp.normalize_settings(tree.get("settings") or {})
     Z = np.load(_zone_file(a.tag))["Z"]
     views = vc.view_list(tree)
-    out = {"tree": str(a.tree), "grid": str(a.grid), "views": len(views),
+    sfx = "" if a.need_factor == 1 else f"_n{a.need_factor:g}"
+    out = {"tree": str(a.tree), "grid": str(a.grid), "views": len(views), "need_factor": a.need_factor,
            "need": {"alpha": vc.ALPHA, "g_min_mm": vc.G_MIN_MM, "base_mm": vc.BASE_MM, "octaves": vc.HOLE_OCTAVES},
            "view_centres_inside_occupied": int(grid.occupied(np.array([v["c"] for v in views])).sum())}
     for tu in a.tiers:
         t0 = time.perf_counter()
         vps, tier = vc.zone_viewpoints(grid, Z, tiers_up=tu, cam_height=S["cam_height"])
         tg = vc.Targets(grid, vps, tier)
+        tg.need = tg.need * a.need_factor
         t1 = time.perf_counter()
         sample = None
         if a.max_targets and len(tg) > a.max_targets:
@@ -909,11 +911,11 @@ def cmd_cover(a):
                    seconds={"targets": round(t1 - t0, 1), "cover": round(time.perf_counter() - t1, 1)})
         rep["diagnosis"] = vc.diagnose(tg, views, cov, sample)
         out[f"tiers{tu}"] = rep
-        np.savez_compressed(VIEW_DIR / f"cover_{a.tag}_t{tu}.npz", pos=tg.pos.astype(np.float32), weight=tg.weight,
+        np.savez_compressed(VIEW_DIR / f"cover_{a.tag}{sfx}_t{tu}.npz", pos=tg.pos.astype(np.float32), weight=tg.weight,
                             covered=cov, pair=pair, up=tg.normal @ vc.UP > vc.TOP_COS, vps=tg.vps, tier=tg.tier,
                             sample=np.zeros(0, np.int64) if sample is None else sample)
         print(f"tiers {tu}:", json.dumps({k: v for k, v in rep.items() if k != "curve"}), flush=True)
-    json.dump(out, open(VIEW_DIR / f"cover_{a.tag}.json", "w", encoding="utf-8"), indent=1)
+    json.dump(out, open(VIEW_DIR / f"cover_{a.tag}{sfx}.json", "w", encoding="utf-8"), indent=1)
 
 
 def cmd_show(a):
@@ -1002,6 +1004,7 @@ def main():
     ap.add_argument("--label", default="his web world")
     ap.add_argument("--tiers", type=int, nargs="*", default=[3, 0], help="cover: tiers_up values of the test viewpoints")
     ap.add_argument("--tier", type=int, default=3, help="show: which cover run to draw")
+    ap.add_argument("--need-factor", type=float, default=1.0, help="cover: scale of the v2b GSD need (diagnosis)")
     ap.add_argument("--max-targets", type=int, default=0, help="cover: random target sample (seed 0), 0 = all")
     ap.add_argument("--c1", default=str(OUT / "c1.json"), help="C1 result: c1 writes it, c2 / g4 read the transform")
     ap.add_argument("--ours", help="c4: a tree.json of ours on the same grid, drawn in grey")
