@@ -1266,8 +1266,50 @@ The viewer planner lost rules that the mould planner had. Decisions:
       5 m from N0 passes R3. 3 passed; NEG OK against 8984b0e (3 failed with the old `mould_plan.py`,
       `viewer_plan.py`, `tree_requirements.py`). With test_viewer_plan_s18, test_order_zone_s18, test_mould_s17:
       29 passed (130 s).
+  - [x] 2 W4 re-plan of mexica b65 (`work/s18/mexica_b65`; the S18a tree moved to `work/s18/mexica_b65_s18a`).
+    - Run 1 stopped after 92 s in `tp.plan`'s node gate (`check_up` on the original walk map: node 48 at z 17.2 over
+      walk 47.3; the zone ground let it pass). Fix (commit 711669c): `ViewerMould.node_ok` also applies that test.
+    - Run 2: **plan 84.7 s** (was 580 s unprofiled / 273 s profiled; the W2 pre-filter leaves fewer stations to
+      score), requirement check 25.6 s, exact compare 51 s; peak 1.27 GB. Growth made 138 views, pruning kept 59 (the
+      plan stops by itself: "bands 9..10 added no view"); gate blocked 10 removals; the exact pass dropped 0.
+    - R-table (exact measure): R1 pass (0 not above walkable), R2 pass (Spearman gen 0.968 on phases, order 0.962),
+      R3 pass (47 visible pairs closer than r, 0 gaps > 1 phase; T = 4 trunk generations), R4 pass (0 under the
+      gate, min known 0.267, median 0.734, 0 sky views), R5 pass 0.911, R6 pass (0.5 in 9, R5 in 15 against 46 / 65),
+      **R7 FAIL** (0 visible pairs closer than b / 2, min NN / b 0.391, max 3 views per station, but CV of NN / b
+      0.988 > 0.35), R8 report 0.855, R9 pass 0.804, R10-R12 pass.
+
+      | mexica, exact measure | his 65 | ours b65 (S18c) |
+      |---|---|---|
+      | coverage | 0.702 | **0.911** |
+      | pair share | 0.448 | 0.804 |
+      | tops share (R8) | 0.659 | 0.855 |
+      | views to 0.5 | 46 | **9** |
+      | views to 0.6 (R5) | 47 | **15** |
+      | views / stations | 65 / 65 | 59 / 48 |
+      | views per station | 1 x 65 | 1 x 38, 2 x 9, 3 x 1 |
+      | FOV | 144 x 62, 113 x 2, 81 x 1 | 120 x 31, 144 x 17, 90 x 10, 81 x 1 (photo) |
+      | pitch | level: +6 x 36, +2 x 15, +4 x 5, 9 others in -15..+3 | -45 x 27, +30 x 19, 0 x 10, +6 x 3 |
+
+      Plan estimate against exact at k = 9 / 14 / 25 / 46: 0.568 / 0.651 / 0.743 / 0.864 against 0.515 / 0.593 /
+      0.688 / 0.822.
+    - **W4 verdict: FAIL, on R7's CV clause only.** It still beats his 65 (0.5 in 9 <= 46, R5 in 15 <= 65) and W2
+      cost no coverage (0.911 against 0.907 for the S18a tree). Diagnosis (scratch script, same b as R7): W1 costs
+      nothing measurable (0 views dropped by the exact pass, R4 min 0.267); W2's E3 / F1 removed the 25 close pairs
+      and the R3 gaps; what is left is the spread of NN / b, which neither rule bounds from above. Ours: NN / b
+      quantiles 0 / 10 / 25 / 50 / 75 / 90 / 100 % = 0.39 / 0.46 / 0.62 / 0.91 / 1.57 / 2.85 / 7.85; the tail is a
+      few isolated stations (the one tier-1 station 7.85, tier 0 max 5.4), and the layers mix (tier 3 median 0.72,
+      tier 0 1.06). Ground layer alone: CV 0.711; NN among mutually visible stations only: CV 1.019. His 65 under the
+      same b: CV 0.608 (min NN / b 0.24, 85 % of his stations at D = max_dist), so his own set fails CV <= 0.35 too.
+      CV <= 0.35 cannot be met by spacing rules that only set a minimum; it needs a lead decision (a CV over a capped
+      ratio or per layer, a target spacing in growth, or dropping isolated stations at a coverage cost). Stopped here
+      as the brief says; step 3 (splats-1 b120) not started.
+  - [ ] 3 splats-1 b120 (not started: W4 failed). `scripts/proto/s18_show.py` now draws r = R7's b and R3's phases.
 
 ## Cost notes
+- S18c planner worker (about 40 calls): most turns went to reading the mould planner and requirement code to find where
+  the gate, b and generations live (6 slices), and to one wasted mexica run that died on `tp.plan`'s node gate after
+  92 s. Running the new planner once on the hall or bridge test scene through `tp.plan` (which applies the node gate)
+  before the mexica run, and a map of the mould planner's hooks in docs/agent-map.md, would have saved 3-4 turns.
 - S18b planner worker: most turns went to waiting on 10-minute profiled mexica plans (3 runs, each 3-4 polls of the
   180 s foreground limit) and the first exact-cut round, which kept the result identical but saved only 40 s because
   the profile had hidden einsum inside view_targets. Profiling a 2-band slice of the plan (a `max_bands` setting)
