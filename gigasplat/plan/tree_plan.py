@@ -866,9 +866,9 @@ def fov_for_depth(schedule, depth, photo_fov):
 def settings_defaults() -> dict:
     """E7: S15 settings (skip_known is kept for old files and not used) plus the S16 ones."""
     # S16b: max_views is a budget (0 = until no view gains; MAX_VIEWS_SAFETY still stops it), long steps (F1),
-    # min_new_cells (F3); max_nodes is only a safety cap now (views cost credits, nodes do not).
+    # min_new_cells (F3); max_nodes is only a safety cap now (views cost credits, nodes do not); S16f L2: 1500.
     return {"fov_schedule": parse_fov_schedule(DEFAULT_FOV_SCHEDULE), "overlap": 0.5, "row_overlap": 0.2,
-            "skip_known": 0.9, "max_depth": 99, "max_nodes": 400, "max_views": 0, "render_w": 480,
+            "skip_known": 0.9, "max_depth": 99, "max_nodes": 1500, "max_views": 0, "render_w": 480,
             "render_h": 270, "cam_height": 1.6, "step_m": [2.0, 4.0, 6.0, 8.0, 10.0], "min_node_gap": 0.75,
             "min_new": 0.05, "min_new_cells": 40, "min_overlap": 0.4, "target_coverage": 0.95, "max_dist": 20.0,
             "clearance_m": 0.5, "height_range": [0.4, 3.0], "open_min": 0.6, "min_gain_cells": None,
