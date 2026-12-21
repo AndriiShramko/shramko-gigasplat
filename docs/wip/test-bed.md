@@ -61,7 +61,21 @@ Run A, B and C through Atlas only after the maintainer has seen the plans in Ble
 - Do not touch work/maintainer, any Blender, or other worktrees except to read.
 
 ## Status
-- [ ] 1 inventory and pick
+Script: `scripts/proto/t_bed.py` (inv, look, grid, zone, photo, gt, sheet; system Python, heavy runs under memguard 3 GB). Outputs in `work/t_bed/` (gitignored), pictures in `work/t_bed/show/`.
+
+- [x] 1 inventory and pick — **picked kitchen2 LOD1** (`C:\Users\andri\Downloads\TUTOR\LCC_PLY_USDZ\PLY\point_cloud\iteration_100\point_cloud_1.ply`, tag `kitchen2_l1`, read in place, cropped to raw box x -15..16, y -30..20, z -4..13).
+  The `!scans` folders named in the brief hold only raw PortalCam captures (`.xbin`, 0.5–33 GB) and a 95k-point potree preview, with no trained splats. Training them needs LCC Studio (installed under AppData\Local\LccStudio, GUI, hours of GPU time), so that is not in T1. The trained PortalCam (XGRIDS LCC) PLY exports on this machine are in Downloads:
+
+  | candidate | splats | extent at the floor band | quality look (`work/t_bed/show/inv_*.png`, `look_*.png`) |
+  |---|---|---|---|
+  | n46a (New folder (46)/PLY) | 1.37 M, SH0 | 3.9 × 4.4 m, one room | A bathroom: sharp tiles, window and lamps, but too small, with no open space. |
+  | n46b (New folder (46)/PLY (1)) | 2.58 M, SH0 | 6.4 × 4.2 m, flat | A small apartment. At eye level in the middle of the room, beige haze and floaters fill the view. Too small. |
+  | kitchen2 LOD2 | 3.81 M, SH3 | 11.4 × 30.3 m | Same scene as LOD1; renders as coarse square blocks. The gate picked the upper level (z 2.14, 54 % above): fail. |
+  | **kitchen2 LOD1** | 7.63 M, SH3 | about 15 × 32 m, two levels (floor -0.4 and 2.1) | A conservatory full of plants and bookshelves, a corridor with steps into the house, a garden and terrace outside: sharp at 640 px. |
+  | kitchen2 LOD0 | 15.3 M, SH3 | same | Does not render under memguard 3 GB (alloc fail at 2.92 GB peak). |
+
+  Why LOD1: it is the only scan with a 15–40 m walkable area. It has walls, depth steps (two levels, steps into the corridor), overhangs (the glass roof, shelves, the balcony) and open space (the garden), and no large moving objects. Plants are hard content, but every variant sees the same content.
+  Picture `look_kitchen2_l1_main.png` (at grid 0, -2.6, eye 1.6 m over -0.4): the bookshelf with monstera, the conservatory looking towards the dining table and the corridor, the glass wall onto the garden, and the shelves with plants. All are crisp, with no visible floaters.
 - [ ] 2 frame, grid, zone
 - [ ] 3 source photo
 - [ ] 4 ground-truth set
