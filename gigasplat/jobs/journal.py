@@ -26,7 +26,8 @@ from gigasplat.jobs.budget import BudgetGuard, BudgetRefused
 
 STATES = ("planned", "submitting", "submitted", "succeeded", "failed", "refused", "needs_check", "expired")
 FIELDS = ("ts", "project", "scene", "level", "request_id", "step", "idem_key", "task", "request_sha256", "state",
-          "op_id", "credits_est", "price_known", "credits_actual", "profile", "backend", "error_code")
+          "op_id", "credits_est", "price_known", "credits_actual", "profile", "backend", "error_code",
+          "error_detail")
 FROZEN_MESSAGE = "frozen: body changed, not resent"
 
 
@@ -168,10 +169,12 @@ def expired_message(line: dict) -> str:
 
 
 class PostRejected(Exception):
-    """The POST got a terminal answer (e.g. 402, 422): the request is journaled as failed."""
+    """The POST got a terminal answer (e.g. 402, 422): the request is journaled as failed.
+    ``detail`` is the API's reason with the key already scrubbed."""
 
-    def __init__(self, error_code: str):
+    def __init__(self, error_code: str, detail: str = ""):
         self.error_code = error_code
+        self.detail = detail
         super().__init__(error_code)
 
 
@@ -280,7 +283,7 @@ def execute(journal: Journal, req: TaskRequest, *, post: Callable[[str], str],
                 notice(f"{req.request_id}: re-POST answered {exc.error_code}; journal: needs_check (charge unknown), "
                        "never resent")
                 return journal.append(state="needs_check", op_id=op, error_code=exc.error_code, **fields)
-            return journal.append(state="failed", error_code=exc.error_code, **fields)
+            return journal.append(state="failed", error_code=exc.error_code, error_detail=exc.detail or None, **fields)
         journal.append(state="submitted", op_id=op_id, **fields)
     try:
         error_code = wait(op_id)

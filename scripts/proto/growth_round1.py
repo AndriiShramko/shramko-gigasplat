@@ -211,7 +211,7 @@ def run_request(client, backend, profile, journal_path, dst, req_dir=None, n=1, 
                         step=f"maze2/round{n}")
     guard = BudgetGuard.for_backend(backend, budget, profile=profile)
     journal = J.Journal(journal_path)
-    res = client.run_task(journal, req, guard)
+    res = client.run_task(journal, req, guard, retry_failed=os.environ.get("GS_RETRY_FAILED") == "1")
     line = res.line
     print(f"journal: state {line['state']}, op {line.get('op_id')}, estimate {q.display()}")
     if not res.succeeded:
