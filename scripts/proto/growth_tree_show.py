@@ -547,7 +547,7 @@ def reframe_tree(tree, R):
 
 # ------------------------------------------------------------------------------------------- scene as splat discs
 SCENE_STYLES = ("points", "discs", "triangles")
-SCENE_STYLE = "discs"        # S15 C1: «points» looked best in the study but shows grey inside tree.blend (open)
+SCENE_STYLE = "points"       # S15 C1 study winner; C2: in colour once radiance:base stays (lead's decision)
 DISC_MAX = 1_000_000         # the Studio window budget (3 GB): 1M hexagons
 DISC_SIDES = 6
 DISC_MIN_OPACITY = 0.3

@@ -203,11 +203,12 @@ def disc_mesh(name, verts, rgb):
 
 def splat_points(name, ply, M, coll):
     """The world's splats with Blender's own 3DGS PLY import as a POINTCLOUD (S15 C1 study winner: skulls, bridges and
-    ground readable at eye height and from above; 2M points ~1.5 GB headless). Positions baked through ``M`` (raw PLY
-    -> display frame). Blender 5.3 draws each point as an ellipsoid from the imported ``scale`` and ``rotation``
-    (a ``radius`` attribute is ignored; without ``scale`` nothing is drawn), so both stay. Colour SH0
-    0.5 + 0.28209 f_dc as the only colour attribute ``col`` (FLOAT_COLOR, linear); the imported ``radiance:base``
-    (raw f_dc, FLOAT4) is removed. A point cloud has no active-colour setting in Blender 5.3."""
+    ground readable at eye height and from above; 2M points ~1.5 GB headless). Blender 5.3 draws each point as an
+    ellipsoid from the imported ``scale`` and ``rotation`` and colours it from the imported ``radiance:base`` (SH0)
+    in every Solid colour type (TEXTURE, Attribute, MATERIAL alike); a ``col`` colour attribute and a ``radius`` are
+    ignored. So everything imported stays as it is (S15 C2: removing ``radiance:base`` was the grey of C1), and the
+    raw PLY -> display frame ``M`` (3x3 rotation) is the object's transform: baking it into ``position`` alone left
+    the ellipsoids turned the old way (edge-on, faint)."""
     before = set(bpy.data.objects)
     bpy.ops.wm.ply_import(filepath=str(ply), forward_axis="Y", up_axis="Z")
     obj = next(o for o in bpy.data.objects if o not in before)
@@ -215,25 +216,11 @@ def splat_points(name, ply, M, coll):
         c.objects.unlink(obj)
     coll.objects.link(obj)
     obj.name = obj.data.name = name
-    d = obj.data
-    n = len(d.attributes["position"].data)
-    P = np.empty(n * 3, np.float32)
-    d.attributes["position"].data.foreach_get("vector", P)
-    M = np.asarray(M, np.float32)
-    d.attributes["position"].data.foreach_set("vector", (P.reshape(-1, 3) @ M.T).astype(np.float32).ravel())
-    del P
-    rb_a = d.attributes["radiance:base"]
-    prop = "color" if rb_a.data_type.endswith("COLOR") else "vector"  # Blender 5.3: a 4-float vector
-    rb = np.empty(n * len(getattr(rb_a.data[0], prop)), np.float32)
-    rb_a.data.foreach_get(prop, rb)
-    c = np.clip(0.5 + 0.28209479 * rb.reshape(n, -1)[:, :3], 0.0, 1.0)
-    del rb
-    rgba = np.ones((n, 4), np.float32)
-    rgba[:, :3] = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)  # sRGB -> linear
-    for a in ("radiance:base",):
-        if a in d.attributes:
-            d.attributes.remove(d.attributes[a])
-    d.attributes.new("col", "FLOAT_COLOR", "POINT").data.foreach_set("color", rgba.ravel())
+    if "radiance:base" not in obj.data.attributes:
+        raise RuntimeError(f"{ply}: the PLY import has no radiance:base, the point cloud would draw grey")
+    W = np.eye(4)
+    W[:3, :3] = np.asarray(M, float)
+    obj.matrix_world = Matrix(W.tolist())
     return obj
 
 
@@ -681,7 +668,8 @@ def cloud_check(scene, vl, po, probe=None):
 
     base = ev_radius()
     pts = {"type": po.type, "n": n, "scale_median": round(float(np.median(rad)), 4), "scale": {},
-           "colour_attributes": [a.name for a in d.attributes if a.data_type in ("FLOAT_COLOR", "BYTE_COLOR")]}
+           "colour_attributes": [a.name for a in d.attributes if a.data_type in ("FLOAT_COLOR", "BYTE_COLOR")],
+           "attributes": sorted(a.name for a in d.attributes if not a.name.startswith("."))}
     for z in (0.3, 4.0):
         scene[POINT_SIZE] = z
         pts["scale"][str(z)] = round(ev_radius() / base, 4)
@@ -690,7 +678,8 @@ def cloud_check(scene, vl, po, probe=None):
     pts["hidden_when_off"] = ev_radius() is None
     scene[SHOW_SCENE] = True
     pts["shown_when_on"] = ev_radius() is not None
-    out = {"points": pts, "points_z_mean": round(float(P.reshape(-1, 3)[:, 2].mean()), 4)}
+    W = np.asarray(po.matrix_world, np.float32)  # the PLY -> display frame is the object's transform
+    out = {"points": pts, "points_z_mean": round(float((P.reshape(-1, 3) @ W[:3, :3].T + W[:3, 3])[:, 2].mean()), 4)}
     if probe:
         out["probe"] = probe_render(scene, vl, probe)
     return out

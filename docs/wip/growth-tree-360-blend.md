@@ -66,6 +66,19 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   `--flip-up`. 24 passed; negative control against 9415ce1: NEG OK. NOT done: the `check_up` gate (waits for
   `gigasplat.plan.tree_plan.check_up` to land in growth-planner; then: run on every build, refuse to open a failing
   tree, write `show/side_slice.png`).
+- [ ] C2b Blender display (lead, 21.12.2026: style (d) points as default, check_up gate, real Studio window numbers).
+  - [x] 1. Grey point cloud fixed. Cause: Blender 5.3 colours an imported 3DGS point cloud from `radiance:base`
+    only, in every Solid colour type (probe of four splats in the builder's tree.blend: TEXTURE, Attribute (VERTEX),
+    MATERIAL all the same grey 65/73/87/73; a `col` attribute set to magenta was ignored); the C1 builder removed
+    `radiance:base`. Second fault: the frame was baked into `position` only, so the ellipsoids kept the PLY
+    orientation (edge-on, faint: red 107/58/58). The lead's colour-type hypothesis is not the cause, so the cameras
+    keep their material colours. Fix (`splat_points`): keep every imported attribute, the PLY -> display rotation is
+    the object's transform; refuse a PLY import without `radiance:base`. Test `test_scene_point_cloud_coloured_in_
+    blender`: four splats render red/green/blue/yellow (5 × 5 median); negative control against 3f223e8 (old
+    `growth_tree_blend.py`): NEG OK, red came out (64, 64, 64).
+  - [x] 2. `SCENE_STYLE = "points"`; `--scene-style points|discs|triangles` kept; the disc test passes `discs`.
+  - [ ] 3. merge growth-planner, `check_up` gate on load, `show/side_slice.png` on refusal, v2 tree refuses / passes with up.
+  - [ ] 4. real tree in own Studio window: peak memory, open time, shots eye height + above; close own window only.
 - [~] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view). Try 2 done,
   builder default = discs (see «Try 2» below); left: merge + check_up gate, grey point cloud in tree.blend, KIRI.
   Tools: `scripts/proto/scene_quality_study.py` (steps quat,discs,tri,points,sheet; report `work/scene_study/report.json`,
