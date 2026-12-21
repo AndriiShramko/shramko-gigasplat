@@ -9,7 +9,29 @@ Goal: a CUDA drop-in for the numpy renderer of scripts/proto/t_bed.py (45-310 s 
 - [x] 1. venv C:\dev\gigasplat-wt\.venv-gpu with torch CUDA and the gsplat prebuilt wheel (recipe below)
 - [x] 2. backend scripts/proto/gpu_render.py; t_bed.py `--gpu` (numpy stays default), `--sh dc|ply`, `T_BED_WORK`
 - [x] 3. validation on kitchen2_l1 v00 against the numpy v00 (scripts/proto/gpu_check.py; numbers below)
-- [ ] 4. GT set with `--gpu` into test-bed/work/t_bed/gt, sample sheet
+- [x] 4. GT set with `--gpu` into test-bed/work/t_bed/gt, sample sheet
+
+### GT run (2026-12-21)
+
+- Stopped the CPU run `t_bed.py gt --tag kitchen2_l1` (python 13860) and its memguard parent (3372) after it had
+  finished v00..v18 (numpy render_s median 33.4 s, max 209.2 s over those 19); views.json parsed intact after the stop.
+- GPU run (log work/t_bed/gt_gpu.log): v19..v51, 33 views in 20 s wall including the scene load, memguard peak commit
+  4.67 GB; per view 0.2-0.7 s (render + seen mask; first view 3.1 s cold); GPU 79-80 C throughout, SM 1290 -> 210 MHz
+  sampled after each view. **All 52 views present** (44 eye, 4 up, 4 down); views.json marks `backend` numpy / gpu and
+  `gpu_temp_c`, `gpu_sm_mhz` on the GPU ones. Summary: seen_share median 0.001, 11 views with > 5 % seen, covered min
+  0.001.
+- Sheet: C:\dev\gigasplat-wt\test-bed\work\t_bed\show\gt_samples.png and gt_map.png (picks v00, v17 numpy; v44, v48
+  GPU). Looked at it: the GPU views v44 and v48 are clean full-splat renders with only the usual near-camera streaks,
+  while the numpy v00 is full of 48 px square blocks from the rcap cut, so v00..v18 (and the source photo) should be
+  re-rendered with `--gpu` for a consistent ground truth; that is the lead's call, nothing was deleted.
+
+### Left for the lead
+
+- Decide on re-rendering gt v00..v18 and the source photo with `--gpu` (needs moving the old files aside; the rules of
+  this lane said delete nothing). GPU v00 is ready in gpu_check/.
+- Median depth on the GPU (numpy semantics) is not implemented; it would need a per-pixel pass over gsplat's sorted
+  lists (`rasterize_to_indices_in_range`). Expected depth is what the lane asked for.
+- t_compare.py can use the backend the same way (import gpu_render, swap `tb.render`); not wired, not tested.
 
 ### Validation (kitchen2_l1, v00, 7 454 192 splats after crop and opacity cut)
 
@@ -69,3 +91,8 @@ Run: `set T_BED_WORK=C:\dev\gigasplat-wt\test-bed\work\t_bed` then
 - t_bed.py writes under `T_BED_WORK` when set (the test-bed worktree's work/t_bed), else this worktree's work/t_bed.
 
 ## Cost notes
+
+- 2026-12-21 worker, ~40 tool calls: most turns went to the gsplat API surprises (covars must be N x 3 x 3,
+  undeclared `packaging`, WDDM commit tripping memguard on full SH) and to proving the 19 dB gap was the numpy rcap;
+  a one-line note in the brief that gsplat Windows wheels are cp310-only and that numpy cuts footprints at 48 px would
+  have saved about eight turns.
