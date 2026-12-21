@@ -529,14 +529,19 @@ The plan is virtual: nothing is spent until the generation. So:
     46); the runs above lift it to 1500. Tried and reverted: a parentless candidate waiting for the next ring
     (`ring_wait`): +0.003 at 10 m, 0.000 at 4 m. Up tier at 10 m: `tier_density_up` 1.0 -> 0.339, + `tiers_up` 2 ->
     0.362 (vs 0.275).
-    LEFT, in order: (a) test for the ground fix with a negative control (a floor with empty voxel columns under the
-    candidate lattice: candidates exist; old code: none); (b) the NE plateau: try up-tier parents (tier_density_up 1.0
+    - [x] Test `tests/test_tree_wave_s16h.py::test_candidates_stand_on_the_walk_map_over_empty_voxel_columns` (hall,
+      floor voxels emptied in every tier-0 candidate column, walk map kept: the same candidates and nodes > 1). NEG OK
+      against f8b286c (tree_wave.py). s16d + s16f + s16g + tree_plan_s16: 27 pass, 9.8 s.
+    LEFT, in order (the diag runs in ~5-10 s: `PYTHONPATH=<worktree> python -m gigasplat.memguard --limit-gb 3
+    --min-free-gb 2 -- python -X utf8 scripts/proto/s16h_wave_diag.py --out work/tree_s16h --tag T --set k=v ...`):
+    (b) the NE plateau: try up-tier parents (tier_density_up 1.0
     and tiers_up 2 at 4 m with max_nodes 1500) and a parent rule that accepts a view ray passing within cand_step of
     the spot; (c) choose prune_min_cells (views for 0.5 / 0.8 decide); (d) `max_nodes` default 1500; (e) plan time 9.5 s
     at 4 m (target 5 s: profile, food spheres of 4,036 candidates and 53 rings); (f) steps 3-4 of the stage-8 brief
     (sweep 4-14 m, K2 default, plans into work/tree_s16h, _b120, _120_b120, curve, check_order).
 
 ## Cost notes
+- S16h stage-8 planner worker: most turns went to finding why the wave ran out of candidates (3 diag runs and a scratch check before the exact-column `ground_below` rule showed up; printing per-filter pass counts of `build_candidates` against the valid lattice in the first diag would have found it in one run) and to memguard refusals ("only 2.0 GB free", one retry loop each). The `--set` override in the diag made each setting experiment one command; the stage did not fit 30 replies (steps 2b-4 left).
 - S16e stage-7 planner worker: most turns went to the step-2 scenes (cliff, shrink scan, maze) and to a scratch script that failed to import because the shared venv's editable install points at the blender-panel worktree (scripts need `PYTHONPATH=<worktree>`); the K1 change, the sweep (12 s) and the three plans (3-4 s each) took one command each. Running the cheap real runs first and the scene tests last, and checking what `show` draws before planning the pictures, would have left room for step 4's pictures.
 - S16d stage-6 planner worker: most turns went to designing the relay rule (what "food beyond, through a corridor" means when corridor walls are themselves food) before any scene existed; a scratch maze printing food per candidate in turn 2 would have shown that a straight corridor never needs a relay and saved ~3 turns. The real b120 try was one command (memguard, 3 s); the H8 maze, shrink and cliff tests did not fit the 30-reply budget.
 - S16d planner worker: most turns went to reading the 1,900-line planner and to synthetic test scenes failing for scene reasons (grid bounds cut the up tier at 4.1 m in a 3 m hall; a plain before a trench stopped the wave). A scene checklist (bounds cover every tier, the gate passes, the wave reaches the feature) printed by one scratch script before writing the asserts would have saved ~3 turns; two mid-stage requirement additions (H7, H8-H10) took ~4.
