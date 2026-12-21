@@ -542,7 +542,7 @@ def his_tree(grid, fr, web, T, camflip, settings):
     gen_of = {op: i + 1 for i, op in enumerate(ops)}
     poses = [view_to_grid(T, camflip, A, atlas_c2w(f)) for f in fr]
     P = np.array([p[0] for p in poses])
-    field = geo_field(grid, P[0], S)
+    field, geo_src = geo_from(grid, P[0], S)
     geo = field.at(P)
     hag = P[:, 2] - grid.walk_at(P)
     gnd = P[:, 2] - grid.ground_below(P)
@@ -562,6 +562,7 @@ def his_tree(grid, fr, web, T, camflip, settings):
         nodes.append({"id": nid, "parent": parent, "position": o.round(6).tolist(), "forward": (-R[:, 2]).round(6).tolist(),
                       "fov_h_deg": fov, "height_above_ground": None if h is None else round(h, 3),
                       "height_above_walkable": round(float(hag[k]), 3) if np.isfinite(hag[k]) else None,
+                      "height_above_surface_below": round(float(gnd[k]), 3) if np.isfinite(gnd[k]) else None,
                       "clearance": round(float(clr[k]), 3), "tier": tier, "gen": g, "geo_dist": gd, "frame": int(f["n"])})
         views.append({"id": nid + "-F", "node": nid, "dir": "F", "order": k + 1, "c2w": c2w.round(7).tolist(),
                       "fov_h_deg": fov, "w": f["camera"]["intrinsics"]["width"], "h": f["camera"]["intrinsics"]["height"],
@@ -574,7 +575,21 @@ def his_tree(grid, fr, web, T, camflip, settings):
             "order_source": osrc, "up": grid.meta.get("up"), "frame_fix": grid.meta.get("frame_fix"),
             "settings": settings, "nodes": nodes, "views": views,
             "generations": [{"gen": g, "band": g, "round": 0, "requests": [v]} for g, v in sorted(gens.items())],
-            "grid": {"path": str(grid.meta.get("path", GRID)), "key": grid.meta.get("key")}}
+            "grid": {"path": str(grid.meta.get("path", GRID)), "key": grid.meta.get("key")},
+            "geo_source": geo_src, "_field": field}
+
+
+def geo_from(grid, p, S):
+    """The geodesic field (tree_order.geo_field) from ``p``; when ``p`` is outside the walkable band (his cameras on
+    the mexica bridge stand 10-60 m over the walk map, which is the valley floor), from the walkable point under it
+    at cam_height. Returns (field, {"source", "point"})."""
+    from gigasplat.plan.tree_order import geo_field
+    try:
+        return geo_field(grid, p, S), {"source": "his first camera", "point": np.round(p, 3).tolist()}
+    except ValueError as e:
+        q = np.array([p[0], p[1], float(grid.walk_at(np.asarray(p)[None])[0]) + S["cam_height"]])
+        return geo_field(grid, q, S), {"source": f"walk map under his first camera + cam_height ({e})",
+                                       "point": np.round(q, 3).tolist()}
 
 
 def per_view(tree, grid):
@@ -603,7 +618,7 @@ def per_view(tree, grid):
 
 def check_tree(tree, grid, label):
     from gigasplat.plan import tree_requirements as tr
-    rep = tr.check_requirements(tree, grid)
+    rep = tr.check_requirements(tree, grid, field=tree.get("_field"))
     curve, known = per_view(tree, grid)
     rep["coverage_curve"], rep["known_per_view"] = curve, known
     print(f"{label}: failed {rep['failed']} ({rep['check_s']} s)", flush=True)
@@ -621,13 +636,15 @@ def cmd_c2(a):
     out.mkdir(parents=True, exist_ok=True)
     tree = his_tree(grid, fr, a.web, T, flip, S)
     tree["transform"] = name
-    json.dump(tree, open(out / "tree.json", "w", encoding="utf-8"), indent=1)
+    json.dump({k: v for k, v in tree.items() if k != "_field"}, open(out / "tree.json", "w", encoding="utf-8"), indent=1)
     rep = check_tree(tree, grid, "web65 (planner max_dist)")
+    rep["geo_source"] = tree["geo_source"]
     P = np.array([n["position"] for n in tree["nodes"]])
     F = np.array([n["forward"] for n in tree["nodes"]])
     rep["his"] = {"order_source": tree["order_source"], "camera_set": tr.camera_set_stats(P, F, [0, 0, 1.0]),
                   "height_above_ground": [n["height_above_ground"] for n in tree["nodes"]],
                   "height_above_walkable": [n["height_above_walkable"] for n in tree["nodes"]],
+                  "height_above_surface_below": [n["height_above_surface_below"] for n in tree["nodes"]],
                   "pitch_deg": [v["pitch_deg"] for v in tree["views"]], "fov_h_deg": [v["fov_h_deg"] for v in tree["views"]]}
     json.dump(rep, open(out / "requirements.json", "w", encoding="utf-8"), indent=1, default=str)
     # his views reach far beyond the planner's 20 m ray cap; the same check with a reach that fits his heights

@@ -97,7 +97,7 @@ splats-1.ply is a different world. His 65 views belong to `C:\!AndriiShramko\wor
   - Record the gate shares.
   - The grid uses the same voxel size and parameters as the splats-1 grid.
 - [x] G2. Re-run C1 on the new grid. Identity (plus this scene's `frame_fix`) must pass: depth error ≤ 0.10, hit ≥ 0.70. If not, stop and report. **Identity fails the 0.10 rule (0.27), but the rule cannot be met: his own SPZ fails it the same way, and the PLY equals his SPZ under identity. The worker went on with identity; see "G2 result".**
-- [ ] G3. Run C2, C3 and C4 with `--grid` on the new grid. In C3, our plans are on a different scene, so compare only scale-free values (shares and R values), and say so in the table.
+- [ ] G3. Run C2, C3 and C4 with `--grid` on the new grid. In C3, our plans are on a different scene, so compare only scale-free values (shares and R values), and say so in the table. **C2 is done (see "G3 progress"); C3, C4 and the table are left.**
 - [ ] G4. Our planner on his scene, as a direct comparison.
   - Run `tree_plan.plan(method="mould")` from this worktree's code (S17c level; note that) on the new grid. The trunk is his frame 0 pose (his first photo).
   - Make two runs: uncapped, and `max_views` 65 (his budget). Both go into work/s17_calib/ours_mexica/ and ours_mexica_b65/.
@@ -125,5 +125,32 @@ Command: `s17_calib.py grid --vox 0.3 --pct 98 --ply "...mexica-splats-1 (2).ply
 - **Ceiling (`zbuf`).** His own SPZ (refined_2000000) against his own Atlas depth gives a median error of **0.246**, with only 11 % of bins ≤ 0.10. The test projects the splat centres (opacity ≥ 0.3) into the same 8 frames and takes the nearest centre per 64 × 36 bin. The ratio is 0.75–0.77 on frames 9–55, 0.95 on frame 64 and 1.61 on frame 0, so the depth maps carry a per-frame scale against the final world. The mexica PLY gives **the same numbers to the last digit** (1,978,871 centres, every per-frame value equal). **The PLY is his SPZ under identity, exactly.** No transform can pass the 0.10 rule with these depth maps.
 - **Decision (worker).** The scene is the same and the transform is identity (plus frame_fix), so the purpose of the stop rule is met; G3 and G4 go on with identity. In c1_mexica.json, `chosen` = identity, with `chosen_by` giving this reason. For the lead: the C1 accept rule (≤ 0.10 against Atlas depth) is unattainable for World Labs Atlas depth. Use the z-buffer equality, or ≤ 0.30 with a ceiling check, instead.
 
+### G3 progress (2026-12-21): C2 done
+Command: `s17_calib.py c2 --grid work/s17_calib/grid/grid_4062001b4651.npz --c1 work/s17_calib/c1_mexica.json` (venv, 14 s, peak 0.98 GB). Output: work/s17_calib/web65/tree.json, requirements.json (max_dist 20, the planner's) and requirements_d80.json; log g3_c2.log.
+- **His set.** 65 views, one per station. The order is the frame index: 65 operations of 1 frame each, so 65 single-view generations. FOV is from the intrinsics. Pitch: 64 level and 1 oblique (−15.4…+6.4°, median +6.2°). Spacing NN 3D 2.92 / 8.05 / 24.6 m (min / median / max), NN XY 0.71 / 4.33 / 21.5 m. The path steps 12.2 m on average; the extent is 118 × 85 m.
+- **Heights.** His cameras stand 10.5–61.4 m (median 40.1) over the planner's walkable map, and 9 of the 65 have no walk map under them. Over the nearest surface below they stand −0.3–61.8 m (median 14.8). **The planner's walk map on his scene is the valley floor** (z ≈ −22 under frame 0), while he shot from the bridge level: frame 0 is 3.2 m over the deck at z 9.3. geo_field therefore fails at his frame 0 ("no free band cell"). The geodesic source fell back to the walk map under frame 0 + cam_height (`geo_from`), so R2 on his set is not meaningful.
+- **His R-table** (max_dist 20 | 80): fails R1–R9. R10–R12 pass.
+
+  | R | his 65, d20 | his 65, d80 |
+  |---|---|---|
+  | R1 | 6 inside occupied, 18 not above walkable | same |
+  | R2 | Spearman −0.5 (geo source fallback) | same |
+  | R3 | 82 of 108 close visible pairs gen gap > 1 | 401 of 443 |
+  | R4 known min / median / p10, below 0.25 | 0.0 / 0.446 / 0.019, 21 (9 sky) | 0.0 / 0.611 / 0.311, 4 |
+  | R5 coverage of lattice-visible | 0.010 | 0.061 |
+  | R6 views for 0.5 / 0.8 | none / none | none / none |
+  | R7 CV NN/b, min NN/b, pairs < b/2 | 0.608, 0.243, 11 | 1.009, 0.094, 90 |
+  | R8 tops from above, aerial | 0.050, 0 | 0.103, 0 |
+  | R9 R ≥ 2 share, overlap ≥ 0.3 share | 0.016, 0.115 | 0.060, (see json) |
+
+- **Reading.** R5, R6, R8 and R9 are measured against the lattice-visible set, the cells seen from probes 1.6 m over the walk map. On his scene that set is the valley floor, which his bridge-level views hardly see. So those values are near 0 by construction and say nothing about his set yet. R4 (known share, scale-free) and R7 (spacing relative to b(D)) are the usable ones for now. Calibrating R5/R8/R9 needs a reference set that his views can reach. Two options: the walk map at the bridge level (seeding issue, not investigated), or coverage measured against all surface cells or against the union of his views.
+
+**Left for the next worker (exactly):**
+1. C3 (venv, memguard): `s17_calib.py c3`, default `--grid` = e3841e927e63, read-only. It writes work/s17_calib/requirements_b120.json and requirements_s17.json.
+2. C4 (system Python, matplotlib): `s17_calib.py c4 --grid work/s17_calib/grid/grid_4062001b4651.npz`. There is no grey overlay, because b120 is on another grid; after G4, rerun with `--ours work/s17_calib/ours_mexica_b65/tree.json`. Look at show/web65_top.png and web65_side.png and write one sentence each.
+3. `s17_calib.py table` writes work/s17_calib/table.md (his 65 d20 / d80, ours b65 / uncapped, b120, s17). Paste it here, marked as scale-free only for the splats-1 columns, and write the implied-threshold paragraph.
+4. G4: `s17_calib.py g4 --grid work/s17_calib/grid/grid_4062001b4651.npz --c1 work/s17_calib/c1_mexica.json` (written, not run). It will raise UpAxisError, because grid.meta up_check has ok False (G1). Before `tp.plan`, cmd_g4 must set `grid.meta["up_check"] = dict(up_check, ok=True, problems=[], overridden=<old problems>)` and write that into tree.json. The trunk (frame 0) is 35 m over the walk map, and trunk_search_m is 20, so the trunk may move or fail; record either.
+
 ## Cost notes
 - C1 (calibration worker): the most turns went into Python environment splits. The venv has OpenEXR and zstandard but no scipy or matplotlib; the system Python is the reverse. That cost three ICP reruns (~4 min each), and 2 GB of free RAM made memguard wait. Cheaper: check the source image, the PLY date and the sha against the brief's claim first. That takes one turn and would have settled "same scene?" before any fitting. A shared env with OpenEXR, zstandard and scipy would also help.
+- G1–G3 (calibration worker 2): the most turns went into three surprises, each found only by a failed run: the 3.5 G-voxel grid, the up gate failing on his scene, and the walk map on the valley floor (geo_field). Two slips that wrote placeholder text into Status cost two more edits. Cheaper: print the scene extent, check_up and the walk_at of his cameras in one probe before any build. A 20-line probe would have shown all three in one turn.
