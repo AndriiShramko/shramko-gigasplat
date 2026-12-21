@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 import time
 from collections import deque
@@ -108,16 +109,17 @@ def quat_to_R(q):
                      np.stack([2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)], -1)], 1)
 
 
-def load_scene():
+def load_scene(ply=PLY):
     """Y-up positions, max linear scale, f_dc, opacity and 3D covariance (xx xy xz yy yz zz, Y-up world) of the
     drawable splats, cached as npz under work/tree."""
-    cache = OUT / "scene_cache.npz"
-    if cache.exists() and cache.stat().st_mtime > PLY.stat().st_mtime:
+    ply = Path(ply)
+    cache = OUT / ("scene_cache.npz" if ply == PLY else "scene_cache_" + re.sub(r"[^A-Za-z0-9]+", "_", ply.stem) + ".npz")
+    if cache.exists() and cache.stat().st_mtime > ply.stat().st_mtime:
         z = np.load(cache)
         if "cov6" in z:
             return Lite(z["pos"], z["smax"], z["f_dc"], z["op"], z["cov6"]), json.loads(str(z["info"]))
-    memguard.require_free("load splats-1.ply")
-    s = read_ply(PLY)
+    memguard.require_free(f"load {ply.name}")
+    s = read_ply(ply)
     op = 1.0 / (1.0 + np.exp(-s.logit_opacity.astype(np.float64)))
     keep = op >= MIN_OPACITY
     pos = (np.asarray(s.pos, np.float32) * np.array([1, -1, -1], np.float32))[keep]
@@ -135,7 +137,7 @@ def load_scene():
     return out, info
 
 
-def alpha_render(scene, cam, rcap=None):
+def alpha_render(scene, cam, rcap=None, near=0.3):
     """Picture renderer (numpy, EWA splatting with front-to-back alpha, like a 3DGS rasteriser without SH): rgb
     H x W x 3 in [0, 1] and the median depth (where transmittance falls below 0.5; NaN where it never does)."""
     w, h, f = cam.width, cam.height, cam.fx
@@ -147,7 +149,7 @@ def alpha_render(scene, cam, rcap=None):
         u = cam.cx + f * pc[:, 0] / z
         v = cam.cy - f * pc[:, 1] / z
         rr = np.minimum(3.0 * scene._s * f / z, rcap) + 1
-    ok = (z > 0.05) & (u + rr >= 0) & (u - rr < w) & (v + rr >= 0) & (v - rr < h)
+    ok = (z > near) & (u + rr >= 0) & (u - rr < w) & (v + rr >= 0) & (v - rr < h)
     idx = np.nonzero(ok)[0]
     x, y, z, u, v = pc[idx, 0], pc[idx, 1], z[idx], u[idx], v[idx]
     ja = np.stack([f / z, np.zeros_like(z), f * x / z ** 2], 1) @ Rc.T      # d(u)/d(world)
