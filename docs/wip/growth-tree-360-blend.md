@@ -331,7 +331,21 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     negative control against e4a5077: NEG OK. `test_tree_nav.py` + `test_growth_tree_show.py`: 50 passed, 2 failed
     (`test_panel_replan_rebuilds_tree_in_blender`, `test_flip_up_in_blender`), both memguard refusals «only 1.8 GB
     free, need 2.0 GB», not re-verified.
-  - [ ] 3. Candidate `work/maintainer/tree_s16w_b120/` (wave plan, 120 views): render, 2M-point blend, node checks.
+  - [ ] 5. (lead, mid-C5; NEXT, first open row) Keys by simulated real input. Plan:
+    - `gigasplat/studio/launch.py` `studio_command(...)` (cmd built at line ~39) gets `event_simulate: bool = False`
+      → `--enable-event-simulate` in the Blender command; an opt-in `--event-simulate` flag on `python -m gigasplat
+      studio`, default off, documented «test windows only» (such a Blender ignores live input). Never on the
+      maintainer's window (`work/studio_maintainer`): refuse the flag with that work dir.
+    - Test with its own small window (or headless if `event_simulate` works with `-b`; probe first in one 64 px run):
+      Blender with the flag on `gts.synth_v3_tiers(tmp, n_points=3000)` → tree.blend, register the panel/keymap, for
+      each of the 12 keys of `tree_nav.keymap_items()` (Alt / Shift+Alt with → ← ↑ ↓ Home End): `window.event_simulate(
+      "MOUSEMOVE", "NOTHING", x=, y=)` to the VIEW_3D WINDOW region centre, then the key PRESS and RELEASE with
+      alt/shift; after each assert «Шаг генерации» (`gs_step`), the active camera, look-through (Shift), parent,
+      child, trunk (Home), last (End) as `tree_nav.target` says (reuse `SEQ` / checks of `tests/blender_nav_check.py`).
+    - Negative control: the same run with the keymap not registered must fail. Report which keys passed.
+    - Memory: a window needs ~1.5 GB + 2 GB free for memguard; on 21.12 evening free RAM was ~2.0 GB with the
+      maintainer's window (pid 22424) open, so wait for ≥ 3.6 GB available before starting a window.
+  - [x] 3. Candidate `work/maintainer/tree_s16w_b120/` (wave plan, 120 views): render, 2M-point blend, node checks.
     - [x] Copied `tree.json`, `settings.json`, `points.npz`, `coverage.npz` from growth-planner `work/tree_s16_b120`
       (its `views/` are from the greedy plan of 14:38, older than the wave tree.json of 15:57, so not copied).
       `ply` (`…/v02/best/splats-1.ply`) and `grid.path` (growth-planner `work/tree/grid_e3841e927e63.npz`) exist.
@@ -354,7 +368,19 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
       (`walk_height_min_m` −1.4: one node sits 1.4 m under the walkable surface above it), `clearance_min` 0.62 m,
       height over ground 1.6–17.9 m, `no_ground_or_inside` []. The up gate passes; its 5 node warnings (nodes 19, 27,
       29, 30, 33 at 0.6–1.6 m under the fitted ground plane) are against one plane on sloping ground, not the grid.
-  - [ ] 4. Headless shots of the candidate blend in `work/maintainer/tree_s16w_b120/show/`.
+  - [x] 4. Headless shots of the candidate blend, no window: `blender -b work/maintainer/tree_s16w_b120/tree.blend
+    --python-exit-code 1 --python scripts/proto/tree_candidate_shots_blend.py -- work/maintainer/tree_s16w_b120/show`
+    under memguard (peak 2.72 GB, 7 s). In `work/maintainer/tree_s16w_b120/show/`: `above_order.png` (whole tree over
+    the scene from above-behind, blue first → red last, readable), `above_order_tree.png` (same, tree alone),
+    `side_tier.png` (tree alone from the side: tier 0 green, up orange, one down branch blue; from the side the world
+    stands in front of the tree, so the scene is hidden), `trunk_cam.png` (through #001: the skull wall, nodes and
+    branches ahead; the 48 objects of node N0 are hidden, they share the apex and filled the lens; their hide drivers
+    are cleared in the unsaved session). Looked at each. `shots.json` holds each shot's c2w / fov.
+    Open for the maintainer (the lead swaps the window; needs ~2.6 GB for 2M points):
+    `python -m gigasplat studio --blend work/maintainer/tree_s16w_b120/tree.blend --work work/studio_maintainer`.
+    Side effect: the first shot run (relative output path) wrote 4 PNGs to `C:\work\maintainer\tree_s16w_b120\show`;
+    deleted, but the empty folders `C:\work\maintainer` and `C:\work` remain (the safety check refused rmdir of
+    `C:\work`); remove by hand if they were not there before.
 
 ## Cost notes
 
@@ -367,6 +393,10 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
 - C2b (21.12.2026): most turns went to proving a camera pixel on the real tree (its cameras sit under the corrected ground, so eye/above views cannot see them; a third view from behind the trunk was needed). Cheaper: a 4-variant Blender probe first (it found the grey cause in one run), and checking node heights against the ground before choosing proof views.
 - C3 (21.12.2026): most turns went to reading the builder, panel and planner code before step 1 (four files, ~2000 lines) and to the window memory budget (window + grid + plan only fit with 300k splats). Cheaper: a docs/agent-map.md with the builder/panel entry points and the frame rules, and a memory line in the brief ("window X GB + grid Y GB vs available") before planning a live window run.
 - C4 (21.12.2026): most turns went to the two lead additions arriving mid-stage (H7, then H8-H10: each a new round of fields, builder, tests) and to four window runs (a format-brace bug, build before closing the old window, then two rounds of fixes seen only in shots: cut labels, the camera's own disc in the look-through view). Cheaper: send all contract additions in the brief, and give the proof script a dry run of its bridge snippets plus a 'look through one camera' check before the first full window run.
+- C5 (21.12.2026): most turns went to waiting on the 10-minute render and to the trunk shot (3 reruns: a relative
+  path Blender saved under C:\, then slider drivers re-showing hidden objects, then the node's branch tubes in the
+  lens), plus memory refusals of the inner memguard in 3 tests. Cheaper: resolve paths before Blender, list objects
+  within 1 m of a camera before a look-through shot, and run the lane tests when the maintainer's window is closed.
 
 ## Lead notes after C4 (2026-12-21)
 
