@@ -685,11 +685,57 @@ They accumulate; every plan is checked against all of them by code and reported 
     21), path step 12.2 m, pitch 64 level and 1 at -14. So the web world spaces single views about as densely as the
     rejected tree's stations (8 m) but puts one view per station, climbs through 37 m of height, and keeps all views
     level; with 65 views it is the bar R6 compares against.
-  - [ ] 2 `mould_plan.py` S1-S7, default `method="mould"`; tests (tall block R8, R7 pair, heap killer, S5 gate, check_order)
-  - [ ] 3 Real runs work/tree_s17 and work/tree_s17_b120 with R-tables and measures
-  - [ ] 4 Diagnose any R failing on the uncapped plan
+  - [x] 2 `gigasplat/plan/mould_plan.py` (S1-S7; H10 pruning NOT ported). `plan(..., method=None)`: method or
+    settings "growth" or "mould" (default); "wave" and "greedy" stay callable. `settings_defaults()["growth"]` is
+    "mould"; `tp.MOULD_DEFAULTS` (tiers_up 3, densities 1.0, node_views_max 3) apply when growth is mould and the key
+    is not given. `tree_order.band_of` reaches cam x 2^tiers_up + 1 m for the mould. Decision: a station is also
+    refused when a station that sees it within max(b, band width) is > 1 band lower (the 26-neighbour field reads up
+    to ~8 % long; without it check_order (c) failed once on the hall). Tests `tests/test_mould_s17.py`, 6 pass in 3 s,
+    each with an in-test contrast (tiers_up 0 sees less of the block top; `spacing_ok` off gives close visible pairs;
+    GATE 0 gives views < 50 % known); NEG OK against ce97739 (tree_plan.py, tree_order.py: 6 failed). Old S16 tests
+    (plan_s16, wave s16d/f/g/h/i): 29 pass with mould as the default.
+  - [x] 3 Real runs (CLI `growth_tree_s16.py plan --grid work/tree/grid_e3841e927e63.npz`, under memguard, no
+    refusal; logs `work/s17/plan_s17*.log`, R-tables `work/s17/req_tree_s17*.json`). Uncapped and b120 are the same
+    plan (21 views < 120): plan 6.53 s / 6.72 s, peak 1.01 GB (with points.npz), check 1.6-1.8 s, 1.44 M rays.
+
+    | R | tree_s17 = tree_s17_b120 |
+    |---|---|
+    | R1 | PASS inside 0, min clearance 0.60, none under the walkable ground |
+    | R2 | PASS (a)-(d) 0, Spearman 0.952 |
+    | R3 | PASS 4 visible pairs closer than b, none > 1 band apart |
+    | R4 | PASS 0 views < 50 % known, min 0.525 |
+    | R5 | FAIL coverage 0.0295 of 127,824 lattice-visible cells |
+    | R6 | FAIL 21 views, 0.5 and 0.8 never reached (web 65) |
+    | R7 | FAIL no visible pair < 0.5 b, min NN/b 0.47, CV 0.81 > 0.35, max 3 views per station |
+    | R8 | FAIL 0.002 of 46,807 tops seen from above; 10 aerial views |
+    | R9 | FAIL 0.010 with R >= 2; consecutive overlap >= 30 % for 0.25 |
+    | R10-R12 | PASS |
+
+    Measures: 12 stations (tier -1 / 0 / 1: 1 / 5 / 6; heights 2.3 / 1.6 / 3.2 m), views per station 1:5 2:3 3:3 plus
+    the trunk's 1, NN 3D min / median / max 3.3 / 9.3 / 35.6 m, pitch up 1, level 6, oblique 12, nadir 2; band width
+    11.6 m, 10 bands; candidates 722 stations (tiers -1 / 0 / 1 / 2 / 3: 14 / 197 / 359 / 118 / 34), D median 6.4 m.
+    Per band (stations, candidate views, half known, chosen): 1: 59 / 771 / 2 / 1; 2: 74 / 1034 / 24 / 8; 3: 92 /
+    1324 / 9 / 6; 4: 127 / 1812 / 6 / 2; 5: 144 / 1966 / 32 / 0; 6-10: 1 or 0 each. Stop: bands 9-10 added no view.
+  - [x] 4 Diagnosis (uncapped). Candidates are plentiful (722 stations, 59-144 per band); what starves the plan is the
+    S5 gate as S6 applies it. The trunk keeps only the photo: no fill view of S1's wide trunk set is >= 50 % known,
+    because a 120 deg view centred on the 60 deg photo holds the photo in about a third of its width. Band 1 then
+    measures its 771 views against that one photo and 2 pass. S6 numbers a band by an azimuth sweep, so the gate may
+    count only what earlier bands knew; knowledge can widen by at most half a frame per band, and after band 4 almost
+    nothing passes. R5, R6, R8 and R9 follow from the 21 views; R7's CV 0.81 comes from 12 stations scattered along
+    the one cone the photo opened. It is not a parameter: trunk_narrow 3 (R10's limit) widens the trunk to about 120
+    deg horizontally but leaves the bands' half-frame step. RULE CHANGE NEEDED (lead's call, not made):
+    (1) S6 rounds inside a band, as in Atlas and v2b §2.14: round r gates against what rounds < r knew, each round is
+    numbered by the azimuth sweep, and the band ends when a round adds nothing. That keeps R4 and the sweep and lets
+    knowledge spread around the trunk within one band.
+    (2) The trunk climbs a FOV and yaw ladder before its fill: narrow views stepped by half a frame (trunk_narrow up to
+    3), then fill views whose known share passes. Together these are v2b's missing "pitch ladder" (§3.1).
+    Stopped here, as the brief says.
+  - LEFT: the rule change above, then re-run step 3; H10 pruning for the mould (S7 says pruning stays; not ported);
+    pictures. The CLI printed a KeyError after writing tree.json (wave-only print); fixed in
+    `growth_tree_s16.py` in this commit and not re-run.
 
 ## Cost notes
+- S17a planner worker: most turns went to reading the S16 planner, order check and grid API (about 10 slices) before writing; the code, tests and real runs took one command each. The first real run showed the S5 starvation in 7 s; a scratch run of the S5 gate on the photo alone (share of trunk and band-1 views >= 50 % known) before building the bands would have found the rule conflict in one turn.
 - S16f stage-9 planner worker: most turns went to L1. It took three real-grid probes to learn that the NE "plateau" is level ground behind a barrier that no outside height sees, and four tries to build a synthetic scene where only an up-tier node sees the plateau (the lip height, then the up tier over the plateau eating the food). Probe 3's one question (can any point at +0..+10 m outside see the parentless spots?) asked first would have settled L1 in one run. Checking first whether the old code already allows the rule (it did) would have planned the mutation control from the start. Steps 3-5 did not fit.
 - S16h stage-8 planner worker: most turns went to finding why the wave ran out of candidates (3 diag runs and a scratch check before the exact-column `ground_below` rule showed up; printing per-filter pass counts of `build_candidates` against the valid lattice in the first diag would have found it in one run) and to memguard refusals ("only 2.0 GB free", one retry loop each). The `--set` override in the diag made each setting experiment one command; the stage did not fit 30 replies (steps 2b-4 left).
 - S16e stage-7 planner worker: most turns went to the step-2 scenes (cliff, shrink scan, maze) and to a scratch script that failed to import because the shared venv's editable install points at the blender-panel worktree (scripts need `PYTHONPATH=<worktree>`); the K1 change, the sweep (12 s) and the three plans (3-4 s each) took one command each. Running the cheap real runs first and the scene tests last, and checking what `show` draws before planning the pictures, would have left room for step 4's pictures.
