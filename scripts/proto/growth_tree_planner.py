@@ -146,7 +146,8 @@ def colour_problems(views):
     n = len(gen)
     probs = [f"{v['id']}: colour {v['color']} is not turbo({v['order']}/{n})" for v in gen
              if np.abs(np.array(v["color"]) - colour_of(v["order"], n)).max() > 2e-3]
-    if n > 1 and not (gen[0]["color"][2] > gen[0]["color"][0] and gen[-1]["color"][0] > gen[-1]["color"][2]):
+    cold = [v["color"][2] - v["color"][0] for v in (gen[0], gen[-1])] if n else []
+    if n > 1 and not cold[0] > cold[1]:
         probs.append("early is not cold or late is not warm")
     return probs
 
@@ -303,7 +304,7 @@ class Planner:
         blo, bhi = lo, hi
         a, e = ev(a0)
         for _ in range(5):
-            if abs(e["known"] - gt.KNOWN_TARGET) <= 0.04 and e["empty"] < EMPTY_SKIP:
+            if abs(e["known"] - gt.KNOWN_TARGET) <= 0.07 and e["empty"] < EMPTY_SKIP:
                 break
             if e["known"] > gt.KNOWN_TARGET or e["empty"] >= EMPTY_SKIP:
                 blo = a

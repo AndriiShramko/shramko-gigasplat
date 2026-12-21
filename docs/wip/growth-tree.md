@@ -170,7 +170,22 @@ All paths are relative to the folder of `tree.json` (`work/tree/`). Coordinates 
     its camera from the world's metadata), or a 6-DOF search (eye on a grid within ~15 m of the origin at eye height
     above the ground × yaw/pitch/roll × hfov) with `scripts/proto/growth_tree_pose_search.py`'s point renders, accept only a
     clear NCC jump and a visual match; (b) then `pose` → t0, and steps 2–4 as specified. Do not plan before (a).
-- [ ] S14a 2 planner + renders + tree.json
+- [x] S14a 1 (redo per lead decisions, 21.12.2026): **no photo matches any PLY at the origin → lead's fallback.**
+  `scripts/proto/growth_tree_ident.py` (EWA cube maps 6 × 384² from the origin, near cut 0.3 m, up = raw −Y, every yaw,
+  so both forward signs; edge-NCC search yaw × pitch ±25 × hfov 40–110 against all six photos, then refine), 206 s,
+  peak 2.16 GB; evidence `work/tree/probe/ident_panos.png`, `ident_sheet.png`, `work/tree/ident.json`.
+  - Best edge NCC per PLY: `splats-1.ply` 0.256 (cc0929), `splats-1 (1).ply` 0.252 (250f59), mexica 0.240 (38a68f);
+    the second-best photo is within 0.02 for every PLY: noise, no composition recognisable by eye.
+  - By content (eye): `splats-1 (1).ply` = the ice-skeleton world cc0929 (the dragon and green aurora appear upside down
+    below the horizon, i.e. mirrored in the ice); `mexica-splats-1 (2).ply` = 38a68f (orange floor, purple sky,
+    ornate balconies); `splats-1.ply` = 0d136f (skull walls and the spine bridge appear 6–10 m toward raw −Z,
+    `probe/walk.png`), but from the origin a shell of large blue-white splats at 2–8 m hides them.
+  - Node 0 therefore = origin camera looking at the densest horizontal direction (yaw 135° in W, i.e. toward raw −Z
+    and −X), pitch 0, hfov 60° (photo-like), 16:9. t0 shows photo 0d136f next to render #1 with that line.
+  - Render #1 at 640×360 took 24.7 s, peak 2.70 GB of 3 GB: views are rendered at **480×270** (18.0 s, 2.11 GB).
+- [ ] S14a 2 planner + renders + tree.json — code done (`scripts/proto/growth_tree_planner.py`, commands
+  `pose plan render show check` via `growth_tree.py`); synthetic box-room test of plan + check + both negative
+  controls passes (`tests/test_growth_tree_plan.py`); the real run (plan ≈ 4.6 s per 160×90 depth render) is next.
 - [ ] S14a 3 pictures t1–t4
 - [ ] S14a 4 check PASS + negative control FAIL, tests, pushed
 - [x] S14b 1 maze project cleaned and saved (lead): work/growth/maze_project.blend, walk only (19 objects), rounds 1-3 removed; open in Studio pid 18012
