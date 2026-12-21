@@ -186,14 +186,15 @@ def test_keys_colours_tiers_in_blender(tmp_path):
     o = r["colours"]["order"]
     assert o["first"][2] > 0.5 > o["first"][0] and o["last"][0] > 0.5 > o["last"][2]  # blue first, red last
     # «Высота (ярусы)»
-    assert not any(r["available_real"].values())  # this worktree's planner has no S16d keys yet
+    assert all(r["available_real"].values())  # growth-planner S16d/S16e merged: no field waits for the planner
     assert r["numbers"]["tiers"] == [list(t) for t in nav.tier_counts(tree["nodes"])]
     assert r["due_after_field"]
     assert r["ground_without_planner"] == ["CANCELLED"] and r["ground_with_planner"] == ["FINISHED"]
     assert r["densities"] == [1.0, 1.0] and r["due_after_ground"]
     assert r["settings_tiers"]["tier_density_up"] == 1.0 and r["settings_tiers"]["ring_m"] == 6.0
     assert r["settings_tiers"]["trunk_narrow"] == 1 and r["settings_tiers"]["trunk_fill_fov"] == 120.0
-    assert r["settings_tiers"]["node_views_max"] == 12 and r["settings_tiers"]["prune"] is False
+    pd = tp.planner_defaults()  # untouched fields keep the planner's own defaults
+    assert r["settings_tiers"]["node_views_max"] == pd["node_views_max"] and r["settings_tiers"]["prune"] is pd["prune"]
     # H8 relay label, H10 pruned views: 4 frusta + 1 dead branch, hidden by default, shown by the toggle, no number
     assert r["relay_labels"] == [f"узел {tree['nodes'][1]['id']} проход"]
     p = r["pruned"]

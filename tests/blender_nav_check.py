@@ -108,15 +108,17 @@ def run(args: dict) -> dict:
                                     first=list(bpy.data.materials[meta[0]["mat"]].diffuse_color)[:3],
                                     last=list(bpy.data.materials[meta[-1]["mat"]].diffuse_color)[:3])
 
-    # «Высота (ярусы)»: the real planner of this worktree has no tier keys yet -> every field grey
+    # «Высота (ярусы)»: the real planner (S16d/S16e merged) has every key -> every field live
     out["available_real"] = {k: tp.planner_has(k) for k in tp.WAIT_FIELDS}
+    real = dict(tp.planner_defaults())
     out["numbers"] = gp.live_numbers(scene)
     gp._LIVE["due"] = None
     scene.gs_plan.ring_m = 6.0  # a field change asks for the debounced live recount
     out["due_after_field"] = gp._LIVE["due"] is not None
     gp._LIVE["due"] = None
+    tp._PD["d"] = {}  # an old planner without the S16d keys: «Как у земли» refuses
     out["ground_without_planner"] = sorted(bpy.ops.gigasplat.tree_tier_ground())
-    tp._PD["d"] = dict(tp.planner_defaults(), **{k: tp.TIER_FALLBACK[k] for k in tp.WAIT_FIELDS})  # planner landed
+    tp._PD["d"] = real  # the planner landed
     out["ground_with_planner"] = sorted(bpy.ops.gigasplat.tree_tier_ground())
     out["densities"] = [scene.gs_plan.tier_density_up, scene.gs_plan.tier_density_down]
     out["due_after_ground"] = gp._LIVE["due"] is not None

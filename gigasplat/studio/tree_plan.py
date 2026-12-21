@@ -31,8 +31,11 @@ def settings_path(tree_json) -> Path:
 
 def load(path, tree_json=None) -> dict:
     """Defaults, updated from the tree's ``"settings"`` (contract v2) and then from ``settings.json`` (the single
-    source, D5) when they exist."""
+    source, D5) when they exist. The planner's own defaults of the S16d keys it knows (``WAIT_FIELDS``) come first,
+    so a field shown live is also a key of the settings and the panel's fields round-trip."""
     s = json.loads(json.dumps(DEFAULTS))
+    pd = planner_defaults()
+    s.update({k: pd[k] for k in WAIT_FIELDS if k in pd})
     if tree_json and Path(tree_json).is_file():
         s.update(json.loads(Path(tree_json).read_text(encoding="utf-8")).get("settings") or {})
     if path and Path(path).is_file():

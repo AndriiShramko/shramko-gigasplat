@@ -313,6 +313,21 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   - The maintainer's window: pid 3208 was this worktree's own window; run 2 closed it at 12:49, before the B2a
     request arrived. No window with «Размер камер» is open for him now. The proof script above leaves one open.
 
+- [ ] C5 (lead, 21.12.2026, after the merge 60c05e9 with growth-planner S16d/S16e):
+  - [x] 1. Two merge failures fixed. `tree_plan.load` now starts from the planner's own defaults of the S16d keys it
+    knows (`WAIT_FIELDS`), so `from_fields(to_fields(s), s) == s` again; the panel already greys a field only while
+    `planner_has(k)` is false, and all 12 are known now, so every field is live. `test_keys_colours_tiers_in_blender`
+    had pinned «ждёт планировщик» (`not any(available_real)`): now `all(...)`; the «Как у земли» refusal is checked
+    by simulating an old planner (`_PD = {}`), untouched node fields expect the planner's defaults (max 4, prune on).
+    Lane tests (`test_growth_tree_show.py`, `test_tree_nav.py`, `test_scene_points.py`): 51 passed, 3 failed, all three
+    because the planner job's inner memguard refused («only 1.8 GB of RAM free, need 2.0 GB»: the maintainer's window
+    is open); `test_replan_job_runs_plan_then_render`, `test_panel_replan_rebuilds_tree_in_blender`,
+    `test_flip_up_in_blender` NOT re-verified for that reason. Negative control for the round trip against 60c05e9:
+    NEG OK.
+  - [ ] 2. View words «смотрит вниз / вверх / назад» on the label and card; arrows only for the tier.
+  - [ ] 3. Candidate `work/maintainer/tree_s16w_b120/` (wave plan, 120 views): render, 2M-point blend, node checks.
+  - [ ] 4. Headless shots of the candidate blend in `work/maintainer/tree_s16w_b120/show/`.
+
 ## Cost notes
 
 - Worker B, 21.12.2026: most turns went to the Studio proof. The watchdog closed three windows because the machine sat
