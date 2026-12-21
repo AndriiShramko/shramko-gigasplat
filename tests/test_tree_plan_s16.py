@@ -53,9 +53,12 @@ def room():
     return make_grid(room_points())
 
 
+ROOM_S = {"min_gain_cells": 20}   # the 50-cell default floor is sized for real scenes; this room has ~1,260 cells
+
+
 @pytest.fixture(scope="module")
 def room_plan(room):
-    return tp.plan(room, {}, PHOTO)
+    return tp.plan(room, ROOM_S, PHOTO)
 
 
 def test_upside_down_scene_fails_gate_then_passes_after_fix():
@@ -77,9 +80,6 @@ def test_plan_refuses_upside_down_grid():
         tp.plan(g, {}, {"position": [2.5, -2.5, 2.0], "heading": 0.0, "pitch": 0.0, "hfov": 60.0})
 
 
-@pytest.mark.xfail(strict=True, reason="S16 open: coverage stalls at 0.918 (< 0.95) and growth stops in the door; "
-                   "74 of the 103 uncovered cells are floor-wall corner slivers the 48x27 rays rarely hit, so no "
-                   "candidate adds 1 %; see docs/wip/growth-tree-s16.md Status")
 def test_room_nodes_free_and_through_door(room, room_plan):
     t = room_plan
     P = np.array([n["position"] for n in t["nodes"]])
@@ -97,6 +97,39 @@ def test_room_nodes_free_and_through_door(room, room_plan):
     assert t["version"] == 3 and "stop_reason" in t and "trunk_moved_m" in t
     v = [x for x in t["views"] if x["order"]][0]
     assert {"new_frac", "overlap_frac"} <= set(v)
+
+
+def box_points(x0, x1, y0, y1, z0, z1, step=0.1):
+    """Four sides and the top of a box."""
+    P = []
+    for x in (x0, x1):
+        P.append(_plane(y0, y1, z0, z1, step, lambda a, b: np.c_[np.full(len(a), x), a, b]))
+    for y in (y0, y1):
+        P.append(_plane(x0, x1, z0, z1, step, lambda a, b: np.c_[a, np.full(len(a), y), b]))
+    P.append(_plane(x0, x1, y0, y1, step, lambda a, b: np.c_[a, b, np.full(len(a), z1)]))
+    return np.concatenate(P)
+
+
+def test_trunk_beside_box_over_photo_xy():
+    """S16 stage 2: a box stands over the photo xy; the trunk goes beside it at floor + cam_height, not on top."""
+    g = make_grid(np.concatenate([room_points(pillars=()), box_points(1.5, 3.5, 1.5, 3.5, 0.0, 2.5)]))
+    t = tp.plan(g, {"max_nodes": 1}, {"position": [2.5, 2.5, 1.6], "heading": 0.0, "pitch": 0.0, "hfov": 60.0})
+    x, y, z = t["nodes"][0]["position"]
+    assert abs(z - 1.6) < 0.2, (x, y, z, t["trunk_note"])                 # floor + 1.6, not box top + 1.6 (4.1)
+    assert not (1.0 < x < 4.0 and 1.0 < y < 4.0), (x, y)                 # beside the box, >= 0.5 m from it
+    assert 0.0 < t["trunk_moved_xy_m"] < 2.5 and abs(t["nodes"][0]["height_above_ground"] - 1.6) < 0.2
+
+
+def test_nodes_do_not_stand_on_table_plate():
+    """S16 stage 2: a table-height plate (0.8 m, free under it) in front of the trunk; nodes over it stay at floor +
+    cam_height (the walkable ground is the floor, not the plate)."""
+    plate = _plane(3.0, 7.5, 1.0, 4.5, 0.1, lambda a, b: np.c_[a, b, np.full(len(a), 0.8)])
+    g = make_grid(np.concatenate([room_points(pillars=()), plate]))
+    t = tp.plan(g, {"max_nodes": 12, "min_gain_cells": 5}, {"position": [1.6, 2.5, 1.6], "heading": 0.0, "pitch": 0.0, "hfov": 60.0})
+    P = np.array([n["position"] for n in t["nodes"]])
+    over = (P[:, 0] > 3.0) & (P[:, 0] < 7.5) & (P[:, 1] > 1.0) & (P[:, 1] < 4.5)
+    assert over.any(), P                                                 # the test reaches the plate
+    assert (np.abs(P[:, 2] - 1.6) < 0.2).all(), P[np.abs(P[:, 2] - 1.6) >= 0.2]
 
 
 def test_path_through_wall_rejected(room):
@@ -124,8 +157,17 @@ def test_views_minimal_rules(room_plan):
     assert any(v["skip_reason"] == "sky" for v in room_plan["views"])      # the open top is sky
 
 
+def test_trunk_sphere_closes(room_plan):
+    """S16 stage 2 (S15 D3 / E5): the trunk skips only sky and "nothing new"; deferred views are generated in an
+    order where each overlaps the views generated before it."""
+    trunk = [v for v in room_plan["views"] if v["node"] == "N0"]
+    assert {v["skip_reason"] for v in trunk if v["skipped"]} <= {"sky", "nothing new"}
+    gen = sorted((v for v in trunk if v["order"]), key=lambda v: v["order"])
+    assert all(v["overlap_frac"] > 0 for v in gen[1:]), [(v["id"], v["overlap_frac"]) for v in gen]
+
+
 def test_fov_120_gives_fewer_views(room, room_plan):
-    t120 = tp.plan(room, {"fov_schedule": "120:*"}, PHOTO)
+    t120 = tp.plan(room, dict(ROOM_S, fov_schedule="120:*"), PHOTO)
     assert t120["n_generated"] < room_plan["n_generated"]
 
 
