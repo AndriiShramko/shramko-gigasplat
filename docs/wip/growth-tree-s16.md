@@ -550,6 +550,12 @@ The plan is virtual: nothing is spent until the generation. So:
     the spot; (c) choose prune_min_cells (views for 0.5 / 0.8 decide); (d) `max_nodes` default 1500; (e) plan time 9.5 s
     at 4 m (target 5 s: profile, food spheres of 4,036 candidates and 53 rings); (f) steps 3-4 of the stage-8 brief
     (sweep 4-14 m, K2 default, plans into work/tree_s16h, _b120, _120_b120, curve, check_order).
+- Stage 9 (S16f planner worker, L1-L4):
+  - [x] 1 L2: `settings_defaults()` `max_nodes` 1500 (was 400).
+  - [ ] 2 L1 upper-tier parents for the plateau: synthetic test + negative control, 4 m diag, plateau share
+  - [ ] 3 L4 plan time at 4 m <= 5 s, tree.json hashes equal before / after (timing fields aside)
+  - [ ] 4 L3 sweep `ring_m` {4, 6} x `prune_min_cells` {20, 40, 80} (`work/tree/s16i_sweep.log`), default by the rule
+  - [ ] 5 Three plans with the default (work/tree_s16h, _b120, _120_b120), check_order, Spearman, pictures
 
 ## Cost notes
 - S16h stage-8 planner worker: most turns went to finding why the wave ran out of candidates (3 diag runs and a scratch check before the exact-column `ground_below` rule showed up; printing per-filter pass counts of `build_candidates` against the valid lattice in the first diag would have found it in one run) and to memguard refusals ("only 2.0 GB free", one retry loop each). The `--set` override in the diag made each setting experiment one command; the stage did not fit 30 replies (steps 2b-4 left).
