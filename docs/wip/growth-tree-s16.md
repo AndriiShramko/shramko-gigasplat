@@ -132,8 +132,10 @@ Stage 2: default 93 nodes, 376 generated views (about 15,000 credits at about 40
   3. Cosmetics: the level legend in `s16_top.png` overflows past about 43 levels, and the 8 level colours repeat.
 - Stage 3 (S16b, planner worker):
   - [x] S16b decisions written into this brief
-  - [ ] F1-F4 planner: long steps, global lazy-greedy by view, curve, min_new_cells, speed
-  - [ ] F5 tests (F1, F2) with negative controls
+  - [x] F1-F3 planner: long steps (longest valid step whose sphere overlaps >= min_overlap), one lazy-greedy queue by view over the whole tree, `curve`, `max_views` budget (0 = until no gain, safety cap 1,500), `min_new_cells` 40, far ground (> max_dist) = empty. Trunk: the sphere still closes, but its ring views now also wait for overlap (with min_new_cells a skipped ring view left the next one at overlap 0).
+  - [~] F4 speed: see the times below; not yet <= 5 s for the uncapped default.
+  - [x] F5 tests, each NEG OK against ba1e066: `test_f1_longest_valid_step_and_overlap_limit` (hall 40 x 12 m: all known -> 10 m; known x < 11 m -> 10 m overlap 0.17 and 8 m 0.34 rejected, 6 m taken at 0.69; a hall plan takes a >= 8 m step), `test_f2_curve_never_decreases_and_budget_respected` (budget = trunk views + 2: stops there, its curve is the start of the uncapped curve), `test_binding_budget_every_view_has_v3_fields` (Blender-lane bug: `max_views` that binds crashed with KeyError 'overlap_frac' at the old tree_plan.py:1371; now every view carries every v3 field). The room tests pin `min_new_cells` 10 (the 40 floor is sized for 130 k cells; the room has 1,260). 14 pass, 4.7 s.
+  - [x] Memory (Blender lane, target <= 0.8 GB added by `load_grid` + one `plan()`): `Grid` no longer keeps the bool occupancy (occupied <=> dist 0; `Grid.occ` is an on-demand property for build-time code), `load_grid` does not unpack it. Fresh Python on the real grid (Windows peak working set / peak private bytes over the after-import baseline): before 0.542 / 0.577 GB, after 0.299 / 0.333 GB (uncapped) and 0.278 / 0.314 GB (`max_views` 100); same plan (325 views, coverage 0.3656). Logs `work/tree/s16c_mem_before.log`, `s16c_mem_after_0.log`, `s16c_mem_after_100.log`.
   - [ ] Real runs (4), pictures, curve chart
   - [ ] Render of the default b120 plan (detached, log)
   - Plan time before (stage-2 code, real grid, default, cProfile): 21.63 s, 4.38 M rays, `march` 14.1 s, `clearance` 2.0 s (log `work/tree/s16c_prof_before.log`).

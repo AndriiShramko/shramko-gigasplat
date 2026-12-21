@@ -232,10 +232,15 @@ class Grid:
     none within ``walk_fill_m``) is the walkable ground (``build_walk``): the ground every height rule uses."""
 
     def __init__(self, origin, vox, shape, occ, dist, ground, surf, reach, cell, meta, walk=None):
+        """``occ`` is not kept (S16b memory): occupied <=> ``dist == 0`` (build_grid writes dist 0 on occupied
+        voxels), so the grid holds one byte per voxel. ``occ`` may be None."""
         self.origin = np.asarray(origin, np.float64)
         self.vox = float(vox)
         self.shape = tuple(int(s) for s in shape)
-        self.occ, self.dist, self.ground = occ, dist, ground
+        self.dist, self.ground = dist, ground
+        if occ is not None and dist is not None and occ.shape == dist.shape and int(occ.sum()) != int(
+                np.count_nonzero(dist == 0)):
+            raise ValueError("dist must be 0 exactly on the occupied voxels")
         self.surf, self.reach, self.cell, self.meta = surf, reach, int(cell), meta
         self.walk = walk
         self.cshape = tuple(-(-s // self.cell) for s in self.shape)
@@ -250,6 +255,11 @@ class Grid:
         out = np.full(len(p), np.nan)
         out[ok] = self.walk[i[ok], j[ok]]
         return out
+
+    @property
+    def occ(self):
+        """Flat occupancy, computed on demand (a temporary of one byte per voxel; build-time code only)."""
+        return self.dist == 0
 
     # ------------------------------------------------------------------ indices
     def ijk(self, p):
@@ -273,7 +283,7 @@ class Grid:
         return self.origin + (np.asarray(q, np.float64) + 0.5) * self.vox
 
     def occupied_centres(self, max_n=600000, seed=0):
-        f = np.flatnonzero(self.occ)
+        f = np.concatenate([np.flatnonzero(self.dist[a:a + (1 << 24)] == 0) + a for a in range(0, len(self.dist), 1 << 24)])
         if len(f) > max_n:
             f = np.sort(np.random.default_rng(seed).choice(f, max_n, replace=False))
         return self.centre(self.unflat(f))
@@ -286,7 +296,7 @@ class Grid:
         q = self.ijk(np.atleast_2d(p))
         ok = self.inb(q)
         out = np.zeros(len(q), bool)
-        out[ok] = self.occ[self.flat(q[ok])]
+        out[ok] = self.dist[self.flat(q[ok])] == 0
         return out
 
     def clearance(self, p, cap=1.5):
@@ -302,7 +312,7 @@ class Grid:
             qq = q.reshape(-1, 3)
             ok = self.inb(qq)
             occ = np.zeros(len(qq), bool)
-            occ[ok] = self.occ[self.flat(qq[ok])]
+            occ[ok] = self.dist[self.flat(qq[ok])] == 0
             occ = occ.reshape(q.shape[:2])
             c = self.origin + (q + 0.5) * self.vox
             gap = np.maximum(np.abs(p[s:s + 64, None, :] - c) - 0.5 * self.vox, 0.0)
@@ -322,7 +332,7 @@ class Grid:
             return out
         idx = np.flatnonzero(ok)
         kk = np.minimum(q[idx, 2], sz - 1)
-        cols = self.occ.reshape(sx, sy, sz)[q[idx, 0], q[idx, 1]]          # (m, sz)
+        cols = self.dist.reshape(sx, sy, sz)[q[idx, 0], q[idx, 1]] == 0     # (m, sz)
         mask = cols & (np.arange(sz)[None] <= kk[:, None])
         has = mask.any(1)
         top = sz - 1 - np.argmax(mask[:, ::-1], axis=1)
@@ -335,7 +345,7 @@ class Grid:
         sx, sy, sz = self.shape
         if not (0 <= q[0] < sx and 0 <= q[1] < sy):
             return np.array([])
-        col = self.occ.reshape(sx, sy, sz)[q[0], q[1]]
+        col = self.dist.reshape(sx, sy, sz)[q[0], q[1]] == 0
         k = np.flatnonzero(col & ~np.r_[col[1:], False])
         return self.origin[2] + (k + 1) * self.vox
 
@@ -366,7 +376,7 @@ class Grid:
         n = len(o)
         hit, tout = np.full(n, -1, np.int64), np.zeros(n)
         inv, (s0, s1, s2) = 1.0 / self.vox, self.shape
-        occ, dist, vox = self.occ, self.dist, self.vox
+        dist, vox = self.dist, self.vox
         idx = np.arange(n, dtype=np.int32 if n < 2 ** 31 else np.int64)
         P = ((o - self.origin) * inv).astype(np.float32)
         D = d.astype(np.float32)
@@ -429,7 +439,7 @@ class Grid:
             qq = q + off
             ok = self.inb(qq)
             o = np.zeros(len(f), bool)
-            o[ok] = self.occ[self.flat(qq[ok])]
+            o[ok] = self.dist[self.flat(qq[ok])] == 0
             acc -= o[:, None] * (off / np.linalg.norm(off))
         nn = np.linalg.norm(acc, axis=1)
         return np.where(nn[:, None] > 1e-6, acc / np.maximum(nn, 1e-9)[:, None], 0.0)
@@ -578,10 +588,10 @@ def build_grid(pos, cov6, opacity, params=None, ground_level=None, meta=None, lo
 def _top_keys(g, chunk=64):
     """Sorted flat indices (column * sz + k) of the top voxels of the occupied runs (occupied, free above)."""
     sx, sy, sz = g.shape
-    occ3 = g.occ.reshape(sx, sy, sz)
+    dist3 = g.dist.reshape(sx, sy, sz)            # occupied <=> dist 0, one chunk at a time
     out = []
     for i0 in range(0, sx, chunk):
-        o = occ3[i0:i0 + chunk]
+        o = dist3[i0:i0 + chunk] == 0
         t = o.copy()
         t[:, :, :-1] &= ~o[:, :, 1:]
         out.append(np.flatnonzero(t) + i0 * sy * sz)
@@ -752,16 +762,18 @@ def save_grid(g, path):
 
 
 def load_grid(path) -> Grid:
-    """E7: the cached grid (npz written by ``save_grid``)."""
-    z = np.load(path, allow_pickle=False)
-    shape = tuple(int(s) for s in z["shape"])
-    n = int(np.prod(shape))
-    cell = int(z["cell"])
-    nc = int(np.prod([-(-s // cell) for s in shape]))
-    return Grid(z["origin"], float(z["vox"]), shape, np.unpackbits(z["occ"], count=n).astype(bool), z["dist"],
-                z["ground"], np.unpackbits(z["surf"], count=nc).astype(bool),
-                np.unpackbits(z["reach"], count=nc).astype(bool), cell, json.loads(str(z["meta"])),
-                walk=z["walk"] if "walk" in z.files else None)
+    """E7: the cached grid (npz written by ``save_grid``). S16b memory: the packed occupancy in the file is not
+    read (occupied <=> dist 0); the grid in memory is the uint8 distance field plus small per-column / per-cell maps."""
+    with np.load(path, allow_pickle=False) as z:
+        shape = tuple(int(s) for s in z["shape"])
+        cell = int(z["cell"])
+        nc = int(np.prod([-(-s // cell) for s in shape]))
+        dist = z["dist"]
+        if dist.dtype != np.uint8:
+            dist = dist.astype(np.uint8)
+        return Grid(z["origin"], float(z["vox"]), shape, None, dist, z["ground"],
+                    np.unpackbits(z["surf"], count=nc).astype(bool), np.unpackbits(z["reach"], count=nc).astype(bool),
+                    cell, json.loads(str(z["meta"])), walk=z["walk"] if "walk" in z.files else None)
 
 
 # ------------------------------------------------------------------------------------- settings and the layout
