@@ -66,6 +66,8 @@ GOOD_PAIR = 0.5             # Smith w1 w3 >= 0.5 <=> 11.25..45 deg
 REFRESH = 25                # v2 §2.6
 GATE = 0.25                 # S17b D2: the hard gate (our L0 threshold between Atlas' ~10 % floor and ~50 % target)
 GATE_TARGET = 0.5           # S17b D2: the score multiplies by min(1, known / GATE_TARGET)
+MAX_GROWN = 8000            # S17c: grown views before pruning; E1 grows ~150 per band, the S16 cap 1,500 stopped
+                            # the uncapped real plan after band 10 (S17b grew 1,457 over 23 bands)
 MAX_ROUNDS = 60             # safety cap on rounds inside one band (D1)
 STEP_DEPTH = 1.0 / 3.0      # D3 (Atlas): move about a third of the typical depth
 TURN_FRAC = 0.5             # D3 (Atlas): turn about half the FOV
@@ -584,8 +586,8 @@ class MouldPlanner(tp._Planner):
         empty = 0
         top = int(C["band"].max()) if nst else 0
         for k in range(1, top + 1):
-            if self.n_gen >= tp.MAX_VIEWS_SAFETY:
-                return f"view safety cap {tp.MAX_VIEWS_SAFETY}: after band {k - 1}"
+            if self.n_gen >= MAX_GROWN:
+                return f"view safety cap {MAX_GROWN}: after band {k - 1}"
             sts = np.flatnonzero((C["band"] == k) & ~dead)
             vst, vy, vp, vf = [], [], [], []
             for s in sts:
@@ -609,7 +611,7 @@ class MouldPlanner(tp._Planner):
                 full = {}
                 cnt = {}
                 for r in range(1, MAX_ROUNDS + 1):
-                    if self.n_gen >= tp.MAX_VIEWS_SAFETY:
+                    if self.n_gen >= MAX_GROWN:
                         break
                     kf, _ = self.known_frac(A, allv)
                     wgt = np.minimum(1.0, kf / GATE_TARGET)

@@ -904,11 +904,64 @@ S17b no longer starves: 1,457 views grow over 23 bands to coverage 0.72. The pru
       4 source files swapped -> both fail (KeyError 'gen'); only `tree_requirements.py` swapped -> the R3 test fails
       because the old ring-based R3 passes the bad plan (3 close pairs, band gap 0). 18 pass with
       `test_tree_wave_s16f.py` 22 (24.3 s).
-  - [ ] 3 real runs work/tree_s17 and work/tree_s17_b120 with R-tables and measures
-  - [ ] 4 E6 sweep, default, re-runs
-  - [ ] 5 pictures s17c_top / side / vps
+  - [x] 3 Real runs (`growth_tree_s16.py plan --grid work/tree/grid_e3841e927e63.npz --out work/tree_s17[_b120]`,
+    settings as S17b: tiers_up 3, prune 80; memguard, no refusal; runner and summary in the worker's scratchpad;
+    logs `work/s17/plan_s17c2_*.log`, R-tables `work/s17/req_s17c2_*.json`).
+    - First try (`*_s17c_*`): the uncapped plan hit the S16 safety cap of 1,500 grown views after band 10 of 23 (E1
+      grows about 150 views per band), so it was not uncapped: 224 views, R5 0.323. Fix: a mould-only cap
+      `MAX_GROWN` = 8,000 (`tp.MAX_VIEWS_SAFETY` stays for the wave). The numbers below are the second run.
+
+    | R | tree_s17 (uncapped) | tree_s17_b120 |
+    |---|---|---|
+    | R1 | PASS inside 0, min clearance 0.50 | PASS min clearance 0.50 |
+    | R2 | PASS (a)-(d) 0, Spearman(gen, geo) 0.997 (order 0.996) | PASS 0.974 (order 0.947) |
+    | R3 | FAIL 51 visible pairs < r, 11 more than 1 generation apart (N861 / N917 gens 15 / 18 at 2.2 m) | PASS 2 pairs |
+    | R4 | PASS min known 0.25, median 0.673 (112 views < 0.5) | PASS min 0.25, median 0.721 |
+    | R5 | FAIL 0.573 of 127,824 lattice-visible cells | FAIL 0.184 (capped) |
+    | R6 | FAIL 460 views; 0.5 at 401, 0.8 never (web 65) | FAIL 120 views, 0.5 never |
+    | R7 | FAIL no pair < 0.5 r, min NN/r 0.30, CV 0.52, max 3 per station | FAIL min NN/r 0.60, CV 0.51, max 3 |
+    | R8 | FAIL 0.237 of 46,807 tops from above; 350 aerial views | FAIL 0.077; 86 aerial |
+    | R9 | FAIL 0.106 with R >= 2 (median R 0.02); consecutive overlap >= 30 % 0.20 | FAIL 0.127; 0.25 |
+    | R10-R12 | PASS (trunk: the photo only, 1 narrow) | PASS |
+
+    Measures (uncapped / b120):
+    - views 460 / 120; generations 39 / 9; requests 135 / 26, size min / median / max 1 / 2 / 12 and 1 / 3 / 12,
+      singletons 46 / 7; views per generation median 8 / 9, max 36.
+    - stations 332 / 83, per layer 0 / 1 / 2 / 3 = 69 / 102 / 88 / 73 and 22 / 24 / 24 / 13 (1.6 / 3.2 / 6.4 /
+      12.8 m); candidates per layer -1 / 0 / 1 / 2 / 3 = 6 / 315 / 1,823 / 569 / 158 (the 3D sample: layer 1's
+      small r, 0.6 x 3.2 m, fills it first and thins layer 0).
+    - views per station 1:226 2:82 3:23 and 1:52 2:23 3:7, plus the trunk's 1.
+    - NN 3D min / median 1.95 / 4.30 m and 1.95 / 3.91 m; XY min / median 0.0 / 2.76 m and 0.0 / 2.57 m. The S17b
+      stacks 1.6 m apart (layers 0 / 1) are gone; 17 / 3 pairs still share an XY (< 0.5 m), all 3.2-11.2 m apart in
+      height (layers 0-3), which E3 allows (3D >= min r).
+    - pitch up / level / oblique / nadir 68 / 34 / 347 / 11 and 23 / 10 / 83 / 4.
+    - known min / median 0.25 / 0.673 and 0.25 / 0.721; coverage 0.573 / 0.184; views for 0.5 401 / never, for 0.8
+      never / never.
+    - growth: 23 bands, 2,686 views grown, coverage 0.776 before pruning; E2 pruning dropped 2,226 views, coverage
+      0.776 -> 0.572, cells with R >= 2 60,594 -> 9,060. b120: 114 views in whole generations + 6 of 26 of band 7
+      round 1 = 120 exactly.
+    - plan 54.9 s uncapped (wall 57 s), 79.9 s b120 (wall 83 s; the same growth, so the gap is machine load), peak
+      1.24 GB; check 2.9 / 3.4 s, peak 0.86 GB.
+    - cProfile of the uncapped plan at the 1,500 cap (49 s, `work/s17/prof_s17c_top.txt`), cumulative: grow_bands
+      18.0 s (cast_rays 12.1 s, march 10.7 s); candidates 15.0 s (node_ok -> Grid.clearance 11.6 s of its 14.7 s);
+      prune_mould 11.9 s (PairBook r_of -> pg.pair_R 10.6 s). Not optimised (under 120 s).
+    - What fails and why: R3 fails only on generations, where a band has several rounds (bands 13-18 have 2-5): a
+      round-1 station of band k and a round-1 station of band k+1 are one band but 3-5 generations apart; the
+      planner's spacing rule (`spacing_at`) still compares bands. R9 got worse after pruning (0.106 vs 0.776-level
+      growth): E1 lifts R >= 2 cells to 60,594 in growth, but E2 at 80 cells keeps a view only when its unique +
+      lost-R2 cells reach 80, and most views carry fewer. R5 / R6 / R8: 0.5 needs 401 views at prune 80.
+      Lead's call (not made): make `spacing_at` compare generations (reject a candidate visible within r of a station
+      more than 1 generation older), or number rounds so that a band's later rounds share a generation.
+  - [ ] 4 E6 sweep (`tiers_up` 2-5 x prune 80 / 40), default, re-runs. Note: `normalize_settings` still caps
+    `tiers_up` at 3 (tree_plan.py "tiers_up and tiers_down must be 0..3"); lift it to 5 for the sweep.
+  - [ ] 5 pictures s17c_top / side / vps (`scripts/proto/s17b_show.py` is the base; colour by node `gen`, label
+    gen.k from the views' `gen` / `gen_k`)
 
 ## Cost notes
+- S17c planner worker (steps 1-3): most turns went to reading the planner, prune and requirement code (6 slices) and
+  to the second real run: the first "uncapped" run stopped at the S16 safety cap after band 10. Printing the stop
+  reason of a hall plan with E1 against S17b's grown count (1,457, just under 1,500) before the real run would have
+  caught the cap in one turn; the runner script with a retry loop and a summary script kept each run to one call.
 - S17b planner worker: most turns went to step 1 (reading the 520-line planner, the H10 port and two contrast fixes
   in the S17a test that D4 broke) and to two failed real-run starts (the node gate, a wrong path to tree.json). A
   diag script that prints the R rows for several prune settings in one run saved 3 runs; checking `check_up`'s
