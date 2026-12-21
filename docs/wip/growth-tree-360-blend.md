@@ -347,8 +347,13 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
       (`tree_plan.summary`); a generated view of a missing node still fails. New
       `test_v3_wave_plan_budget_cut_views_dropped`; negative control against c24c1da: NEG OK. (Planner side, for
       growth-planner: either keep the cut nodes or drop their views; not changed here.)
-    - [ ] Blend: `python -X utf8 scripts/proto/growth_tree_show.py blend --tree work/maintainer/tree_s16w_b120/tree.json
-      --scene-style points` (builder under memguard; node checks in `blender_logs/tree_blend.result.json`).
+    - [x] Blend built: `python -X utf8 scripts/proto/growth_tree_show.py blend --tree
+      work/maintainer/tree_s16w_b120/tree.json --scene-style points` → `work/maintainer/tree_s16w_b120/tree.blend`
+      (120 views, 318 skipped shown, 130 cut views dropped, 2 000 000 points, frustum 0.2 m; up [0, 0, 1] from v3).
+      Node checks on the planner's grid: 37 nodes, `inside_occupied` 0, `above_walkable` 36 of 37
+      (`walk_height_min_m` −1.4: one node sits 1.4 m under the walkable surface above it), `clearance_min` 0.62 m,
+      height over ground 1.6–17.9 m, `no_ground_or_inside` []. The up gate passes; its 5 node warnings (nodes 19, 27,
+      29, 30, 33 at 0.6–1.6 m under the fitted ground plane) are against one plane on sloping ground, not the grid.
   - [ ] 4. Headless shots of the candidate blend in `work/maintainer/tree_s16w_b120/show/`.
 
 ## Cost notes
@@ -367,3 +372,5 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
 
 - [ ] On the window label and card, "вниз 1 · назад" (where the view looks) reads like the height tier ("ярус ↑2"). Make the view words say «смотрит вниз / вверх / назад» and keep the arrows only for the tier.
 - [ ] Once growth-planner H8–H10 land: merge it, check that the fields are no longer greyed, and rebuild the maintainer copy on the real plan.
+
+- [ ] (lead, 2026-12-21) Keys are proven by real input, not only by operator calls: (a) a test window started with `--enable-event-simulate` and `window.event_simulate` for all 12 keys, plus a negative control; (b) the lead presses them in the maintainer window through computer use and keeps screenshots. Maintainer: «Почему ты пишешь, что Blender не принимает команды от агента?»
