@@ -192,6 +192,21 @@ All paths are relative to the folder of `tree.json` (`work/tree/`). Coordinates 
     FOV; `check` has the rule "views at depth d use the scheduled FOV" and a third negative control `--perturb fov`.
     Parser/lookup tests in `tests/test_growth_tree.py`, NEG OK against the code before the schedule.
   - **Later check (not done, no API call):** whether the Atlas API accepts a 120° pinhole target view.
+  - **Rule gap decided in code (lead to confirm):** a view still 70–90 % known after its step search (or with a fixed
+    direction: child F, B) cannot be generated (window 40–70 %) and is not "adds nothing" (> 90 %); it is recorded as
+    skipped with reason "70–90 % known". First real run: N4-F (depth 2) was 0.77 known → skipped. Views > 97 % sky
+    are skipped as "empty".
+  - **IN PROGRESS at handover (21.12.2026 12:25):** the whole real chain runs DETACHED (survives the worker):
+    `work/tree/tree_chain.sh` = plan (`--fov-schedule photo:1,90:1,120:*`) → render (480×270) → show → check →
+    `check --perturb swap|back|fov`. Each memguard step waits for 2 GB free RAM (two Blender windows of another lane
+    leave ~1.5 GB; the wait is logged). Progress: `work/tree/chain.log` (ends with "chain end"), `plan.log`,
+    `render.log`, `check*.log`. Speed seen: ~2.6 s per 160×90 depth render, 79 renders by N4 in 206 s.
+  - **Left for the next worker (≈5 replies):** (1) wait for "chain end" in `chain.log` (if a step exited ≠ 0, read the
+    tail of its log; rerun one step with the same memguard line as in the script); (2) read `work/tree/plan_log.json`
+    (nodes, generated, skipped by reason, known_range, cap/walk log), `render_log.json` (mean/max s per view),
+    `check.log` (expect CHECK PASS) and the three `check_*.log` (each must end CHECK FAIL); (3) look at `show/t1_top.png`,
+    `t2_sheet.png`, `t4_side.png` by eye; (4) tick steps 2–4 here with those numbers, commit, push. t0 is done
+    (`work/tree/show/t0_photo_vs_render.png`, fallback caption).
 - [ ] S14a 3 pictures t1–t4
 - [ ] S14a 4 check PASS + negative control FAIL, tests, pushed
 - [x] S14b 1 maze project cleaned and saved (lead): work/growth/maze_project.blend, walk only (19 objects), rounds 1-3 removed; open in Studio pid 18012
@@ -206,3 +221,6 @@ All paths are relative to the folder of `tree.json` (`work/tree/`). Coordinates 
   identity) and none to the planner; the brief's premise "input camera at the origin" was unverified. Cheaper: the
   lead checks the pose premise first with one point-render orientation search (90 s, `scripts/proto/growth_tree_pose_search.py`)
   and finds the original World Labs export/camera before launching a stage on top of it.
+- S14a worker 2, 21.12.2026: ~40 replies; the most went to waiting on and restarting long runs (RAM refusal by memguard,
+  a mid-run FOV requirement that killed a running plan, foreground waits capped at 3 min). Cheaper: launch every run
+  over 5 min detached with a waiting chain script from the start, and send requirement changes before the long run.
