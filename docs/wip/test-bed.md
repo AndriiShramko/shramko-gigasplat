@@ -76,7 +76,11 @@ Script: `scripts/proto/t_bed.py` (inv, look, grid, zone, photo, gt, sheet; syste
 
   Why LOD1: it is the only scan with a 15–40 m walkable area. It has walls, depth steps (two levels, steps into the corridor), overhangs (the glass roof, shelves, the balcony) and open space (the garden), and no large moving objects. Plants are hard content, but every variant sees the same content.
   Picture `look_kitchen2_l1_main.png` (at grid 0, -2.6, eye 1.6 m over -0.4): the bookshelf with monstera, the conservatory looking towards the dining table and the corridor, the glass wall onto the garden, and the shelves with plants. All are crisp, with no visible floaters.
-- [ ] 2 frame, grid, zone
+- [x] 2 frame, grid, zone. Command: `t_bed.py grid --tag kitchen2_l1 --up rawz` and then `zone --tag kitchen2_l1 --trunk=-2.4,-12.1`.
+  - **Up.** detect_up finds a plane tilted 1.79° from raw +Z; its check_up passes with ground -0.01. Raw +Z is the PortalCam gravity axis (LiDAR plus IMU). With frame_fix from raw +Z, check_up fails before the fix (cos 0.03, as expected in the S15 current frame) and **passes after** it, with ground **-0.16**. The 1.8° plane is most likely the sloping garden, so the grid frame is raw +Z up, and A_raw→grid = frame_fix @ M_CUR, which is the identity up to axis order (`work/t_bed/up_kitchen2_l1.json`).
+  - **Grid.** `work/t_bed/grid_kitchen2_l1.npz`, key b536c9b99c56: 140 × 243 × 77 voxels at 0.15 m (21 × 36 × 11.5 m), 294,422 occupied, from 5.74 M splats with op ≥ 0.3. Built in 16 s, peak 2.52 GB.
+  - **Zone.** M1 viewer_zone from the photo spot as trunk (-2.4, -12.1; ground there -0.344): **218.8 m², 20.7 × 36.3 m**, ground -1.38 to +1.77 m against -0.16 (the yard, the garden strip west of the conservatory, the terrace; the conservatory's own floor (33 m²) is not connected). The trunk at the requested 0, -2.6 stood on a table (ground 0.56). The script now searches a 0.5 m lattice within 3 m for a floor column. `zone_kitchen2_l1.png` shows the blue zone over the plan: the long west strip, the south yard and the area east of the greenhouse.
+  - **Looks.** In `look_kitchen2_l1_south.png` (the photo spot) the greenhouse, the paved path to the conservatory door under the balcony, the fence with pots and the neighbour's house are all sharp. In `look_kitchen2_l1_west.png` (inside the west hedge) branches at 0.5 m cover the view in blocky leaves: GT views must look along free directions (≥ 2.5 m).
 - [ ] 3 source photo
 - [ ] 4 ground-truth set
 - [ ] 5 compare script, self-test

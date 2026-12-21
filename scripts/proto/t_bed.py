@@ -297,7 +297,8 @@ def render(sc, cam, strips=None, rcap=None):
         frags += float(((2 * rr[ok] + 1) ** 2).sum()) * 0.4
     idx = np.concatenate(keep)
     sub = SimpleNamespace(pos=sc.pos[idx], _s=sc._s[idx], f_dc=sc.f_dc[idx], op=sc.op[idx], cov6=sc.cov6[idx])
-    strips = strips or max(1, int(math.ceil(frags / 8e6)))
+    del keep
+    strips = strips or max(1, int(math.ceil(frags / 2.5e6)))   # the estimate runs up to ~4x low in near views
     if strips == 1:
         return alpha_render(sub, cam, rcap=rcap)
     rows = np.linspace(0, cam.height, strips + 1).round().astype(int)
@@ -481,9 +482,12 @@ def cmd_grid(a):
     h = tp.file_hash(str(ply))
     params = {}
     key = tp.grid_key(h, params)
-    pos = (sc.pos @ fr.A.T).astype(np.float32)
-    cov = rot_cov6(sc.cov6, fr.A)
-    g = tp.build_grid(pos, cov, sc.op, params=params, ground_level=fr.ground,
+    keep = sc.op >= tp.GRID_DEFAULTS["min_opacity"]       # build_grid drops the rest anyway; frees ~1 GB
+    pos = (sc.pos[keep] @ fr.A.T).astype(np.float32)
+    cov = rot_cov6(sc.cov6[keep], fr.A)
+    op = sc.op[keep]
+    del sc, keep
+    g = tp.build_grid(pos, cov, op, params=params, ground_level=fr.ground,
                       meta={"up": fr.det["up"], "frame_fix": fr.fix.tolist(), "A_raw_to_grid": fr.A.tolist(),
                             "ply": str(ply), "ply_sha1": h, "key": key}, log=lambda s: print(s, flush=True))
     tp.save_grid(g, OUT / f"grid_{a.tag}.npz")
@@ -507,8 +511,27 @@ def cmd_zone(a):
     grid = tp.load_grid(OUT / f"grid_{a.tag}.npz")
     A, ground, _ = load_up(a.tag)
     x, y = (float(s) for s in a.trunk.split(","))
-    trunk = np.array([x, y, ground + EYE])
-    Z, st = vc.viewer_zone(grid, trunk)
+    # the trunk must stand over the floor, not over a table or a plant: lattice points (0.5 m) within 3 m of the
+    # given point, nearest first, whose ground lies within -0.6 .. +0.4 m of the floor; the first zone >= 50 m2 wins
+    off = np.array([(i, j) for i in np.arange(-3, 3.01, 0.5) for j in np.arange(-3, 3.01, 0.5) if i * i + j * j <= 9])
+    off = off[np.argsort(np.hypot(off[:, 0], off[:, 1]), kind="stable")]
+    best, tried = None, []
+    for dx, dy in off:
+        t = np.array([x + dx, y + dy, ground + EYE])
+        if grid.occupied(t[None])[0]:
+            continue
+        zg = float(grid.ground_below(t[None])[0])
+        if not (np.isfinite(zg) and ground - 0.6 <= zg <= ground + 0.4):
+            continue
+        Z, st = vc.viewer_zone(grid, t)
+        m2 = float(np.isfinite(Z).sum() * grid.vox ** 2)
+        tried.append((round(float(t[0]), 2), round(float(t[1]), 2), round(zg, 2), round(m2, 1)))
+        if best is None or m2 > best[0]:
+            best = (m2, t, Z, st)
+        if m2 >= 50:
+            break
+    m2, trunk, Z, st = best
+    st["trunk_search"] = {"given": [x, y], "tried_x_y_ground_m2": tried}
     np.savez_compressed(OUT / f"zone_{a.tag}.npz", Z=Z)
     xy, zz = zone_xy(grid, Z)
     vps, tier = vc.zone_viewpoints(grid, Z, tiers_up=0)
@@ -595,8 +618,8 @@ def gt_points(grid, A, ground, Z, photo):
     """Held-out viewer points: farthest-point sampling over the zone's eye viewpoints (none within 1 m of the photo),
     N_EYE at eye level, then N_UP higher (looking down 20 deg) and N_DOWN low (looking up 8 deg); yaw = the free
     direction (>= 2.5 m to the first hit) nearest a golden-angle preference, so the set looks every way."""
-    vps, _t = vc.zone_viewpoints(grid, Z, tiers_up=0)
-    pg = np.linalg.inv(A) @ photo.c2w[:3, 3]
+    vps, _t = vc.zone_viewpoints(grid, Z, step_m=1.0, tiers_up=0)     # VP_STEP_M 5 m gives only 27 here
+    pg = A @ photo.c2w[:3, 3]
     far = np.linalg.norm(vps[:, :2] - pg[:2], axis=1) > 1.0
     P = vps[far]
     order = [int(np.argmax(np.linalg.norm(P[:, :2] - pg[:2], axis=1)))]
@@ -675,7 +698,7 @@ def cmd_sheet(a):
     sc = load_scene(a.tag)
     tv, to_px, _ = top_view(sc, A, ground)
     d = ImageDraw.Draw(tv)
-    pg = np.linalg.inv(A) @ photo.c2w[:3, 3]
+    pg = A @ photo.c2w[:3, 3]
     pj = json.load(open(OUT / "photo" / "photo.json", encoding="utf-8"))
     for v in views:
         col = {"eye": (0, 200, 255), "up": (255, 0, 255), "down": (255, 160, 0)}[v["tier"]]
