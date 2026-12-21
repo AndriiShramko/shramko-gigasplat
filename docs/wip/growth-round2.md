@@ -79,9 +79,17 @@ Rounds 1 and 2 keep 3 of 8 views. Yet in `r2_04_overlay.png` the accepted points
 
 ## S13e Status
 
-- [ ] 1 solidity
-- [ ] 2 minimum evidence
-- [ ] 3 calibration
+- [x] 1 solidity. `scripts/proto/growth_check.py` counts per voxel the rays that end in it (hits) and the rays that pass through it (passes) from every accepted frame. His NaN depth counts as far, as in the walk's fusion; a World Labs NaN carries nothing. Solid = hits / (hits + passes) >= 0.50 (chosen by the calibration from 0.15 to 0.65). Only solid voxels veto a ray ("through"); a surface point in a solid voxel agrees. A point that an accepted depth map looks past, or that sits in a voxel passed >= 3 times and never hit, contradicts unless its voxel is solid.
+- [x] 2 minimum evidence. Each frame is judged at its pose and at six probes around it: depth ×1.08^±1, 0.5 m sideways, 5° of yaw. Depth decides only when agree + contradict covers >= 15 % of the frame (`e_min`, calibrated below). It has two tests:
+  - the pose must be the local minimum of contradictions (best probe minus pose > −1.8 points);
+  - contradictions must stay <= 59 %.
+
+  Below 15 % the frame is new content. Either way, when the accepted points (reprojected with footprints) cover >= 5 % of it, its edges must lock at the pose: edge correlation (gradient magnitude, 320×180) minus the best shifted or yawed probe > +0.028. Luminance correlation and the median colour difference are measured and reported too.
+- [x] 3 calibration, leave-one-out on all 17 of his frames (`work/growth/check/calibration.json`):
+  - **16 of 17 pass, all 51 controls fail.** Depth ×1.15 fails 17 of 17 on depth. Shifted 1 m and yawed 10° fail 17 of 17 on depth and on edges.
+  - **Margins.** Depth lock: his worst +3.0 against ×1.15 best −6.7, so ±4.8 points around −1.8. Edge lock: his worst +0.056 against shift and yaw best −0.000, so ±0.028. Ceiling: his worst 49 % against 59 %.
+  - **Minimum evidence.** Sub-windows of his frames and of the controls (120 per frame and case) pass at 83 % with 0–5 % of the frame checked and at 89–91 % with 5–15 %. From 15 % up they pass at 96–100 %, and every control fails at 95 % or more. Hence `e_min` 0.15.
+  - **Frame 000 fails, and it is the data, not the check.** Its stored camera is the prompt's heading. Its image matches the walk's heading (001–006, 36.6° to the left): with 001's rotation its edges against the other 16 go from 0.03 to 0.26 and its luminance correlation from −0.02 to 0.58. Even then it contradicts 69 %. With 000 in the evidence it also drags 001 to 80 % contradictions; without it 001 has 26 % and a clean lock. 000 is therefore left out of the evidence, and the round scripts no longer count it as accepted: not evidence, not context (`dropped_his` in the calibration). The first measurement with 000 inside is kept as `calibration_raw.pkl`.
 - [ ] 4 re-judge table
 - [ ] 5 rebuild, Blender reopened
 - [x] 6 content-policy retry. `run_request` catches the stop after a 403 whose detail says `CONTENT_POLICY` and names one uploaded asset. If the body holds that asset only under an optional key (`confidenceAsset`, a mask), it drops the key, rewrites `request.json` without it, logs the note to `policy_drops.log` and stdout, and sends once more with the journal's `note` field set (new field, every line of the retry carries it). A refused image or depth stops the run as before. Mock test `growth_round_n.py policy-mock --round 2`: a refused confidence map gives 2 POSTs (`submitting, failed, submitting, submitted, succeeded`) and a resume that posts nothing; a refused image stops after 1 POST. Journal, client, budget and mock tests: 36 passed.

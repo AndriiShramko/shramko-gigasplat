@@ -44,10 +44,24 @@ def rdir(n):
 
 
 # --------------------------------------------------------------------------------------------- accepted frames
+CHECK_CAL = BASE / "check" / "calibration.json"  # S13e: the agreement check (growth_check.py)
+
+
+def dropped_his():
+    """Frames of his that the S13e calibration rejects (frame 000: stored pose off by the walk's 36.6 degree turn);
+    they are no longer accepted frames: not evidence, not context."""
+    if not CHECK_CAL.exists():
+        return set()
+    return set(json.loads(CHECK_CAL.read_text(encoding="utf-8")).get("dropped_his", []))
+
+
 def his_frames():
     out = []
+    drop = dropped_his()
     for m in r1.manifest():
         n = int(pathlib.Path(m["imageAsset"]["localPath"]).stem)
+        if n in drop:
+            continue
         out.append(dict(id=f"{n:03d}", round=0, image=r1.WEB2 / m["imageAsset"]["localPath"],
                         depth=r1.WEB2 / m["depth"]["depthAsset"]["localPath"],
                         confidence=r1.WEB2 / m["depth"]["confidenceAsset"]["localPath"], camera=m["camera"],
@@ -350,7 +364,8 @@ def plan_next(n, src):
     p = Plan(G, K, z["trunk_P"], z["trunk_R"], pre)
     n_front = p.update()
     cands = gp.candidates(p, K, True)
-    cams = r1.trunk_cams(z) + [cam_of(v) for v in views]
+    drop = {f"{k:03d}" for k in dropped_his()}
+    cams = [dict(c, dropped=c["id"] in drop) for c in r1.trunk_cams(z)] + [cam_of(v) for v in views]
     sky_used = sum(t["pitch"] > 30 for k in range(1, n + 1)
                    for t in json.loads((rdir(k) / "plan.json").read_text(encoding="utf-8"))["targets"])
     picks = gp.select(cands, cams, pre, sky_used)
@@ -382,6 +397,20 @@ def parent_of(v, acc):
     return acc[int(np.argmax(cnt))]["id"]
 
 
+def verdict_words(a, fa):
+    """One caption line for a view's verdict (S13e check, or the S13c one for old files)."""
+    if fa.get("check") != "S13e":
+        return (f"совпало {a['agree'] * 100:.0f} %, противоречит {a['contradict'] * 100:.0f} %, новое "
+                f"{a['new'] * 100:.0f} % (противоречий {a['contra_ratio'] * 100:.0f} % при пороге "
+                f"{fa['threshold'] * 100:.0f} %)")
+    how = "по глубине" if a["mode"] == "depth" else f"глубины мало (< {fa['e_min'] * 100:.0f} %), новое — по краям"
+    lock = "встаёт на своё место" if a["dD"] > fa["dD_min"] else "не держит своё место"
+    edges = (f"края {'совпадают' if a['dE'] > fa['dE_min'] else 'не совпадают'} ({a['E']:+.2f})"
+             if a.get("cover") and a["cover"] >= fa["c_min"] else "сравнить не с чем")
+    return (f"проверено {a['checked_share_of_frame'] * 100:.0f} % кадра, {how}; противоречий "
+            f"{a['contra_ratio'] * 100:.0f} % (потолок {fa['threshold'] * 100:.0f} %), глубина {lock}; {edges}")
+
+
 def pictures(n, src, show, fa, nx):
     from growth_show import Frame, arrow, cams_word, draw_trunk, font, marker, snap_rgb, text_halo
 
@@ -408,9 +437,7 @@ def pictures(n, src, show, fa, nx):
         a = free[v["id"]]
         ok = a["verdict"] == "agrees"
         par = parent_of(v, acc_cams) or tk[v["id"]]["parent"]
-        dr.text((20, y + 4), f"{v['id']}: {'принят' if ok else 'отброшен'} — из точек с глубиной совпало "
-                f"{a['agree'] * 100:.0f} %, противоречит {a['contradict'] * 100:.0f} %, новое {a['new'] * 100:.0f} % "
-                f"(противоречий {a['contra_ratio'] * 100:.0f} % при пороге {thr * 100:.0f} %)",
+        dr.text((20, y + 4), f"{v['id']}: {'принят' if ok else 'отброшен'} — " + verdict_words(a, fa),
                 fill=(20, 120, 40) if ok else (190, 30, 30), font=font(16, True))
         dr.text((20, y + 26), f"известно по плану {tk[v['id']]['k'] * 100:.0f} %; World Labs дал глубину на "
                 f"{a['valid_px'] * 100:.0f} % кадра", fill=(60, 60, 60), font=font(15))
@@ -460,8 +487,11 @@ def pictures(n, src, show, fa, nx):
             f"со всеми {len(nx['acc'])} принятыми кадрами ≥ {nx['credits']} кредитов", fill=(30, 30, 30), font=font(16))
     d2.text((30, 90), "Фон: зелёное — открытое пространство по вашим и принятым кадрам, серое — поверхности, белое — "
             "неизвестно", fill=(90, 90, 90), font=font(15))
-    d2.text((30, 112), f"Раунд {n}: принято {len(kept_n)} из {len(mine)} по проверке пустого пространства (r{n}_04); "
-            "отброшенные перечёркнуты", fill=(150, 30, 30), font=font(15, True))
+    how = "глубина встаёт на место и края совпадают" if fa.get("check") == "S13e" else "проверка пустого пространства"
+    gone = sorted(f"{k:03d}" for k in fa.get("dropped_his", []))
+    d2.text((30, 112), f"Раунд {n}: принято {len(kept_n)} из {len(mine)} ({how}, r{n}_04); отброшенные перечёркнуты"
+            + (f"; ваш кадр {', '.join(gone)} не принят: его поза расходится с остальными" if gone else ""),
+            fill=(150, 30, 30), font=font(15, True))
     img.save(show / f"r{n}_02_top_real.png")
     # ---- r<n>_04: accepted points over each new frame and the free-space classes
     Pk, Ck, Fk, _ = r1.known_points()
@@ -506,10 +536,9 @@ def pictures(n, src, show, fa, nx):
         fc = 0.45 * im.mean(2, keepdims=True).repeat(3, 2) + 0.55 * tint
         a = free[v["id"]]
         ok = a["verdict"] == "agrees"
-        d4.text((20, y + 4), f"{v['id']}: {'принят' if ok else 'отброшен'} — совпало {a['agree'] * 100:.0f} %, "
-                f"противоречит {a['contradict'] * 100:.0f} %, новое {a['new'] * 100:.0f} %; противоречий "
-                f"{a['contra_ratio'] * 100:.0f} % от проверяемого (порог {thr * 100:.0f} %); принятые точки покрывают "
-                f"{kn.mean() * 100:.0f} % кадра", fill=(20, 120, 40) if ok else (190, 30, 30), font=font(15, True))
+        d4.text((20, y + 4), f"{v['id']}: {'принят' if ok else 'отброшен'} — " + verdict_words(a, fa) +
+                f"; принятые точки покрывают {kn.mean() * 100:.0f} % кадра", fill=(20, 120, 40) if ok else (190, 30, 30),
+                font=font(15, True))
         for j, arr in enumerate((im, ov, fc)):
             ov_img.paste(Image.fromarray(arr.clip(0, 255).astype(np.uint8)), (20 + j * (w + 10), y + 28))
     ov_img.save(show / f"r{n}_04_overlay.png")
@@ -519,7 +548,8 @@ def pictures(n, src, show, fa, nx):
 def after(n, src, show, out_dir, open_window):
     memguard.require_free(f"round {n} checks")
     src = pathlib.Path(src)
-    fa = freecheck(n, src)
+    import growth_check
+    fa = growth_check.judge(n, src, all_views(n - 1, prev_srcs(n)))
     nx = plan_next(n, src)
     pictures(n, src, show, fa, nx)
     del nx
