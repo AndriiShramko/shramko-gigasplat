@@ -331,7 +331,7 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     negative control against e4a5077: NEG OK. `test_tree_nav.py` + `test_growth_tree_show.py`: 50 passed, 2 failed
     (`test_panel_replan_rebuilds_tree_in_blender`, `test_flip_up_in_blender`), both memguard refusals «only 1.8 GB
     free, need 2.0 GB», not re-verified.
-  - [ ] 5. (lead, mid-C5; NEXT, first open row) Keys by simulated real input. Plan:
+  - [x] 5. (lead, mid-C5) Keys by simulated real input: done as C6 step 2 (all 12 pass, negative controls 0 changes). Plan:
     - `gigasplat/studio/launch.py` `studio_command(...)` (cmd built at line ~39) gets `event_simulate: bool = False`
       → `--enable-event-simulate` in the Blender command; an opt-in `--event-simulate` flag on `python -m gigasplat
       studio`, default off, documented «test windows only» (such a Blender ignores live input). Never on the
@@ -413,7 +413,35 @@ Plans without `gen` (older ones) fall back to the current behaviour.
   - Alt+→ / Alt+← jump to the first view of the next or previous generation and show everything up to the end of that generation. Shift+Alt does the same and looks through the camera.
   - Alt+↑ / Alt+↓ (parent and child), Alt+Home and Alt+End keep their meaning.
   - Tests: use a hand-made fixture tree.json with 3 generations, 2 requests in generation 2, and views without `gen` (fallback). Each test has a negative control.
-- [ ] 2. Key proof by simulated real input (C5 step 5, the plan above).
+- [x] 2. Key proof by simulated real input (C5 step 5, the plan above). Done 21.12.2026, all 12 keys pass on the
+  first run, negative controls change nothing.
+  - `launch.studio_command(event_simulate=True, pre_python=[...])` → `--enable-event-simulate` and driver scripts
+    before `startup.py`; refused (OSError) for any work dir with «maintainer» in its path; CLI `python -m gigasplat
+    studio --event-simulate` (test windows only); `test_event_simulate_refused_for_maintainer` passes, negative
+    control against 1b20b75 (launch.py): NEG OK (1 failed). Proof: `python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2
+    -- python -X utf8 scripts/proto/growth_tree_c6_keys.py work/c6`: the C6 fixture (14 views, 3 generations, 300
+    points) → `work/c6/tree/tree.blend`; its own window (no bridge, inside the memguard job; peak committed 1.18 GB,
+    37 s) runs `scripts/proto/growth_tree_c6_keys_blend.py`, which presses each key as `window.event_simulate`
+    (MOUSEMOVE to the 3D view's WINDOW region centre, then PRESS / RELEASE with alt / shift) and logs step, active,
+    selected, scene camera, view perspective / location; then writes `keys.json` and exits; the window closed itself
+    (exit 0; only the maintainer's blender.exe 9016 left).
+  - Keys (from step 1; want = `tree_nav.move`), all as wanted: Alt+End 1→14 #014; Alt+↑ 14→6 #006; Shift+Alt+↑
+    6→1 #001 through the camera; Alt+↓ 1→6 #006; Shift+Alt+↓ 6→12 #012 through; Alt+Home 12→1 #001; Alt+→ 1→11
+    #006 (generation 2 whole, its first camera); Shift+Alt+→ 11→14 #012 through; Alt+← 14→11 #006; Shift+Alt+←
+    11→5 #001 through; Shift+Alt+End 5→14 #014 through; Shift+Alt+Home 14→1 #001 through.
+  - Negative controls, the same 12 keys: add-on keymap removed (12 → 0 items) — 0 of 12 changed step, active,
+    camera, perspective or view location; keymap back, Edit Mode on «узел N0» — 0 of 12 changed. Then, keymap back
+    and Object Mode, Alt+→ moved again (1 → 11).
+  - Log `work/c6/keys.json`, check `work/c6/summary.json`, Blender console `work/c6/blender.log`; shots (looked at
+    each): `work/c6/c6_1_alt_right_gen2_whole.png` (panel «генерация 2 из 3 · кадр 6 из 6 · запрос 3», card «2·6 ·
+    #11 · узел N2», #006 selected, colour button «генерация»), `c6_2_shift_alt_right_through_cam.png` (Camera
+    Perspective #012, «генерация 3 из 3 · кадр 3 из 3 · запрос 4»), `c6_3_no_keymap_nothing_moved.png` (step 1,
+    #001, unchanged after the 12 keys without keymap).
+  - Fixture fix: `synth_v3_generations` redraws the stub cards of renumbered views (the first run's pictures still
+    showed the pre-trim numbers, #64 on view #11).
+  - Not verified: the number discs' «gen·k» text by eye in the window (the framing is edge-on to the discs; the text
+    bodies are checked headless in `test_generations_in_blender`); the lead's live presses in the maintainer window
+    (note (b) below) are the lead's.
   - Start a test window with `--enable-event-simulate` on a SMALL fixture scene (the fixture plan plus a few hundred points; not the 2M scene: memory).
   - Drive all 12 keys through `window.event_simulate`, and record the active object and view after each key.
   - Negative control: the same keys in Edit Mode, or with the add-on keymap removed, change nothing.
@@ -435,10 +463,15 @@ Plans without `gen` (older ones) fall back to the current behaviour.
   path Blender saved under C:\, then slider drivers re-showing hidden objects, then the node's branch tubes in the
   lens), plus memory refusals of the inner memguard in 3 tests. Cheaper: resolve paths before Blender, list objects
   within 1 m of a camera before a look-through shot, and run the lane tests when the maintainer's window is closed.
+- C6 (21.12.2026): 22 replies; most went to reading the builder / panel / nav code before step 1 (four files) and two
+  small test-syntax slips; the key proof passed on its first window run. Cheaper: a docs/agent-map.md naming the
+  label / colour / nav entry points (tree_nav, build_tree, navigate), and a fixture whose stub pictures follow the
+  renumbering from the start (one extra window run went to that).
 
 ## Lead notes after C4 (2026-12-21)
 
 - [ ] On the window label and card, "вниз 1 · назад" (where the view looks) reads like the height tier ("ярус ↑2"). Make the view words say «смотрит вниз / вверх / назад» and keep the arrows only for the tier.
 - [ ] Once growth-planner H8–H10 land: merge it, check that the fields are no longer greyed, and rebuild the maintainer copy on the real plan.
 
-- [ ] (lead, 2026-12-21) Keys are proven by real input, not only by operator calls: (a) a test window started with `--enable-event-simulate` and `window.event_simulate` for all 12 keys, plus a negative control; (b) the lead presses them in the maintainer window through computer use and keeps screenshots. Maintainer: «Почему ты пишешь, что Blender не принимает команды от агента?»
+- [ ] (lead, 2026-12-21) Keys are proven by real input, not only by operator calls: (a) a test window started with `--enable-event-simulate` and `window.event_simulate` for all 12 keys, plus a negative control; (b) the lead presses them in the maintainer window through computer use and keeps screenshots. ((a) done in C6
+  step 2; (b) open.) Maintainer: «Почему ты пишешь, что Blender не принимает команды от агента?»

@@ -670,7 +670,9 @@ def synth_v3_generations(out, n_points=300, keep=(5, 3), with_gen=True) -> pathl
         views.append(v)
     gen = [v for v in views if not v["skipped"]]
     for i, v in enumerate(gen, 1):
-        v["order"] = i
+        if v["order"] != i:  # the stub picture shows the new number too
+            v["order"] = i
+            card(path.parent / v["image"], i, v["id"], v["dir"], v["known"], v["color"], v["w"], v["h"])
     tree["views"], tree["n_generated"] = views, len(gen)
     if with_gen:
         for v in views:

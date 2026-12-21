@@ -73,6 +73,16 @@ def test_fixture_three_generations_two_requests(tmp_path):
     assert gts.validate(old, tmp_path / "f") == [] and not any("gen" in v for v in old["views"])
 
 
+def test_event_simulate_refused_for_maintainer(tmp_path):
+    """C6 step 2: a Blender with --enable-event-simulate ignores live input, so never on a maintainer's window."""
+    from gigasplat.studio import launch
+
+    with pytest.raises(OSError, match="test windows only"):
+        launch.studio_command(None, tmp_path / "work" / "studio_maintainer", event_simulate=True)
+    with pytest.raises(OSError, match="test windows only"):
+        launch.studio_command(None, tmp_path / "maintainer" / "x", event_simulate=True, bridge=False)
+
+
 def _lin(c):
     return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
 
