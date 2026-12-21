@@ -89,5 +89,20 @@ Look at each and write one sentence in Status.
   - splats-1 (1).ply (sha1 bff8da315d38) is not his world either: 9.6 m.
 - **For the lead.** Calibrating against his 65 views needs a planning grid of mexica-splats-1 (2).ply. Atlas → raw PLY is then likely identity. Once that grid exists, C1–C4 can be re-run with `--grid`. Not run here: the brief names splats-1.ply as the planning scene, and building a new grid is a planner run outside this lane.
 
+## Lead decision after C1 (2026-12-21): calibrate on HIS scene
+splats-1.ply is a different world. His 65 views belong to `C:\!AndriiShramko\work\!scans\!Worldlabs-worlds\v02\best\mexica-splats-1 (2).ply` (likely). That is still the right reference: he said a world made from 65 views looks better than our plans. So:
+
+- [ ] G1. Build a planning grid for mexica-splats-1 (2).ply into work/s17_calib/grid/, the same way the planner builds `grid_e3841e927e63` (read `build_grid` and how tree_plan.py loads PLY plus `frame_fix`).
+  - Find this scene's up axis and `frame_fix` with the existing `check_up` logic; do not assume the splats-1 values.
+  - Record the gate shares.
+  - The grid uses the same voxel size and parameters as the splats-1 grid.
+- [ ] G2. Re-run C1 on the new grid. Identity (plus this scene's `frame_fix`) must pass: depth error ≤ 0.10, hit ≥ 0.70. If not, stop and report.
+- [ ] G3. Run C2, C3 and C4 with `--grid` on the new grid. In C3, our plans are on a different scene, so compare only scale-free values (shares and R values), and say so in the table.
+- [ ] G4. Our planner on his scene, as a direct comparison.
+  - Run `tree_plan.plan(method="mould")` from this worktree's code (S17c level; note that) on the new grid. The trunk is his frame 0 pose (his first photo).
+  - Make two runs: uncapped, and `max_views` 65 (his budget). Both go into work/s17_calib/ours_mexica/ and ours_mexica_b65/.
+  - Run `check_requirements` on both.
+  - Write a table to Status, his 65 vs ours at 65 vs ours uncapped: coverage, R7, R8, R9, R4 known min and median, R3, views for 0.5.
+
 ## Cost notes
 - C1 (calibration worker): the most turns went into Python environment splits. The venv has OpenEXR and zstandard but no scipy or matplotlib; the system Python is the reverse. That cost three ICP reruns (~4 min each), and 2 GB of free RAM made memguard wait. Cheaper: check the source image, the PLY date and the sha against the brief's claim first. That takes one turn and would have settled "same scene?" before any fitting. A shared env with OpenEXR, zstandard and scipy would also help.
