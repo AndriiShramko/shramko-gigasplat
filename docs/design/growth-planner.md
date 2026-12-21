@@ -202,5 +202,6 @@ space (not a surface, not a seen far direction); "in reach" = those whose unknow
 **Web walk (stand-in, second case).** 65 frames, D = 29.4 m, 11.1 M voxels at 0.98 m. His steps k = 0.66 / 0.87 / 0.99.
 Tight (15 m): nothing to grow (in-reach holes 0.03 %, his walk already covers it). Normal (29 / 9.7 m): 3 rounds,
 9 views (4+4+1), 3 requests, holes 17 → 13 % (sky 45 → 35 %, ground 39 % unchanged: the chasms lie below the
-9.7 m downward reach), ≥ 5,360–6,680 credits. Wide: see `growth.json` if the run finished (it is the slowest case,
-about 1–2 min per round).
+9.7 m downward reach), ≥ 5,360–6,680 credits. Wide (59 / 19.7 m): 6 rounds, 22 views (4+4+4+4+4+2), 11 requests, holes 17 → 10 % (sky
+45 → 26 %, ground 39 → 31 %), in reach 3 → 1 %, ≥ 5,880–10,720 credits (9 min run). No view was dropped by the
+agreement gate on the hybrid stand-in (it agrees with his frames where they looked, by construction).

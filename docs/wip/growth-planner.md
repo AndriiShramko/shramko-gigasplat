@@ -100,7 +100,7 @@ settings with defaults, PNG paths, what the stand-in world cannot tell.
 - [x] Read World Labs scene.md and example.md; list rules with numbers (design doc §1, W1–W8)
 - [x] Design doc (algorithm, settings, sources; §7 results filled after the prototype)
 - [x] Occupancy and frontier: maze walk web2 (main case, coordinator 21.12) and web walk; k of his own steps measured
-- [x] Growth simulation, three reach presets (web2 forecast: tight 1/4, normal 13/40, wide 28/109 rounds/views; web stand-in: tight 0, normal 3/9)
+- [x] Growth simulation, three reach presets (web2 forecast: tight 1/4, normal 13/40, wide 28/109 rounds/views; web stand-in: tight 0, normal 3/9, wide 6/22)
 - [x] Pictures: `work/growth/show/w2_*` (maps, strip, GIF, views, holes) and `w1_*`
 - [x] Cost notes
 
