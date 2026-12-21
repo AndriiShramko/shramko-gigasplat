@@ -546,8 +546,8 @@ def reframe_tree(tree, R):
 
 
 # ------------------------------------------------------------------------------------------- scene as splat discs
-SCENE_STYLES = ("discs", "triangles")
-SCENE_STYLE = "discs"        # S15 C1 study winner (see docs/wip/growth-tree-360-blend.md)
+SCENE_STYLES = ("points", "discs", "triangles")
+SCENE_STYLE = "discs"        # S15 C1: «points» looked best in the study but shows grey inside tree.blend (open)
 DISC_MAX = 1_000_000         # the Studio window budget (3 GB): 1M hexagons
 DISC_SIDES = 6
 DISC_MIN_OPACITY = 0.3
@@ -625,9 +625,12 @@ def views_per_level(tree) -> list[tuple[int, int, int]]:
 
 # --------------------------------------------------------------------------------------------- blend + Studio
 def build_blend(tree_path, frustum_m=None, max_points=STUDIO_POINTS, check_steps=None, script=None, timeout_s=600.0,
-                flip_up=False):
+                flip_up=False, scene_style=SCENE_STYLE, probe=None):
     """Validate, then build ``<tree dir>/tree.blend`` headless in Blender under the memory guard (3 GB, stop below
-    2 GB free). ``check_steps``: after saving, reopen the file and count the visible views at each step."""
+    2 GB free). ``check_steps``: after saving, reopen the file and count the visible views at each step.
+    ``scene_style``: «points» (the splats of ``tree["ply"]`` as Blender's PLY point cloud, default), «discs» (flat
+    1-sigma ellipses, at most DISC_MAX) or «triangles» (points.npz as camera-facing triangles); without the PLY
+    file it falls back to «triangles». ``probe`` ({c2w, fov, res}): the check renders the scene alone (Solid)."""
     from gigasplat.blender.run import run_script
 
     os.environ["GIGASPLAT_MEM_LIMIT_GB"] = str(MEM_LIMIT_GB)
@@ -635,11 +638,21 @@ def build_blend(tree_path, frustum_m=None, max_points=STUDIO_POINTS, check_steps
     tree_path = pathlib.Path(tree_path).resolve()
     tree = load_tree(tree_path)
     blend = tree_path.parent / "tree.blend"
+    if scene_style not in SCENE_STYLES:
+        raise ValueError(f"scene_style {scene_style!r} not in {SCENE_STYLES}")
+    ply = tree.get("ply")
+    if scene_style != "triangles" and not (ply and pathlib.Path(ply).is_file()):
+        scene_style = "triangles"
     args = dict(tree=str(tree_path), blend=str(blend), frustum_m=frustum_m, max_points=int(max_points),
-                check_steps=list(check_steps or []), flip_up=bool(flip_up))
+                check_steps=list(check_steps or []), flip_up=bool(flip_up), scene_style=scene_style, ply=ply,
+                probe=probe)
+    if scene_style == "discs":
+        args["discs"] = str(tree_path.parent / "scene_discs.npz")
+        scene_discs(ply, args["discs"])
     r = run_script(script or HERE / "growth_tree_blend.py", args, tree_path.parent / "blender_logs",
                    timeout_s=timeout_s, tag="tree_blend")
     r["n"] = tree["n_generated"]
+    r["scene_style"] = scene_style
     return r
 
 
@@ -690,6 +703,7 @@ def main(argv=None):
     ap.add_argument("--frustum-m", type=float, default=None, help="blend: frustum depth in metres (default: auto)")
     ap.add_argument("--max-points", type=int, default=STUDIO_POINTS, help="blend: scene points shown (random subsample)")
     ap.add_argument("--flip-up", action="store_true", help="blend: show the scene and cameras upside down (a half turn about X), until tree.json v3 carries the planner's up axis")
+    ap.add_argument("--scene-style", choices=SCENE_STYLES, default=SCENE_STYLE, help="blend: how the scene is shown: points (the splats as Blender point cloud, default), discs, triangles")
     a = ap.parse_args(argv)
     if a.cmd == "synth":
         a.out = a.out or "work/tree_synth"
@@ -713,7 +727,7 @@ def main(argv=None):
         print(f"{a.tree}: valid tree.json v{tree['version']}, {tree['n_generated']} generated views, "
               f"{len(tree['nodes'])} nodes")
     else:
-        r = build_blend(a.tree, a.frustum_m, a.max_points, flip_up=a.flip_up)
+        r = build_blend(a.tree, a.frustum_m, a.max_points, flip_up=a.flip_up, scene_style=a.scene_style)
         print(f"blend: {r['blend']} ({r['views']} views, {r['skipped']} skipped, {r['points']} points, frustum "
               f"{r['frustum_m']} m, {r['seconds']} s in Blender)")
         if a.open:

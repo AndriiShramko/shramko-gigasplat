@@ -66,7 +66,8 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   `--flip-up`. 24 passed; negative control against 9415ce1: NEG OK. NOT done: the `check_up` gate (waits for
   `gigasplat.plan.tree_plan.check_up` to land in growth-planner; then: run on every build, refuse to open a failing
   tree, write `show/side_slice.png`).
-- [~] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view). NOT FINISHED.
+- [~] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view). Try 2 done,
+  builder default = discs (see «Try 2» below); left: merge + check_up gate, grey point cloud in tree.blend, KIRI.
   Tools: `scripts/proto/scene_quality_study.py` (steps quat,discs,tri,points,sheet; report `work/scene_study/report.json`,
   sheet `work/scene_study/sheet.png`, first try kept as `sheet_try1.png`) and `scene_quality_blend.py` (background
   Blender, Workbench flat light, colour type VERTEX; the study Blender is killed above 3.3 GB or below 1.5 GB free).
@@ -90,6 +91,47 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   the same views with EEVEE in background; note memory; (4) pick a winner by eye, put it in the builder behind a
   setting (`--scene-style`), cap the count so a window stays under 3 GB; (5) the `check_up` gate once it lands.
   The maintainer's window (pid 24720) was not touched by this work.
+  - Try 2 (21.12.2026, worker 2): DONE except (b) KIRI and the Studio-window numbers.
+    * Why try 1 was grey: the factory-startup default Cube (2 m, grey 0.8) sat at the origin, where N0 and all three
+      study cameras were. Proof: factory startup, camera at the origin, Workbench flat → mean 231.0, std 0.4, exactly
+      try 1's (a) and (d) frames. Tiny probe: a 4-colour mesh (BYTE POINT, FLOAT CORNER, even not set active) renders
+      its colours in Workbench VERTEX. Build modes of the study now start from an empty scene.
+    * Study `scripts/proto/scene_display_study.py` (report `work/scene_study/report2.json`, sheet
+      `work/scene_study/sheet2.png`), display frame with --flip-up. Views: «eye» = a clear spot on the floor (2 m grid
+      around N0, densest layer within ±1 m of the grid median floor, fewest points near the eye), here 10 m behind N0,
+      floor z 2.25, eye z 3.85, level along N0's forward, fov 75; «above» = 2.5 × spread + 8 m back, 1.8 × spread + 8 m
+      up, looking at the tree centre + 6 m forward, fov 70. N0 itself sits 2 m below the floor inside near clutter.
+    * Headless numbers (build / reopen peak private, reopen = Blender start + file load before the script):
+      (a) discs 1M hexagons (6M verts, Solid/Texture with the atlas): 1.73 / 1.64 GB, 0.4 s; (c) triangles 300k:
+      1.33 / 1.24 GB, 1.0 s; (d) Blender PLY point cloud 2M: 1.44 / 1.30 GB, 0.4 s; (e) EEVEE alpha fans: 1M crashed
+      at 2.9 GB, 400k crashed at 2.85 GB (0xC0000005 at the 3 GB job limit) after the first view; (a) all 2M discs
+      not re-run (try 1: 2.86 GB build, over the window budget).
+    * By eye on sheet2 (photo on top): (d) best — the fanged skull, horned skulls, bone bridges and the snowy floor read
+      at eye height and from above; (a) the same from above, a hexagon mosaic close up at eye height; (e) blurry;
+      (c) sparse and dim, skulls barely visible. The generated world has a snowy floor and pink membranes the photo
+      does not have; the moon and sky were not in either view (not checked).
+    * (d) found: Blender 5.3 draws an imported 3DGS point cloud as ellipsoids from `scale` (+ `rotation`); a
+      `radius` attribute is ignored and without `scale` nothing is drawn. Workbench showed (d) in colour in the study
+      file (colour type TEXTURE too), but inside the builder's tree.blend the same cloud with `col` renders grey
+      (red 79, green 108; a fresh PLY import into tree.blend also grey). Cause not found (not colour mode, not the
+      active attribute, not the modifier, not drivers). So the builder default is (a) discs.
+    * Builder: `growth_tree_show.build_blend(scene_style=...)` and CLI `--scene-style {points,discs,triangles}`,
+      default `discs` (`SCENE_STYLE`): `scene_discs()` caches `<tree dir>/scene_discs.npz` (at most 1M discs by opacity
+      × area, opacity ≥ 0.3, quaternion w x y z) from `tree["ply"]`; no PLY file → triangles. `growth_tree_blend.
+      disc_mesh` + `colour_atlas(k=6)`; «Размер точек сцены» and «Показать сцену» work on discs (Scale Elements per
+      face) and on points (GN scales `scale`). `check(probe=...)` renders the scene collection alone in Solid/Texture.
+    * Test `tests/test_scene_points.py`: four thin splats red/green/blue/yellow in front of a probe camera → pixels
+      must be those colours (the same assertion failed with grey 79/79/79 while the point-cloud colour was broken);
+      active colour `col`, UV map, 6 corners. Lane tests 26 passed (test_growth_tree_show + test_scene_points);
+      negative control against 1ce1ad6-era HEAD (no scene_style): NEG OK (2 failed).
+    * LEFT: (1) lead's request 21.12: merge growth-planner (no-ff, commit 8add8cb has `check_up`/`UpAxisError` in
+      `gigasplat/plan/tree_plan.py`), run tests, then call `check_up` on load in the builder: a failing tree must not
+      open, write `show/side_slice.png` instead; true up in the old frame is (0.015, 0.099, −0.995) from
+      `growth-planner/work/tree/up.json` (use v3 "up" when present). (2) the grey point cloud inside tree.blend:
+      compare scene settings of `work/scene_study/d_points.blend` (colour) with a tree.blend (grey) property by
+      property; if fixed, switch `SCENE_STYLE` to points. (3) Studio window peak / open time for discs 1M on the real
+      tree (needs ≥ 4 GB free). (4) (b) KIRI 3DGS Render v5.1.0: zip 771 MB, sha256 3965ef73…96ae (GitHub digest),
+      GPL-2.0; not downloaded: EEVEE-based, and EEVEE crashed at the 3 GB limit at 400k splats here.
   - Run 1 (12:45, pid 3208, old framing): replan to `120:*` done (plan 2 s, render 3 s, 37 pictures filled, file saved),
     slider 1 → 37 → 1 (73 steps, 0 mismatches), no new crash file, peak private 1.64 GB, minimum available 2.06 GB.
   - Run 2 (12:49) closed pid 3208 (the window the maintainer was looking at: `studio_open` closes this worktree's
@@ -121,3 +163,4 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   available memory before opening a window (the proof script now waits for 3.6 GB), and have a proof script fail
   fast when the window pid is gone. The B2a size slider was added mid-stage; one test plus one proof run covered it.
 - C1 (21.12.2026): most turns went to the quaternion check (3 runs: a kth bound, then no planar neighbourhoods at all) and to Blender 5 changes (Workbench colour enum `VERTEX`, `--python-exit-code`). Cheaper: a 5-line probe of the Blender enum and a run on 1 % of the splats before the full run.
+- C1 try 2 (21.12.2026): most turns went to the point cloud inside tree.blend (invisible with `radius` only, then grey with `col`; 8 Blender probe runs). Cheaper: probe a new display inside the real tree.blend first, not in a factory scene, and render one 64 px frame before writing the builder branch.

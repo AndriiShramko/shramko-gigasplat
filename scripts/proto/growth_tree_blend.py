@@ -201,6 +201,42 @@ def disc_mesh(name, verts, rgb):
     return me
 
 
+def splat_points(name, ply, M, coll):
+    """The world's splats with Blender's own 3DGS PLY import as a POINTCLOUD (S15 C1 study winner: skulls, bridges and
+    ground readable at eye height and from above; 2M points ~1.5 GB headless). Positions baked through ``M`` (raw PLY
+    -> display frame). Blender 5.3 draws each point as an ellipsoid from the imported ``scale`` and ``rotation``
+    (a ``radius`` attribute is ignored; without ``scale`` nothing is drawn), so both stay. Colour SH0
+    0.5 + 0.28209 f_dc as the only colour attribute ``col`` (FLOAT_COLOR, linear); the imported ``radiance:base``
+    (raw f_dc, FLOAT4) is removed. A point cloud has no active-colour setting in Blender 5.3."""
+    before = set(bpy.data.objects)
+    bpy.ops.wm.ply_import(filepath=str(ply), forward_axis="Y", up_axis="Z")
+    obj = next(o for o in bpy.data.objects if o not in before)
+    for c in list(obj.users_collection):
+        c.objects.unlink(obj)
+    coll.objects.link(obj)
+    obj.name = obj.data.name = name
+    d = obj.data
+    n = len(d.attributes["position"].data)
+    P = np.empty(n * 3, np.float32)
+    d.attributes["position"].data.foreach_get("vector", P)
+    M = np.asarray(M, np.float32)
+    d.attributes["position"].data.foreach_set("vector", (P.reshape(-1, 3) @ M.T).astype(np.float32).ravel())
+    del P
+    rb_a = d.attributes["radiance:base"]
+    prop = "color" if rb_a.data_type.endswith("COLOR") else "vector"  # Blender 5.3: a 4-float vector
+    rb = np.empty(n * len(getattr(rb_a.data[0], prop)), np.float32)
+    rb_a.data.foreach_get(prop, rb)
+    c = np.clip(0.5 + 0.28209479 * rb.reshape(n, -1)[:, :3], 0.0, 1.0)
+    del rb
+    rgba = np.ones((n, 4), np.float32)
+    rgba[:, :3] = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)  # sRGB -> linear
+    for a in ("radiance:base",):
+        if a in d.attributes:
+            d.attributes.remove(d.attributes[a])
+    d.attributes.new("col", "FLOAT_COLOR", "POINT").data.foreach_set("color", rgba.ravel())
+    return obj
+
+
 def colour_atlas(me, C, k=3):
     """The points' colours as one packed image, one pixel per point, and a UV map putting each face (``k`` corners:
     a triangle, or a disc's polygon) on its pixel: Solid view with colour type TEXTURE then shows the points and the
@@ -247,11 +283,24 @@ def scene_point_controls(obj, scene):
     val = ng.nodes.new("ShaderNodeValue")  # driven below: Blender 5 has no ID-property inputs on the modifier
     val.name = val.label = "Масштаб"
     val.outputs[0].default_value = 1.0
-    se = ng.nodes.new("GeometryNodeScaleElements")
-    se.domain = "FACE"
-    ng.links.new(gi.outputs["Geometry"], se.inputs["Geometry"])
-    ng.links.new(val.outputs[0], se.inputs["Scale"])
-    ng.links.new(se.outputs["Geometry"], go.inputs["Geometry"])
+    if obj.type == "POINTCLOUD":  # each splat's own scale (what Blender draws) x the factor
+        se = ng.nodes.new("GeometryNodeStoreNamedAttribute")
+        se.data_type, se.domain = "FLOAT_VECTOR", "POINT"
+        se.inputs["Name"].default_value = "scale"
+        na, mul = ng.nodes.new("GeometryNodeInputNamedAttribute"), ng.nodes.new("ShaderNodeVectorMath")
+        na.data_type, mul.operation = "FLOAT_VECTOR", "SCALE"
+        na.inputs["Name"].default_value = "scale"
+        ng.links.new(gi.outputs["Geometry"], se.inputs["Geometry"])
+        ng.links.new(na.outputs["Attribute"], mul.inputs[0])
+        ng.links.new(val.outputs[0], mul.inputs["Scale"])
+        ng.links.new(mul.outputs["Vector"], se.inputs["Value"])
+        ng.links.new(se.outputs["Geometry"], go.inputs["Geometry"])
+    else:
+        se = ng.nodes.new("GeometryNodeScaleElements")
+        se.domain = "FACE"
+        ng.links.new(gi.outputs["Geometry"], se.inputs["Geometry"])
+        ng.links.new(val.outputs[0], se.inputs["Scale"])
+        ng.links.new(se.outputs["Geometry"], go.inputs["Geometry"])
     mod = obj.modifiers.new(POINT_MOD, "NODES")
     mod.node_group = ng
 
@@ -361,16 +410,37 @@ def run(args: dict) -> dict:
         sel = np.sort(np.random.default_rng(0).choice(n_all, int(args["max_points"]), replace=False))
         P, C = P[sel], C[sel]
     centre = np.mean([nd["position"] for nd in tree["nodes"]], axis=0)
-    r = point_radii(P, centre)
-    ang = np.radians([90.0, 210.0, 330.0])
-    offs = np.cos(ang)[:, None] * right[None] + np.sin(ang)[:, None] * up[None]
-    pm = tri_mesh("Сцена точки", (P[:, None, :] + r[:, None, None] * offs[None]).astype(np.float32), C)
-    del P
-    pm.materials.append(image_mat("Сцена точки", colour_atlas(pm, C)))
-    scene_point_controls(bl.add_object("Сцена точки", pm, sc), scene)
+    style = args.get("scene_style") or "triangles"
+    Rm = np.asarray(R, np.float32) if R is not None else np.eye(3, dtype=np.float32)
+    if style == "points":  # S15 C1 winner: the splats themselves, Blender's PLY point cloud
+        from growth_tree_show import ply_to_tree_frame
+
+        del P
+        po = splat_points("Сцена точки", args["ply"], Rm @ ply_to_tree_frame().astype(np.float32), sc)
+        C = range(len(po.data.attributes["position"].data))
+        r = None
+    elif style == "discs":
+        del P
+        with np.load(args["discs"]) as z:
+            V, C = (z["verts"] @ Rm.T).astype(np.float32), z["rgb"]
+        pm = disc_mesh("Сцена точки", V, C)
+        pm.materials.append(image_mat("Сцена точки", colour_atlas(pm, C, k=V.shape[1])))
+        del V
+        po = bl.add_object("Сцена точки", pm, sc)
+        r = None
+    else:
+        r = point_radii(P, centre)
+        ang = np.radians([90.0, 210.0, 330.0])
+        offs = np.cos(ang)[:, None] * right[None] + np.sin(ang)[:, None] * up[None]
+        pm = tri_mesh("Сцена точки", (P[:, None, :] + r[:, None, None] * offs[None]).astype(np.float32), C)
+        del P
+        pm.materials.append(image_mat("Сцена точки", colour_atlas(pm, C)))
+        po = bl.add_object("Сцена точки", pm, sc)
+        r = np.percentile(r, [0, 50, 100]).round(4).tolist()
+    scene_point_controls(po, scene)
     scene["gs_tree_centre"] = [float(c) for c in centre]
     scene["gs_flip_up"] = bool(args.get("flip_up"))
-    r = np.percentile(r, [0, 50, 100]).round(4).tolist()
+    scene["gs_scene_style"] = style
 
     meta, cams, previews, n_skip = build_tree(scene, tree, root, d, yaw)
     set_slider(scene, tree, tree_path, meta, view, mid)
@@ -385,7 +455,7 @@ def run(args: dict) -> dict:
     res = {"blend": args["blend"], "views": n, "skipped": n_skip, "points": int(len(C)), "points_all": n_all,
            "point_radius": r, "frustum_m": round(d, 3), "preview": previews[0], "view": view}
     if args.get("check_steps"):
-        res["check"] = check(args["blend"], args["check_steps"])
+        res["check"] = check(args["blend"], args["check_steps"], args.get("probe"))
     return res
 
 
@@ -562,7 +632,71 @@ def set_view(space, view):
         r3.view_rotation = Euler(view["euler"], "XYZ").to_quaternion()
 
 
-def check(blend, steps):
+def probe_render(scene, vl, probe):
+    """The scene collection alone through a camera ({c2w, fov, res}) in Workbench Solid / TEXTURE (the Studio's
+    mode) -> rows of RGB bytes, top row first."""
+    for lc in vl.layer_collection.children:
+        lc.exclude = lc.name != SCENE_C
+    cam = bpy.data.objects.new("probe", bpy.data.cameras.new("probe"))
+    scene.collection.objects.link(cam)
+    cam.matrix_world = Matrix(probe["c2w"])
+    cam.data.sensor_fit, cam.data.angle = "HORIZONTAL", math.radians(probe["fov"])
+    scene.camera = cam
+    scene.render.engine = "BLENDER_WORKBENCH"
+    sh = scene.display.shading
+    sh.light, sh.color_type = "FLAT", "TEXTURE"
+    scene.render.resolution_x, scene.render.resolution_y = probe["res"]
+    scene.render.resolution_percentage = 100
+    scene.render.film_transparent = False
+    scene.render.image_settings.color_mode = "RGB"  # the tree file is saved with BW
+    scene.render.filepath = str(Path(bpy.data.filepath).with_name("probe.png"))
+    bpy.ops.render.render(write_still=True)
+    img = bpy.data.images.load(scene.render.filepath)
+    w, h = probe["res"]
+    px = np.array(img.pixels[:], np.float32).reshape(h, w, 4)[::-1, :, :3]  # top row first
+    return (px * 255 + 0.5).astype(np.uint8).tolist()
+
+
+def cloud_check(scene, vl, po, probe=None):
+    """Point cloud scene: count, colour attributes, radius after «Размер точек сцены», the «Показать сцену» toggle,
+    and with ``probe`` ({c2w, fov, res}) a Workbench Solid / TEXTURE (the Studio's mode) render of the scene alone."""
+    d = po.data
+    n = len(d.attributes["position"].data)
+    P = np.empty(n * 3, np.float32)
+    d.attributes["position"].data.foreach_get("vector", P)
+    rad = np.empty(n * 3, np.float32)
+    d.attributes["scale"].data.foreach_get("vector", rad)
+    rad = rad.reshape(-1, 3).max(1)
+
+    def ev_radius():
+        scene.update_tag()
+        vl.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        if po.name not in {o.name for o in dg.objects}:
+            return None
+        e = po.evaluated_get(dg).data
+        r = np.empty(len(e.attributes["position"].data) * 3, np.float32)
+        e.attributes["scale"].data.foreach_get("vector", r)
+        return float(np.median(r.reshape(-1, 3).max(1)))
+
+    base = ev_radius()
+    pts = {"type": po.type, "n": n, "scale_median": round(float(np.median(rad)), 4), "scale": {},
+           "colour_attributes": [a.name for a in d.attributes if a.data_type in ("FLOAT_COLOR", "BYTE_COLOR")]}
+    for z in (0.3, 4.0):
+        scene[POINT_SIZE] = z
+        pts["scale"][str(z)] = round(ev_radius() / base, 4)
+    scene[POINT_SIZE] = 1.0
+    scene[SHOW_SCENE] = False
+    pts["hidden_when_off"] = ev_radius() is None
+    scene[SHOW_SCENE] = True
+    pts["shown_when_on"] = ev_radius() is not None
+    out = {"points": pts, "points_z_mean": round(float(P.reshape(-1, 3)[:, 2].mean()), 4)}
+    if probe:
+        out["probe"] = probe_render(scene, vl, probe)
+    return out
+
+
+def check(blend, steps, probe=None):
     """Reopen the saved file; for each step set ``gs_step`` and count what the depsgraph shows."""
     bpy.ops.wm.open_mainfile(filepath=blend)
     scene, vl = bpy.context.scene, bpy.context.view_layer
@@ -600,41 +734,52 @@ def check(blend, steps):
         return (w[0] - w[1]).length, apex, ((w[0] + w[2]) / 2 - apex).length
 
     po = bpy.data.objects["Сцена точки"]
-    co = np.empty(len(po.data.vertices) * 3, np.float32)
-    po.data.vertices.foreach_get("co", co)
-    tri = co.reshape(-1, 3, 3)
-    cen = tri.mean(1)
-    rad = np.linalg.norm(tri[:, 0] - cen, axis=1)
-    dist = np.linalg.norm(cen - np.asarray(scene["gs_tree_centre"], np.float32), axis=1)
-    free = (rad > 0.0031) & (rad < 0.299)
+    if po.type == "POINTCLOUD":
+        out.update(cloud_check(scene, vl, po, probe))
+    elif scene.get("gs_scene_style") == "discs":
+        me = po.data
+        out["points"] = {"type": po.type, "n": len(me.polygons), "corners": len(me.loops) // max(len(me.polygons), 1),
+                         "colour_attributes": [a.name for a in me.color_attributes],
+                         "active_colour": me.color_attributes.active_color.name if me.color_attributes.active_color
+                         else None, "uv": [u.name for u in me.uv_layers]}
+        if probe:
+            out["probe"] = probe_render(scene, vl, probe)
+    else:
+        co = np.empty(len(po.data.vertices) * 3, np.float32)
+        po.data.vertices.foreach_get("co", co)
+        tri = co.reshape(-1, 3, 3)
+        cen = tri.mean(1)
+        rad = np.linalg.norm(tri[:, 0] - cen, axis=1)
+        dist = np.linalg.norm(cen - np.asarray(scene["gs_tree_centre"], np.float32), axis=1)
+        free = (rad > 0.0031) & (rad < 0.299)
 
-    def first_tri():
-        scene.update_tag()
-        vl.update()
-        dg = bpy.context.evaluated_depsgraph_get()
-        if po.name not in {o.name for o in dg.objects}:
-            return None
-        me = po.evaluated_get(dg).data
-        t = np.array([list(me.vertices[i].co) for i in range(3)])
-        return float(np.linalg.norm(t[0] - t.mean(0))), t.mean(0)
+        def first_tri():
+            scene.update_tag()
+            vl.update()
+            dg = bpy.context.evaluated_depsgraph_get()
+            if po.name not in {o.name for o in dg.objects}:
+                return None
+            me = po.evaluated_get(dg).data
+            t = np.array([list(me.vertices[i].co) for i in range(3)])
+            return float(np.linalg.norm(t[0] - t.mean(0))), t.mean(0)
 
-    t1 = first_tri()
-    pts = {"angle_deg_median": round(float(np.degrees(np.median(2 * rad[free] / dist[free]))), 4),
-           "angle_deg_spread": round(float(np.degrees(np.ptp(2 * rad[free] / dist[free]))), 5),
-           "clipped_share": round(float(1 - free.mean()), 4), "rad_range": [round(float(rad.min()), 4),
-                                                                          round(float(rad.max()), 4)]}
-    for z in (0.3, 4.0):
-        scene[POINT_SIZE] = z
-        tz = first_tri()
-        pts[str(z)] = dict(ratio=round(tz[0] / t1[0], 4), centre_moved=round(float(np.linalg.norm(tz[1] - t1[1])), 6))
-    scene[POINT_SIZE] = 1.0
-    scene[SHOW_SCENE] = False
-    pts["hidden_when_off"] = first_tri() is None
-    scene[SHOW_SCENE] = True
-    pts["shown_when_on"] = first_tri() is not None
-    out["points"] = pts
-    out["nodes_pos"] = {o.name: [round(c, 4) for c in o.location] for o in branch if o.name.startswith("узел")}
-    out["points_z_mean"] = round(float(cen[:, 2].mean()), 4)
+        t1 = first_tri()
+        pts = {"angle_deg_median": round(float(np.degrees(np.median(2 * rad[free] / dist[free]))), 4),
+               "angle_deg_spread": round(float(np.degrees(np.ptp(2 * rad[free] / dist[free]))), 5),
+               "clipped_share": round(float(1 - free.mean()), 4), "rad_range": [round(float(rad.min()), 4),
+                                                                              round(float(rad.max()), 4)]}
+        for z in (0.3, 4.0):
+            scene[POINT_SIZE] = z
+            tz = first_tri()
+            pts[str(z)] = dict(ratio=round(tz[0] / t1[0], 4), centre_moved=round(float(np.linalg.norm(tz[1] - t1[1])), 6))
+        scene[POINT_SIZE] = 1.0
+        scene[SHOW_SCENE] = False
+        pts["hidden_when_off"] = first_tri() is None
+        scene[SHOW_SCENE] = True
+        pts["shown_when_on"] = first_tri() is not None
+        out["points"] = pts
+        out["nodes_pos"] = {o.name: [round(c, 4) for c in o.location] for o in branch if o.name.startswith("узел")}
+        out["points_z_mean"] = round(float(cen[:, 2].mean()), 4)
     base = geom()
     out["cam_size"] = {}
     for z in (0.3, 2.0):
