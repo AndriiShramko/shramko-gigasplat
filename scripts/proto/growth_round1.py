@@ -563,7 +563,7 @@ def stage_blend():
     n_views = res[PRESET]["totals"]["views"]
     Pk, Ck = known_points()
     rng = np.random.default_rng(0)
-    keep = rng.choice(len(Pk), size=min(len(Pk), 200_000), replace=False)
+    keep = rng.choice(len(Pk), size=min(len(Pk), 100_000), replace=False)
     cams = [dict(name=t["name"], c2w=t["c2w_blender"], rgb=[c / 255 for c in order_colour(t["order"], n_views)])
             for t in plan["targets"]]
     trunk = [dict(name=f"{int(n):03d}", c2w=np.vstack([np.hstack([R, P[:, None]]), [0, 0, 0, 1]]).tolist())

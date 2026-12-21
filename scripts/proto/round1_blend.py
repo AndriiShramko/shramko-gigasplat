@@ -24,6 +24,17 @@ def cam(name, c2w, lens_mm, coll, size=1.0):
     return bl.add_object(name, cd, coll, c2w)
 
 
+def activate_col(me):
+    """The Solid view shows a POINT or CORNER colour attribute, not a FACE one: copy ``col`` to the corners."""
+    face = np.empty(len(me.polygons) * 4, dtype=np.float32)
+    me.attributes["col"].data.foreach_get("color", face)
+    corner = np.repeat(face.reshape(-1, 4), 4, axis=0)  # every face owns its 4 loops in order (quads_mesh)
+    ca = me.color_attributes.new("col_corner", "FLOAT_COLOR", "CORNER")
+    ca.data.foreach_set("color", corner.ravel())
+    me.color_attributes.active_color = ca
+    me.color_attributes.render_color_index = me.color_attributes.active_color_index
+
+
 def run(args: dict) -> dict:
     bl.clear_scene()
     d = np.load(args["points"])
@@ -31,6 +42,7 @@ def run(args: dict) -> dict:
     walk = bl.collection("walk points")
     me = bl.octahedra("walk points", pos, 0.12, rgb)
     bl.add_object("walk points", me, walk)
+    activate_col(me)
     path = np.asarray(args["path"], dtype=np.float64)
     pm = bpy.data.meshes.new("walk path")
     pm.from_pydata(path.tolist(), [(i, i + 1) for i in range(len(path) - 1)], [])
@@ -42,8 +54,9 @@ def run(args: dict) -> dict:
     r1.color_tag = "COLOR_05"
     for c in args["cams"]:
         cam(c["name"], c["c2w"], args["lens_mm"], r1, 2.0)
-        mk = bl.octahedra(f"{c['name']} marker", np.asarray(c["c2w"])[:3, 3][None], 0.6, c["rgb"])
+        mk = bl.octahedra(f"{c['name']} marker", np.asarray(c["c2w"])[:3, 3][None], 1.0, c["rgb"])
         bl.add_object(f"{c['name']} marker", mk, r1)
+        activate_col(mk)
     scene = bpy.context.scene
     scene.render.resolution_x, scene.render.resolution_y = 1280, 720
     scene.camera = bpy.data.objects[args["cams"][0]["name"]]
@@ -55,7 +68,7 @@ def run(args: dict) -> dict:
             for space in area.spaces:
                 if space.type == "VIEW_3D":
                     space.shading.type = "SOLID"
-                    space.shading.color_type = "ATTRIBUTE"
+                    space.shading.color_type = "VERTEX"  # the active colour attribute
                     space.clip_end = 5000.0
                     r3 = space.region_3d
                     if r3 is not None:
