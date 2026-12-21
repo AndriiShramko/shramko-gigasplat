@@ -176,9 +176,9 @@ It has no fixed reach. Far content counts when the viewer only sees it from far.
   - coverage along his order: how many of his views reach 0.5 and 0.8.
 
   His set is the reference. If his coverage comes out under 0.6, find the reason (the zone? the GSD need? the depth gap of 0.25?) before anything else, and record it.
-- [ ] M4. The same measure on our splats-1 plans (growth-planner work/tree_s17_b120 and work/tree_s17, read-only; zone from their trunk): one table of his 65 against ours.
-- [ ] M5. Implied thresholds. With the M3 numbers, propose R5, R8 and R9 (his value minus a margin, ours), in one paragraph.
-- [ ] M6. Pictures in work/s17_calib/show/: the zone plus his cameras (top view), and covered or uncovered targets (top view). One sentence each in Status.
+- [x] M4. (Done, see "M4-M6 result".) The same measure on our splats-1 plans (growth-planner work/tree_s17_b120 and work/tree_s17, read-only; zone from their trunk): one table of his 65 against ours.
+- [x] M5. (Done, see "M4-M6 result".) Implied thresholds. With the M3 numbers, propose R5, R8 and R9 (his value minus a margin, ours), in one paragraph.
+- [x] M6. (Done: two pictures for mexica, see "M4-M6 result".) Pictures in work/s17_calib/show/: the zone plus his cameras (top view), and covered or uncovered targets (top view). One sentence each in Status.
 
 ### M1-M3 result (2026-12-21)
 Code: `gigasplat/plan/viewer_cover.py` (port of v2b `scripts/proto/vp2b_proto.py` at b59bd65: `cube_dirs`, `HoleTargets`, `surface_cover`, `sky_cover`, `metric`; the §2.12 code lives there, not in `plan/cover.py`, which is the §4.4 greedy level cover). Commands `s17_calib.py m1 | cover | show` (venv for m1 / cover, system Python for show). Numbers in work/s17_calib/viewer/ (zone_*.json, cover_*.json, m3_probe.json).
@@ -204,6 +204,43 @@ Code: `gigasplat/plan/viewer_cover.py` (port of v2b `scripts/proto/vp2b_proto.py
   - Frustum and angles alone, with no GSD and no ray test, give 0.961 | 0.939.
   - So the zone is right (his frames see 96 % of it), and only the resolution rule separates him from 0.6. Uncovered targets lie at a weighted median of 16 m | 9 m from the viewer; their nearest framing view is at a median 27 m | 24 m.
 
+### M4-M6 result (2026-12-21)
+**M4.** Same code and need, test viewpoints with tiers_up 3. The splats-1 zone from N0 (ground 2.21, trunk 1.6 m over it) floods the whole city: 343,443 columns = **7,728 m²**, x −71…51, y −51…61, z −12.8…30.6. Its test viewpoints are 1,594, of which the enclosed test keeps 1,522. All 120 b120 cameras stand within 5 m of it. The scenes and zones differ, so only shares compare. The ×2 rows (three octaves) are the diagnosis variant from M3, not the rule. Files: work/s17_calib/viewer/cover_mexica*.json, cover_splats1_{b120,s17}*.json.
+
+| value | his 65, mexica | ours b120, splats-1 | ours uncapped (2,620 views), splats-1 |
+|---|---|---|---|
+| frames (as in the tree) | 144° × 1,280 px (62 of 65) | 120° × 480 px (108 of 120) | 480 px wide (render_w) |
+| coverage, need ×1 / ×2 | **0.373** / 0.703 | 0.072 / 0.153 | 0.569 / 0.701 (100k-target sample) |
+| pair share of all (of covered), ×1 | 0.126 (0.338) | 0.044 (0.609) | 0.419 (0.737) |
+| pair share of all (of covered), ×2 | 0.447 (0.636) | 0.101 (0.658) | 0.637 (0.908) |
+| tops, ×1 / ×2 | 0.0 / 0.0 | 0.092 / 0.145 | 0.831 / 0.859 |
+| views pitched ≤ −20° | 0 | 80 | 2,125 |
+| views to 0.5, ×1 / ×2 | never / 46 | never / never | 1,766 / 1,044 |
+| views to 0.8, ×1 / ×2 | never / never | never / never | never / never |
+| sky texels covered | 1,083 of 2,210 | 1,132 of 3,456 | 3,413 of 3,456 |
+| uncovered weight failing only the GSD, ×1 | 0.63 | 0.95 | 0.86 |
+
+- **Resolution.** Our views carry the planner's render_w of 480 px; Atlas returns 1,280 px frames (his). At 1,280 px our GSD would be 2.7× finer, which is at least the ×2 row for the same need. So b120 ≥ 0.153 and uncapped ≥ 0.70: a bound, not run.
+- **b120 against his 65.** b120's 120 views stay near its trunk inside a 7,728 m² zone; his 65 cover a 1,523 m² walkway. His 65 views reach 0.5 at 46 views (×2), while our uncapped plan needs 1,044.
+
+**M5. Proposed thresholds** (viewer measure, tiers 3).
+- *The need.* As written (two octaves over 20 mm), his reference set scores 0.37, so a bar derived from it would be 0.30. That bar would accept a plan that leaves 70 % of a viewer's surroundings coarser than the need, and the cause is his frame width, not his choice of views. Proposal: set the need to three octaves for 1,280 px Atlas frames (×2), where his coverage is 0.70.
+- **R5 (coverage) ≥ 0.60.** That is his 0.70 minus 0.10. Uncapped passes at 0.70; b120 fails at 0.15 (≥ 0.15 at 1,280 px).
+- **R9 (pair share of all surface) ≥ 0.35** (his 0.447 minus 0.10), and of the covered ≥ 0.55 (his 0.636 minus 0.08). Uncapped passes: 0.637 / 0.908. b120 fails: 0.101 / 0.658.
+- **R8 (tops).** No threshold from him, because he has 0 down views and his world looks good. Keep it as a reported value, not a gate. If the lead wants a gate, b120's 0.09 is the floor ours reach with 80 down views.
+- Views to 0.5 (≤ 46 for him at ×2) is a cost figure, not a gate.
+
+**M6. Pictures** (system Python, `s17_calib.py show`):
+- `work/s17_calib/show/viewer_zone_mexica.png`: the M1 zone, coloured by height over the grey ground map, with his 65 cameras numbered by order and the 107 eye-level test viewpoints. The zone follows the bridge and walkways; his west and north-east views stand off it.
+- `work/s17_calib/show/viewer_cover_mexica.png`: per 1 m column, the covered share of what zone viewers see (green covered, red not). It is green round his early views on the central deck and the east loop, and red over the valley surfaces round the walkways and along the north branch, where no view frames finer than 80 mm/px.
+
+**Not verified.**
+- The uncapped numbers come from a 100k sample of 1,478,814 targets (seed 0); the sampling error was not measured.
+- Our frames were taken at render_w 480, not at the Atlas output width; the 1,280 px figures are a bound, not run.
+- The pair test checks the first 48 covering views per target.
+- No splats-1 pictures were drawn.
+
 ## Cost notes
 - C1 (calibration worker): the most turns went into Python environment splits. The venv has OpenEXR and zstandard but no scipy or matplotlib; the system Python is the reverse. That cost three ICP reruns (~4 min each), and 2 GB of free RAM made memguard wait. Cheaper: check the source image, the PLY date and the sha against the brief's claim first. That takes one turn and would have settled "same scene?" before any fitting. A shared env with OpenEXR, zstandard and scipy would also help.
 - G1–G3 (calibration worker 2): the most turns went into three surprises, each found only by a failed run: the 3.5 G-voxel grid, the up gate failing on his scene, and the walk map on the valley floor (geo_field). Two slips that wrote placeholder text into Status cost two more edits. Cheaper: print the scene extent, check_up and the walk_at of his cameras in one probe before any build. A 20-line probe would have shown all three in one turn.
+- M1–M6 (calibration worker 3, ~47 tool calls): the most turns went into finding the v2b §2.12 code and into the GSD diagnosis. The brief points to `plan/cover.py`, but that is the §4.4 level cover; the code is in `scripts/proto/vp2b_proto.py`. The diagnosis needed two probes before the 144° frame width showed up. Cheaper: name the exact source file in the brief, and print the (w, hfov) counts of every view set in the first probe.
