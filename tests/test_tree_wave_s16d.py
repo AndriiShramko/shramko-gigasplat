@@ -9,7 +9,9 @@ from test_tree_plan_s16 import PHOTO, ROOM_S, _plane, box_points, hall_points, m
 from gigasplat.plan import tree_plan as tp
 from gigasplat.plan.tree_order import check_order, los_free
 
-WROOM = dict(ROOM_S, growth="wave", ring_m=2.0, node_gap=2.0)     # the 4 m defaults are sized for a 120 m scene; the room is 16 x 10
+WROOM = dict(ROOM_S, growth="wave", ring_m=2.0, node_gap=2.0, target_coverage=1.0)
+# the 4 m defaults are sized for a 120 m scene; the room is 16 x 10. S16d H8: food placement reaches 0.95 in the west
+# room (it sees through the door), so the tests pin target 1.0 to let the wave pass the door
 
 
 @pytest.fixture(scope="module")
@@ -134,8 +136,7 @@ def test_up_tier_sees_the_pillar_top(pillar_hall):
     seen = []
     ids = {n["id"]: n for n in t["nodes"]}
     for v in t["views"]:
-        n = ids[v["node"]]
-        if not v["order"] or n.get("tier", 0) < 1:
+        if not v["order"] or ids[v["node"]].get("tier", 0) < 1:      # views of pruned nodes: no order
             continue
         c2w = np.array(v["c2w"])
         o = c2w[:3, 3]

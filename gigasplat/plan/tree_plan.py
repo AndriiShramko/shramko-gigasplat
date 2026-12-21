@@ -878,7 +878,10 @@ def settings_defaults() -> dict:
             "tier_dz_up": 2.5, "tier_dz_down": 3.0, "tier_density_up": 0.5, "tier_density_down": 0.5,
             # S16d H7: the trunk generates the photo view plus trunk_narrow - 1 narrow views beside it, the rest of
             # its sphere at trunk_fill_fov
-            "trunk_narrow": 1, "trunk_fill_fov": 120.0}
+            "trunk_narrow": 1, "trunk_fill_fov": 120.0,
+            # S16d H8-H10 and H2 shrink: views per node, retraction after the wave (prune_min_cells 0 = 2 x
+            # min_new_cells), local shrink of the ring step where a node's views would not overlap its parent ring
+            "node_views_min": 1, "node_views_max": 4, "prune": True, "prune_min_cells": 0, "ring_shrink": True}
 
 
 MIN_GAIN_SHARE, MIN_GAIN_FLOOR = 0.001, 50   # auto min_gain_cells = max(50, 0.1 % of the reachable cells)
@@ -903,8 +906,12 @@ def normalize_settings(settings=None) -> dict:
     mg = S["min_gain_cells"]
     S["min_gain_cells"] = None if mg in (None, 0, "0", "auto", "") else int(float(mg))
     for k in ("max_depth", "max_nodes", "max_views", "render_w", "render_h", "min_new_cells", "tiers_up", "tiers_down",
-              "trunk_narrow"):
+              "trunk_narrow", "node_views_min", "node_views_max", "prune_min_cells"):
         S[k] = int(S[k])
+    for k in ("prune", "ring_shrink"):
+        S[k] = S[k] if isinstance(S[k], bool) else str(S[k]).strip().lower() not in ("0", "false", "no", "off", "")
+    if not (1 <= S["node_views_min"] <= S["node_views_max"] <= 64) or S["prune_min_cells"] < 0:
+        raise ValueError("need 1 <= node_views_min <= node_views_max <= 64 and prune_min_cells >= 0")
     S["step_m"] = sorted(float(x) for x in (S["step_m"] if isinstance(S["step_m"], (list, tuple))
                                             else str(S["step_m"]).split(",")))
     S["height_range"] = [float(x) for x in S["height_range"]]
@@ -1855,7 +1862,7 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
     gen = sorted((v for v in P.views if v["order"]), key=lambda v: v["order"])
     n = len(gen)
     views = []
-    by_id = {nd["id"]: nd for nd in P.nodes}
+    by_id = {nd["id"]: nd for nd in P.nodes + getattr(P, "pruned_nodes", [])}
     for v in P.views:
         c2w = np.eye(4)
         c2w[:3, :3], c2w[:3, 3] = v["R"], v["o"]

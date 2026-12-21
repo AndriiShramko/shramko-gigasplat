@@ -353,7 +353,32 @@ Greedy "most new first" across the tree (S16b F2, S16c G2) is what made the orde
     `--fov-schedule 120:* --out work/tree_s16_120_b120 --max-views 120`), uncapped plan time and memory
     (`s16c_mem_*` method); (2) pictures: top view numbers coloured by order, side view with tiers (bridge drop,
     skull tops), curve chart (`growth_tree_s16.py curve`), look at each; (3) render b120 detached with a log.
-  - [ ] 4 H8-H10 (food placement, views per node min/max, retraction), each with a maze test and negative control.
+  - [~] 4 H8-H10 (food placement, views per node min/max, retraction), each with a maze test and negative control.
+- Stage 6 (S16d planner worker, H8-H10, H2 shrink, cliff):
+  - [x] 1 Code (`tree_wave.py`; settings `node_views_min` 1, `node_views_max` 4, `prune` on, `prune_min_cells` 0 = 2 x
+    `min_new_cells`, `ring_shrink` on). H8: admissible candidates of a ring (parent, gap, (c) guard, then exact
+    clearance + open share) are scored by food = the new surface their sphere would see (256 rays to max_dist, area
+    estimate, cast once per candidate and recounted against `covered`); lazy greedy by food minus the cells claimed by
+    the nodes picked before in the ring, under the same-tier gap; below `min_new_cells` / density = low. Relay: a low
+    candidate from which the candidate lattice (8 xy neighbours x adjacent tiers, geo increasing, free segment, rings
+    >= k, up to 2 x max_dist beyond) runs through orphans (no node or picked node sees them within max_dist) to a
+    later-ring candidate with food >= its need; one forward view toward the next candidate of that chain, generated
+    unless sky. H9: views by the most new cells (marginal) up to the max; if no pick reaches min_overlap the weakest
+    is swapped for the anchor; the rest get reason "node max views"; fewer passing views than the min = "few views".
+    H2: a node failing "no overlap" retries at 0.75 / 0.5 of its step from the parent (tier >= 0, on its tier
+    surface, geo >= parent + ring_m / 2, all placement rules); ring label stays k; node field `shrink`. H10
+    (`prune_order`, decision on (ii)): a drop is refused when a later kept view whose overlap was >= min_overlap would
+    fall below it (views already below are not protected, else nothing could ever be dropped), or when it is the
+    last kept view of an earlier ring that sees a kept node (frustum + line of sight; the node's stand in seen space);
+    nodes with no kept views move to `wave.pruned_nodes` (their views stay in `views`, skip_reason "pruned",
+    `pruned_from` = old order); kept nodes whose parent or via view was dropped take the kept seer of the highest
+    ring as parent; orders, coverage and curve are recomputed; `wave.prune` holds views / nodes / coverage before
+    and after. Contract note: `views` may name a node that is only in `wave.pruned_nodes` (generated views never do).
+    Wave tests pin `target_coverage` 1.0 (food placement reaches 0.95 in the west room through the door).
+  - [ ] 2 Tests H8 / H9 / H10 / shrink with negative controls
+  - [ ] 3 Cliff (diagnosis: tier -1 candidates exist, 33, all over the trench, rings 8-10; the wave stopped at
+    "target coverage 0.95" in ring 7 before reaching them)
+  - [ ] 4 b120 real try (`work/tree_s16f_try`, log `work/tree/s16f_b120.log`)
 
 ## Cost notes
 - S16d planner worker: most turns went to reading the 1,900-line planner and to synthetic test scenes failing for scene reasons (grid bounds cut the up tier at 4.1 m in a 3 m hall; a plain before a trench stopped the wave). A scene checklist (bounds cover every tier, the gate passes, the wave reaches the feature) printed by one scratch script before writing the asserts would have saved ~3 turns; two mid-stage requirement additions (H7, H8-H10) took ~4.
