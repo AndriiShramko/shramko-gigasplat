@@ -338,6 +338,11 @@ S17b no longer starves: 1,457 views grow over 23 bands to coverage 0.72. The pru
 
 A calibration lane (branch s17-calib, docs/wip/s17-calibration.md) is measuring the maintainer's own 65 web views in our R checks. Its thresholds may replace R5, R8 and R9 later. Do not change thresholds in this stage.
 
+### Lead notes after S17d (2026-12-21)
+- R2 leaves out the trunk phase, the generations of the trunk steps. The trunk grows first by definition (maintainer, msg 3: the photo, then right, left, up, down from about the same place). A stepped trunk station 5.5 m out at band ~3 is the Atlas ⅓-depth rule, not a return.
+- Pruning stays lossless for now. R6 (few views) will be judged on the viewer-centric metric from lane s17-calib (M1–M6). Under the old 20 m reach measure, every view owns some cell, so nothing can be pruned. The next planner stage (S18) moves the gain and pruning onto the viewer measure.
+- The old R5, R8 and R9 numbers are kept for reference only.
+
 ## Status
 - [x] Lead evidence and decisions
 - [x] P1 E1 up axis, with picture. Code: `gigasplat/plan/tree_plan.py` (`detect_up`, `frame_fix_from_up`, `check_up`, `UpAxisError`); CLI `scripts/proto/growth_tree_s16.py up` -> `work/tree/up.json`, `work/tree/show/s16_up.png`.
