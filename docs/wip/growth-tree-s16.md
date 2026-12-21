@@ -1564,11 +1564,24 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
       candidates, 88 under the gain floor, 12 known < 0.30, 40 refused by the exact cast, 1 above 0.85. FOV 81 x 60;
       pitch -90 x 1, -45 x 28, 0 x 18, +6 x 4 (trunk), +30 x 9; plan 48.2 s (b65 53.9 s), check 11 s. Stop: bands
       9..10 added no view (gain floor 0.001 and the window).
-  - [~] 3 splats-1: `runs.sh` started splats1 then splats1_b120 (logs `work/s19logs/splats1*.log`, outputs
-    `work/tree_s19`, `work/tree_s19_b120`) when this worker stopped; if the log ends "DONE", read the tables with
-    `s19_table.py`, else rerun `bash work/s19logs/runs.sh "splats1:splats1:work/tree_s19"
-    "splats1_b120:splats1:work/tree_s19_b120:max_views=120"`. Then pictures (s18_show, system python) and the
-    one-sentence checks. Open: R1's 2 stations not above walkable on mexica (pruning used to drop them).
+  - [~] 3 splats-1 runs done after the fix (`work/tree_s19` 301 s, `work/tree_s19_b120` 342 s, memguard peak 1.69 GB;
+    both grew 449 views at plan coverage 0.919, pruning dropped 245, exact gate 0). FOV 60 (the photo's) on every view.
+    - Uncapped (204 views): R1 pass (0 not above walkable, min clearance 0.504 m), R2 pass (Spearman gen 0.997),
+      R3 pass (20 visible pairs closer than r, gen gaps 0), R4 pass (median 0.421, 2 flagged second looks above
+      0.85), R5 pass 0.7799, R6 pass (0.5 in 88, 0.6 in 121; no his reference), R7 pass (0 pairs < 0.5 b, X1 CV
+      0.261), R8 reported FAIL (tops 0.628), R9 pass (pair 0.5659). x 2: 0.7815. Coverage at vppd >= 15 0.0508; >= 15
+      share 0.0651, >= 24 share 0.0104.
+    - b120: R1-R4 pass (R3 9 pairs closer than r), **R5 FAIL 0.5983** (< 0.60 by 0.002), **R6 FAIL** (0.6 never
+      reached in 120), R7 pass (X1 CV 0.240), R8 reported FAIL (tops 0.453), R9 pass (0.3954). Coverage at vppd >= 15
+      0.0387; >= 15 share 0.0647, >= 24 share 0.0107. Budget cut after 114 views (whole generations) + 6 of 7 of band
+      14 round 1.
+    - Stats: uncapped 204 views at 204 stations (1 each), 53 generations; b120 120 at 120, 30 generations; 59 band
+      rounds before pruning (sizes 1-12, 449 grown); look-back **2 views** (8 far ends, 275 candidates: 186 under the
+      gain floor, 34 refused by the exact cast, 25 above 0.85 at the coarse cast); pitch uncapped -90 x 2, -45 x 74,
+      0 x 75, +30 x 53, b120 -90 x 1, -45 x 42, 0 x 46, +30 x 31; plan 177.6 s uncapped (<= 180, by 2.4 s), **217.3 s
+      b120 (> 180)**; check 71-74 s.
+    - Left: pictures (s18_show, system python, into `work/tree_s19/show/` and `work/tree_s19_b120/show/`) and the
+      one-sentence checks; then R1's 2 stations not above walkable on mexica (pruning used to drop them).
   - [ ] 4 verdict (so far: mexica fails R1 only; Y5 places 0 look-back views on mexica, mostly under the gain floor),
     [ ] 5 Y8 sweep.
 
