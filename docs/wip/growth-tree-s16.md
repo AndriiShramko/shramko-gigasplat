@@ -777,6 +777,36 @@ Our hard 50 % was stricter than the source. Decisions:
     - Synthetic finding, hall 24 x 16 m with a block: H10 pruning (prune_min_cells 0 = 2 x min_new_cells) costs R7
       and R9. Prune off: 66 views, coverage 0.986, CV NN/r 0.186, R9 0.57. Prune on: 13 views, coverage 0.868, CV
       0.707, R9 0.12. Pruning by unique cells removes the parallax partners S4 chose.
+  - [x] 2 Real runs, commit eb48886 code plus `node_ok`. The first uncapped run was refused by plan()'s node gate (a
+    station with no finite ground under it, 37 s), so candidates and stepped stations now pass `check_up`'s per-node
+    test (`MouldPlanner.node_ok`). CLI `growth_tree_s16.py plan --grid work/tree/grid_e3841e927e63.npz --out
+    work/tree_s17[_b120]` under memguard (no refusal); logs `work/s17/plan_s17b_*.log`, R-tables
+    `work/s17/req_s17b_*.json`.
+
+    | R | tree_s17 (uncapped) | tree_s17_b120 |
+    |---|---|---|
+    | R1 | PASS inside 0, min clearance 0.51 | PASS min clearance 0.54 |
+    | R2 | PASS (a)-(d) 0, Spearman 0.995 | PASS Spearman 0.973 |
+    | R3 | PASS 43 visible pairs < b, none > 1 band apart | PASS 4 pairs |
+    | R4 | PASS min known 0.25, median 0.538 (134 views < 0.5) | PASS min 0.25, median 0.582 |
+    | R5 | FAIL 0.504 of 127,824 lattice-visible cells | FAIL 0.179 (capped) |
+    | R6 | FAIL 326 views; 0.5 at 323, 0.8 never (web 65) | FAIL 100 views, 0.5 never |
+    | R7 | FAIL no pair < 0.5 r, min NN/r 0.31, CV 0.61, max 3 per station | FAIL min NN/r 0.54, CV 0.53, max 3 |
+    | R8 | FAIL 0.188 of 46,807 tops from above; 211 aerial views | FAIL 0.071; 55 aerial |
+    | R9 | FAIL 0.043 with R >= 2; consecutive overlap >= 30 % 0.13 | FAIL 0.061; 0.11 |
+    | R10-R12 | PASS (trunk: the photo only, 1 narrow) | PASS |
+
+    Measures (uncapped / b120): stations 255 / 78; per layer -1 / 0 / 1 / 2 / 3 = 1 / 74 / 70 / 61 / 49 and
+    0 / 30 / 12 / 21 / 15 (heights 2.7 / 1.6 / 3.2 / 6.4 / 12.8 m); views per station 1:196 2:45 3:13 and 1:59 2:14
+    3:4, plus the trunk's 1; NN 3D min / median / max 1.6 / 4.4 / 15.9 m and 1.95 / 4.6 / 13.6 m (XY median 2.8);
+    pitch up / level / oblique / nadir 73 / 36 / 212 / 5 and 28 / 14 / 57 / 1. Coverage of reachable cells on the
+    uncapped order: 0.178 at 100, 0.201 at 120, 0.313 at 200, 0.503 at 326 views. Plan 54.9 s / 48.9 s (wall 58 /
+    51 s), peak 1.04 GB; check 2.5 / 1.8 s, peak 0.84 GB.
+    Growth no longer starves: 23 bands, 1,457 views grown, coverage 0.721 before pruning; rounds >= 2 added views in
+    13 bands (63 kept views). Pruning (prune_min_cells 80) dropped 1,131 views and coverage 0.721 -> 0.503. The
+    trunk kept only the photo (no 120 deg view centred near it is 25 % known: the photo covers about 1/3 x 0.4 of its
+    frame); 3 stepped stations at 5.5 m (1/3 of the photo's 16.5 m median depth) opened band 1. b120 is cut after
+    band 7 round 1 (100 views): band 8 round 1 is 127 views, so 20 views of budget stay unused.
 
 ## Cost notes
 - S17a planner worker: most turns went to reading the S16 planner, order check and grid API (about 10 slices) before writing; the code, tests and real runs took one command each. The first real run showed the S5 starvation in 7 s; a scratch run of the S5 gate on the photo alone (share of trunk and band-1 views >= 50 % known) before building the bands would have found the rule conflict in one turn.

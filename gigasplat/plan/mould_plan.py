@@ -124,6 +124,19 @@ class MouldPlanner(tp._Planner):
         finally:
             self.S = S0
 
+    def node_ok(self, P, T):
+        """The per-node test of ``tp.check_up`` (plan() refuses a plan with a node that fails it): a finite ground
+        under the station (walkable ground; the ground below for down layers or off the walk map), the station above
+        it and above the ground below, clearance >= NODE_CLEAR_MIN."""
+        g = self.g
+        P = np.atleast_2d(np.asarray(P, np.float64))
+        w = g.walk_at(P)
+        gb = g.ground_below(P)
+        gg = np.where((np.asarray(T) < 0) | ~np.isfinite(w), gb, w)
+        with np.errstate(invalid="ignore"):
+            return (np.isfinite(gg) & (P[:, 2] - gg > 0) & ~(gb >= P[:, 2])
+                    & (g.clearance(P) >= tp.NODE_CLEAR_MIN - 1e-6))
+
     def station_depth(self, P, hag):
         """D: the local median depth for layer 0 and down; the height over the ground (Pix4D) for up layers."""
         return pg.station_depth(self.g, P, hag, self.S["cam_height"], self.S["max_dist"])
@@ -160,6 +173,8 @@ class MouldPlanner(tp._Planner):
         P = np.concatenate(pts)
         T = np.concatenate(tier)
         ok = self.valid(P)
+        P, T = P[ok], T[ok]
+        ok = self.node_ok(P, T)
         P, T = P[ok], T[ok]
         geo = self.field.at(P)
         ok = np.isfinite(geo) & (np.linalg.norm(P - trunk_pos, axis=1) > 0.25)
@@ -376,7 +391,7 @@ class MouldPlanner(tp._Planner):
                 q[2] = w + cam
             P.append(q)
         P = np.array(P)
-        ok = self.valid(P) & los_free(g, np.repeat(st["pos"][None], len(P), 0), P)
+        ok = self.valid(P) & self.node_ok(P, np.zeros(len(P))) & los_free(g, np.repeat(st["pos"][None], len(P), 0), P)
         P = P[ok]
         self.trunk_info.update(step_m=round(step, 2), step_candidates=int(len(P)), steps=0)
         if not len(P):
