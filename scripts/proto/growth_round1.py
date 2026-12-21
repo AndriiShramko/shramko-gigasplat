@@ -4,6 +4,7 @@ Stages (run from the worktree root, numpy under the memory guard):
     build     request from the normal preset's round 1 (4 targets, the context frames the plan chose), mirroring the web
               app's own walk-2 bodies; saves work/growth/round1/request.json (local file names, no asset ids, no key)
     mock      the same body through the mock backend: upload, journal, budget guard, one POST, wait, download
+    rehearse  the send path itself (backend atlas, profile maze2, cap 2000) on the mock transport with a dummy key
     blend     light .blend (walk points, path, cameras R1-1..R1-4) for the Studio window
     send      THE PAID STEP: one POST through AtlasClient.run_task (journal, profile maze2, budget 2000); refuses to run
               without --paid-send; a second run reuses the journal line (same idempotency key), it does not POST again
@@ -20,6 +21,7 @@ import os
 import pathlib
 import shutil
 import sys
+import warnings
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -41,6 +43,7 @@ SHOW = BASE / "show"
 A4 = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)  # p_blender = A4 @ p_api
 SEED, BUDGET, PROFILE, KEY_ENV = 59, 2000.0, "maze2", "WLT_API_KEY_2"
 PRESET = "normal"
+AGREE_PASS = 0.5  # design §3.6 gate: kept when >= 50 % of shared pixels have |z - z_known| <= max(1 % z, 2 voxels)
 LOCAL = "local:"
 
 
@@ -269,6 +272,28 @@ def stage_mock():
         raise SystemExit("mock: the resume posted again")
 
 
+def stage_rehearse():
+    """The send path exactly as ``send --paid-send`` runs it (backend atlas: atlas quote, atlas budget guard 2000,
+    profile maze2, asset cache, journal), only the transport is the mock and the key a dummy: nothing leaves the PC."""
+    from gigasplat.api.assets import AssetCache
+    from gigasplat.api.client import AtlasClient
+    from gigasplat.api.mock import MockAtlas
+    from gigasplat.jobs.profiles import SecretKey
+
+    dst = OUT / "rehearsal"
+    if dst.exists():
+        shutil.rmtree(dst)
+    mock = MockAtlas()
+    with AtlasClient(SecretKey("dummy"), profile=PROFILE, backend="atlas", transport=mock.transport,
+                     asset_cache=AssetCache(dst / "assets.jsonl")) as client:
+        run_request(client, "atlas", PROFILE, dst / "journal.jsonl", dst)
+        run_request(client, "atlas", PROFILE, dst / "journal.jsonl", dst)
+    posts = mock.posts_by_task["atlasGenerate"]
+    print(f"rehearsal (atlas path, mock transport): {posts} atlasGenerate POST(s) for two runs (want 1)")
+    if posts != 1:
+        raise SystemExit("rehearsal: the resume posted again")
+
+
 def registry_key():
     """WLT_API_KEY_2 from HKCU\\Environment into this process only; the value is never printed or written."""
     if os.environ.get(KEY_ENV):
@@ -303,36 +328,56 @@ def stage_send(paid):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-def known_points():
-    P, C = [], []
+def known_points(exclude=()):
+    """Fused walk depth as points (confidence >= CONF_MIN) with colour and footprint: the spacing of the stride-4
+    samples in metres (stride x depth / fx), so each point can be drawn as a disc in another view."""
+    P, C, F, N = [], [], [], []
     for fn in sorted((CASE / "frames_np").glob("*.npz")):
+        if int(fn.stem) in exclude:
+            continue
         f = np.load(fn)
         ok = np.isfinite(f["pts"]).all(1) & (f["conf"].reshape(-1) >= gp.CONF_MIN)
         P.append(f["pts"][ok].astype(np.float64))
         C.append(f["rgb"].reshape(-1, 3)[ok])
-    return np.concatenate(P), np.concatenate(C)
+        F.append(f["depth"].reshape(-1)[ok].astype(np.float64) * float(f["stride"]) / float(f["fx"]))
+        N.append(np.full(int(ok.sum()), int(fn.stem)))
+    return np.concatenate(P), np.concatenate(C), np.concatenate(F), np.concatenate(N)
 
 
-def zbuffer(P, R, C, fx, w, h, col=None):
+def zbuffer(P, R, C, fx, w, h, col=None, foot=None):
+    """Nearest depth per pixel at w x h (fx given at the 1280-px frame). With ``foot`` each point is a disc of its
+    projected footprint (radius 0.5-4 px), so far points do not show through the gaps between near samples."""
     loc = (P - C) @ R
     z = -loc[:, 2]
     m = z > 0.3
     s = w / gp.W_IMG
-    u = np.floor(w / 2 + fx * s * loc[m, 0] / z[m]).astype(int)
-    v = np.floor(h / 2 - fx * s * loc[m, 1] / z[m]).astype(int)
-    ins = (u >= 0) & (u < w) & (v >= 0) & (v < h)
-    pix, zz = (v * w + u)[ins], z[m][ins]
-    o = np.lexsort((zz, pix))
-    _, first = np.unique(pix[o], return_index=True)
-    sel = o[first]
-    depth = np.full(w * h, np.nan)
-    depth[pix[sel]] = zz[sel]
+    u, v, zz = w / 2 + fx * s * loc[m, 0] / z[m], h / 2 - fx * s * loc[m, 1] / z[m], z[m]
+    idx = np.flatnonzero(m)
+    rad = np.zeros(len(zz)) if foot is None else np.clip(0.6 * foot[m] * fx * s / zz, 0.5, 4.0)
+    depth = np.full(w * h, np.inf)
+    owner = np.full(w * h, -1)
+    for pass_ in (0, 1):
+        for r in np.unique(np.ceil(rad).astype(int)):
+            sel = np.flatnonzero(np.ceil(rad).astype(int) == r)
+            for dy in range(-r, r + 1):
+                for dx in range(-r, r + 1):
+                    if r and dx * dx + dy * dy > r * r:
+                        continue
+                    uu, vv = np.floor(u[sel] + dx).astype(int), np.floor(v[sel] + dy).astype(int)
+                    ins = (uu >= 0) & (uu < w) & (vv >= 0) & (vv < h)
+                    pix, zs = vv[ins] * w + uu[ins], zz[sel][ins]
+                    if pass_ == 0:
+                        np.minimum.at(depth, pix, zs)
+                    else:
+                        win = zs <= depth[pix]
+                        owner[pix[win]] = idx[sel[ins][win]]
+    depth = np.where(np.isfinite(depth), depth, np.nan).reshape(h, w)
     rgb = None
     if col is not None:
         rgb = np.zeros((w * h, 3), np.uint8)
-        rgb[pix[sel]] = col[m][ins][sel]
+        rgb[owner >= 0] = col[owner[owner >= 0]]
         rgb = rgb.reshape(h, w, 3)
-    return depth.reshape(h, w), rgb
+    return depth, rgb, owner.reshape(h, w)
 
 
 def returned_c2w(rec):
@@ -346,33 +391,42 @@ def stage_agree(src):
     G, z = load_world()
     meta = json.loads((src / "frames.json").read_text(encoding="utf-8"))
     plan = json.loads((OUT / "plan.json").read_text(encoding="utf-8"))
-    Pk, Ck = known_points()
+    Pk, Ck, Fk, Nk = known_points(meta.get("exclude", ()))
     w, h, blk = 320, 180, 4
     out = []
     for rec, t in zip(meta["frames"], plan["targets"]):
         c2w = returned_c2w(rec)
         fx = float(rec["camera"]["intrinsics"]["fx"])
-        dk, rgbk = zbuffer(Pk, c2w[:3, :3], c2w[:3, 3], fx, w, h, Ck)
+        dk, rgbk, own = zbuffer(Pk, c2w[:3, :3], c2w[:3, 3], fx, w, h, Ck, Fk)
         dr = read_depth(src / rec["depth"]).astype(np.float64)
         dr = np.where(np.isfinite(dr) & (dr > 0), dr, np.nan)
         H, W = dr.shape
-        drs = np.nanmin(dr[:h * blk, :w * blk].reshape(h, blk, w, blk), axis=(1, 3)) if (H, W) == (h * blk, w * blk) \
-            else np.asarray(Image.fromarray(dr.astype(np.float32)).resize((w, h), Image.NEAREST), np.float64)
+        if (H, W) == (h * blk, w * blk):
+            with np.errstate(all="ignore"), warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                drs = np.nanmedian(dr.reshape(h, blk, w, blk).transpose(0, 2, 1, 3).reshape(h, w, -1), axis=2)
+        else:
+            drs = np.asarray(Image.fromarray(dr.astype(np.float32)).resize((w, h), Image.NEAREST), np.float64)
         both = np.isfinite(dk) & np.isfinite(drs)
         rel = np.abs(drs - dk) / dk
         within5 = float(np.mean(rel[both] <= 0.05)) if both.any() else float("nan")
+        tol = np.maximum(S["agree_rel"] * dk, S["agree_vox"] * G.vox)
+        gate = float(np.mean(np.abs(drs - dk)[both] <= tol[both])) if both.any() else float("nan")
         med = float(np.median(rel[both])) if both.any() else float("nan")
         img = np.asarray(Image.open(src / rec["image"]).convert("RGB").resize((w, h), Image.BILINEAR), np.float64)
         cdiff = float(np.median(np.abs(img[both] - rgbk[both].astype(np.float64)).mean(1))) if both.any() else float("nan")
-        pose = float(np.linalg.norm(c2w[:3, 3] - np.array(t["P_blender"])))
-        verdict = "agrees" if both.sum() >= 200 and within5 >= S["agree_pass"] else (
+        frm = Nk[own[both & (own >= 0)]]
+        parent = f"{int(np.bincount(frm).argmax()):03d}" if len(frm) else t["parent"]
+        pose = float(np.linalg.norm(c2w[:3, 3] - np.array(t["P_blender"]))) if "his_frame" not in rec else 0.0
+        verdict = "agrees" if both.sum() >= 200 and gate >= AGREE_PASS else (
             "too little overlap" if both.sum() < 200 else "disagrees")
-        out.append(dict(name=t["name"], parent=t["parent"], k_planned=t["k"], overlap_px=int(both.sum()),
-                        overlap_share=float(both.mean()), median_rel_err=med, within_5pct=within5,
+        out.append(dict(name=t["name"], parent=parent, parent_planned=t["parent"], k_planned=t["k"], overlap_px=int(both.sum()),
+                        overlap_share=float(both.mean()), median_rel_err=med, within_5pct=within5, gate_share=gate,
                         median_rgb_diff=cdiff, pose_offset_m=pose, verdict=verdict))
         np.savez_compressed(src / f"{t['name']}-agree.npz", rel=np.where(both, rel, np.nan), known=dk, ret=drs)
         print(f"{t['name']}: overlap {both.mean() * 100:.0f} % of pixels, median rel err {med * 100:.1f} %, "
-              f"within 5 % {within5 * 100:.0f} %, colour diff {cdiff:.0f}/255, pose offset {pose:.2f} m -> {verdict}")
+              f"within 5 % {within5 * 100:.0f} %, gate {gate * 100:.0f} %, colour diff {cdiff:.0f}/255 vs the walk, "
+              f"parent {parent}, pose offset {pose:.2f} m -> {verdict}")
     (src / "agreement.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
 
 
@@ -433,28 +487,32 @@ def stage_plan2(src, show):
     # ---- pictures ----
     show.mkdir(parents=True, exist_ok=True)
     tag = "" if src.name == "real" else f" [{src.name}]"
+    by_n = {pathlib.Path(m["imageAsset"]["localPath"]).stem: m for m in manifest()}
     rows = []
     for rec, t in zip(meta["frames"], plan["targets"]):
         a = agr[t["name"]]
-        new = Image.open(src / rec["image"]).convert("RGB").resize((448, 252))
-        par = WEB2 / f"{t['parent']}.jpg" if (WEB2 / f"{t['parent']}.jpg").exists() else None
-        old = Image.open(par).convert("RGB").resize((448, 252)) if par else Image.new("RGB", (448, 252), (40, 40, 40))
+        new = Image.open(src / rec["image"]).convert("RGB").resize((608, 342))
+        par = WEB2 / by_n[a["parent"]]["imageAsset"]["localPath"] if a["parent"] in by_n else None
+        old = Image.open(par).convert("RGB").resize((608, 342)) if par else Image.new("RGB", (608, 342), (40, 40, 40))
         rows.append((t, a, new, old))
-    sheet = Image.new("RGB", (40 + 2 * 460, 70 + len(rows) * 300), (255, 255, 255))
+    sheet = Image.new("RGB", (40 + 2 * 620, 80 + len(rows) * 400), (255, 255, 255))
     dr_ = ImageDraw.Draw(sheet)
-    dr_.text((20, 12), f"Раунд 1 на лабиринте: 4 новых кадра World Labs рядом с родительскими кадрами{tag}", fill=(0, 0, 0),
-             font=font(22, True))
-    dr_.text((20, 42), "слева новый кадр, справа ваш кадр, к которому он ближе всего по общей видимой части", fill=(60, 60, 60),
-             font=font(15))
+    dr_.text((20, 12), f"Раунд 1 на лабиринте: новые кадры World Labs и ваши кадры рядом{tag}", fill=(0, 0, 0),
+             font=font(24, True))
+    dr_.text((20, 46), "слева новый кадр, справа ваш кадр, с которым у него больше всего общей видимой части",
+             fill=(60, 60, 60), font=font(16))
     for i, (t, a, new, old) in enumerate(rows):
-        y = 70 + i * 300
-        sheet.paste(new, (20, y + 28))
-        sheet.paste(old, (20 + 460, y + 28))
-        col = (20, 120, 40) if a["verdict"] == "agrees" else (190, 30, 30)
-        dr_.text((20, y + 4), f"{t['name']}: известно по плану {t['k'] * 100:.0f} %; совпадение глубины: в пределах 5 % "
-                 f"{a['within_5pct'] * 100:.0f} %, медиана {a['median_rel_err'] * 100:.1f} % — "
-                 f"{'принят' if a['verdict'] == 'agrees' else 'отброшен'}", fill=col, font=font(15, True))
-        dr_.text((20 + 460, y + 4 + 0), f"родитель: кадр {t['parent']}", fill=(0, 0, 0), font=font(15))
+        y = 80 + i * 400
+        ok = a["verdict"] == "agrees"
+        col = (20, 120, 40) if ok else (190, 30, 30)
+        dr_.text((20, y + 4), f"{t['name']}: {'принят' if ok else 'отброшен'} — глубина совпала у "
+                 f"{a['gate_share'] * 100:.0f} % общих точек (порог 50 %), в пределах 5 % у {a['within_5pct'] * 100:.0f} %, "
+                 f"медиана расхождения {a['median_rel_err'] * 100:.1f} %", fill=col, font=font(16, True))
+        dr_.text((20, y + 26), f"известно по плану {t['k'] * 100:.0f} %, общая часть с вашими кадрами "
+                 f"{a['overlap_share'] * 100:.0f} % кадра", fill=(60, 60, 60), font=font(15))
+        dr_.text((20 + 620, y + 26), f"ваш кадр {a['parent']}", fill=(0, 0, 0), font=font(15, True))
+        sheet.paste(new, (20, y + 48))
+        sheet.paste(old, (20 + 620, y + 48))
     sheet.save(show / "r1_01_new_views.png")
     # top map: real state after round 1, round 1 in colour at its returned poses, round 2 as planned
     crop = res[PRESET]["crop"]
@@ -462,7 +520,7 @@ def stage_plan2(src, show):
     c0, c1 = np.array(crop["c0"]), np.array(crop["c1"])
     st = K.state.reshape(tuple(G.shape))[c0[0]:c1[0], c0[1]:c1[1], c0[2]:c1[2]]
     snap = np.stack([np.minimum((st == FREE).sum(2), 255), np.minimum((st == OCC).sum(2), 255)]).astype(np.uint8)
-    img = Image.new("RGB", (30 + fr.W + 420, max(120 + fr.H + 50, 700)), (255, 255, 255))
+    img = Image.new("RGB", (30 + fr.W + 330, 120 + fr.H + 30), (255, 255, 255))
     img.paste(Image.fromarray(snap_rgb(snap)).resize((fr.W, fr.H)), (30, 120))
     d2 = ImageDraw.Draw(img)
     n_tot = len(meta["frames"]) + len(picks)
@@ -519,37 +577,35 @@ def stage_plan2(src, show):
         a = agr[t["name"]]
         am.paste(tile, (x, y + 26))
         d3.text((x, y + 2), f"{t['name']}: в пределах 5 % {a['within_5pct'] * 100:.0f} %, общая часть "
-                f"{a['overlap_share'] * 100:.0f} % кадра — {'принят' if a['verdict'] == 'agrees' else a['verdict']}",
+                f"{a['overlap_share'] * 100:.0f} % кадра — {'принят' if a['verdict'] == 'agrees' else 'отброшен'}",
                 fill=(0, 0, 0), font=font(15, True))
     am.save(show / "r1_03_agreement.png")
     print(f"pictures: {show / 'r1_01_new_views.png'}, {show / 'r1_02_top_real.png'}, {show / 'r1_03_agreement.png'}")
 
 
 def stage_selftest():
-    """Fake answers: depth ray-cast from the walk's own occupancy at the planned target poses, colour from the walk's
-    points. Agreement should come out high (only voxel quantisation differs); a pose or axis bug shows at once."""
-    G, z = load_world()
-    plan = json.loads((OUT / "plan.json").read_text(encoding="utf-8"))
-    body = json.loads((OUT / "request.json").read_text(encoding="utf-8"))
-    dst = OUT / "selftest"
-    dst.mkdir(parents=True, exist_ok=True)
-    K = Known(G, z["L"], z["seen"], z["sky"])
-    Pk, Ck = known_points()
-    w, h = 320, 180
-    frames = []
-    for t, cam in zip(plan["targets"], body["targetCameras"]):
-        c2w = np.array(t["c2w_blender"])
-        fx = float(cam["intrinsics"]["fx"])
-        d = cam_dirs(c2w[:3, :3], fx, w, h)
-        tt, _, _, kind = gp.march(G, K.state == OCC, np.repeat(c2w[None, :3, 3], len(d), 0), d, S["t_far"])
-        zc = np.where(kind == 1, tt * (d @ -c2w[:3, 2]), np.nan).reshape(h, w)
-        write_depth(dst / f"{t['name']}-depth.exr", np.repeat(np.repeat(zc, 4, 0), 4, 1).astype(np.float32))
-        _, rgb = zbuffer(Pk, c2w[:3, :3], c2w[:3, 3], fx, w, h, Ck)
-        Image.fromarray(rgb).resize((1280, 720)).save(dst / f"{t['name']}.jpg")
-        frames.append(dict(name=t["name"], camera=cam, image=f"{t['name']}.jpg", depth=f"{t['name']}-depth.exr"))
-    (dst / "frames.json").write_text(json.dumps(dict(op_id="selftest", frames=frames), indent=1), encoding="utf-8")
-    stage_agree(dst)
-    stage_plan2(dst, dst / "show")
+    """Checks the agreement maths on real World Labs output: four of his own frames (their image, depth and pose as
+    the web app got them) play the returned views, each compared with the fused depth of the other 13 frames.
+    ``selftest_good`` should agree; ``selftest_bad`` (same frames, depth x 1.15) must not. Then plan2 on the good set."""
+    man = manifest()
+    by_n = {int(pathlib.Path(m["imageAsset"]["localPath"]).stem): m for m in man}
+    picks = [4, 8, 12, 16]
+    for name, scale in (("selftest_good", 1.0), ("selftest_bad", 1.15)):
+        dst = OUT / name
+        dst.mkdir(parents=True, exist_ok=True)
+        frames = []
+        for i, n in enumerate(picks):
+            m = by_n[n]
+            nm = f"R1-{i + 1}"
+            shutil.copyfile(WEB2 / m["imageAsset"]["localPath"], dst / f"{nm}.jpg")
+            d = read_depth(WEB2 / m["depth"]["depthAsset"]["localPath"]).astype(np.float32) * scale
+            write_depth(dst / f"{nm}-depth.exr", d)
+            frames.append(dict(name=nm, camera=m["camera"], image=f"{nm}.jpg", depth=f"{nm}-depth.exr", his_frame=n))
+        (dst / "frames.json").write_text(json.dumps(dict(op_id=name, frames=frames, exclude=picks), indent=1),
+                                         encoding="utf-8")
+        print(f"--- {name}: his frames {picks} as returned views, depth x {scale}")
+        stage_agree(dst)
+    stage_plan2(OUT / "selftest_good", OUT / "selftest_good" / "show")
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -561,7 +617,7 @@ def stage_blend():
     plan = json.loads((OUT / "plan.json").read_text(encoding="utf-8"))
     res = json.loads((CASE / "growth.json").read_text(encoding="utf-8"))
     n_views = res[PRESET]["totals"]["views"]
-    Pk, Ck = known_points()
+    Pk, Ck, _, _ = known_points()
     rng = np.random.default_rng(0)
     keep = rng.choice(len(Pk), size=min(len(Pk), 100_000), replace=False)
     cams = [dict(name=t["name"], c2w=t["c2w_blender"], rgb=[c / 255 for c in order_colour(t["order"], n_views)])
@@ -577,7 +633,7 @@ def stage_blend():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["build", "mock", "blend", "send", "agree", "plan2", "selftest"])
+    ap.add_argument("stage", choices=["build", "mock", "rehearse", "blend", "send", "agree", "plan2", "selftest"])
     ap.add_argument("--src", default="real", help="folder under work/growth/round1 with the returned frames")
     ap.add_argument("--paid-send", action="store_true", help="send: actually POST (the one approved paid request)")
     a = ap.parse_args()
@@ -585,6 +641,8 @@ if __name__ == "__main__":
         stage_build()
     elif a.stage == "mock":
         stage_mock()
+    elif a.stage == "rehearse":
+        stage_rehearse()
     elif a.stage == "blend":
         stage_blend()
     elif a.stage == "send":
