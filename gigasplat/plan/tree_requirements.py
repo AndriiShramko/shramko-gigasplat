@@ -31,7 +31,12 @@ SKY_HITS = 0.05
 WEB_FRAMES = 65          # the maintainer's web world (web-import work/web/cameras.json)
 SPEARMAN_R2 = 0.95
 KNOWN_MIN, KNOWN_MEDIAN = 0.25, 0.5   # R4 after S17b D2: Atlas docs ~50 % shared, ~10 % floor; 0.25 is our L0 gate
-CV_MAX = 0.35
+# S18d X2: X1 on his 65 (mexica) is 0.355, so the limit would be round(0.355 x 1.15, 2) = 0.41; the rejected S16w
+# tree (splats-1) has X1 0.006 (every station >= 2 b from its layer's nearest), so no limit passes his 65 and fails
+# it. Fallback by X2: the CV clause is report-only (CV_MAX None); 0.41 is reported as the reference.
+CV_MAX = None
+CV_REF = 0.41
+NN_CAP_B = 2.0           # S18d X1: NN / b counts up to 2 (a gap is R5's job)
 NN_MIN_B = 0.5
 VIEWS_PER_STATION_MAX = 3
 LAYER_KEYS = ("tiers_up", "tiers_down", "tier_density_up", "tier_density_down")
@@ -107,6 +112,62 @@ def phase_of(g, T):
     return g if T is None else np.where(g <= T, 1.0, g - T + 1.0)
 
 
+def station_b(tree, grid, S):
+    """Stations (nodes with >= 1 generated view) -> (node indices, positions, b(D) as R3 / R7 use it, D, layer).
+    b: ``pg.spacing`` at the station's FOV with D = ``station_depth`` over the original walk map (S18c W2); the
+    layer is the node's tier (0 ground, > 0 up, < 0 down)."""
+    nodes = tree["nodes"]
+    used = Counter(v["node"] for v in tree["views"] if v.get("order"))
+    stations = [k for k, n in enumerate(nodes) if used.get(n["id"], 0) > 0]
+    SP = np.array([nodes[k]["position"] for k in stations], np.float64).reshape(-1, 3)
+    fov = np.array([float(nodes[k].get("fov_h_deg") or 90.0) for k in stations])
+    hag = SP[:, 2] - grid.walk_at(SP)
+    D = pg.station_depth(grid, SP, hag, S["cam_height"], S["max_dist"])
+    layer = np.array([int(nodes[k].get("tier", 0)) for k in stations], np.int64)
+    return stations, SP, pg.spacing(D, fov), D, layer
+
+
+def evenness_cv(SP, b, layer, cap=NN_CAP_B):
+    """S18d X1: CV of min(NN / b, ``cap``) per layer (NN within the layer), the mean over layers weighted by station
+    count. A layer with one station has no NN within it and is left out. A gap is R5's job, so an isolated station
+    counts as ``cap`` b at most; a heap (some stations at ~0.5 b, others spread) still raises the CV.
+    -> (cv, {layer: {"n", "cv", "median"}})."""
+    SP, b, layer = np.asarray(SP, np.float64).reshape(-1, 3), np.asarray(b, np.float64), np.asarray(layer)
+    per, num, den = {}, 0.0, 0
+    for t in sorted(set(layer.tolist())):
+        m = layer == t
+        n = int(m.sum())
+        if n < 2:
+            per[int(t)] = {"n": n, "cv": None, "median": None}
+            continue
+        P = SP[m]
+        d = np.linalg.norm(P[:, None] - P[None], axis=2)
+        np.fill_diagonal(d, np.inf)
+        x = np.minimum(d.min(1) / np.maximum(b[m], 1e-6), cap)
+        cv = float(x.std() / x.mean()) if x.mean() > 0 else 0.0
+        per[int(t)] = {"n": n, "cv": round(cv, 3), "median": round(float(np.median(x)), 3)}
+        num, den = num + n * cv, den + n
+    return (num / den if den else 0.0), per
+
+
+def r7_cv_ok(cv):
+    """R7's evenness clause: X1 <= CV_MAX (S18d X2); None: the clause is report-only."""
+    return CV_MAX is None or cv <= CV_MAX
+
+
+def tree_evenness(tree, grid, settings=None):
+    """X1 of a tree.json on its grid (the same stations and b as R7), without the rest of the check."""
+    S = tp.normalize_settings(dict(tree.get("settings") or {}, **(settings or {})))
+    _, SP, b, D, layer = station_b(tree, grid, S)
+    cv, per = evenness_cv(SP, b, layer)
+    dd = np.linalg.norm(SP[:, None] - SP[None], axis=2)
+    np.fill_diagonal(dd, np.inf)
+    ratio = dd.min(1) / np.maximum(b, 1e-6)
+    return {"x1_cv": round(cv, 3), "per_layer": per, "stations": len(SP),
+            "old_cv_nn_over_b": round(float(ratio.std() / ratio.mean()), 3), "min_nn_over_b": round(float(ratio.min()), 3),
+            "max_nn_over_b": round(float(ratio.max()), 3), "b_median_m": round(float(np.median(b)), 2)}
+
+
 def check_requirements(tree, grid, settings=None, panel_src=None, field=None, viewer=True, ref=None,
                        viewer_report=None) -> dict:
     """R1-R12 on ``tree`` (tree.json dict) over ``grid``. ``panel_src``: text of the panel source(s) for R11 (None:
@@ -168,10 +229,7 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
                      f"check_order (a)-(d) ok and Spearman(generation, geodesic distance) >= {SPEARMAN_R2} (S17c E4)"))
 
     # ---------------------------------------------------------------- b(D) per station
-    fov_st = np.array([float(nodes[k].get("fov_h_deg") or 90.0) for k in stations])
-    hag_st = SP[:, 2] - grid.walk_at(SP)
-    Dst = pg.station_depth(grid, SP, hag_st, S["cam_height"], md)
-    b = pg.spacing(Dst, fov_st)          # S17b D4: the station spacing r(D) the planner uses
+    _, _, b, Dst, layer_st = station_b(tree, grid, S)   # S17b D4: the station spacing r(D) the planner uses
     dd = np.linalg.norm(SP[:, None] - SP[None], axis=2)
     np.fill_diagonal(dd, np.inf)
     bij = 0.5 * (b[:, None] + b[None])
@@ -271,16 +329,21 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
     nn = dd.min(1) if len(SP) > 1 else np.array([np.inf])
     ratio = nn / np.maximum(b, 1e-6)
     cvr = float(ratio.std() / ratio.mean()) if len(SP) > 1 else 0.0
+    x1, x1_layers = evenness_cv(SP, b, layer_st)           # S18d X1
     I7, J7 = visible_pairs(dd < NN_MIN_B * bij)
     trunk_id = next(n["id"] for n in nodes if n.get("parent") is None)
     per_st = [st_gen[nodes[k]["id"]] for k in stations if nodes[k]["id"] != trunk_id]
     vmax = max(per_st) if per_st else 0
-    rows.append(_row("R7", len(I7) == 0 and cvr <= CV_MAX and vmax <= VIEWS_PER_STATION_MAX,
+    rows.append(_row("R7", len(I7) == 0 and r7_cv_ok(x1) and vmax <= VIEWS_PER_STATION_MAX,
                      {"visible_pairs_closer_than_half_b": int(len(I7)),
                       "min_nn_over_b": round(float(ratio.min()), 3) if len(SP) > 1 else None,
-                      "cv_nn_over_b": round(cvr, 3), "max_views_per_station": vmax,
+                      "x1_cv": round(x1, 3), "x1_per_layer": x1_layers, "cv_max": CV_MAX, "x1_ref": CV_REF,
+                      "x1_within_ref": bool(x1 <= CV_REF),
+                      "cv_nn_over_b_all": round(cvr, 3), "max_views_per_station": vmax,
                       "b_median_m": round(float(np.median(b)), 2) if len(b) else None},
-                     f"no visible station pair closer than {NN_MIN_B} b(D); CV of NN / b <= {CV_MAX}; <= "
+                     f"no visible station pair closer than {NN_MIN_B} b(D); X1 = CV of min(NN / b, {NN_CAP_B:g}) per "
+                     f"layer (NN within the layer, weighted by stations) <= {CV_MAX} (S18d; None: report-only against "
+                     f"his 65 x 1.15 = {CV_REF}); <= "
                      f"{VIEWS_PER_STATION_MAX} views per station (trunk excepted)"))
 
     # ---------------------------------------------------------------- R8 tops from above

@@ -1321,6 +1321,29 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
       ratio or per layer, a target spacing in growth, or dropping isolated stations at a coverage cost). Stopped here
       as the brief says; step 3 (splats-1 b120) not started.
   - [ ] 3 splats-1 b120 (not started: W4 failed). `scripts/proto/s18_show.py` now draws r = R7's b and R3's phases.
+- Stage S18d (planner worker, 21.12.2026): X1-X2 in R7, W4 re-check, then X3 splats-1.
+  - [x] 1 X1 and X2 (`tree_requirements.py`: `station_b` (R3 / R7's stations, b and layer = node tier, shared with
+    `check_requirements`), `evenness_cv`, `r7_cv_ok`, `tree_evenness`; `scripts/proto/s18_evenness.py` ->
+    `work/s18/evenness.json`).
+    - X1 = CV of min(NN / b, 2) per layer, NN within the layer, weighted by station count; a layer with one station
+      has no NN within it and is left out.
+
+      | tree | X1 | per layer: n / CV | old CV (all stations, uncapped) | min / max NN / b |
+      |---|---|---|---|---|
+      | his 65, mexica | **0.355** | t0 2 / 0.0, t1 1 / -, t2 2 / 0.198, t3 7 / 0.333, t4 17 / 0.29, t5 36 / 0.419 | 0.608 | 0.243 / 2.83 |
+      | ours S18c b65, mexica | **0.368** | t-1 1 / -, t0 24 / 0.402, t1 1 / -, t2 7 / 0.371, t3 15 / 0.311 | 0.988 | 0.391 / 7.85 |
+      | rejected S16w b120, splats-1 | **0.006** | t-1 1 / -, t0 26 / 0.009, t1 10 / 0.0 | 0.543 | 0.427 / 8.47 |
+
+    - **X2: no limit works, fallback applied.** The limit would be round(0.355 x 1.15, 2) = 0.41, and it does not fail
+      the rejected tree (0.006): on splats-1 S16w's b is small (median 2.63 m against 11-12 m on mexica), so every
+      station is >= 2 b from its layer's nearest and the capped CV is flat. Any limit that passes his 0.355 passes
+      0.006. So `CV_MAX = None`: R7 keeps the min-distance (0.5 b, visible pairs) and <= 3 views per station clauses;
+      X1 is reported in the row with `x1_ref` 0.41 (`CV_REF`) and `x1_within_ref`. The rejected tree's heaps are
+      cross-layer (28 over 31) and per station (4 views on every node), which a within-layer NN cannot see; its 4
+      views per station fail R7's views clause.
+    - Test `tests/test_r7_evenness_s18d.py`: a heap (3 pairs at 0.55 b plus 6 stations >= 2 b apart) has X1 0.57 >
+      0.41; an even 5 x 5 lattice at 1 b plus one station 18 b away has X1 0.19 <= 0.41 (old CV 2.3); two even layers
+      at 1.2 b and 0.7 b give X1 0. 1 passed; NEG OK against 65dbca5 (failed with the old `tree_requirements.py`).
 
 ## Cost notes
 - S18c planner worker (about 40 calls): most turns went to reading the mould planner and requirement code to find where
