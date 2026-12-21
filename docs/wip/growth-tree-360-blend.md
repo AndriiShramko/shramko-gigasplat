@@ -106,7 +106,8 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     Blender ran (the maintainer's window was not open at the time).
   - C2b done. Next for the lead: the S16 planner's v3 tree (corrected frame, nodes above ground) through the
     same build; KIRI (b) still not tried.
-- [ ] C3 v3 trees and the live panel (worker, 21.12.2026)
+- [x] C3 v3 trees and the live panel (worker, 21.12.2026). Open for the planner lane: `max_views` cap ->
+  `KeyError: 'overlap_frac'` in `tree_plan.plan`; plan time ~22 s per recount is the planner's.
   - [x] 1. growth-planner merged (no-ff, S16 P4-P5). Tests: show + scene points 30 passed; planner (`test_tree_plan_s16`,
     `test_growth_tree_plan`, `test_growth_tree`) 46 passed. v3 reader (`growth_tree_show`): `validate` accepts v3
     (v2 fields + `up`, `frame_fix`; `ply` optional, `photo` a dict); `display_rotation` is identity for v3 (nodes and
@@ -141,8 +142,35 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     v3 plan with its grid, headless Blender, timer driven by hand): debounce 1.0 s, no subprocess, scene kept,
     budget 3 reaches the settings, button = live, UpAxisError reason shown and tree kept; negative control against
     dbdc66d: NEG OK. Lane tests 31 passed.
-  - [ ] 3. own Studio window proof (default -> `120:*`, shots above / eye height)
-  - [ ] 4. ready command for the maintainer's window
+  - [x] 3. Own Studio window (`scripts/proto/growth_tree_c3_window.py`, watchdog launch, 8 GB backstop, memory
+    sampled from the launch) on `work/c3/tree_s16/tree.blend` (default v3 tree, built with `--max-splats 300000`:
+    with all 2M splats the window (2.6 GB in C2) plus the cached grid and the plan (~0.9 GB) would cross the
+    watchdog's 1 GB floor at 3.7 GB available). Schedule switched to `120:*` through the panel's fields (three
+    edits, update callbacks, debounce). Run 1 (pid 11576): change -> new cameras drawn 40.5 s = plan 22.0 s +
+    rebuild 16.2 s (objects removed one by one). Fix: `clear_tree` with `bpy.data.batch_remove`. Run 2 (pid 19768):
+    change -> drawn 27.0 s = debounce 1 s + plan 22.2 s (grid load 0.69 s, cached afterwards) + rebuild 2.6 s
+    (clear 0.09 s, build 1.34 s) + first draw 0.8 s. Counts in the panel: default 93 nodes, 376 views, 620 skipped,
+    coverage 26.1 %, 15 040 credits -> `120:*` 120 nodes, 441, 760, 33.5 %, 17 640 credits, 441 pictures shown at
+    N. Open 5.1 s; peak private 2.66 GB after the first draw, 3.59 GB after the recount; minimum available 1.03 GB
+    (0.03 GB over the watchdog floor: a second recount or 2M splats would likely be closed). Shots
+    `work/c3/show/c3_panel_default.png`, `c3_panel_120.png`, `c3_window_above.png`, `c3_window_eye.png`; looked
+    at: panel lines readable after the fix (run 1 cut them mid-word), placeholder thumbnail «Картинки ещё нет
+    (заглушка)»; from above the 120-node tree reads as coloured screen-space numbers over the scene (frusta 0.08 m
+    are invisible at that distance, the scene from 80 m is blue-white noise), at eye height (2.5 m behind N0)
+    snowy rock on the left and nearby node numbers. Own window closed both times; no other Blender ran. After the
+    runs: the large overlay no longer shows a placeholder, the levels list stops at 9 levels («… ещё N»), the
+    selected point cloud is deselected on setup (orange outline) — these three not seen in a window yet.
+  - [x] 4. Ready command for the maintainer's window (not opened by this worker). Use a COPY of the planner's folder:
+    the live panel writes tree.json and settings.json beside the tree. The grid is found as `grid_<key>.npz` in the
+    tree folder, `../tree` or this worktree's `work/tree` (`work/c3/tree` holds a copy for `work/c3/*`). Needs
+    about 3.7 GB available with 300k splats (measured above); without `--max-splats` expect about 1 GB more (not
+    measured). From `C:\dev\gigasplat-wt\growth-tree-360-blend`, venv Python
+    `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe`:
+    `python -X utf8 scripts/proto/growth_tree_show.py blend --tree <copy>/tree.json --max-splats 300000`
+    then `python -m gigasplat studio --blend <copy>/tree.blend --work work/studio_maintainer`
+    (a work dir of its own, so this worktree's proof scripts never close it). Ready now: `<copy>` =
+    `work/c3/tree_s16` (default v3 tree, tree.blend built, tree.json restored to the default plan) or
+    `work/c3/tree_s16_120` (built with all 2M splats; rebuild it with `--max-splats 300000` first).
 - [~] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view). Try 2 done,
   builder default = discs (see «Try 2» below); left: merge + check_up gate, grey point cloud in tree.blend, KIRI.
   Tools: `scripts/proto/scene_quality_study.py` (steps quat,discs,tri,points,sheet; report `work/scene_study/report.json`,
@@ -242,3 +270,4 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
 - C1 (21.12.2026): most turns went to the quaternion check (3 runs: a kth bound, then no planar neighbourhoods at all) and to Blender 5 changes (Workbench colour enum `VERTEX`, `--python-exit-code`). Cheaper: a 5-line probe of the Blender enum and a run on 1 % of the splats before the full run.
 - C1 try 2 (21.12.2026): most turns went to the point cloud inside tree.blend (invisible with `radius` only, then grey with `col`; 8 Blender probe runs). Cheaper: probe a new display inside the real tree.blend first, not in a factory scene, and render one 64 px frame before writing the builder branch.
 - C2b (21.12.2026): most turns went to proving a camera pixel on the real tree (its cameras sit under the corrected ground, so eye/above views cannot see them; a third view from behind the trunk was needed). Cheaper: a 4-variant Blender probe first (it found the grey cause in one run), and checking node heights against the ground before choosing proof views.
+- C3 (21.12.2026): most turns went to reading the builder, panel and planner code before step 1 (four files, ~2000 lines) and to the window memory budget (window + grid + plan only fit with 300k splats). Cheaper: a docs/agent-map.md with the builder/panel entry points and the frame rules, and a memory line in the brief ("window X GB + grid Y GB vs available") before planning a live window run.

@@ -211,6 +211,8 @@ def setup_window(step: int | None = None) -> dict:
     if not is_tree(scene):
         return {"error": "not a growth tree file"}
     view = json.loads(scene.get("gs_view", "{}"))
+    for o in list(bpy.context.view_layer.objects.selected):  # the selected point cloud draws an orange outline
+        o.select_set(False)
     n_areas = 0
     for win in bpy.context.window_manager.windows:
         for area in win.screen.areas if win.screen else []:
@@ -456,8 +458,11 @@ class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
             for i, ln in enumerate(_wrap(tp.summary_line(num), 30)):
                 layout.label(text=ln, icon="OUTLINER_OB_CAMERA" if i == 0 else "BLANK1")
             layout.label(text="Уровень: сгенер. / пропущ.")
-            for ln in tp.levels_detail(num["levels"], 3):
+            lines = tp.levels_detail(num["levels"], 3)
+            for ln in lines[:3]:  # a deep tree (49 levels) would push the state and the fields off the sidebar
                 layout.label(text=ln)
+            if len(lines) > 3:
+                layout.label(text=f"… ещё {len(num['levels']) - 9} уровн. (всего {len(num['levels'])})")
         else:
             layout.label(text=tp.levels_line(json.loads(scene.get("gs_levels", "[]"))))
         layout.label(text=f"Схема углов: {tp.schedule_text(sch)}")
