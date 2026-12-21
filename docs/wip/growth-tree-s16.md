@@ -323,6 +323,21 @@ S17b no longer starves: 1,457 views grow over 23 bands to coverage 0.72. The pru
   - The default comes from the L3 rule: sweep `tiers_up` {2, 3, 4, 5} × pruning {80, 40} and take the fewest views that reach coverage 0.5 with R8 and R9 passing. Fall back to the fewest views for 0.5 and record why.
   - The maintainer's web world (65 single-view stations, heights 6–44 m) is the reference that few high views beat many low ones.
 
+### Decisions S17d (lead, 2026-12-21, after S17c)
+
+- **F1 R3 in the spacing rule.** A new station may not stand within r of a mutually visible station from generation ≤ g − 2, where g is the generation it would join. "Later rounds share one generation" is rejected, because a round depends on earlier rounds, and a generation may only depend on earlier generations.
+- **F2 Trunk generations.** Each sequential trunk step (the photo, then every gated trunk view) is its own generation 1, 2, … The trunk's views depend on each other, so they cannot share one generation.
+- **F3 Sequential pruning.**
+  - Repeat until no view qualifies:
+    - remove the single view with the smallest exclusive contribution (covered cells plus R ≥ 2 cells it alone holds);
+    - recompute the counts of the views it touched.
+  - A view whose removal would drop any cell's coverage or R ≥ 2 below what it had is never removed, unless `prune` is set more aggressive.
+  - Report the R ≥ 2 cells before and after; the drop must be explained.
+- **F4** `normalize_settings` allows `tiers_up` up to 5. Then run the E6 sweep and set the default (S17c E6).
+- **F5** Pictures as in S17c step 5.
+
+A calibration lane (branch s17-calib, docs/wip/s17-calibration.md) is measuring the maintainer's own 65 web views in our R checks. Its thresholds may replace R5, R8 and R9 later. Do not change thresholds in this stage.
+
 ## Status
 - [x] Lead evidence and decisions
 - [x] P1 E1 up axis, with picture. Code: `gigasplat/plan/tree_plan.py` (`detect_up`, `frame_fix_from_up`, `check_up`, `UpAxisError`); CLI `scripts/proto/growth_tree_s16.py up` -> `work/tree/up.json`, `work/tree/show/s16_up.png`.
