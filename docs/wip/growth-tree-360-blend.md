@@ -59,6 +59,14 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   the proof script, my window closed through the bridge, the planner subprocesses of this worktree stopped. No new
   crash file (newest still `tree.crash.txt` 12:16). `t6_panel.png` / `t6_all_sphere.png` were never taken.
 - [ ] B3 Studio proof, shots `t6_panel.png`, `t6_all_sphere.png` (superseded, see above)
+- [x] C2 up axis in display (lead, 21.12.2026). `growth_tree_show.display_rotation(tree, flip_up)`: tree.json v3
+  `"up"` goes to Blender +Z; `--flip-up` (blend CLI, `build_blend(flip_up=True)`, saved as `gs_flip_up` so the panel's
+  rebuild keeps it) adds a half turn about X. Scene points, nodes and every c2w are rotated together; the builder
+  never picks the axis. Real tree copy (121 views, 100k points): scene mean z −7.94 m plain, +7.94 m with
+  `--flip-up`. 24 passed; negative control against 9415ce1: NEG OK. NOT done: the `check_up` gate (waits for
+  `gigasplat.plan.tree_plan.check_up` to land in growth-planner; then: run on every build, refuse to open a failing
+  tree, write `show/side_slice.png`).
+- [ ] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view)
   - Run 1 (12:45, pid 3208, old framing): replan to `120:*` done (plan 2 s, render 3 s, 37 pictures filled, file saved),
     slider 1 → 37 → 1 (73 steps, 0 mismatches), no new crash file, peak private 1.64 GB, minimum available 2.06 GB.
   - Run 2 (12:49) closed pid 3208 (the window the maintainer was looking at: `studio_open` closes this worktree's

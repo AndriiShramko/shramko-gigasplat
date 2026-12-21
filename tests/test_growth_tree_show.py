@@ -247,6 +247,37 @@ def test_panel_replan_rebuilds_tree_in_blender(tmp_path):
     assert r["skipped_objs"] == sum(v["skipped"] for v in tree["views"])
 
 
+def test_flip_up_reframes_tree(synth_tree):
+    """--flip-up (until tree.json v3 carries "up"): a half turn about X for nodes and cameras; v3 "up" goes to +Z."""
+    path, tree = synth_tree
+    t = gts.reframe_tree(tree, gts.display_rotation(tree, flip_up=True))
+    assert gts.validate(t, path.parent) == []  # c2w still orthonormal and right-handed
+    for a, b in zip(tree["nodes"], t["nodes"]):
+        x, y, z = a["position"]
+        assert b["position"] == pytest.approx([x, -y, -z], abs=1e-6)
+    assert gts.display_rotation(tree) is None
+    v3 = dict(tree, up=[0.0, 0.0, -1.0])
+    assert np.allclose(gts.display_rotation(v3), np.diag([1.0, -1.0, -1.0]))
+    assert gts.display_rotation(v3, flip_up=True) is None  # the switch flips whatever the tree says
+    assert np.allclose(gts.up_rotation([0.0, 1.0, 0.0]) @ [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
+
+
+def test_flip_up_in_blender(tree_120):
+    from gigasplat.blender.run import find_blender
+
+    if find_blender() is None:
+        pytest.skip("no Blender")
+    path, tree = tree_120
+    n = tree["n_generated"]
+    a = gts.build_blend(path, check_steps=[n], timeout_s=110)["check"]
+    b = gts.build_blend(path, check_steps=[n], timeout_s=110, flip_up=True)["check"]
+    assert a["nodes_pos"].keys() == b["nodes_pos"].keys() and len(a["nodes_pos"]) == len(tree["nodes"])
+    for k, (x, y, z) in a["nodes_pos"].items():
+        assert b["nodes_pos"][k] == pytest.approx([x, -y, -z], abs=1e-3), k
+    assert abs(a["points_z_mean"]) > 0.05 and b["points_z_mean"] == pytest.approx(-a["points_z_mean"], abs=1e-2)
+    assert b[str(n)]["views_dg"] == n
+
+
 def test_blend_refuses_broken_tree(synth_tree, tmp_path):
     path, tree = synth_tree
     bad = tmp_path / "tree.json"

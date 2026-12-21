@@ -505,6 +505,46 @@ def synth(out, n_points=200_000, settings=None, seed=0) -> pathlib.Path:
     return path
 
 
+def up_rotation(up) -> np.ndarray:
+    """3x3 rotation taking ``up`` to +Z (Blender's up); up = -Z is a half turn about X."""
+    u = np.asarray(up, float)
+    u = u / np.linalg.norm(u)
+    c = float(u[2])
+    if c > 1.0 - 1e-9:
+        return np.eye(3)
+    if c < -1.0 + 1e-9:
+        return np.diag([1.0, -1.0, -1.0])
+    v = np.cross(u, [0.0, 0.0, 1.0])
+    K = np.array([[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]])
+    return np.eye(3) + K + K @ K * ((1.0 - c) / float(v @ v))
+
+
+def display_rotation(tree, flip_up=False):
+    """World -> display rotation, or None when nothing changes. ``tree["up"]`` (contract v3, the planner's corrected
+    up axis) goes to +Z; ``flip_up`` adds a half turn about X on top. The builder never picks the axis itself."""
+    R = up_rotation(tree["up"]) if tree.get("up") is not None else np.eye(3)
+    if flip_up:
+        R = np.diag([1.0, -1.0, -1.0]) @ R
+    return None if np.allclose(R, np.eye(3)) else R
+
+
+def reframe_tree(tree, R):
+    """A copy of ``tree`` in the display frame: node positions and forwards and every view's c2w rotated by ``R``."""
+    t = json.loads(json.dumps(tree))
+    if R is None:
+        return t
+    R = np.asarray(R, float)
+    for n in t["nodes"]:
+        n["position"] = (R @ np.asarray(n["position"], float)).round(6).tolist()
+        n["forward"] = (R @ np.asarray(n["forward"], float)).round(6).tolist()
+    for v in t["views"]:
+        M = np.asarray(v["c2w"], float)
+        out = np.eye(4)
+        out[:3, :3], out[:3, 3] = R @ M[:3, :3], R @ M[:3, 3]
+        v["c2w"] = out.round(6).tolist()
+    return t
+
+
 def views_per_level(tree) -> list[tuple[int, int, int]]:
     """[(level, generated, skipped)] for the panel line «Видов: ствол N, ветка 1 N, …»."""
     lv = {n["id"]: n.get("level", n.get("depth", 0)) for n in tree["nodes"]}
@@ -516,7 +556,8 @@ def views_per_level(tree) -> list[tuple[int, int, int]]:
 
 
 # --------------------------------------------------------------------------------------------- blend + Studio
-def build_blend(tree_path, frustum_m=None, max_points=STUDIO_POINTS, check_steps=None, script=None, timeout_s=600.0):
+def build_blend(tree_path, frustum_m=None, max_points=STUDIO_POINTS, check_steps=None, script=None, timeout_s=600.0,
+                flip_up=False):
     """Validate, then build ``<tree dir>/tree.blend`` headless in Blender under the memory guard (3 GB, stop below
     2 GB free). ``check_steps``: after saving, reopen the file and count the visible views at each step."""
     from gigasplat.blender.run import run_script
@@ -527,7 +568,7 @@ def build_blend(tree_path, frustum_m=None, max_points=STUDIO_POINTS, check_steps
     tree = load_tree(tree_path)
     blend = tree_path.parent / "tree.blend"
     args = dict(tree=str(tree_path), blend=str(blend), frustum_m=frustum_m, max_points=int(max_points),
-                check_steps=list(check_steps or []))
+                check_steps=list(check_steps or []), flip_up=bool(flip_up))
     r = run_script(script or HERE / "growth_tree_blend.py", args, tree_path.parent / "blender_logs",
                    timeout_s=timeout_s, tag="tree_blend")
     r["n"] = tree["n_generated"]
@@ -580,6 +621,7 @@ def main(argv=None):
     ap.add_argument("--open", action="store_true", help="blend: open in the Studio window and take the t5 shots")
     ap.add_argument("--frustum-m", type=float, default=None, help="blend: frustum depth in metres (default: auto)")
     ap.add_argument("--max-points", type=int, default=STUDIO_POINTS, help="blend: scene points shown (random subsample)")
+    ap.add_argument("--flip-up", action="store_true", help="blend: show the scene and cameras upside down (a half turn about X), until tree.json v3 carries the planner's up axis")
     a = ap.parse_args(argv)
     if a.cmd == "synth":
         a.out = a.out or "work/tree_synth"
@@ -603,7 +645,7 @@ def main(argv=None):
         print(f"{a.tree}: valid tree.json v{tree['version']}, {tree['n_generated']} generated views, "
               f"{len(tree['nodes'])} nodes")
     else:
-        r = build_blend(a.tree, a.frustum_m, a.max_points)
+        r = build_blend(a.tree, a.frustum_m, a.max_points, flip_up=a.flip_up)
         print(f"blend: {r['blend']} ({r['views']} views, {r['skipped']} skipped, {r['points']} points, frustum "
               f"{r['frustum_m']} m, {r['seconds']} s in Blender)")
         if a.open:

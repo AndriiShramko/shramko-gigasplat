@@ -314,6 +314,10 @@ def run(args: dict) -> dict:
     tree_path = Path(args["tree"])
     root = tree_path.parent
     tree = json.loads(tree_path.read_text(encoding="utf-8"))
+    from growth_tree_show import display_rotation, reframe_tree
+
+    R = display_rotation(tree, args.get("flip_up"))  # v3 "up" and/or --flip-up: ground down in Blender
+    tree = reframe_tree(tree, R)
     n = tree["n_generated"]
     mid = (n + 1) // 2
     d, yaw, right, up, view = tree_view(tree, args.get("frustum_m"))
@@ -327,6 +331,8 @@ def run(args: dict) -> dict:
     sc = bl.collection(SCENE_C)
     with np.load(root / tree["points"]) as z:
         P, C = z["P"].astype(np.float32), z["C"]
+    if R is not None:
+        P = (P @ np.asarray(R, np.float32).T).astype(np.float32)
     n_all = len(P)
     if n_all > int(args["max_points"]):
         sel = np.sort(np.random.default_rng(0).choice(n_all, int(args["max_points"]), replace=False))
@@ -340,6 +346,7 @@ def run(args: dict) -> dict:
     pm.materials.append(image_mat("Сцена точки", colour_atlas(pm, C)))
     scene_point_controls(bl.add_object("Сцена точки", pm, sc), scene)
     scene["gs_tree_centre"] = [float(c) for c in centre]
+    scene["gs_flip_up"] = bool(args.get("flip_up"))
     r = np.percentile(r, [0, 50, 100]).round(4).tolist()
 
     meta, cams, previews, n_skip = build_tree(scene, tree, root, d, yaw)
@@ -401,6 +408,9 @@ def rebuild(tree_path, step=None, frustum_m=None) -> dict:
     tree_path = Path(tree_path)
     tree = load_tree(tree_path, allow_missing_images=True)
     scene = bpy.context.scene
+    from growth_tree_show import display_rotation, reframe_tree
+
+    tree = reframe_tree(tree, display_rotation(tree, bool(scene.get("gs_flip_up", False))))
     clear_tree()
     d, yaw, _, _, view = tree_view(tree, frustum_m)
     meta, cams, _, n_skip = build_tree(scene, tree, tree_path.parent, d, yaw)
@@ -600,6 +610,8 @@ def check(blend, steps):
     scene[SHOW_SCENE] = True
     pts["shown_when_on"] = first_tri() is not None
     out["points"] = pts
+    out["nodes_pos"] = {o.name: [round(c, 4) for c in o.location] for o in branch if o.name.startswith("узел")}
+    out["points_z_mean"] = round(float(cen[:, 2].mean()), 4)
     base = geom()
     out["cam_size"] = {}
     for z in (0.3, 2.0):
