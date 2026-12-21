@@ -563,6 +563,39 @@ def stage_freecheck():
           "dropped:", [s["name"] for s in real if s["verdict"] != "agrees"])
 
 
+def stage_kcheck():
+    """S13c step 3: planned k against what the returned frame shows, measure by measure."""
+    memguard.require_free("k check")
+    G, z = load_world()
+    K = Known(G, z["L"], z["seen"], z["sky"])
+    src = OUT / "real"
+    meta = json.loads((src / "frames.json").read_text(encoding="utf-8"))
+    plan = json.loads((OUT / "plan.json").read_text(encoding="utf-8"))
+    free = {s["name"]: s for s in json.loads((src / "free_agreement.json").read_text(encoding="utf-8"))["real"]}
+    out = []
+    for rec, t in zip(meta["frames"], plan["targets"]):
+        c2w = returned_c2w(rec)
+        a = np.load(src / f"{t['name']}-agree.npz")
+        cover, ret = np.isfinite(a["known"]), np.isfinite(a["ret"])
+        h, w = cover.shape
+        d = cam_dirs(c2w[:3, :3], float(rec["camera"]["intrinsics"]["fx"]), w, h)  # fx in full-image pixels
+        cls, _, _, _ = K.classify(np.repeat(c2w[None, :3, 3], len(d), 0), d, S["t_cand"], PRESETS[PRESET]["side"])
+        kv = np.isin(cls, (1, 2)).reshape(h, w)
+        row = dict(name=t["name"], k_planned=t["k"], k_voxels_returned_pose=float(kv.mean()),
+                   cover_behind_unknown=float((cover & ~kv).sum() / max(cover.sum(), 1)),
+                   points_cover=float(cover.mean()), wl_depth=float(ret.mean()), both=float((cover & ret).mean()),
+                   wl_depth_missing_on_covered=float((cover & ~ret).sum() / max(cover.sum(), 1)),
+                   agree_of_depth=free[t["name"]]["agree"], new_of_depth=free[t["name"]]["new"])
+        out.append(row)
+        print(f"{t['name']}: k planned {row['k_planned'] * 100:.0f} %, voxels at the returned pose "
+              f"{row['k_voxels_returned_pose'] * 100:.0f} %, his points cover {row['points_cover'] * 100:.0f} %, "
+              f"World Labs depth on {row['wl_depth'] * 100:.0f} %, both {row['both'] * 100:.0f} % (the old 'overlap'); "
+              f"depth missing on {row['wl_depth_missing_on_covered'] * 100:.0f} % of the covered pixels; "
+              f"{row['cover_behind_unknown'] * 100:.0f} % of the covered pixels lie behind unknown voxels; of the rays "
+              f"with depth: agree {row['agree_of_depth'] * 100:.0f} %, new {row['new_of_depth'] * 100:.0f} %")
+    (src / "k_check.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+
+
 def stage_plan2(src, show):
     from growth_show import Frame, arrow, cams_word, draw_trunk, font, marker, order_colour, snap_rgb, text_halo
 
@@ -570,6 +603,12 @@ def stage_plan2(src, show):
     G, z = load_world()
     meta = json.loads((src / "frames.json").read_text(encoding="utf-8"))
     agr = {a["name"]: a for a in json.loads((src / "agreement.json").read_text(encoding="utf-8"))}
+    fa = src / "free_agreement.json"
+    free = json.loads(fa.read_text(encoding="utf-8")) if fa.exists() else None
+    if free:  # S13c: the free-space verdict replaces the z-buffer one
+        for s in free["real"]:
+            agr[s["name"]] = {**agr[s["name"]], **{k: s[k] for k in ("agree", "contradict", "new", "contra_ratio",
+                                                                     "valid_px", "verdict")}}
     plan = json.loads((OUT / "plan.json").read_text(encoding="utf-8"))
     res = json.loads((CASE / "growth.json").read_text(encoding="utf-8"))
     pre = PRESETS[PRESET]
@@ -583,18 +622,10 @@ def stage_plan2(src, show):
                          dropped=not keep))
         if not keep:
             continue
-        dr = read_depth(src / rec["depth"]).astype(np.float64)
-        H, W = dr.shape
-        st = 8
-        vv, uu = np.mgrid[st // 2:H:st, st // 2:W:st]
-        fx = float(rec["camera"]["intrinsics"]["fx"])
-        d = np.stack([(uu + 0.5 - W / 2) / fx, -(vv + 0.5 - H / 2) / fx, -np.ones(uu.shape)], -1).reshape(-1, 3)
-        zd = dr[vv, uu].reshape(-1)
-        rng = zd * np.linalg.norm(d, axis=1)
-        d = d / np.linalg.norm(d, axis=1, keepdims=True) @ c2w[:3, :3].T
-        hit = np.isfinite(rng) & (rng > 0)
-        O = np.repeat(c2w[None, :3, 3], len(d), 0)
-        K.fuse(O, d, np.where(hit, rng, S["t_far"]), hit, np.ones(len(d)), S["t_far"])
+        # only rays with depth and confidence: World Labs leaves NaN (confidence 0) on surfaces it did not
+        # estimate (R1-2's near rock); fusing those as misses to t_far would carve free space through the rock
+        O, d, rng, valid, (_, cf) = view_rays(src, rec, c2w, stride=8)
+        K.fuse(O[valid], d[valid], rng[valid], np.ones(int(valid.sum()), bool), cf[valid], S["t_far"])
         fused.append(t["name"])
     p = Plan(G, K, z["trunk_P"], z["trunk_R"], pre)
     n_front = p.update()
@@ -768,7 +799,7 @@ def stage_blend():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["build", "mock", "rehearse", "blend", "send", "agree", "plan2", "selftest", "freecheck"])
+    ap.add_argument("stage", choices=["build", "mock", "rehearse", "blend", "send", "agree", "plan2", "selftest", "freecheck", "kcheck"])
     ap.add_argument("--src", default="real", help="folder under work/growth/round1 with the returned frames")
     ap.add_argument("--paid-send", action="store_true", help="send: actually POST (the one approved paid request)")
     a = ap.parse_args()
@@ -793,3 +824,5 @@ if __name__ == "__main__":
         stage_selftest()
     elif a.stage == "freecheck":
         stage_freecheck()
+    elif a.stage == "kcheck":
+        stage_kcheck()
