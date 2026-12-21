@@ -1,6 +1,11 @@
 """S17 calibration (docs/wip/s17-calibration.md): the maintainer's 65-frame web world as the R reference.
 
   python -X utf8 scripts/proto/s17_calib.py c1 [--web DIR] [--grid G.npz]     same scene? Atlas -> grid transform
+  venv:   s17_calib.py spzdump --spz-cache X.npz      SPZ centres + depth samples (zstandard, OpenEXR)
+  system: s17_calib.py c1sim --spz-cache X.npz        similarity fit SPZ <-> PLY (scipy), then the depth check
+  system: s17_calib.py c1alt --spz-cache X.npz --alt A.ply B.ply   which PLY holds his world (no fit)
+  c2 / c3 / c4: his set as a tree.json + R-table, the comparison checks, the pictures (only after C1 chose a
+  transform; c4 needs matplotlib, the system Python). Run with PYTHONPATH = this worktree.
 
 Frames (gigasplat/plan/tree_plan.py docstring): raw PLY (x, y, z) -> S15 "current" (x, z, -y) -> corrected
 ``frame_fix @ current`` (+Z up), the frame of the planner grid. An Atlas frame (web-import work/web/frames.json,
@@ -354,6 +359,26 @@ def cmd_c1sim(a):
     print("per camera:", res["per_camera"])
 
 
+def cmd_c1alt(a):
+    """Which PLY is his world: Atlas depth back-projections (8 frames, 64 x 36, planar depth) against each PLY's
+    points under the axis candidates, scale 1, no fit (system Python: scipy; depth from the spzdump cache)."""
+    from scipy.spatial import cKDTree
+    fr = load_frames(a.web)
+    Q = backproject(prep_cams(fr, a.web, picks_of(fr), 64, 36, cache=a.spz_cache), "z")
+    rots = {"identity": np.eye(3), "rot180X (y-down)": np.diag([1.0, -1, -1]), "rot180Z": np.diag([-1.0, -1, 1]),
+            "flipY": np.diag([1.0, -1, 1])}
+    res = {}
+    for p in a.alt:
+        P, n = ply_xyz(p, 80000)
+        tr_ = cKDTree(P)
+        res[p] = {"splats": n, "median_radius": round(float(np.median(np.linalg.norm(P - np.median(P, 0), axis=1))), 2),
+                  "median_nn_m": {k: round(float(np.median(tr_.query(Q @ M.T)[0])), 3) for k, M in rots.items()}}
+        print(Path(p).name, res[p], flush=True)
+    c1 = json.load(open(OUT / "c1.json", encoding="utf-8"))
+    c1["which_ply"] = {"how": cmd_c1alt.__doc__, "atlas_points": len(Q), "results": res}
+    json.dump(c1, open(OUT / "c1.json", "w", encoding="utf-8"), indent=1)
+
+
 # ------------------------------------------------------------------------------------------ C2 his set as a plan
 B120 = Path(r"C:\dev\gigasplat-wt\growth-planner\work\tree_s17_b120\tree.json")
 S17 = Path(r"C:\dev\gigasplat-wt\growth-planner\work\tree_s17\tree.json")
@@ -570,8 +595,9 @@ def cmd_c4(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["c1", "spzdump", "c1sim", "c2", "c3", "c4"])
+    ap.add_argument("cmd", choices=["c1", "spzdump", "c1sim", "c1alt", "c2", "c3", "c4"])
     ap.add_argument("--his-dist", type=float, default=80.0)
+    ap.add_argument("--alt", nargs="*", default=[])
     ap.add_argument("--spz-cache", help="npz of SPZ centres outside the repository (spzdump writes it)")
     ap.add_argument("--web", default=str(WEB))
     ap.add_argument("--grid", default=str(GRID))
@@ -585,7 +611,7 @@ def main():
                for c in prep_cams(fr, a.web, picks_of(fr), nx, ny)}
         np.savez(a.spz_cache, pos=pos, n=n, **dep)
         return
-    {"c1": cmd_c1, "c1sim": cmd_c1sim, "c2": cmd_c2, "c3": cmd_c3, "c4": cmd_c4}[a.cmd](a)
+    {"c1": cmd_c1, "c1sim": cmd_c1sim, "c1alt": cmd_c1alt, "c2": cmd_c2, "c3": cmd_c3, "c4": cmd_c4}[a.cmd](a)
 
 
 if __name__ == "__main__":

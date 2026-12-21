@@ -63,9 +63,31 @@ Look at each and write one sentence in Status.
 - Python: C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe (matplotlib only in the system Python).
 
 ## Status
-- [ ] C1 transform
-- [ ] C2 his set as a plan, R-table
-- [ ] C3 comparison and implied thresholds
-- [ ] C4 pictures
+- [x] C1 transform: **not the same scene; the lane stopped after C1 (brief step 4).** Numbers in work/s17_calib/c1.json, code `scripts/proto/s17_calib.py` (c1, spzdump, c1sim, c1alt).
+- [ ] C2 his set as a plan, R-table: not applicable to the current planning grid (see C1); code `c2` is written and not run.
+- [ ] C3 comparison and implied thresholds: not applicable (as C2); code `c3` is written and not run.
+- [ ] C4 pictures: not applicable (as C2); code `c4` is written and not run.
+
+### C1 result (2026-12-21)
+- **Axis candidates.** 16 Atlas → raw-PLY candidates, then the grid chain `frame_fix @ (x, z, −y)`: identity, OpenCV camera, rot180 X / Y / Z, y-down mirror, each with or without "cam0 at origin", plus world → cam0 (rub, rdf). 8 frames (0, 9, 18, 27, 37, 46, 55, 64), 32×18 rays each, through grid_e3841e927e63. None passes the rule (error ≤ 0.10 and hit ≥ 0.70):
+
+  | candidate | hit | median rel. depth error |
+  |---|---|---|
+  | identity (best) | 0.843 | 0.576 (scale t/depth 0.75) |
+  | rot180Y | 0.650 | 0.569 |
+  | rot180X | 0.223 | 0.455 |
+  | all others | — | ≥ 0.56 |
+
+- **Similarity fit SPZ ↔ splats-1.ply.** 48 signed-permutation starts, trimmed ICP with scale. All starts end at median NN 1.26–1.45 m, so no start is distinct. The best fit (scale 0.22) fails the depth check: hit 0.973, error 0.986.
+- **Not the same world.**
+  - His Atlas depth points against splats-1.ply, as is, have median NN 8.9 m. The radii differ: 20.4 m against 52.0 m for his SPZ.
+  - splats-1.ply (sha1 5376e5f983dd, the grid's `ply_sha1`) is dated 19.12 16:06. His world was generated on 20.12 between 12:11 and 13:42.
+  - The planner's photo (Gemini_…0d136f12918e8779, a city of horned skulls) and his source image (source_01_9030ad2e, a Día de Muertos marigold bridge) are different scenes.
+- **His world's export is most likely `C:\!AndriiShramko\work\!scans\!Worldlabs-worlds\v02\best\mexica-splats-1 (2).ply`** (sha1 345cfb6f41a0, dated 20.12 14:48).
+  - With an identity transform, scale 1 and no fit, his Atlas depth points have median NN 2.96 m against it. The other axis candidates give 6.4–11.1 m.
+  - Its median radius is 52.3 m; his SPZ's is 52.0 m.
+  - splats-1 (1).ply (sha1 bff8da315d38) is not his world either: 9.6 m.
+- **For the lead.** Calibrating against his 65 views needs a planning grid of mexica-splats-1 (2).ply. Atlas → raw PLY is then likely identity. Once that grid exists, C1–C4 can be re-run with `--grid`. Not run here: the brief names splats-1.ply as the planning scene, and building a new grid is a planner run outside this lane.
 
 ## Cost notes
+- C1 (calibration worker): the most turns went into Python environment splits. The venv has OpenEXR and zstandard but no scipy or matplotlib; the system Python is the reverse. That cost three ICP reruns (~4 min each), and 2 GB of free RAM made memguard wait. Cheaper: check the source image, the PLY date and the sha against the brief's claim first. That takes one turn and would have settled "same scene?" before any fitting. A shared env with OpenEXR, zstandard and scipy would also help.
