@@ -137,7 +137,25 @@ Stage 2: default 93 nodes, 376 generated views (about 15,000 credits at about 40
   - Plate test now pins `min_new_cells` 5 (with 10 the greedy order covered the plate from elsewhere and no node stood over it; the ground rule itself is unchanged).
   - [x] F5 tests, each NEG OK against ba1e066: `test_f1_longest_valid_step_and_overlap_limit` (hall 40 x 12 m: all known -> 10 m; known x < 11 m -> 10 m overlap 0.17 and 8 m 0.34 rejected, 6 m taken at 0.69; a hall plan takes a >= 8 m step), `test_f2_curve_never_decreases_and_budget_respected` (budget = trunk views + 2: stops there, its curve is the start of the uncapped curve), `test_binding_budget_every_view_has_v3_fields` (Blender-lane bug: `max_views` that binds crashed with KeyError 'overlap_frac' at the old tree_plan.py:1371; now every view carries every v3 field). The room tests pin `min_new_cells` 10 (the 40 floor is sized for 130 k cells; the room has 1,260). 14 pass, 4.7 s.
   - [x] Memory (Blender lane, target <= 0.8 GB added by `load_grid` + one `plan()`): `Grid` no longer keeps the bool occupancy (occupied <=> dist 0; `Grid.occ` is an on-demand property for build-time code), `load_grid` does not unpack it. Fresh Python on the real grid (Windows peak working set / peak private bytes over the after-import baseline): before 0.542 / 0.577 GB, after 0.299 / 0.333 GB (uncapped) and 0.278 / 0.314 GB (`max_views` 100); same plan (325 views, coverage 0.3656). Logs `work/tree/s16c_mem_before.log`, `s16c_mem_after_0.log`, `s16c_mem_after_100.log`.
-  - [ ] Real runs (4), pictures, curve chart
+  - [x] Real runs (4), pictures, curve chart (log `work/tree/s16c_runs.log`; old `settings.json` of stage 2 deleted first, it pinned step 1-3 m)
+
+    | run | out | nodes | generated | coverage | stop | plan |
+    |---|---|---|---|---|---|---|
+    | default, max_views 0 | `work/tree_s16` | 130 | 337 | 0.3812 | no view adds >= 40 new cells (0 wait) | 4.0 s |
+    | `120:*`, max_views 0 | `work/tree_s16_120` | 121 | 308 | 0.3588 | same | 3.5 s |
+    | default, max_views 120 | `work/tree_s16_b120` | 53 | 120 | 0.2024 | view budget 120 | 1.5 s |
+    | `120:*`, max_views 120 | `work/tree_s16_120_b120` | 58 | 120 | 0.2088 | view budget 120 | 1.5 s |
+
+    Coverage at 40 / 80 / 120 views: default 0.068 / 0.148 / 0.202, `120:*` 0.080 / 0.156 / 0.209 (b120 curves equal the
+    uncapped ones up to 120). Mean branch step 5.8-6.4 m (stage 2: 2 m); b120 default steps 2 m x5, 4 x10, 6 x18,
+    8 x8, 10 x11. Stage 2 for comparison (same 129,912 reachable cells): default needed 376 views for 0.261, now 174; `120:*`
+    needed 441 views for 0.335, now 256. Pictures: `work/tree_s16_b120/show/`,
+    `work/tree_s16_120_b120/show/` (s16_top, s16_side, s16_coverage), chart `work/tree_s16/show/s16_curve.png`
+    (credits axis at 40 per view, budget line at 120). Looked at all seven: nodes stand 1.6 m over their ground,
+    branches run along the walkable valley, green coverage follows the tree, the far terrain stays red (beyond 20 m
+    of any walkable node). The curve is near linear to ~150 views (~0.0017 per view), then flattens; `120:*` leads by
+    0.01 up to 120 views and ends lower (fewer nodes: wider views make the overlap rule pass less often for children).
+    The legend now caps at 30 levels and lists branch-step counts.
   - [ ] Render of the default b120 plan (detached, log)
   - Plan time before (stage-2 code, real grid, default, cProfile): 21.63 s, 4.38 M rays, `march` 14.1 s, `clearance` 2.0 s (log `work/tree/s16c_prof_before.log`).
 
