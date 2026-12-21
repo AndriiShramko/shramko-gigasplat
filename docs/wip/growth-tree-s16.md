@@ -1616,6 +1616,13 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
     at `viewer_plan.R1_PROBES` (the station, 0.3 m down, 8 points 0.3 m out and 0.3 m down). Test
     `tests/test_r1_origin_s19c.py` (bridge deck: a tier -1 station 0.1 m off the deck edge is refused, 2.5 m off it
     passes): 1 passed; **NEG OK** against 08f5e7d. s19 + gain_s19 + order_zone_s18: 6 passed, 1 xfailed.
+    - [x] Re-plan mexica uncapped into `work/s19/mexica` (old summary in `work/s19/pre_r1/`): **R1 pass** (0 not
+      above walkable), R1-R7, R9-R12 pass, R8 reported FAIL (tops 0.676). 59 views at 56 stations (55 x 1, the trunk
+      x 4), 19 generations, 17 band rounds; coverage x 1 **0.8047** (was 0.8083), x 2 0.8172; at vppd >= 15 0.0501,
+      >= 15 share 0.0623, >= 24 share 0.0054; pair 0.5631; views to 0.5 / 0.6: 21 / 30 (x 2: 20 / 29); R3 21 visible
+      pairs closer than r, gen gaps 0; R4 3 flagged second looks above 0.85; look-back **1 view** (117 candidates: 63
+      refused by the exact cast, 14 under the floor, 12 above 0.85); plan **51.2 s**, check 11.2 s, memguard peak
+      1.13 GB. The 65 cap still does not bind (59 < 65), so mexica_b65 was not re-run.
 
 ## Cost notes
 - S19b planner worker (about 45 calls): most turns went to reading the gain and measure code by slices (5 reads) and

@@ -27,11 +27,18 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--set", nargs="*", default=["max_views=65"])
     ap.add_argument("--no-profile", action="store_true")
+    ap.add_argument("--scene", choices=("mexica", "splats1"), default="mexica")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     S = {k: s18_run._val(v) for k, v in (x.split("=", 1) for x in a.set)}
-    grid, _, pose = s18_run.mexica()
+    if a.scene == "mexica":
+        grid, _, pose = s18_run.mexica()
+    else:                                             # S19c: splats-1, loaded as s18_run.py does
+        import growth_tree_s16 as gs
+        grid = gs.load_plan_grid(None)
+        pj = json.loads((gs.OUT / "pose.json").read_text(encoding="utf-8"))
+        pose, _ = gs.photo_pose_corrected(pj, grid.meta.get("frame_fix", np.eye(4).tolist()))
     pr = cProfile.Profile()
     t0 = time.perf_counter()
     if a.no_profile:
