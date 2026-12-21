@@ -1,0 +1,119 @@
+# Growth as a tree (S14): his method, tested free on a real 3DGS scene
+
+Lane note for stages S14a and S14b. Branch `growth-planner`, worktree `C:\dev\gigasplat-wt\growth-planner`.
+
+## Why
+
+The maintainer rejected rounds 1–3 (21.12.2026). His words, verbatim: vault `01 - Projects/Shramko Gigasplat/Бриф Андрія — Shramko Gigasplat (дословно).md`, section «2026-12-21, после плана раунда 3: метод роста деревом». In short:
+
+- **What was wrong.** Our planner picked views by their known share (window 0.35–0.85, then 0.6–0.8), scattered along his walk. R3-2 looked backwards from another place. The views shared almost nothing with earlier views, so the fusion did not line up with the real scene. All cameras of a round had one colour, so the order could not be read.
+- **His method.** Start at the first frame, the photo, which looks forward. Right away generate right, left, up and down (and back) from about the same place, with a small offset for parallax, so every direction around that point is covered. Use a narrow angle here and a wide one further on. Then walk a little into one of the new side views, for example the right one. There generate forward, right, left, up, down and back again. Branch on like the limbs of a tree, the way mould spreads through a maze.
+
+For this test we spend no World Labs credits. A view is "generated" by rendering the real scene from that camera:
+
+- the scene: `C:\!AndriiShramko\work\!scans\!Worldlabs-worlds\v02\best\splats-1.ply`;
+- 2,000,000 splats, SH0 only (x y z, scale_0..2, rot_0..3, opacity, f_dc_0..2);
+- made by World Labs from the photo `Gemini_Generated_Image_0d136f12918e8779.jpeg` in the same folder (2720×1530).
+
+He wants to check whether we placed the cameras as he described. He also wants a slider: at the far left it shows only the first generated picture, and each step to the right adds the next one, until the whole tree with trunk and branches is visible.
+
+## The method as we build it (lead's decisions, do not re-decide)
+
+1. **Node 0** is the photo camera. Find its pose and FOV in the PLY:
+   - World Labs puts the input camera at the origin. Read the axis convention in `C:\dev\ext\worldlabs-skills` and `C:\dev\ext\atlas-addon\src`.
+   - Prove the pose by rendering from it and comparing side by side with the photo.
+   - View #1 is the photo itself, and it is not generated.
+2. **Order inside a node:** F, R, L, U, D, then the ring on toward B.
+   - Every new view must have **40–70 % of its pixels already known** at the moment it is generated, with a target of about 50 %.
+   - Pick each rotation step to hit that share (yaw for R/L/B, pitch for U/D).
+   - Where one step cannot reach B with that overlap (the narrow FOV at node 0), insert intermediate views in ring order: R, L, U, D, R2, L2, …, B.
+   - **Skip rule.** A view that is already more than 90 % known adds nothing and is skipped. It is recorded as skipped and gets no order number.
+   - **Not allowed:** a view below 40 % known. Insert an intermediate view instead.
+3. **Known share** is measured on the real scene, never guessed.
+   - A pixel of the candidate counts as known if its surface point (from the candidate's depth render) is visible, by a z-buffer test with a tolerance, in at least one earlier generated view (the photo included).
+   - Sky or empty pixels (no depth) are reported separately and do not count.
+4. **Small parallax offset.** Each view around a node sits 0.2–0.4 m from the node centre, shifted toward its viewing direction, like a head turning and leaning. It is still "the same place".
+5. **FOV.** Node 0 uses the photo's FOV and aspect (narrow). Every later node uses 90° horizontal with the same 16:9 aspect (wide).
+6. **Children.**
+   - From each node, walk into each generated horizontal view in the order F, R, L, B, and never into U or D.
+   - Step = 30 % of the free distance along that view's axis (median depth of the central 20 % of the view), clipped to 0.5–3 m.
+   - Walk only if the free distance is at least 1.5 steps: the tree does not grow through walls.
+   - Make no child within 0.6 steps of an existing node. This also stops walking back into the parent.
+   - A child's forward is the direction of the view it walked into.
+   - **The child's F view** comes first and overlaps that view strongly. Then R, L, U, D, B relative to its forward, under the same overlap rules. At a child, B usually looks at known space and gets skipped: that is expected.
+7. **Order across nodes is breadth-first (BFS).** All views of node 0 come first. Then node 0's children in F, R, L, B order, then their children.
+   - Cap for this demo: depth 3, at most 15 nodes, at most 90 generated views. Note in Status where the cap cut the tree.
+8. **Numbers.**
+   - Every generated view gets an order number 1..N, and the photo is #1.
+   - Its colour comes from one sequential colormap over 1..N (turbo or viridis, early = cold, late = warm). The same colour is used everywhere: pictures, Blender, contact sheet.
+   - Branch lines (parent node to child node) form the trunk and limbs.
+
+## Outputs (all data under gitignored `work/tree/`; never commit the PLY, the renders or blends)
+
+### S14a: planner and renders, no Blender
+Script `scripts/proto/growth_tree.py` with the commands `plan`, `render`, `show`, `check`.
+
+- `work/tree/tree.json`. Nodes are `{id, parent, depth, position, forward}`. Views are:
+  - `{order|null, id e.g. "N2-R", node, dir, parent_view, fov_h, w, h, known, empty, skipped, image}`;
+  - the camera as a 4×4 camera-to-world matrix in the PLY frame **and** in the Blender frame, converted with `gigasplat/blender/axes.py`, so S14b places them without any conversion of its own.
+- Renders at 640×360 per generated view: `work/tree/views/NNN_<id>.png` plus depth. Use the numpy oracle `gigasplat/geometry/render.py`.
+  - Cull to the frustum first, and subsample only if a render takes over 20 s. Picture quality is secondary: placement and overlap are the point.
+  - Do not install torch or gsplat.
+- Pictures in `work/tree/show/`:
+  - `t0_photo_vs_render.png`: the photo next to render #1 (pose proof);
+  - `t1_top.png`: top view of the scene points, each view as a coloured wedge with its number, branch lines, node ids;
+  - `t2_sheet.png`: all renders in order, each tile with number, node-dir, known % and a colour bar;
+  - `t3_growth.gif`: the top view, step by step 1..N, readable on a phone;
+  - `t4_side.png`: a side view, so U and D can be read.
+- `check` asserts the method and prints PASS/FAIL per rule:
+  - #1 is the photo pose;
+  - every generated view except #1 has a known share of 40–70 % at its order;
+  - all views of a node lie within 0.5 m of it;
+  - the in-node order follows F, R, L, U, D, ring, B, with skips listed;
+  - every child lies inside its parent view's frustum, in free space, at the step rule;
+  - the BFS order holds;
+  - colour is monotonic in order.
+
+  Negative control: swap two views' order, or point a view backwards from another node. `check` must FAIL.
+
+### S14b: Blender (starts after S14a is committed)
+1. **Clean the maze project.** Open `work/growth/round3/round3_plan.blend`. Remove the growth cameras and their objects: the collections for rounds 1, 2, the round-3 plan, markers and frustums. Keep his walk frames and points. Save it as `work/growth/maze_project.blend`. Leave the old result blends and all round data on disk untouched: they cost credits.
+2. **Build the tree scene** `work/tree/tree.blend`:
+   - **Scene points:** subsample to at most 900k, coloured by f_dc.
+   - **Each generated view:**
+     - a camera, plus a frustum drawn in its order colour;
+     - a big number label;
+     - its render as a textured image plane at the frustum base, sized to be readable from the overview.
+   - **Branch lines** between nodes.
+   - **Skipped views** go in a hidden collection «Пропущены (уже известны)».
+3. **The slider.**
+   - An integer scene property «Шаг генерации» from 1 to N, with `slider=True`, in a sidebar panel (tab «Gigasplat»).
+   - Drivers on `hide_viewport`/`hide_render` show a view only while order ≤ step. The newest view (order == step) is highlighted.
+   - The panel also shows the newest view's picture large enough to judge (`template_icon` of the image preview or an Image Editor area), with its number, node-dir and known %.
+   - The sidebar is open on that tab when the file opens, and the viewport is framed on the tree.
+   - Prove the slider by setting step = 1, 6 and N by script and taking shots.
+4. **Show it.**
+   - Open `tree.blend` in the Studio window, under memguard 3 GB, with scene points ≤ 900k. Use the reopen mechanism of `scripts/proto/growth_round_n.py` (`result-blend`) and `gigasplat/studio/`.
+   - Take full-window shots (the area shot returns an empty PNG): `work/tree/show/t5_blender_step1.png`, `t5_blender_mid.png`, `t5_blender_all.png`.
+   - Leave `tree.blend` open at a mid step.
+
+## Rules
+
+- No paid call of any kind; never print or log any World Labs key.
+- Every Python run that loads the PLY and every Blender run goes under `gigasplat.memguard` (limits as in `docs/wip/growth-round3.md`: Studio 3 GB, stop below 2 GB free). Another lane's Blender (pid 4200) may be open: do not touch it.
+- Reuse before writing: `gigasplat/geometry/{camera,splats,render}.py`, `gigasplat/blender/axes.py`, `scripts/proto/growth_round_n.py` (result blend, Studio reopen), `scripts/proto/growth_show.py` (top maps), `gigasplat/studio/`.
+- Tests for the planner's pure parts (step rule, skip rule, BFS order, colour) go in `tests/test_growth_tree.py`. Run the suite parts you touch.
+- Commit and push `growth-planner` after each step. Do not merge to main.
+
+## Status
+
+- [ ] S14a 1 pose of the photo camera proven (t0)
+- [ ] S14a 2 planner + renders + tree.json
+- [ ] S14a 3 pictures t1–t4
+- [ ] S14a 4 check PASS + negative control FAIL, tests, pushed
+- [ ] S14b 1 maze project cleaned and saved
+- [ ] S14b 2 tree.blend built
+- [ ] S14b 3 slider with drivers, proven at 1 / mid / N
+- [ ] S14b 4 open in Studio, shots t5, pushed
+
+## Cost notes
