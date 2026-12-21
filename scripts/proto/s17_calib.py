@@ -172,13 +172,20 @@ def eval_candidate(grid, A, T, camflip, cams):
     return res
 
 
-def prep_cams(fr, web, picks, nx=NX, ny=NY):
+def prep_cams(fr, web, picks, nx=NX, ny=NY, cache=None):
+    """Depth samples of the picked frames; ``cache`` (an npz written by ``spzdump`` in the venv, which has OpenEXR)
+    serves the system Python."""
+    z = np.load(cache) if cache and Path(cache).exists() else None
     cams = []
     for k in picks:
         f = fr[k]
         loc, r, c = local_rays(f, nx, ny)
-        dep = read_depth(Path(web) / "frames" / f"{int(f['n']):03d}-depth.exr")
-        cams.append({"n": int(f["n"]), "c2w": atlas_c2w(f), "loc": loc, "depth": dep[r, c]})
+        key = f"d{int(f['n'])}_{nx}x{ny}"
+        if z is not None and key in z.files:
+            dep = z[key]
+        else:
+            dep = read_depth(Path(web) / "frames" / f"{int(f['n']):03d}-depth.exr")[r, c]
+        cams.append({"n": int(f["n"]), "c2w": atlas_c2w(f), "loc": loc, "depth": dep})
     return cams
 
 
@@ -228,7 +235,12 @@ def ply_xyz(path, k, min_opacity=0.3, seed=0):
     return np.c_[v["x"][sel], v["y"][sel], v["z"][sel]].astype(np.float64), n
 
 
-def spz_xyz(path, k, min_opacity=0.3, seed=0):
+def spz_xyz(path, k, min_opacity=0.3, seed=0, cache=None):
+    """SPZ splat centres (opacity >= min_opacity, k random). The SPZ reader needs zstandard (the venv) and the fit
+    needs scipy (the system Python): ``spzdump`` in the venv writes ``cache`` (outside the repository) first."""
+    if cache and Path(cache).exists():
+        z = np.load(cache)
+        return z["pos"][:k], int(z["n"])
     from gigasplat.geometry.spz import read_spz
     s = read_spz(path)
     keep = np.flatnonzero(1 / (1 + np.exp(-np.asarray(s.logit_opacity, np.float64))) >= min_opacity)
@@ -282,7 +294,7 @@ def backproject(cams, kind):
 def cmd_c1sim(a):
     from scipy.spatial import cKDTree
     ply, n_ply = ply_xyz(a.ply, 80000)
-    spz, n_spz = spz_xyz(a.spz, 20000)
+    spz, n_spz = spz_xyz(a.spz, 20000, cache=a.spz_cache)
     out = {"ply": str(a.ply), "ply_splats": n_ply, "spz": str(a.spz), "spz_splats": n_spz}
     for name, P in (("ply", ply), ("spz", spz)):
         c = np.median(P, 0)
@@ -292,12 +304,17 @@ def cmd_c1sim(a):
     cp, cs = np.median(ply, 0), np.median(spz, 0)
     s0 = out["ply_stats"]["median_radius"] / out["spz_stats"]["median_radius"]
     tree = cKDTree(ply)
-    fits = []
-    for P in signed_perms():
-        s, R, t, med, p70 = icp(spz, tree, ply, s0, P, cp - s0 * P @ cs)
-        fits.append({"init": P.astype(int).tolist(), "scale": round(s, 5), "det": int(round(np.linalg.det(R))),
-                     "median_nn": round(med, 4), "p70_nn": round(p70, 4), "R": R.tolist(), "t": t.tolist()})
-    fits.sort(key=lambda f: f["median_nn"])
+    icp_file = OUT / "c1_icp.json"
+    if icp_file.exists():
+        fits = json.load(open(icp_file, encoding="utf-8"))
+    else:
+        fits = []
+        for P in signed_perms():
+            s, R, t, med, p70 = icp(spz, tree, ply, s0, P, cp - s0 * P @ cs)
+            fits.append({"init": P.astype(int).tolist(), "scale": round(s, 5), "det": int(round(np.linalg.det(R))),
+                         "median_nn": round(med, 4), "p70_nn": round(p70, 4), "R": R.tolist(), "t": t.tolist()})
+        fits.sort(key=lambda f: f["median_nn"])
+        json.dump(fits, open(icp_file, "w", encoding="utf-8"))
     best = fits[0]
     out["similarity_fits_top5"] = [{k: f[k] for k in ("init", "scale", "det", "median_nn", "p70_nn")} for f in fits[:5]]
     T_sp = np.eye(4)
@@ -305,7 +322,7 @@ def cmd_c1sim(a):
     out["T_spz_to_ply"] = T_sp.tolist()
     # SPZ <-> Atlas world: Atlas depth back-projections against the SPZ points
     fr = load_frames(a.web)
-    cams = prep_cams(fr, a.web, picks_of(fr), 64, 36)
+    cams = prep_cams(fr, a.web, picks_of(fr), 64, 36, cache=a.spz_cache)
     stree = cKDTree(spz)
     sa = {}
     for kind in ("z", "ray"):
@@ -324,7 +341,7 @@ def cmd_c1sim(a):
     out["atlas_to_ply_median_nn"] = round(float(np.median(tree.query(Q @ T[:3, :3].T + T[:3, 3])[0])), 4)
     grid = tp.load_grid(a.grid)
     A = raw_to_grid(grid)
-    res = eval_candidate(grid, A, T, np.eye(3), prep_cams(fr, a.web, picks_of(fr)))
+    res = eval_candidate(grid, A, T, np.eye(3), prep_cams(fr, a.web, picks_of(fr), cache=a.spz_cache))
     res.update(name="similarity SPZ->PLY @ Atlas->SPZ", T=T.round(6).tolist())
     out["depth_check"] = res
     c1 = json.load(open(OUT / "c1.json", encoding="utf-8"))
@@ -337,15 +354,238 @@ def cmd_c1sim(a):
     print("per camera:", res["per_camera"])
 
 
+# ------------------------------------------------------------------------------------------ C2 his set as a plan
+B120 = Path(r"C:\dev\gigasplat-wt\growth-planner\work\tree_s17_b120\tree.json")
+S17 = Path(r"C:\dev\gigasplat-wt\growth-planner\work\tree_s17\tree.json")
+
+
+def chosen_transform():
+    c1 = json.load(open(OUT / "c1.json", encoding="utf-8"))
+    if not c1.get("chosen"):
+        raise SystemExit("C1 chose no transform: not the same scene, C2-C4 do not apply")
+    b = c1["best"]
+    return np.asarray(b["T"], np.float64), np.asarray(b.get("camflip", np.eye(3)), np.float64), b["name"]
+
+
+def order_source(fr, web):
+    """His generation order: the operation times of index.json (frames.json maps every frame to its operation)."""
+    ix = {o["id"]: o for o in json.load(open(Path(web) / "index.json", encoding="utf-8"))}
+    t = [ix[f["op"]]["createdAtSecs"] if f["op"] in ix else None for f in fr]
+    if all(x is not None for x in t):
+        order = sorted(range(len(fr)), key=lambda k: (t[k], k))
+        ops = len({f["op"] for f in fr})
+        return order, {"source": "index.json operation times (createdAtSecs) via frames.json op ids",
+                       "same_as_frame_index": order == list(range(len(fr))), "operations": ops,
+                       "frames_per_operation": len(fr) / ops}
+    return list(range(len(fr))), {"source": "frame index (operation times missing)"}
+
+
+def his_tree(grid, fr, web, T, camflip, settings):
+    from gigasplat.plan.tree_order import geo_field
+    order, osrc = order_source(fr, web)
+    A = raw_to_grid(grid)
+    S = tp.normalize_settings(settings)
+    fr = [fr[k] for k in order]
+    ops = []
+    for f in fr:
+        if f["op"] not in ops:
+            ops.append(f["op"])
+    gen_of = {op: i + 1 for i, op in enumerate(ops)}
+    poses = [view_to_grid(T, camflip, A, atlas_c2w(f)) for f in fr]
+    P = np.array([p[0] for p in poses])
+    field = geo_field(grid, P[0], S)
+    geo = field.at(P)
+    hag = P[:, 2] - grid.walk_at(P)
+    gnd = P[:, 2] - grid.ground_below(P)
+    clr = grid.clearance(P, cap=S["clearance_m"] + 0.25)
+    nodes, views, gens = [], [], {}
+    for k, f in enumerate(fr):
+        o, R = poses[k]
+        fov = round(hfov_of(f), 3)
+        g = gen_of[f["op"]]
+        parent = None if k == 0 else f"W{int(fr[int(np.argmin(np.linalg.norm(P[:k] - o, axis=1)))]['n']):02d}"
+        h = float(hag[k]) if np.isfinite(hag[k]) else float(gnd[k]) if np.isfinite(gnd[k]) else None
+        tier = 0 if h is None or h < 2 * S["cam_height"] - 1e-6 else int(round(math.log2(h / S["cam_height"])))
+        nid = f"W{int(f['n']):02d}"
+        c2w = np.eye(4)
+        c2w[:3, :3], c2w[:3, 3] = R, o
+        gd = round(float(geo[k]), 3) if np.isfinite(geo[k]) else None
+        nodes.append({"id": nid, "parent": parent, "position": o.round(6).tolist(), "forward": (-R[:, 2]).round(6).tolist(),
+                      "fov_h_deg": fov, "height_above_ground": None if h is None else round(h, 3),
+                      "height_above_walkable": round(float(hag[k]), 3) if np.isfinite(hag[k]) else None,
+                      "clearance": round(float(clr[k]), 3), "tier": tier, "gen": g, "geo_dist": gd, "frame": int(f["n"])})
+        views.append({"id": nid + "-F", "node": nid, "dir": "F", "order": k + 1, "c2w": c2w.round(7).tolist(),
+                      "fov_h_deg": fov, "w": f["camera"]["intrinsics"]["width"], "h": f["camera"]["intrinsics"]["height"],
+                      "gen": g, "request": 1, "gen_k": 1, "round": 0, "tier": tier, "geo_dist": gd,
+                      "pitch_deg": round(math.degrees(math.asin(float(np.clip(-R[2, 2], -1, 1)))), 2),
+                      "frame": int(f["n"]), "op": f["op"], "time": f["time"], "ctx_frames": len(f.get("ctx") or [])})
+        gens.setdefault(g, []).append(nid + "-F")
+    return {"version": tp.VERSION, "frame": "corrected (+Z up) = frame_fix @ S15 Blender frame",
+            "source": "the maintainer's web world (web-import work/web/frames.json), mapped by C1",
+            "order_source": osrc, "up": grid.meta.get("up"), "frame_fix": grid.meta.get("frame_fix"),
+            "settings": settings, "nodes": nodes, "views": views,
+            "generations": [{"gen": g, "band": g, "round": 0, "requests": [v]} for g, v in sorted(gens.items())],
+            "grid": {"path": str(grid.meta.get("path", GRID)), "key": grid.meta.get("key")}}
+
+
+def per_view(tree, grid):
+    """Coverage of the lattice-visible cells along the order and the known share of each view at its turn (the R5
+    and R4 definitions of tree_requirements, kept per view)."""
+    from gigasplat.plan import photogrammetry as pg
+    from gigasplat.plan import tree_requirements as tr
+    S = tp.normalize_settings(tree.get("settings") or {})
+    gen = sorted((v for v in tree["views"] if v.get("order")), key=lambda v: v["order"])
+    C = [np.asarray(v["c2w"], np.float64) for v in gen]
+    cell, valid, _, _ = pg.cast_views(grid, np.array([c[:3, 3] for c in C]), [c[:3, :3] for c in C],
+                                      [float(v["fov_h_deg"]) for v in gen], S["max_dist"], S["max_incidence"])
+    LV = tr.lattice_visible(grid, S)
+    seen, cov = np.zeros(len(grid.surf), bool), np.zeros(len(grid.surf), bool)
+    known, curve = [], []
+    for k in range(len(gen)):
+        c = cell[k]
+        h = c >= 0
+        known.append(1.0 if k == 0 or h.mean() < tr.SKY_HITS else float(seen[c[h]].mean()))
+        seen[c[h]] = True
+        cc = np.unique(c[valid[k] & h])
+        cov[cc[LV[cc]]] = True
+        curve.append(float(cov.sum() / max(1, LV.sum())))
+    return np.round(curve, 4).tolist(), np.round(known, 3).tolist()
+
+
+def check_tree(tree, grid, label):
+    from gigasplat.plan import tree_requirements as tr
+    rep = tr.check_requirements(tree, grid)
+    curve, known = per_view(tree, grid)
+    rep["coverage_curve"], rep["known_per_view"] = curve, known
+    print(f"{label}: failed {rep['failed']} ({rep['check_s']} s)", flush=True)
+    return rep
+
+
+def cmd_c2(a):
+    from gigasplat.plan import tree_requirements as tr
+    T, flip, name = chosen_transform()
+    grid = tp.load_grid(a.grid)
+    grid.meta["path"] = str(Path(a.grid).resolve())
+    fr = load_frames(a.web)
+    S = dict(json.load(open(B120, encoding="utf-8"))["settings"], max_views=0)
+    out = OUT / "web65"
+    out.mkdir(parents=True, exist_ok=True)
+    tree = his_tree(grid, fr, a.web, T, flip, S)
+    tree["transform"] = name
+    json.dump(tree, open(out / "tree.json", "w", encoding="utf-8"), indent=1)
+    rep = check_tree(tree, grid, "web65 (planner max_dist)")
+    P = np.array([n["position"] for n in tree["nodes"]])
+    F = np.array([n["forward"] for n in tree["nodes"]])
+    rep["his"] = {"order_source": tree["order_source"], "camera_set": tr.camera_set_stats(P, F, [0, 0, 1.0]),
+                  "height_above_ground": [n["height_above_ground"] for n in tree["nodes"]],
+                  "height_above_walkable": [n["height_above_walkable"] for n in tree["nodes"]],
+                  "pitch_deg": [v["pitch_deg"] for v in tree["views"]], "fov_h_deg": [v["fov_h_deg"] for v in tree["views"]]}
+    json.dump(rep, open(out / "requirements.json", "w", encoding="utf-8"), indent=1, default=str)
+    # his views reach far beyond the planner's 20 m ray cap; the same check with a reach that fits his heights
+    tree2 = dict(tree, settings=dict(S, max_dist=a.his_dist))
+    rep2 = check_tree(tree2, grid, f"web65 (max_dist {a.his_dist:g})")
+    json.dump(rep2, open(out / f"requirements_d{int(a.his_dist)}.json", "w", encoding="utf-8"), indent=1, default=str)
+    print(tr.table(rep))
+    print("max_dist", a.his_dist, "->", tr.table(rep2).splitlines()[2:], sep="\n")
+    print(json.dumps(rep["measures"]))
+    print(json.dumps({k: v for k, v in rep["his"].items() if k in ("order_source", "camera_set")}))
+
+
+def cmd_c3(a):
+    grid = tp.load_grid(a.grid)
+    grid.meta["path"] = str(Path(a.grid).resolve())
+    for lab, path in (("b120", B120), ("s17", S17)):
+        tree = json.load(open(path, encoding="utf-8"))
+        assert tree["grid"]["key"] == grid.meta["key"], (lab, tree["grid"]["key"])
+        rep = check_tree(tree, grid, lab)
+        json.dump(rep, open(OUT / f"requirements_{lab}.json", "w", encoding="utf-8"), indent=1, default=str)
+
+
+# ------------------------------------------------------------------------------------------------ C4 pictures
+def cmd_c4(a):
+    """Top view of his cameras by order (numbers = order, arrows = view direction) over the ground height map, and a
+    side view of their heights above the walkable ground against the XY distance from his first camera; our b120
+    stations in grey for scale. Matplotlib: the system Python."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    grid = tp.load_grid(a.grid)
+    t = json.load(open(OUT / "web65" / "tree.json", encoding="utf-8"))
+    b = json.load(open(B120, encoding="utf-8"))
+    P = np.array([n["position"] for n in t["nodes"]])
+    F = np.array([n["forward"] for n in t["nodes"]])
+    order = np.array([v["order"] for v in t["views"]])
+    bst = {v["node"] for v in b["views"] if v.get("order")}
+    BP = np.array([n["position"] for n in b["nodes"] if n["id"] in bst])
+    show = OUT / "show"
+    show.mkdir(parents=True, exist_ok=True)
+    lo, hi = grid.bounds()
+    cmap = plt.get_cmap("turbo")
+    col = cmap((order - 1) / max(1, order.max() - 1))
+    fig, ax = plt.subplots(figsize=(13, 11))
+    ax.imshow(grid.ground.T, origin="lower", extent=(lo[0], hi[0], lo[1], hi[1]), cmap="Greys_r", alpha=0.75)
+    ax.scatter(BP[:, 0], BP[:, 1], s=10, c="#9a9a9a", marker="s", label=f"our b120 stations ({len(BP)})")
+    ax.plot(P[:, 0], P[:, 1], "-", color="k", lw=0.5, alpha=0.4)
+    ax.quiver(P[:, 0], P[:, 1], F[:, 0], F[:, 1], color=col, scale=28, width=0.003)
+    ax.scatter(P[:, 0], P[:, 1], s=55, c=col, edgecolors="k", linewidths=0.6, zorder=3,
+               label=f"his web world, {len(P)} views")
+    for p, o in zip(P, order):
+        ax.annotate(str(o), (p[0], p[1]), xytext=(4, 4), textcoords="offset points", fontsize=8, weight="bold")
+    pad = 15
+    ax.set_xlim(min(P[:, 0].min(), BP[:, 0].min()) - pad, max(P[:, 0].max(), BP[:, 0].max()) + pad)
+    ax.set_ylim(min(P[:, 1].min(), BP[:, 1].min()) - pad, max(P[:, 1].max(), BP[:, 1].max()) + pad)
+    ax.set_aspect("equal")
+    ax.set_xlabel("x, m (grid frame)")
+    ax.set_ylabel("y, m")
+    ax.set_title("His 65 Atlas views from above: colour and number = generation order (blue first, red last); "
+                 "arrows = view direction", fontsize=10)
+    ax.legend(loc="lower right")
+    fig.colorbar(plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(1, order.max())), ax=ax, shrink=0.6,
+                 label="order")
+    fig.tight_layout()
+    fig.savefig(show / "web65_top.png", dpi=110)
+    plt.close(fig)
+    h = np.array([np.nan if n["height_above_ground"] is None else n["height_above_ground"] for n in t["nodes"]])
+    d = np.linalg.norm(P[:, :2] - P[0, :2], axis=1)
+    bh = BP[:, 2] - grid.walk_at(BP)
+    bd = np.linalg.norm(BP[:, :2] - P[0, :2], axis=1)
+    fig, ax = plt.subplots(figsize=(13, 6.5))
+    ax.scatter(bd, bh, s=12, c="#9a9a9a", marker="s", label=f"our b120 stations ({len(BP)})")
+    ax.scatter(d, h, s=55, c=col, edgecolors="k", linewidths=0.6, zorder=3, label="his views")
+    for x, y, o in zip(d, h, order):
+        ax.annotate(str(o), (x, y), xytext=(4, 3), textcoords="offset points", fontsize=8, weight="bold")
+    for y in (1.6, 3.2, 6.4, 12.8, 25.6, 51.2):
+        ax.axhline(y, color="#cccccc", lw=0.7, zorder=0)
+        ax.text(ax.get_xlim()[0] if False else 0, y, f" {y:g} m", va="bottom", fontsize=7, color="#888888")
+    ax.set_xlabel("XY distance from his first view, m")
+    ax.set_ylabel("height above the walkable ground, m")
+    ax.set_title("Heights above the walkable ground (grey lines: the E6 layer heights 1.6 x 2^k); colour and number = "
+                 "his order", fontsize=10)
+    ax.legend(loc="upper right")
+    fig.tight_layout()
+    fig.savefig(show / "web65_side.png", dpi=110)
+    plt.close(fig)
+    print("wrote", show / "web65_top.png", show / "web65_side.png")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["c1", "c1sim"])
+    ap.add_argument("cmd", choices=["c1", "spzdump", "c1sim", "c2", "c3", "c4"])
+    ap.add_argument("--his-dist", type=float, default=80.0)
+    ap.add_argument("--spz-cache", help="npz of SPZ centres outside the repository (spzdump writes it)")
     ap.add_argument("--web", default=str(WEB))
     ap.add_argument("--grid", default=str(GRID))
     ap.add_argument("--ply", default=PLY)
     ap.add_argument("--spz", default=str(WEB / "splats" / "refined_2000000_7cc0f05a.spz"))
     a = ap.parse_args()
-    {"c1": cmd_c1, "c1sim": cmd_c1sim}[a.cmd](a)
+    if a.cmd == "spzdump":
+        pos, n = spz_xyz(a.spz, 20000)
+        fr = load_frames(a.web)
+        dep = {f"d{c['n']}_{nx}x{ny}": c["depth"] for nx, ny in ((NX, NY), (64, 36))
+               for c in prep_cams(fr, a.web, picks_of(fr), nx, ny)}
+        np.savez(a.spz_cache, pos=pos, n=n, **dep)
+        return
+    {"c1": cmd_c1, "c1sim": cmd_c1sim, "c2": cmd_c2, "c3": cmd_c3, "c4": cmd_c4}[a.cmd](a)
 
 
 if __name__ == "__main__":
