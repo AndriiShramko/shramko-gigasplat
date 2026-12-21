@@ -449,10 +449,13 @@ def fuse_walk(G, exclude=()):
 def view_rays(src, rec, c2w, stride=4):
     """Rays of a returned view: origin, unit direction, range along the ray, valid (finite depth, conf >= CONF_MIN).
     World Labs marks missing depth as NaN with confidence 0: such pixels carry no information (not free, not far)."""
-    dr = read_depth(src / rec["depth"]).astype(np.float64)
+    intr = rec["camera"]["intrinsics"]
+    if rec.get("depth"):
+        dr = read_depth(src / rec["depth"]).astype(np.float64)
+    else:  # a frame returned without depth: no ray carries information, the check drops it
+        dr = np.full((int(intr["height"]), int(intr["width"])), np.nan)
     H, W = dr.shape
     conf = gp.scalar_image(src / rec["confidence"]) if rec.get("confidence") else np.ones((H, W))
-    intr = rec["camera"]["intrinsics"]
     vv, uu = np.mgrid[stride // 2:H:stride, stride // 2:W:stride]
     d = np.stack([(uu + 0.5 - intr["cx"]) / intr["fx"], -(vv + 0.5 - intr["cy"]) / intr["fy"], -np.ones(uu.shape)],
                  -1).reshape(-1, 3)
@@ -1033,8 +1036,9 @@ ROUND_RGB = {1: (40, 120, 235), 2: (245, 150, 20), 3: (40, 170, 80), 4: (150, 60
 DROP_RGB = np.array([230, 40, 40], float)
 MAX_POINTS = 2_000_000  # the brief's cap for one scene
 # The Studio window runs under a 3 GB memory guard. Round 1's window (1,053,020 points as triangles) peaked at 2.83 GB
-# while loading, so a scene keeps to 1.0 M points: the walk is thinned at random (fixed seed) to make room for the views.
-STUDIO_POINTS = 1_000_000
+# while loading (about 2.4 KB a point), so a scene keeps to 0.9 M points (about 2.5 GB): the walk is thinned at random
+# (fixed seed) to make room for the views.
+STUDIO_POINTS = 900_000
 VIEW_STRIDE = 4  # returned depth every 4th pixel: <= 57,600 points per view
 
 

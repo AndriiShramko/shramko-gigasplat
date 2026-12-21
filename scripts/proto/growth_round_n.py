@@ -361,16 +361,17 @@ def pictures(n, src, show, fa, nx):
     c0, c1 = np.array(crop["c0"]), np.array(crop["c1"])
     st = K.state.reshape(tuple(G.shape))[c0[0]:c1[0], c0[1]:c1[1], c0[2]:c1[2]]
     snap = np.stack([np.minimum((st == FREE).sum(2), 255), np.minimum((st == OCC).sum(2), 255)]).astype(np.uint8)
-    img = Image.new("RGB", (30 + fr.W + 330, 120 + fr.H + 30), (255, 255, 255))
-    img.paste(Image.fromarray(snap_rgb(snap)).resize((fr.W, fr.H)), (30, 120))
+    top = 142
+    img = Image.new("RGB", (30 + fr.W + 330, top + fr.H + 30), (255, 255, 255))
+    img.paste(Image.fromarray(snap_rgb(snap)).resize((fr.W, fr.H)), (30, top))
     d2 = ImageDraw.Draw(img)
     picks = nx["picks"]
     for v in picks:
-        (x, y), (x2, y2) = fr.px(v["P"], 30, 120)[0], fr.px(v["parent_P"], 30, 120)[0]
+        (x, y), (x2, y2) = fr.px(v["P"], 30, top)[0], fr.px(v["parent_P"], 30, top)[0]
         d2.line([x, y, x2, y2], fill=(110, 110, 110), width=1)
-    draw_trunk(d2, fr, z["trunk_P"], z["trunk_n"], 30, 120)
+    draw_trunk(d2, fr, z["trunk_P"], z["trunk_n"], 30, top)
     for v in views:
-        x, y = fr.px(v["c2w"][:3, 3], 30, 120)[0]
+        x, y = fr.px(v["c2w"][:3, 3], 30, top)[0]
         fwd = -v["c2w"][:3, 2]
         col = r1.ROUND_RGB.get(v["round"], (90, 90, 90))
         arrow(d2, x, y, fwd[0], -fwd[1], 22, col, 3)
@@ -378,7 +379,7 @@ def pictures(n, src, show, fa, nx):
         text_halo(d2, (x + 11, y - 6), v["id"], (0, 0, 0), font(15, True))
     col = r1.ROUND_RGB.get(n + 1, (90, 90, 90))
     for v in picks:
-        x, y = fr.px(v["P"], 30, 120)[0]
+        x, y = fr.px(v["P"], 30, top)[0]
         fwd = -v["R"][:, 2]
         arrow(d2, x, y, fwd[0], -fwd[1], 18, col, 3)
         marker(d2, x, y, 7, col, False)
@@ -387,11 +388,12 @@ def pictures(n, src, show, fa, nx):
     d2.text((30, 12), f"Лабиринт после раунда {n}{tag}: что вернул World Labs и куда идти в раунде {n + 1}",
             fill=(0, 0, 0), font=font(23, True))
     d2.text((30, 44), f"Раунды 1–{n} (кружки; синий — раунд 1, оранжевый — раунд 2) стоят там, где World Labs вернул "
-            f"камеры; раунд {n + 1} ({cams_word(len(picks))}, квадраты) — план, не отправлен; одним запросом со всеми "
-            f"{len(nx['acc'])} принятыми кадрами ≥ {nx['credits']} кредитов", fill=(30, 30, 30), font=font(16))
-    d2.text((30, 68), "Фон: зелёное — открытое пространство по вашим и принятым кадрам, серое — поверхности, белое — "
+            "камеры; перечёркнутые отброшены", fill=(30, 30, 30), font=font(16))
+    d2.text((30, 66), f"Раунд {n + 1} ({cams_word(len(picks))}, зелёные квадраты) — план, не отправлен; одним запросом "
+            f"со всеми {len(nx['acc'])} принятыми кадрами ≥ {nx['credits']} кредитов", fill=(30, 30, 30), font=font(16))
+    d2.text((30, 90), "Фон: зелёное — открытое пространство по вашим и принятым кадрам, серое — поверхности, белое — "
             "неизвестно", fill=(90, 90, 90), font=font(15))
-    d2.text((30, 90), f"Раунд {n}: принято {len(kept_n)} из {len(mine)} по проверке пустого пространства (r{n}_04); "
+    d2.text((30, 112), f"Раунд {n}: принято {len(kept_n)} из {len(mine)} по проверке пустого пространства (r{n}_04); "
             "отброшенные перечёркнуты", fill=(150, 30, 30), font=font(15, True))
     img.save(show / f"r{n}_02_top_real.png")
     # ---- r<n>_04: accepted points over each new frame and the free-space classes
