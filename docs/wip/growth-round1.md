@@ -43,7 +43,7 @@ Memory rules: memguard on every Blender run; numpy outside Blender; stop below 2
 
 - [x] 1 request built, mock check: `scripts/proto/growth_round1.py build|mock`; 4 targets + 10 context (frames 000-009, the plan's 10), seed 59, prompt and fields as the walk's 17 bodies; pose round trip on his 17 frames 1e-16; mock: body passed the OpenAPI check, 4 frames back, a second run reused the journal line (1 POST); `work/growth/round1/request.json` holds local file names, no asset ids, no key
 - [x] 2 Blender view opened: `growth_round1.py blend` (headless, memguard) writes `work/growth/round1/round1_view.blend` (100k walk points as coloured octahedra, walk path, his 17 frames 000-016, cameras R1-1..R1-4 with order-colour markers); opened with `python -m gigasplat studio --blend ... --mem-limit-gb 3`; through each R1 camera part known surface, part empty, as k about 0.4 says. Found: a 1.6 GB commit limit crashes the GUI in the NVIDIA shader compiler (nvgpucomp64.dll, breakpoint) on load, the window commits 2.2 GB with 0.5 GB resident; Solid view does not show a FACE colour attribute (copied to CORNER); `blender shot --area` returns an empty 612-byte PNG here, the full-window shot works
-- [ ] 3 profile
+- [x] 3 profile: `[profiles.maze2] key_env = "WLT_API_KEY_2"`, `access_tier = "free"` in `~/.gigasplat/profiles.toml` (nothing in walk 2's index, frames, cameras or traces names a tier, so free); the variable exists in HKCU\Environment (name checked, value not read); `growth_round1.py send` loads it with winreg into its own process only
 - [ ] 4 sent (op id)
 - [ ] 5 downloaded
 - [ ] 6 charge
