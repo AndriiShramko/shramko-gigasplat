@@ -437,3 +437,13 @@ def test_live_plan_in_blender_thread_debounced(tmp_path):
     assert r["n_after"] == r["shown_at_n"] == r["step"] == r["numbers_after"]["generated"]
     assert r["numbers_after"]["credits"] == 40 * r["n_after"]
     assert r["numbers_before"]["generated"] == tree0["n_generated"]
+
+
+def test_points_scene_without_ply_is_an_error_not_triangles(tmp_path):
+    """The maintainer got an unreadable triangle scene when a v3 tree without "ply" quietly fell back to triangles."""
+    path, tree = _as_v3(tmp_path)
+    tree.pop("ply", None)
+    tree["grid"] = {"path": "", "key": "nonexistent"}
+    path.write_text(json.dumps(tree), encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="needs the splat PLY"):
+        gts.build_blend(path, scene_style="points", timeout_s=30)

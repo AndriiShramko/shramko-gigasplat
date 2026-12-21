@@ -887,7 +887,10 @@ def build_blend(tree_path, frustum_m=None, max_points=STUDIO_POINTS, check_steps
         raise ValueError(f"scene_style {scene_style!r} not in {SCENE_STYLES}")
     ply = tree_ply(tree, tree_path)
     if scene_style != "triangles" and not (ply and pathlib.Path(ply).is_file()):
-        scene_style = "triangles"
+        # no silent fallback: the maintainer saw an unreadable scene when this quietly became triangles
+        raise FileNotFoundError(f"scene style {scene_style!r} needs the splat PLY, not found (tree 'ply' = "
+                                f"{tree.get('ply')!r}, grid {find_grid(tree, tree_path)}); pass --scene-style "
+                                f"triangles to show the point sample instead")
     if scene_style == "points" and max_splats:
         ply = str(scene_splats(ply, tree_path.parent, max_splats))
     args = dict(tree=str(tree_path), blend=str(blend), frustum_m=frustum_m, max_points=int(max_points),

@@ -230,7 +230,9 @@ def load_plan_grid(path=None):
             print(f"note: {info['path']} is grid format {info.get('format')}, current {tp.GRID_FORMAT}: plan() adds "
                   f"the walkable ground and reach in memory (run `growth_tree_s16.py grid` to cache them)")
         path = info["path"]
-    return tp.load_grid(path)
+    g = tp.load_grid(path)
+    g.meta["path"] = str(Path(path).resolve())
+    return g
 
 
 def photo_pose_corrected(pose, frame_fix):
@@ -272,6 +274,7 @@ def cmd_plan(args):
                      "hfov": ph["hfov"], "pitch_relevelled": ph["pitch"]}
     tree["grid"] = {"path": str(grid.meta.get("path", "")), "key": grid.meta.get("key"), "shape": list(grid.shape),
                     "vox": grid.vox, "reachable_cells": grid.n_reach, "format": grid.meta.get("format")}
+    tree["ply"] = str(Path(gt.PLY).resolve())  # the builder shows these splats; without it it has no scene
     (out / "tree.json").write_text(json.dumps(tree, indent=1, ensure_ascii=False), encoding="utf-8")
     (out / "settings.json").write_text(json.dumps(S, indent=1), encoding="utf-8")
     np.savez_compressed(out / "coverage.npz", covered=np.flatnonzero(st["covered"]).astype(np.int32),
