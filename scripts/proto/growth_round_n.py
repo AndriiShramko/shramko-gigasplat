@@ -48,21 +48,21 @@ CHECK_CAL = BASE / "check" / "calibration.json"  # S13e: the agreement check (gr
 
 
 def dropped_his():
-    """Frames of his that the S13e calibration rejects (frame 000: stored pose off by the walk's 36.6 degree turn);
-    they are no longer accepted frames: not evidence, not context."""
+    """Frames of his that the S13e calibration leaves out of the agreement evidence (frame 000: its stored pose is off by
+    the walk's 36.6 degree turn). S13f: they stay context, since World Labs posed frame 000 itself and used it as context
+    in all 16 of his steps; only the check (growth_check.judge) leaves them out."""
     if not CHECK_CAL.exists():
         return set()
     return set(json.loads(CHECK_CAL.read_text(encoding="utf-8")).get("dropped_his", []))
 
 
 def his_frames():
+    """His 17 frames, all of them context; ``evidence`` is False for the ones the agreement check leaves out."""
     out = []
     drop = dropped_his()
     for m in r1.manifest():
         n = int(pathlib.Path(m["imageAsset"]["localPath"]).stem)
-        if n in drop:
-            continue
-        out.append(dict(id=f"{n:03d}", round=0, image=r1.WEB2 / m["imageAsset"]["localPath"],
+        out.append(dict(id=f"{n:03d}", round=0, evidence=n not in drop, image=r1.WEB2 / m["imageAsset"]["localPath"],
                         depth=r1.WEB2 / m["depth"]["depthAsset"]["localPath"],
                         confidence=r1.WEB2 / m["depth"]["confidenceAsset"]["localPath"], camera=m["camera"],
                         c2w=np.load(CASE / "frames_np" / f"{n:03d}.npz")["c2w"], kept=True))
@@ -364,8 +364,8 @@ def plan_next(n, src):
     p = Plan(G, K, z["trunk_P"], z["trunk_R"], pre)
     n_front = p.update()
     cands = gp.candidates(p, K, True)
-    drop = {f"{k:03d}" for k in dropped_his()}
-    cams = [dict(c, dropped=c["id"] in drop) for c in r1.trunk_cams(z)] + [cam_of(v) for v in views]
+    drop = sorted(f"{k:03d}" for k in dropped_his())
+    cams = [dict(c, dropped=False) for c in r1.trunk_cams(z)] + [cam_of(v) for v in views]
     sky_used = sum(t["pitch"] > 30 for k in range(1, n + 1)
                    for t in json.loads((rdir(k) / "plan.json").read_text(encoding="utf-8"))["targets"])
     picks = gp.select(cands, cams, pre, sky_used)
@@ -377,7 +377,8 @@ def plan_next(n, src):
     reqs = gp.group(picks, acc) if picks else []
     ctx_all = len(acc)
     q = S["credits_per_slot"] * (len(picks) + ctx_all)
-    nxt = dict(fused=fused, dropped=[c["id"] for c in cams if c.get("dropped")], frontier_voxels=n_front,
+    nxt = dict(fused=fused, dropped=[c["id"] for c in cams if c.get("dropped")], context=[c["id"] for c in acc],
+               evidence_out=drop, frontier_voxels=n_front,
                openings=p.openings, views=[dict(P=[round(float(x), 2) for x in v["P"]], yaw=round(v["yaw"], 1),
                                                 pitch=round(v["pitch"], 1), k=round(v["k"], 3), gain=round(v["gain"], 3),
                                                 parent=v["parent"], request=v["request"]) for v in picks],
@@ -497,7 +498,8 @@ def pictures(n, src, show, fa, nx):
         how = "проверка пустого пространства"
     gone = sorted(f"{k:03d}" for k in fa.get("dropped_his", []))
     d2.text((30, 112), f"Раунд {n}: принято {len(kept_n)} из {len(mine)} ({how}; r{n}_04); отброшенные перечёркнуты"
-            + (f"; ваш кадр {', '.join(gone)} не принят: его поза расходится с остальными" if gone else ""),
+            + (f"; ваш кадр {', '.join(gone)} — в контексте, но не в проверке: его поза расходится с остальными"
+               if gone else ""),
             fill=(150, 30, 30), font=font(15, True))
     img.save(show / f"r{n}_02_top_real.png")
     # ---- r<n>_04: accepted points over each new frame and the free-space classes
