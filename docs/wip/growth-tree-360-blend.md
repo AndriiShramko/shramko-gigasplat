@@ -77,8 +77,26 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     blender`: four splats render red/green/blue/yellow (5 × 5 median); negative control against 3f223e8 (old
     `growth_tree_blend.py`): NEG OK, red came out (64, 64, 64).
   - [x] 2. `SCENE_STYLE = "points"`; `--scene-style points|discs|triangles` kept; the disc test passes `discs`.
-  - [ ] 3. merge growth-planner, `check_up` gate on load, `show/side_slice.png` on refusal, v2 tree refuses / passes with up.
-  - [ ] 4. real tree in own Studio window: peak memory, open time, shots eye height + above; close own window only.
+  - [x] 3. growth-planner merged (no-ff, `gigasplat/plan/tree_plan.py` with `check_up` / `UpAxisError`). Builder:
+    `resolve_up` (`--up x,y,z|up.json` > tree.json v3 `"up"` > the planner's `up.json` beside tree.json > none),
+    `display_rotation` now uses `tree_plan.frame_fix_from_up` (the display is the planner's corrected frame),
+    `up_gate` runs `check_up` on points.npz with the up the display puts on +Z before Blender starts; a failure
+    raises `UpAxisError` (CLI: «blend refused: …», no tree.blend) and writes `<tree dir>/show/side_slice.png`
+    (side slice as it would be shown, check_up ground line, nodes, reasons). Nodes are checked but only reported
+    (`node_warnings`): the S15 v2 trunk is 1.76 m under the corrected ground. `gs_up` is saved; the panel's rebuild
+    keeps it unless the new tree is v3. `build_blend(gate=False)` only for the --flip-up mechanics test.
+    Real v2 tree (copy `work/tree_real_c2`, no up.json beside): refused, up_share 21 %, deep 61 %, far up 9 %
+    (`work/tree_real_c2/show/side_slice.png`, checked by eye: content hangs under the ground line); with
+    `--up growth-planner/work/tree/up.json`: built, 121 views, 143 skipped, 2 000 000 splats, 1.21 s in Blender,
+    15 node warnings. Test `test_up_gate_refuses_upside_down_tree_and_passes_with_up` (synth tree turned about X:
+    refuses + side_slice; up.json beside and `up="0,0,-1"` pass; nodes shown where the unturned tree has them);
+    negative control against c729181~ files: NEG OK. Tests: show + scene points + S16 planner 39 passed.
+    Headless proof (`scripts/proto/tree_view_proof_blend.py`, Workbench Solid/TEXTURE/flat, 1280 × 720, peak
+    committed 2.49 GB): `work/c2/render_eye.png`, `render_above.png` (skulls, bridges, snow in colour; colour
+    share 44 % / 27 %), the tree itself is under the snow there; `render_trunk.png` from 0.8 m behind the trunk:
+    22 of 44 picture centres in frame equal their own image's centre (± 40), the rest covered by lines/discs.
+  - [ ] 4. real tree in own Studio window (`scripts/proto/growth_tree_c2_window.py`): peak memory, open time,
+    shots eye height + above; close own window only.
 - [~] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view). Try 2 done,
   builder default = discs (see «Try 2» below); left: merge + check_up gate, grey point cloud in tree.blend, KIRI.
   Tools: `scripts/proto/scene_quality_study.py` (steps quat,discs,tri,points,sheet; report `work/scene_study/report.json`,
