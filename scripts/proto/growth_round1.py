@@ -31,7 +31,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 import growth_proto as gp  # noqa: E402
-from growth_proto import FREE, OCC, PRESETS, S, Grid, Known, Plan, cam_dirs, fx_of, yaw_pitch_R  # noqa: E402
+from growth_proto import FREE, OCC, UNK, PRESETS, S, Grid, Known, Plan, cam_dirs, fx_of, yaw_pitch_R  # noqa: E402
 from gigasplat import memguard  # noqa: E402
 from gigasplat.geometry.exr import read_depth, write_depth  # noqa: E402
 
@@ -430,6 +430,139 @@ def stage_agree(src):
     (src / "agreement.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
 
 
+def fuse_walk(G, exclude=()):
+    """The walk's occupancy exactly as stage_world fuses it (stride 8 rays, NaN depth = far), without ``exclude``."""
+    K = Known(G)
+    for c in gp.load_trunk("web2", CASE):
+        if c["n"] in exclude:
+            continue
+        O, Dr, rng, conf = gp.trunk_rays(c)
+        far = ~np.isfinite(rng) | ~G.inside(G.ijk(O + Dr * np.nan_to_num(rng, nan=0)[:, None]))
+        use = far | (conf >= gp.CONF_MIN)
+        K.fuse(O[use], Dr[use], np.nan_to_num(rng[use], nan=S["t_far"]), ~far[use], conf[use], S["t_far"])
+    return K
+
+
+def view_rays(src, rec, c2w, stride=4):
+    """Rays of a returned view: origin, unit direction, range along the ray, valid (finite depth, conf >= CONF_MIN).
+    World Labs marks missing depth as NaN with confidence 0: such pixels carry no information (not free, not far)."""
+    dr = read_depth(src / rec["depth"]).astype(np.float64)
+    H, W = dr.shape
+    conf = gp.scalar_image(src / rec["confidence"]) if rec.get("confidence") else np.ones((H, W))
+    intr = rec["camera"]["intrinsics"]
+    vv, uu = np.mgrid[stride // 2:H:stride, stride // 2:W:stride]
+    d = np.stack([(uu + 0.5 - intr["cx"]) / intr["fx"], -(vv + 0.5 - intr["cy"]) / intr["fy"], -np.ones(uu.shape)],
+                 -1).reshape(-1, 3)
+    zd, cf = dr[vv, uu].reshape(-1), conf[vv, uu].reshape(-1)
+    rng = zd * np.linalg.norm(d, axis=1)
+    d = d / np.linalg.norm(d, axis=1, keepdims=True) @ c2w[:3, :3].T
+    valid = np.isfinite(rng) & (rng > 0) & (cf >= gp.CONF_MIN)
+    return np.repeat(c2w[None, :3, 3], len(d), 0), d, rng, valid, (vv.shape, cf)
+
+
+def dilate26(flat, shape):
+    """Within one voxel (26-neighbourhood) of a flagged voxel."""
+    a = np.pad(flat.reshape(shape), 1)
+    out = np.zeros(shape, bool)
+    X, Y, Z = shape
+    for dx in (0, 1, 2):
+        for dy in (0, 1, 2):
+            for dz in (0, 1, 2):
+                out |= a[dx:dx + X, dy:dy + Y, dz:dz + Z]
+    return out.reshape(-1)
+
+
+def free_classify(G, K, O, d, rng, valid, l_solid):
+    """Per ray of a returned view against the walk's occupancy: 1 agree (surface within 1 voxel of a known-occupied
+    voxel), 2 contradict-free (surface in a voxel his frames saw through), 3 contradict-through (the ray crosses a
+    solid voxel, log-odds >= l_solid, more than 1.5 voxels before its surface), 4 new (surface in unknown space or
+    outside the grid), 0 no depth. Weakly occupied voxels (one hit already partly cancelled by misses: jungle foliage
+    at 0.7 m) are crossed by his own frames too, so only solid ones count against a view."""
+    occ = K.state == OCC
+    near = dilate26(occ, tuple(G.shape))
+    cls = np.zeros(len(O), np.int8)
+    v = np.flatnonzero(valid)
+    if not len(v):
+        return cls
+    X = O[v] + d[v] * rng[v, None]
+    q = G.ijk(X)
+    ins = G.inside(q)
+    lin = np.where(ins, G.lin(np.where(ins[:, None], q, 0)), 0)
+    st = np.where(ins, K.state[lin], UNK)
+    end = np.where(ins & near[lin], 1, np.where(st == FREE, 2, 4))
+    tt, _, _, kind = gp.march(G, occ & (K.L >= l_solid), O[v], d[v], float(rng[v].max()))
+    through = (kind == 1) & (tt < rng[v] - 1.5 * G.vox)
+    cls[v] = np.where(through, 3, end)
+    return cls
+
+
+def shares(cls):
+    n = max(int((cls > 0).sum()), 1)
+    a, cf, ct, nw = ((cls == k).sum() / n for k in (1, 2, 3, 4))
+    known = a + cf + ct
+    return dict(valid_px=float((cls > 0).mean()), agree=float(a), contra_free=float(cf), contra_through=float(ct),
+                contradict=float(cf + ct), new=float(nw), contra_ratio=float((cf + ct) / known) if known else float("nan"))
+
+
+def free_report(src, K, G, l_solid, tag="", save=False, quiet=False):
+    meta = json.loads((src / "frames.json").read_text(encoding="utf-8"))
+    out = []
+    for rec in meta["frames"]:
+        c2w = returned_c2w(rec)
+        O, d, rng, valid, (shp, _) = view_rays(src, rec, c2w)
+        cls = free_classify(G, K, O, d, rng, valid, l_solid)
+        s = shares(cls)
+        s["name"] = rec["name"]
+        out.append(s)
+        if save:
+            np.save(src / f"{rec['name']}-free.npy", cls.reshape(shp))
+        if not quiet:
+            print(f"{tag}{rec['name']}: depth on {s['valid_px'] * 100:.0f} % of the frame; of that agree "
+                  f"{s['agree'] * 100:.0f} %, contradict {s['contradict'] * 100:.0f} % (free {s['contra_free'] * 100:.0f}, "
+                  f"through {s['contra_through'] * 100:.0f}), new {s['new'] * 100:.0f} %; contradict / (agree + "
+                  f"contradict) {s['contra_ratio'] * 100:.0f} %")
+    return out
+
+
+LEVELS = (0.0, 0.5, float(gp.L_HIT), 1.2, 1.6)  # solid = log-odds >= level; L_HIT 0.85 = one full-confidence hit
+
+
+def stage_freecheck():
+    """S13c steps 1-2: free-space agreement; the solid level and the threshold from his own frames (leave-one-out:
+    frames 004, 008, 012, 016 against the occupancy of the other 13 must pass, the same with depth x 1.15 must fail)."""
+    memguard.require_free("free-space agreement")
+    G, z = load_world()
+    held = [4, 8, 12, 16]
+    K13 = fuse_walk(G, exclude=held)
+    Kall = fuse_walk(G)
+    same = float(np.abs(Kall.L - z["L"]).max())
+    print(f"re-fused 17 frames vs world.npz: max |dL| {same:.2e}; 13-frame grid: occupied {int((K13.state == OCC).sum())}")
+    sweep = []
+    for ls in LEVELS:
+        g = [s["contra_ratio"] for s in free_report(OUT / "selftest_good", K13, G, ls, quiet=True)]
+        b = [s["contra_ratio"] for s in free_report(OUT / "selftest_bad", K13, G, ls, quiet=True)]
+        r = [s["contra_ratio"] for s in free_report(OUT / "real", Kall, G, ls, quiet=True)]
+        sweep.append(dict(l_solid=ls, good=g, bad=b, real=r, margin=min(b) - max(g), threshold=(min(b) + max(g)) / 2))
+        print(f"solid >= {ls:.2f}: his frames {[round(x * 100) for x in g]} %, x 1.15 {[round(x * 100) for x in b]} %, "
+              f"margin {(min(b) - max(g)) * 100:+.0f} | real {[round(x * 100) for x in r]} %")
+    best = max(sweep, key=lambda s: s["margin"])
+    if best["margin"] <= 0:
+        raise SystemExit("no level separates his frames from the scaled ones")
+    ls, thr = best["l_solid"], round(best["threshold"], 3)
+    print(f"chosen: solid >= {ls:.2f} (widest margin), keep when contradict / (agree + contradict) <= {thr * 100:.0f} %")
+    cal = {n: free_report(OUT / n, K13, G, ls, f"[{n}] ", save=True) for n in ("selftest_good", "selftest_bad")}
+    real = free_report(OUT / "real", Kall, G, ls, "[real] ", save=True)
+    for s in real:
+        s["verdict"] = "agrees" if s["contra_ratio"] <= thr else "disagrees"
+        s["margin_to_threshold"] = thr - s["contra_ratio"]
+    res = dict(l_solid=ls, threshold=thr, sweep=sweep, calibration=cal, real=real, refuse_check_max_dL=same,
+               rule="keep when contradict / (agree + contradict) <= threshold; solid level and threshold = widest "
+                    "margin between his held-out frames and the same frames with depth x 1.15")
+    (OUT / "real" / "free_agreement.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
+    print("kept:", [s["name"] for s in real if s["verdict"] == "agrees"],
+          "dropped:", [s["name"] for s in real if s["verdict"] != "agrees"])
+
+
 def stage_plan2(src, show):
     from growth_show import Frame, arrow, cams_word, draw_trunk, font, marker, order_colour, snap_rgb, text_halo
 
@@ -600,7 +733,9 @@ def stage_selftest():
             shutil.copyfile(WEB2 / m["imageAsset"]["localPath"], dst / f"{nm}.jpg")
             d = read_depth(WEB2 / m["depth"]["depthAsset"]["localPath"]).astype(np.float32) * scale
             write_depth(dst / f"{nm}-depth.exr", d)
-            frames.append(dict(name=nm, camera=m["camera"], image=f"{nm}.jpg", depth=f"{nm}-depth.exr", his_frame=n))
+            shutil.copyfile(WEB2 / m["depth"]["confidenceAsset"]["localPath"], dst / f"{nm}-confidence.png")
+            frames.append(dict(name=nm, camera=m["camera"], image=f"{nm}.jpg", depth=f"{nm}-depth.exr",
+                               confidence=f"{nm}-confidence.png", his_frame=n))
         (dst / "frames.json").write_text(json.dumps(dict(op_id=name, frames=frames, exclude=picks), indent=1),
                                          encoding="utf-8")
         print(f"--- {name}: his frames {picks} as returned views, depth x {scale}")
@@ -633,7 +768,7 @@ def stage_blend():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["build", "mock", "rehearse", "blend", "send", "agree", "plan2", "selftest"])
+    ap.add_argument("stage", choices=["build", "mock", "rehearse", "blend", "send", "agree", "plan2", "selftest", "freecheck"])
     ap.add_argument("--src", default="real", help="folder under work/growth/round1 with the returned frames")
     ap.add_argument("--paid-send", action="store_true", help="send: actually POST (the one approved paid request)")
     a = ap.parse_args()
@@ -656,3 +791,5 @@ if __name__ == "__main__":
         stage_plan2(OUT / a.src, SHOW if a.src == "real" else OUT / a.src / "show")
     elif a.stage == "selftest":
         stage_selftest()
+    elif a.stage == "freecheck":
+        stage_freecheck()

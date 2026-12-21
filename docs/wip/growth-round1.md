@@ -51,4 +51,31 @@ Memory rules: memguard on every Blender run; numpy outside Blender; stop below 2
 - [ ] 8 round 2 plan, pictures: waits for step 4; code ready, on the self-test set (3 of 4 kept): round 2 = 4 views k 0.39-0.43, one request 4 targets + 9 context, >= 160-520 credits, not sent; pictures drawn to `work/growth/round1/selftest_good/show/r1_0{1,2,3}_*.png`; the real run writes `work/growth/show/r1_0*.png`
 - [x] 9 pushed: branch growth-planner (scripts and Status; frames, .blend and pictures stay in work/), not merged
 
+Lead, 2026-12-21: the lead ran `send --paid-send` in the maintainer's chat. Op f4eade392ceb4da6990e8198c32e4e2c succeeded; no charge field. The z-buffer gate kept R1-1 and R1-2 and dropped R1-3 (median error 96 %) and R1-4 (50 %). Round 2 forecast from that is >= 160-720 credits, not sent.
+
+## S13c: recheck the agreement with free space (free, no API calls)
+
+The z-buffer gate counts every new surface in front of a known one as a disagreement. In a jungle with sparse far points, World Labs adding near content (a mushroom, a rock) where his frames never looked is new content, not a contradiction. The World Labs rule drops a view only if it disagrees with what is known.
+
+1. Free-space agreement per view. Take its surface points (depth x rays, confidence >= CONF_MIN) and classify them against the walk's occupancy grid:
+   - in known-occupied voxels (within 1 voxel): agree;
+   - in known-free voxels: contradict (a surface where his frames saw through);
+   - in unknown voxels: new content.
+
+   Also count known-occupied voxels that the new view's rays pass before reaching their surface: those contradict too. Report per view the shares of agree, contradict and new.
+2. Set the keep threshold on his own frames by leave-one-out, like the selftest: 004, 008, 012 and 016 against the other 13 must pass, and the same frames with depth x 1.15 must fail. Then apply it to R1-1..R1-4.
+3. Explain the mismatch between the planned known fraction and the measured overlap. R1-2 was planned at k 39 % but overlaps the walk on only 5 % of its pixels. Fix whichever side is wrong.
+4. Picture `work/growth/show/r1_04_overlay.png`: the known walk points drawn half-transparent over each new frame, so a person sees whether things line up. Check in particular whether the big mushroom in R1-4 is the known mushroom of frame 001.
+5. Replan round 2 from the kept views (normal preset), not sent. Redraw `r1_02_top_real.png`.
+6. Commit and push `growth-planner`. Reply in at most 12 lines: shares per view, the threshold and how it was set, kept views, the k mismatch cause, round 2 (views, requests, forecast credits), pictures.
+
+## S13c Status
+
+- [x] 1 free-space agreement: `growth_round1.py freecheck`. Each returned ray with depth and confidence >= 0.3 is classed against the walk's occupancy (re-fused exactly as world.npz, max |dL| 0): agree = surface within 1 voxel of an occupied voxel; contradict = surface in a known-free voxel, or the ray crosses a solid occupied voxel more than 1.5 voxels before its surface; new = surface in unknown space. Real views (share of rays with depth: agree / contradict / new): R1-1 46 / 18 / 36 %, R1-2 21 / 7 / 72 % (depth on only 29 % of the frame), R1-3 24 / 17 / 60 %, R1-4 33 / 27 / 40 %. So R1-3 and R1-4 are mostly new content, as suspected, but each also contradicts: 10 % of their surfaces stand in space his frames saw through
+- [x] 2 threshold from his frames: leave-one-out, 004/008/012/016 against the other 13. Counting every occupied voxel (log-odds > 0) as a wall fails his own frames: 40-96 % of their rays cross weakly occupied foliage voxels (frame 012's camera stands among 41 of them). Swept the solid level: >= 1.2 (more than one full hit) separates best, his frames 16-27 %, the same x 1.15 51-81 %, threshold midway 39 % of contradict / (agree + contradict). Real: R1-1 28 %, R1-2 26 % kept; R1-3 41 %, R1-4 45 % dropped, both close to the line (at solid >= 0.85 all four would pass, at >= 1.6 the same two drop)
+- [ ] 3 k mismatch
+- [ ] 4 overlay picture
+- [ ] 5 round 2 replan
+- [ ] 6 pushed
+
 Cost notes: S13b spent 0 credits (no paid call). Round 1 estimate >= 560 (unknown-price rule), cap 2000; forecast in S13 was one request of 4 targets + 10 context, the same request built here.
