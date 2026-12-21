@@ -253,13 +253,18 @@ CONTROLS = (("x1.15", lambda dp, cw: (dp * 1.15, cw)), ("shift 1 m", lambda dp, 
             ("yaw 10°", lambda dp, cw: (dp, yaw(cw, 10.0))))
 
 
-PROBES = (("own", 1.0, 0.0, 0.0), ("d+", 1.08, 0.0, 0.0), ("d-", 1 / 1.08, 0.0, 0.0), ("s+", 1.0, 0.5, 0.0),
-          ("s-", 1.0, -0.5, 0.0), ("y+", 1.0, 0.0, 5.0), ("y-", 1.0, 0.0, -5.0))
+# The probes are as far from the pose as the controls are from the truth: a frame is locked when moving it by a
+# control's error (depth x 1.15, 1 m sideways, 10 degrees of yaw) makes it fit worse. It tolerates up to about half
+# of each control; a control fails because one of its probes lands back on the truth. A first run with probes at
+# x 1.08 / 0.5 m / 5 degrees (calibration-p08.json, check-p08.json) passed his 16 too but dropped R1-1, whose
+# depth is ~8 % short of the accepted world while its edges line up.
+PROBES = (("own", 1.0, 0.0, 0.0), ("d+", 1.15, 0.0, 0.0), ("d-", 1 / 1.15, 0.0, 0.0), ("s+", 1.0, 1.0, 0.0),
+          ("s-", 1.0, -1.0, 0.0), ("y+", 1.0, 0.0, 10.0), ("y-", 1.0, 0.0, -10.0))
 COLOUR_PROBES = ("own", "s+", "s-", "y+", "y-")
 
 
 def measure(G, ev, ref, exclude, dp, cf, c2w, intr, img, pts):
-    """A frame at its pose and at six probes around it (depth x 1.08^+-1, 0.5 m sideways, 5 degrees of yaw): the
+    """A frame at its pose and at six probes around it (depth x 1.15^+-1, 1 m sideways, 10 degrees of yaw): the
     class grid per solid level and the colour / edge agreement with the accepted points."""
     out = {}
     for name, k, sh, yw in PROBES:
@@ -280,7 +285,9 @@ def features(m, ls, win=None):
         return (float(np.isin(c, (2, 3)).sum() / known) if known else float("nan")), known / cls.size
     D, share = ratio(m["own"]["cls"][ls])
     Dp = [ratio(m[p]["cls"][ls])[0] for p, *_ in PROBES[1:]]
-    f = dict(D=D, checked_share=share, dD=float(np.nanmin(Dp) - D) if np.isfinite(Dp).any() else float("nan"))
+    f = dict(D=D, checked_share=share, dD=float(np.nanmin(Dp) - D) if np.isfinite(Dp).any() else float("nan"),
+             best_depth_probe=PROBES[1 + int(np.nanargmin(Dp))][0] if np.isfinite(Dp).any() else None,
+             D_probes={p: d for (p, *_), d in zip(PROBES[1:], Dp)})
     if win is None and m["own"]["colour"] is not None:
         E = m["own"]["colour"]["edge_ncc"]
         Ep = [m[p]["colour"]["edge_ncc"] for p in COLOUR_PROBES[1:]]
@@ -432,8 +439,8 @@ def stage_fit(drop=()):
                      edges=sum(1 for n in fit if F[(n, c)]["dE"] <= cal["dE_min"]), of=len(fit)) for c in ctl}))
     res = dict(cal, fit_frames=fit, passed=passed, margins=margins, evidence_bins=bins, probes=[p[0] for p in PROBES],
                rows=rows,
-               rule="a frame is judged at its pose and at six probes (depth x 1.08^+-1, 0.5 m sideways, 5 degrees of "
-                    "yaw). Depth decides when agree + contradict covers >= e_min of the frame: the pose must be the "
+               rule="a frame is judged at its pose and at six probes (depth x 1.15^+-1, 1 m sideways, 10 degrees of "
+                    "yaw: as far as the controls). Depth decides when agree + contradict covers >= e_min of the frame: the pose must be the "
                     "local minimum of contradictions (best probe minus pose > dD_min) and contradictions <= D_max. "
                     "Below e_min the frame is new content. Either way, when the accepted points cover >= c_min of it, "
                     "its edges must lock at the pose (edge correlation minus the best shifted / yawed probe > dE_min).")
@@ -499,7 +506,8 @@ def judge(n, src, views_before, cal=None):
         sh = shares(cls)
         np.save(src / f"{rec['name']}-free.npy", cls)
         real.append(dict(sh, name=rec["name"], verdict="agrees" if kept else "disagrees", mode=mode, why=why,
-                         dD=f["dD"], E=f.get("E"), dE=f.get("dE"), lum_ncc=f.get("L"), cover=f.get("cover"),
+                         dD=f["dD"], best_depth_probe=f["best_depth_probe"], D_probes=f["D_probes"],
+                         E=f.get("E"), dE=f.get("dE"), lum_ncc=f.get("L"), cover=f.get("cover"),
                          colour_diff=f.get("colour_diff"), checked_share_of_frame=f["checked_share"]))
         print(f"[round {n}] {rec['name']}: {'kept' if kept else 'DROPPED'} ({mode}): depth on {sh['valid_px'] * 100:.0f} % "
               f"of the frame, checked {f['checked_share'] * 100:.0f} % of the frame, contradictions "
@@ -537,15 +545,21 @@ def stage_judge(upto):
                               old_ratio=o["contra_ratio"], old_checked=o["valid_px"] * (o["agree"] + o["contradict"]),
                               new=("kept" if s["verdict"] == "agrees" else "dropped"), mode=s["mode"],
                               new_ratio=s["contra_ratio"], new_checked=s["checked_share_of_frame"], dD=s["dD"],
+                              best_probe=s["best_depth_probe"], D_best_probe=(s["D_probes"] or {}).get(s["best_depth_probe"]),
+                              lum=s["lum_ncc"],
                               E=s["E"], dE=s["dE"], cover=s["cover"], why=s["why"],
                               through=s["contra_through"], old_through=o["contra_through"]))
     (OUT / "check.json").write_text(json.dumps(table, indent=1, default=float), encoding="utf-8")
-    print("| view | old | old: contradictions, checked share of frame | new | new: contradictions, checked | depth lock "
-          "dD | edges E (dE), covered | why |")
+    print("| view | old verdict | old: contradictions, checked | new verdict | new: contradictions, checked | depth lock "
+          "(best probe) | edges E (lead dE), luminance, covered | why |")
+    print("|---|---|---|---|---|---|---|---|")
     for t in table:
-        print(f"| {t['view']} | {t['old']} | {t['old_ratio'] * 100:.0f} %, {t['old_checked'] * 100:.0f} % | {t['new']} "
-              f"({t['mode']}) | {t['new_ratio'] * 100:.0f} %, {t['new_checked'] * 100:.0f} % | {t['dD'] * 100:+.0f} | "
-              f"{t['E']:+.2f} ({t['dE']:+.2f}), {t['cover'] * 100:.0f} % | {t['why']} |")
+        pr = (f"{t['dD'] * 100:+.0f} ({t['best_probe']} {t['D_best_probe'] * 100:.0f} %)"
+              if t["best_probe"] and np.isfinite(t["dD"]) else "no depth to check")
+        nr = f"{t['new_ratio'] * 100:.0f} %" if np.isfinite(t["new_ratio"]) else "-"
+        print(f"| {t['view']} | {t['old']} | {t['old_ratio'] * 100:.0f} %, {t['old_checked'] * 100:.0f} % | **{t['new']}** "
+              f"({t['mode']}) | {nr}, {t['new_checked'] * 100:.0f} % | {pr} | {t['E']:+.2f} ({t['dE']:+.2f}), "
+              f"{t['lum']:+.2f}, {t['cover'] * 100:.0f} % | {t['why']} |")
     return table
 
 

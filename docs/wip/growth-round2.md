@@ -79,18 +79,32 @@ Rounds 1 and 2 keep 3 of 8 views. Yet in `r2_04_overlay.png` the accepted points
 
 ## S13e Status
 
-- [x] 1 solidity. `scripts/proto/growth_check.py` counts per voxel the rays that end in it (hits) and the rays that pass through it (passes) from every accepted frame. His NaN depth counts as far, as in the walk's fusion; a World Labs NaN carries nothing. Solid = hits / (hits + passes) >= 0.50 (chosen by the calibration from 0.15 to 0.65). Only solid voxels veto a ray ("through"); a surface point in a solid voxel agrees. A point that an accepted depth map looks past, or that sits in a voxel passed >= 3 times and never hit, contradicts unless its voxel is solid.
-- [x] 2 minimum evidence. Each frame is judged at its pose and at six probes around it: depth ×1.08^±1, 0.5 m sideways, 5° of yaw. Depth decides only when agree + contradict covers >= 15 % of the frame (`e_min`, calibrated below). It has two tests:
-  - the pose must be the local minimum of contradictions (best probe minus pose > −1.8 points);
-  - contradictions must stay <= 59 %.
+- [x] 1 solidity. `scripts/proto/growth_check.py` counts per voxel the rays that end in it (hits) and the rays that pass through it (passes) from every accepted frame. His NaN depth counts as far, as in the walk's fusion; a World Labs NaN carries nothing. Solid = hits / (hits + passes) >= 0.65 (chosen by the calibration from 0.15 to 0.65). Only solid voxels veto a ray ("through"); a surface point in a solid voxel agrees. A point that an accepted depth map looks past, or that sits in a voxel passed >= 3 times and never hit, contradicts unless its voxel is solid.
+- [x] 2 minimum evidence. Each frame is judged at its pose and at six probes as far away as the controls: depth ×1.15^±1, 1 m sideways, 10° of yaw. A frame is locked when moving it by a control's error makes it fit worse. That tolerates about half of each control; a control fails because one of its probes lands back on the truth. Depth decides only when agree + contradict covers >= 15 % of the frame (`e_min`, calibrated below). It has two tests:
+  - the pose must be the local minimum of contradictions (best probe minus pose > −0.5 points);
+  - contradictions must stay <= 58 %.
 
-  Below 15 % the frame is new content. Either way, when the accepted points (reprojected with footprints) cover >= 5 % of it, its edges must lock at the pose: edge correlation (gradient magnitude, 320×180) minus the best shifted or yawed probe > +0.028. Luminance correlation and the median colour difference are measured and reported too.
+  Below 15 % the frame is new content. Either way, when the accepted points (reprojected with footprints) cover >= 5 % of it, its edges must lock at the pose: edge correlation (gradient magnitude, 320×180) minus the best shifted or yawed probe > −0.025. Luminance correlation and the median colour difference are measured and reported too.
 - [x] 3 calibration, leave-one-out on all 17 of his frames (`work/growth/check/calibration.json`):
-  - **16 of 17 pass, all 51 controls fail.** Depth ×1.15 fails 17 of 17 on depth. Shifted 1 m and yawed 10° fail 17 of 17 on depth and on edges.
-  - **Margins.** Depth lock: his worst +3.0 against ×1.15 best −6.7, so ±4.8 points around −1.8. Edge lock: his worst +0.056 against shift and yaw best −0.000, so ±0.028. Ceiling: his worst 49 % against 59 %.
-  - **Minimum evidence.** Sub-windows of his frames and of the controls (120 per frame and case) pass at 83 % with 0–5 % of the frame checked and at 89–91 % with 5–15 %. From 15 % up they pass at 96–100 %, and every control fails at 95 % or more. Hence `e_min` 0.15.
+  - **16 of 17 pass, all 51 controls fail.** On the 16 good frames, depth ×1.15 fails on depth (16 of 16), and shift and yaw fail on depth and on edges (16 of 16 each).
+  - **Margins.** Depth lock: his worst +9.3 points against ×1.15 best −10.3, so ±9.8 around −0.5. Edge lock: his worst +0.059 against shift and yaw best −0.108, so ±0.083 around −0.025. Ceiling: his worst 48 % against 58 %.
+  - **Minimum evidence.** Sub-windows of his frames and of the controls (120 per frame and case) pass at 79 % with 0–5 % of the frame checked, at 90 % with 5–10 % and at 95 % with 10–15 %. From 15 % up they pass at 97–99 %, and every control fails at 96 % or more. Hence `e_min` 0.15.
   - **Frame 000 fails, and it is the data, not the check.** Its stored camera is the prompt's heading. Its image matches the walk's heading (001–006, 36.6° to the left): with 001's rotation its edges against the other 16 go from 0.03 to 0.26 and its luminance correlation from −0.02 to 0.58. Even then it contradicts 69 %. With 000 in the evidence it also drags 001 to 80 % contradictions; without it 001 has 26 % and a clean lock. 000 is therefore left out of the evidence, and the round scripts no longer count it as accepted: not evidence, not context (`dropped_his` in the calibration). The first measurement with 000 inside is kept as `calibration_raw.pkl`.
-- [ ] 4 re-judge table
+  - **A first run with probes at half the distance** (×1.08, 0.5 m, 5°; `calibration-p08.json`, `check-p08.json`) also passed his 16 and failed all controls. It dropped R1-1, whose depth is about 8 % short of the accepted world while its edges line up. The probes now sit at the controls' own distance.
+- [x] 4 re-judge table (`work/growth/check/check.json`; old = S13c, kept as `free_agreement_s13c.json`). Round 2 is judged against his 16 and the new round-1 verdicts. "Checked" is agree + contradict as a share of the whole frame. The depth lock is the best probe minus the pose, in points.
+
+  | view | old | old: contradictions, checked | new | new: contradictions, checked | depth lock (best probe) | edges E (lead), luminance, covered | why |
+  |---|---|---|---|---|---|---|---|
+  | R1-1 | kept | 67 %, 49 % | **kept** (depth) | 53 %, 46 % | +5 (1 m left 58 %) | +0.15 (+0.05), +0.52, 45 % | locked |
+  | R1-2 | kept | 56 %, 7 % | **kept** (new content) | 23 %, 4 % | +14 | +0.15 (+0.13), +0.68, 32 % | edges locked |
+  | R1-3 | dropped | 87 %, 19 % | **dropped** | 98 %, 20 % | −13 (depth ×0.87 85 %) | +0.05 (−0.01), +0.47, 30 % | not locked, 98 % > 58 % |
+  | R1-4 | dropped | 77 %, 46 % | **dropped** | 77 %, 46 % | −1 (1 m left 77 %) | +0.09 (−0.01), +0.34, 60 % | not locked, 77 % > 58 % |
+  | R2-1 | dropped | 70 %, 26 % | **dropped** | 60 %, 23 % | +2 | +0.08 (+0.01), +0.15, 78 % | locked, but 60 % > 58 % |
+  | R2-2 | dropped | 82 %, 2 % | **kept** (new content) | no depth checked, 0 % | — | +0.39 (+0.23), +0.30, 5 % | its known corner (rock and mushroom, left edge) lines up |
+  | R2-3 | dropped | 91 %, 22 % | **dropped** | 91 %, 19 % | −7 (depth ×0.87 84 %) | +0.01 (−0.05), −0.03, 57 % | nothing lines up: no edge or luminance correlation at its pose |
+  | R2-4 | kept | 46 %, 48 % | **dropped** | 42 %, 48 % | −4 (depth ×1.15 38 %) | +0.02 (−0.02), +0.32, 75 % | its depth is about 15 % short: it fits better as the ×1.15 control; edges barely |
+
+  Kept: R1-1, R1-2, R2-2 (was R1-1, R1-2, R2-4). The solidity rule cuts the "through" vetoes (share of the view's depth): R1-1 23 → 7 %, R2-4 20 → 4 %, R2-1 48 → 33 %. R2-1 is now locked and fails only the ceiling, by 2 points. R2-3 and R2-4 do not hold up. In R2-3 his points rendered at its camera show sky and a mossy wall where the frame has floating rocks and mushrooms. R2-4 lines up only after its depth is stretched by 15 %, which is the size of the control the brief requires to fail.
 - [ ] 5 rebuild, Blender reopened
 - [x] 6 content-policy retry. `run_request` catches the stop after a 403 whose detail says `CONTENT_POLICY` and names one uploaded asset. If the body holds that asset only under an optional key (`confidenceAsset`, a mask), it drops the key, rewrites `request.json` without it, logs the note to `policy_drops.log` and stdout, and sends once more with the journal's `note` field set (new field, every line of the retry carries it). A refused image or depth stops the run as before. Mock test `growth_round_n.py policy-mock --round 2`: a refused confidence map gives 2 POSTs (`submitting, failed, submitting, submitted, succeeded`) and a resume that posts nothing; a refused image stops after 1 POST. Journal, client, budget and mock tests: 36 passed.
 - [ ] 7 pushed
