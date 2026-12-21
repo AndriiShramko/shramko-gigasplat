@@ -146,6 +146,8 @@ def _draw_overlay():
     from gpu_extras.batch import batch_for_shader
 
     ui = ctx.preferences.system.ui_scale
+    if _LIVE["await_draw"] is not None:
+        _note_drawn()
     _draw_small_numbers(ctx, scene, region, ui, blf)
     v = views(scene).get(int(scene[STEP]))
     img = bpy.data.images.get(v["image"]) if v else None
@@ -246,25 +248,44 @@ def setup_window(step: int | None = None) -> dict:
 
 # --------------------------------------------------------------------------------------- «План (настройки)» (S15)
 FIELDS = ("trunk_photo", "trunk_fov", "trunk_levels", "mid_fov", "mid_levels", "wide_fov", "overlap_pct", "skip_pct",
-          "max_depth", "max_nodes")
+          "max_depth", "max_nodes", "max_views")
 _JOB: dict = {"job": None, "note": ""}
+DEBOUNCE_S = 1.0  # S16 live plan: a field change recounts after this quiet time
+# live plan state: due (monotonic time to start), job (LivePlan), error, last (numbers of the shown plan), the
+# timing of the last recount (field change -> plan -> cameras rebuilt -> first viewport draw)
+_LIVE: dict = {"due": None, "job": None, "error": "", "loading": False, "t_change": None, "timing": None,
+               "await_draw": None, "summary": None, "summary_key": None, "timer": False}
+
+
+def _field_changed(self, context):
+    """A plan field changed: on a v3 tree recount in the background after ``DEBOUNCE_S`` of quiet (S16 live)."""
+    if _LIVE["loading"]:
+        return
+    scene = context.scene if context else bpy.context.scene
+    if not is_tree(scene) or not _tp().is_v3(scene.get("gs_tree", "")):
+        return
+    live_request(DEBOUNCE_S)
 
 
 def _plan_settings_class():
     """The fields as a PropertyGroup (built with type(): this module's postponed annotations would hide them)."""
     P = bpy.props
-    fov = dict(min=20.0, max=170.0, precision=0, step=500)
+    up = dict(update=_field_changed)
+    fov = dict(min=20.0, max=170.0, precision=0, step=500, **up)
     ann = {
-        "trunk_photo": P.BoolProperty(name="фото", default=True, description="Ствол с углом самой фотографии"),
+        "trunk_photo": P.BoolProperty(name="фото", default=True, description="Ствол с углом самой фотографии", **up),
         "trunk_fov": P.FloatProperty(name="Угол ствола", default=60.0, **fov),
-        "trunk_levels": P.IntProperty(name="Уровней с ним", default=1, min=0, max=10),
+        "trunk_levels": P.IntProperty(name="Уровней с ним", default=1, min=0, max=10, **up),
         "mid_fov": P.FloatProperty(name="Средний угол", default=90.0, **fov),
-        "mid_levels": P.IntProperty(name="Уровней с ним", default=1, min=0, max=10),
+        "mid_levels": P.IntProperty(name="Уровней с ним", default=1, min=0, max=10, **up),
         "wide_fov": P.FloatProperty(name="Широкий угол (все глубже)", default=120.0, **fov),
-        "overlap_pct": P.IntProperty(name="Перекрытие соседних %", default=50, min=0, max=90),
+        "overlap_pct": P.IntProperty(name="Перекрытие соседних %", default=50, min=0, max=90, **up),
         "skip_pct": P.IntProperty(name="Пропускать, если известно больше %", default=90, min=50, max=100),
-        "max_depth": P.IntProperty(name="Глубина", default=3, min=0, max=8),
-        "max_nodes": P.IntProperty(name="Узлов максимум", default=15, min=1, max=200),
+        "max_depth": P.IntProperty(name="Глубина", default=3, min=0, max=99, **up),
+        "max_nodes": P.IntProperty(name="Узлов максимум", default=15, min=1, max=500, **up),
+        "max_views": P.IntProperty(name="Бюджет видов (0 = без предела)", default=0, min=0, max=100000,
+                                   description="Не больше стольких сгенерированных видов (max_views); 0 = без предела",
+                                   **up),
         "extra": P.IntProperty(default=0),
     }
     return type("GIGASPLAT_PG_tree_plan", (bpy.types.PropertyGroup,), {"__annotations__": ann})
@@ -295,8 +316,12 @@ def load_fields(scene):
         return None
     sp = tp.settings_path(tj)
     f = tp.to_fields(tp.load(sp, tj))
-    for k in FIELDS + ("extra",):
-        setattr(scene.gs_plan, k, f[k])
+    _LIVE["loading"] = True  # setting the fields here is not a user's change: no recount
+    try:
+        for k in FIELDS + ("extra",):
+            setattr(scene.gs_plan, k, f[k])
+    finally:
+        _LIVE["loading"] = False
     return sp
 
 
@@ -327,6 +352,89 @@ def _wrap(text: str, width: int = 44) -> list[str]:
     return lines + ([cur] if cur else [])
 
 
+# ------------------------------------------------------------------- S16 live plan (tree.json v3), no subprocess
+def live_request(delay_s: float = DEBOUNCE_S) -> None:
+    """Recount the plan ``delay_s`` after now (a later change moves it again: debounce) and keep the timer running."""
+    import time
+
+    now = time.monotonic()
+    _LIVE.update(due=now + delay_s, t_change=now, error="")
+    if not bpy.app.timers.is_registered(_live_tick):
+        _LIVE["timer"] = True
+        bpy.app.timers.register(_live_tick, first_interval=0.1)
+    _redraw()
+
+
+def live_apply(lp) -> dict:
+    """Main thread: write the new tree.json, rebuild only the camera collections (the scene stays), slider at N."""
+    import time
+
+    t = time.monotonic()
+    tj = lp.write()
+    r = _proto().rebuild(str(tj))
+    res = set_step(int(bpy.context.scene["gs_n"]))
+    rebuild_s = round(time.monotonic() - t, 2)
+    _LIVE.update(summary=None, summary_key=None)
+    timing = dict(plan_s=lp.seconds, grid_s=lp.grid_s, rebuild_s=rebuild_s, views=r["views"], skipped=r["skipped"],
+                  shown=res.get("views_shown"), change_to_rebuilt_s=round(time.monotonic() - _LIVE["t_change"], 2)
+                  if _LIVE["t_change"] else None, change_to_drawn_s=None)
+    _LIVE.update(timing=timing, await_draw=timing)
+    return timing
+
+
+def _live_tick():
+    import time
+
+    lp = _LIVE["job"]
+    try:
+        if lp is not None:
+            if not lp.done:
+                _redraw()
+                return 0.25
+            _LIVE["job"] = None
+            if lp.error:
+                _LIVE["error"] = lp.error
+            else:
+                live_apply(lp)
+            _redraw()
+        scene = bpy.context.scene
+        if _LIVE["due"] is not None and time.monotonic() >= _LIVE["due"] and is_tree(scene):
+            _LIVE["due"] = None
+            tp, tj = _tp(), scene["gs_tree"]
+            settings = tp.from_fields(fields(scene), tp.load(tp.settings_path(tj), tj))
+            _LIVE["job"] = tp.LivePlan(tj, settings).start()
+            _redraw()
+            return 0.25
+    except BaseException as e:  # noqa: BLE001 - shown in the panel, never a crash of the window
+        _LIVE.update(job=None, due=None, error=f"{type(e).__name__}: {e}")
+        _redraw()
+    if _LIVE["due"] is None and _LIVE["job"] is None:
+        _LIVE["timer"] = False
+        return None
+    return 0.25
+
+
+def live_numbers(scene) -> dict | None:
+    """The live numbers of the tree on screen (from its tree.json, cached by path and mtime)."""
+    tj = scene.get("gs_tree")
+    if not tj or not Path(tj).is_file():
+        return None
+    key = (tj, Path(tj).stat().st_mtime)
+    if _LIVE["summary_key"] != key:
+        _LIVE.update(summary=_tp().summary(json.loads(Path(tj).read_text(encoding="utf-8"))), summary_key=key)
+    return _LIVE["summary"]
+
+
+def _note_drawn():
+    """The first viewport draw after a live rebuild: the new cameras are on screen."""
+    import time
+
+    t = _LIVE["await_draw"]
+    if t is not None and _LIVE["t_change"] is not None:
+        t["change_to_drawn_s"] = round(time.monotonic() - _LIVE["t_change"], 2)
+        _LIVE["await_draw"] = None
+
+
 class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", TAB
     bl_label = "План (настройки)"
@@ -341,7 +449,16 @@ class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
         pg, job = scene.gs_plan, _JOB["job"]
         # counts, button and job state first: the sidebar cuts off the bottom of a long panel
         sch = tp.from_fields(fields(scene))["fov_schedule"]
-        layout.label(text=tp.levels_line(json.loads(scene.get("gs_levels", "[]"))))
+        live = tp.is_v3(scene.get("gs_tree", ""))
+        num = live_numbers(scene) if live else None
+        if num:
+            for i, ln in enumerate(_wrap(tp.summary_line(num), 52)):
+                layout.label(text=ln, icon="OUTLINER_OB_CAMERA" if i == 0 else "BLANK1")
+            layout.label(text="По уровням (сгенерировано / пропущено):")
+            for ln in tp.levels_detail(num["levels"]):
+                layout.label(text=ln)
+        else:
+            layout.label(text=tp.levels_line(json.loads(scene.get("gs_levels", "[]"))))
         layout.label(text=f"Схема углов: {tp.schedule_text(sch)}")
         row = layout.row(align=True)
         row.scale_y = 1.6
@@ -350,6 +467,22 @@ class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
             row.operator("gigasplat.tree_replan_cancel", text="Отменить", icon="CANCEL")
         else:
             row.operator("gigasplat.tree_replan", text="Пересчитать план", icon="FILE_REFRESH")
+        if live:
+            lp, tm = _LIVE["job"], _LIVE["timing"]
+            box = layout.box()
+            if lp is not None:
+                box.label(text=f"считаю план в фоне: {lp.seconds:.0f} с", icon="TIME")
+            elif _LIVE["due"] is not None:
+                box.label(text="пересчёт через секунду после правки", icon="TIME")
+            elif _LIVE["error"]:
+                for i, ln in enumerate(_wrap(_LIVE["error"], 52)):
+                    box.label(text=ln, icon="ERROR" if i == 0 else "BLANK1")
+            elif tm:
+                drawn = tm.get("change_to_drawn_s")
+                box.label(text=f"план {tm['plan_s']:.1f} с · камеры {tm['rebuild_s']:.1f} с · от правки до экрана "
+                               f"{drawn if drawn is not None else tm['change_to_rebuilt_s']} с", icon="CHECKMARK")
+            else:
+                box.label(text="правка поля пересчитывает план сама (через 1 с)", icon="INFO")
         msgs = []
         if job is not None:
             icon = {"error": "ERROR", "done": "CHECKMARK"}.get(job.state, "TIME")
@@ -378,6 +511,7 @@ class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
         col.prop(pg, "skip_pct", text="Пропускать, если известно > %")
         col.prop(pg, "max_depth")
         col.prop(pg, "max_nodes")
+        col.prop(pg, "max_views")
         if pg.extra:
             col.label(text=f"в файле ещё {pg.extra} промежуточн. угла: не показаны", icon="INFO")
 
@@ -435,6 +569,9 @@ class GIGASPLAT_OT_tree_replan(bpy.types.Operator):
         return self.invoke(context, None)
 
     def invoke(self, context, event):
+        if _tp().is_v3(context.scene.get("gs_tree", "")):  # S16: the plan in a thread of this window, no subprocess
+            live_request(0.0)
+            return {"FINISHED"}
         try:
             job = _tp().Job(save_fields(context.scene)).start()
         except Exception as e:  # noqa: BLE001
@@ -523,6 +660,9 @@ def unregister():
         bpy.types.SpaceView3D.draw_handler_remove(_HANDLES.pop(), "WINDOW")
     if _JOB["job"] is not None:
         _JOB["job"].cancel()
+    if bpy.app.timers.is_registered(_live_tick):
+        bpy.app.timers.unregister(_live_tick)
+    _LIVE.update(timer=False, due=None)
     if hasattr(bpy.types.Scene, "gs_plan"):
         del bpy.types.Scene.gs_plan
     for cls in reversed(CLASSES):

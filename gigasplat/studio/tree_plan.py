@@ -51,14 +51,20 @@ def _num(x):
     return int(x) if x.is_integer() else x
 
 
+NO_LIMIT_VIEWS = 1_000_000  # «Бюджет видов» 0 = no limit: the planner needs a positive cap
+CREDITS_PER_VIEW = 40       # World Labs credits per generated view
+
+
 def to_fields(s: dict) -> dict:
     """The panel's fields from settings: trunk (photo or FOV, levels), middle (FOV, levels), wide (all deeper
     levels). A schedule with more than three entries keeps its first two and its last (``extra`` says so)."""
     sch = [list(e) for e in s["fov_schedule"]]
     finite, last = sch[:-1], sch[-1]
+    mv = int(s.get("max_views") or 0)
     f = dict(trunk_photo=True, trunk_fov=PHOTO_FOV_SHOWN, trunk_levels=0, mid_fov=90.0, mid_levels=0,
              wide_fov=120.0, overlap_pct=round(100 * float(s["overlap"])), skip_pct=round(100 * float(s["skip_known"])),
-             max_depth=int(s["max_depth"]), max_nodes=int(s["max_nodes"]), extra=max(0, len(finite) - 2))
+             max_depth=int(s["max_depth"]), max_nodes=int(s["max_nodes"]), extra=max(0, len(finite) - 2),
+             max_views=0 if mv >= NO_LIMIT_VIEWS else mv)
     if finite:
         fov, n = finite[0]
         f.update(trunk_photo=fov == "photo", trunk_fov=PHOTO_FOV_SHOWN if fov == "photo" else float(fov),
@@ -82,6 +88,8 @@ def from_fields(f: dict, base: dict | None = None) -> dict:
     s.update(fov_schedule=sch, overlap=round(float(f["overlap_pct"]) / 100.0, 4),
              skip_known=round(float(f["skip_pct"]) / 100.0, 4), max_depth=int(f["max_depth"]),
              max_nodes=int(f["max_nodes"]))
+    if "max_views" in f:  # «Бюджет видов»: 0 = no limit
+        s["max_views"] = int(f["max_views"]) or NO_LIMIT_VIEWS
     return s
 
 
@@ -193,6 +201,161 @@ class Job:
         if self.state == "done":
             return "готово: " + ", ".join(f"{STEP_RU[k]} {v:.0f} с" for k, v in self.times.items())
         return self.error or ""
+
+
+# ------------------------------------------------------------------------- S16 live plan (tree.json v3 trees)
+# «Пересчитать план» on a v3 tree: ``gigasplat.plan.tree_plan.plan`` in a background thread of the Blender process,
+# the occupancy grid loaded once and kept (``cached_grid``), no subprocess. The panel debounces field changes by 1 s,
+# polls ``LivePlan`` from a timer, and then rebuilds only the camera collections from the written tree.json.
+_GRID: dict = {"path": None, "grid": None, "load_s": None}
+
+
+def _proto_path():
+    p = str(REPO / "scripts" / "proto")
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+
+_V3: dict = {}
+
+
+def is_v3(tree_json) -> bool:
+    """tree.json is contract v3 (cached by path and mtime: the panel asks on every draw)."""
+    try:
+        p = Path(tree_json)
+        key = (str(p), p.stat().st_mtime)
+        if key not in _V3:
+            _V3.clear()
+            _V3[key] = json.loads(p.read_text(encoding="utf-8")).get("version") == 3
+        return _V3[key]
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def grid_file(tree_json, tree=None):
+    _proto_path()
+    import growth_tree_show as gts
+
+    tree = tree if tree is not None else json.loads(Path(tree_json).read_text(encoding="utf-8"))
+    return gts.find_grid(tree, tree_json)
+
+
+def cached_grid(path):
+    """The planner's grid, loaded once per path and kept for every later plan."""
+    from gigasplat.plan import tree_plan as P
+
+    if _GRID["path"] != str(path):
+        _GRID.update(path=None, grid=None)
+        t = time.perf_counter()
+        _GRID.update(grid=P.load_grid(path), path=str(path), load_s=round(time.perf_counter() - t, 2))
+    return _GRID["grid"]
+
+
+def photo_pose(tree) -> dict | None:
+    """The trunk's photo camera from a v3 tree (``photo.c2w`` in the corrected frame), as the planner CLI passes it
+    (``growth_tree_s16.photo_pose_corrected``: position, heading of the view direction, the re-levelled pitch)."""
+    from gigasplat.plan import tree_plan as P
+
+    ph = tree.get("photo") or {}
+    if not isinstance(ph, dict) or "c2w" not in ph:
+        return None
+    import numpy as np
+
+    c2w = np.asarray(ph["c2w"], float)
+    return {"position": c2w[:3, 3].tolist(), "heading": P.heading_of(-c2w[:3, 2]),
+            "pitch": float(ph.get("pitch_relevelled", 0.0)), "hfov": float(ph.get("hfov", 60.0))}
+
+
+def summary(tree) -> dict:
+    """The panel's live numbers: nodes, views per level (generated, skipped), coverage, credits."""
+    _proto_path()
+    import growth_tree_show as gts
+
+    lv = gts.views_per_level(tree)
+    n = int(tree["n_generated"])
+    return dict(nodes=len(tree["nodes"]), generated=n, skipped=sum(k for _, _, k in lv), levels=lv,
+                coverage=tree.get("coverage_total"), credits=CREDITS_PER_VIEW * n, stop=tree.get("stop_reason"))
+
+
+def summary_line(s: dict) -> str:
+    cov = "—" if s.get("coverage") is None else f"{100 * float(s['coverage']):.1f} %"
+    return (f"Узлов {s['nodes']} · видов {s['generated']} (пропущено {s['skipped']}) · покрытие {cov} · "
+            f"кредиты {s['credits']}")
+
+
+def levels_detail(levels, width: int = 6) -> list[str]:
+    """«ур. 0: 39 / 13» per level (generated / skipped), a few per line."""
+    cells = [f"{lv}: {g}/{k}" for lv, g, k in levels]
+    return [" · ".join(cells[i:i + width]) for i in range(0, len(cells), width)]
+
+
+class LivePlan:
+    """One plan of a v3 tree in a background thread: ``tree_plan.plan(cached grid, settings, photo pose)``. The
+    caller polls ``done``; ``write()`` (main thread) then writes tree.json (keeping the old tree's photo and grid,
+    as the CLI does) and settings.json. ``error``: the reason (``UpAxisError`` text included) when it failed."""
+
+    def __init__(self, tree_json, settings: dict):
+        import threading
+
+        self.tree_json = Path(tree_json).resolve()
+        self.settings = dict(settings)
+        self.old = json.loads(self.tree_json.read_text(encoding="utf-8"))
+        self.tree = self.error = None
+        self.t0 = self.t_end = None
+        self.grid_s = self.plan_s = None
+        self.thread = threading.Thread(target=self._run, name="gigasplat-live-plan", daemon=True)
+
+    def start(self) -> "LivePlan":
+        self.t0 = time.perf_counter()
+        self.thread.start()
+        return self
+
+    def _run(self):
+        from gigasplat.plan import tree_plan as P
+
+        try:
+            gf = grid_file(self.tree_json, self.old)
+            if gf is None:
+                raise FileNotFoundError(f"no occupancy grid for {self.tree_json} (grid key "
+                                        f"{(self.old.get('grid') or {}).get('key')})")
+            t = time.perf_counter()
+            grid = cached_grid(gf)
+            self.grid_s = round(time.perf_counter() - t, 2)
+            t = time.perf_counter()
+            tree = P.plan(grid, self.settings, photo_pose(self.old))
+            self.plan_s = round(time.perf_counter() - t, 2)
+            tree["photo"] = self.old.get("photo")
+            tree["grid"] = dict(self.old.get("grid") or {}, path=str(gf))
+            if self.old.get("ply"):
+                tree["ply"] = self.old["ply"]
+            self.tree = tree
+        except P.UpAxisError as e:
+            self.error = f"ось «вверх» не прошла проверку, план не построен: {e}"
+        except Exception as e:  # noqa: BLE001 - shown in the panel, never a crash of the window
+            self.error = f"{type(e).__name__}: {e}"
+        self.t_end = time.perf_counter()
+
+    @property
+    def done(self) -> bool:
+        return self.t_end is not None
+
+    @property
+    def seconds(self) -> float:
+        return round((self.t_end or time.perf_counter()) - self.t0, 2) if self.t0 else 0.0
+
+    def write(self) -> Path:
+        tmp = self.tree_json.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(self.tree, indent=1, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, self.tree_json)
+        save(settings_path(self.tree_json), self.tree["settings"])
+        return self.tree_json
+
+
+def live_plan_blocking(tree_json, settings, timeout_s=600.0) -> LivePlan:
+    """Run ``LivePlan`` to the end without Blender (tests, timing)."""
+    lp = LivePlan(tree_json, settings).start()
+    lp.thread.join(timeout_s)
+    return lp
 
 
 def run_blocking(job: Job, on_step=None, timeout_s=600.0) -> Job:

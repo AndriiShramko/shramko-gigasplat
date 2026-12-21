@@ -124,7 +124,23 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     1.6 m); above a voxel 93, none under 27, under 0; inside 0; clearance min 0.571 m; splats within 0.3 m 0.
     check_up on the points (plane only, no grid) warns for 13 / 18 nodes at or under the global plane (terrain falls
     away under it; the walkable ground is the planner's measure).
-  - [ ] 2. live panel (tree_plan.plan in a thread, cached grid, debounce 1 s, budget `max_views`)
+  - [x] 2. Live panel (`growth_panel` + `gigasplat/studio/tree_plan.py`). On a v3 tree every plan field (FOVs, levels,
+    overlap, depth, nodes, «Бюджет видов (0 = без предела)» = `max_views`, 0 -> 1 000 000) has an update callback:
+    `live_request(1 s)` (debounce), a `bpy.app.timers` tick starts `LivePlan` = `tree_plan.plan(cached_grid, settings,
+    photo_pose)` in a daemon thread (grid loaded once per path, `_GRID`; photo pose as the CLI: position, heading,
+    re-levelled pitch), then in the main thread writes tree.json (+ old photo / grid) and settings.json and calls
+    `rebuild` (camera collections only, the scene object stays), slider at N. «Пересчитать план» on a v3 tree does
+    the same with no delay (the subprocess job stays for v1/v2). Panel: «Узлов · видов (пропущено) · покрытие ·
+    кредиты (40 / вид)», per level generated / skipped, the state (считаю план N с / error text incl. UpAxisError /
+    «план X с · камеры Y с · от правки до экрана Z с», measured to the first viewport draw after the rebuild).
+    Outside Blender (`LivePlan`, real grid, memguard peak committed 1.04 GB): grid load 0.65 s once; default 93 nodes,
+    376 views (620 skipped), coverage 26.1 %, 15 040 credits, plan 21.6 s; `120:*` 120 nodes, 441 (760), 33.5 %,
+    17 640 credits, 21.6 s; default again identical, 21.2 s (cached grid). Same counts as the planner CLI files.
+    PLANNER BUG (growth-planner): budget `max_views` 100 -> `tree_plan.plan` raises `KeyError: 'overlap_frac'`
+    (the view-cap path); the panel shows it as an error. Test `test_live_plan_in_blender_thread_debounced` (room
+    v3 plan with its grid, headless Blender, timer driven by hand): debounce 1.0 s, no subprocess, scene kept,
+    budget 3 reaches the settings, button = live, UpAxisError reason shown and tree kept; negative control against
+    dbdc66d: NEG OK. Lane tests 31 passed.
   - [ ] 3. own Studio window proof (default -> `120:*`, shots above / eye height)
   - [ ] 4. ready command for the maintainer's window
 - [~] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view). Try 2 done,

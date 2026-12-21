@@ -386,3 +386,54 @@ def test_v3_tree_in_blender_cameras_as_stored_ply_turned(tmp_path):
     assert np.allclose(np.asarray(c["points_matrix"])[:3, :3], want, atol=1e-4)  # only the PLY is turned
     assert c["placeholders"] == tree["n_generated"] and c["preview"] is not None
     assert c["1"]["views_dg"] == 1
+
+
+def _room_v3(tmp_path):
+    """A small real v3 plan: the S16 test room (tests/test_tree_plan_s16.py) through ``tree_plan.plan``, its grid
+    saved beside the tree, the photo camera as the CLI stores it, points.npz = room + sky."""
+    import test_tree_plan_s16 as s16
+    from gigasplat.plan import tree_plan as P
+
+    d = tmp_path / "room"
+    d.mkdir()
+    pts = s16.room_points()
+    grid = s16.make_grid(pts)
+    tree = P.plan(grid, dict(s16.ROOM_S, max_nodes=6), s16.PHOTO)
+    P.save_grid(grid, d / "grid_room.npz")
+    c2w = np.eye(4)
+    c2w[:3, :3] = [[0, 0, -1], [-1, 0, 0], [0, 1, 0]]  # heading 0 (+X), level
+    c2w[:3, 3] = s16.PHOTO["position"]
+    tree["photo"] = {"c2w": c2w.tolist(), "hfov": 60.0, "pitch_relevelled": 0.0}
+    tree["grid"] = {"path": str(d / "grid_room.npz"), "key": "room"}
+    allp = np.concatenate([pts, s16.sky_points()]).astype(np.float32)
+    np.savez(d / "points.npz", P=allp, C=np.full(allp.shape, 180, np.uint8))
+    (d / "tree.json").write_text(json.dumps(tree), encoding="utf-8")
+    (d / "settings.json").write_text(json.dumps(tree["settings"]), encoding="utf-8")
+    return d / "tree.json", tree
+
+
+def test_live_plan_in_blender_thread_debounced(tmp_path):
+    """S16 live panel on a v3 tree: field edits recount 1 s after the last one with ``tree_plan.plan`` in a thread of
+    the Blender process (no subprocess job), only the camera collections are rebuilt, the budget reaches the
+    planner's settings, the button does the same, and an UpAxisError shows its reason while the tree stays."""
+    from gigasplat.blender.run import find_blender, run_script
+    from gigasplat.studio import tree_plan as tp
+
+    if find_blender() is None:
+        pytest.skip("no Blender")
+    path, tree0 = _room_v3(tmp_path)
+    r0 = gts.build_blend(path, timeout_s=110)
+    assert r0["nodes_check"]["grid"] and r0["nodes_check"]["inside_occupied"] == 0
+    r = run_script(Path(__file__).parent / "blender_live_check.py", dict(blend=r0["blend"]), tmp_path / "logs",
+                   timeout_s=300, tag="live")
+    assert r["due_after_load"] is None and r["debounce_s"] == pytest.approx(1.0, abs=0.1)
+    assert r["error"] == "" and r["timing"]["plan_s"] > 0 and r["timing"]["rebuild_s"] > 0, r
+    assert r["scene_kept"] and not r["subprocess_job"] and not r["button_subprocess"] and r["button_due"]
+    assert r["budget_passed"] == 3
+    assert "test reason" in r["up_error"] and "вверх" in r["up_error"] and r["n_kept"]
+    tree = json.loads(path.read_text(encoding="utf-8"))  # the button's plan (120:*, no budget) is the last one written
+    assert tree["settings"]["fov_schedule"] == [[120, None]] and tree["settings"]["max_views"] == tp.NO_LIMIT_VIEWS
+    assert r["n_button"] == tree["n_generated"] and r["settings_max_views"] == tp.NO_LIMIT_VIEWS
+    assert r["n_after"] == r["shown_at_n"] == r["step"] == r["numbers_after"]["generated"]
+    assert r["numbers_after"]["credits"] == 40 * r["n_after"]
+    assert r["numbers_before"]["generated"] == tree0["n_generated"]
