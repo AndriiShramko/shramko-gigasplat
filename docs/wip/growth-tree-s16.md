@@ -156,9 +156,13 @@ Stage 2: default 93 nodes, 376 generated views (about 15,000 credits at about 40
     of any walkable node). The curve is near linear to ~150 views (~0.0017 per view), then flattens; `120:*` leads by
     0.01 up to 120 views and ends lower (fewer nodes: wider views make the overlap rule pass less often for children).
     The legend now caps at 30 levels and lists branch-step counts.
-  - [ ] Render of the default b120 plan (detached, log)
+  - [x] Render of the default b120 plan (detached, log `work/tree_s16_b120/render.log`): 120 views of 480 x 270 in
+    `work/tree_s16_b120/views/`, mean 5.3 s, max 16.6 s per view, 638 s in all; `render_log.json` written; memguard
+    exit 0, peak committed 2.80 GB of the 3 GB limit (the PLY render, not the planner). The rendered pictures were
+    not looked at one by one.
   - Plan time before (stage-2 code, real grid, default, cProfile): 21.63 s, 4.38 M rays, `march` 14.1 s, `clearance` 2.0 s (log `work/tree/s16c_prof_before.log`).
 
 ## Cost notes
 - S16 stage 2 worker: most turns went to the synthetic-room stall. The reach fix the lead suggested did not change it (reach was already all 1,258 surface cells). The cause was the 26-neighbour normal on one-voxel floors. One diagnostic script printing uncovered cells by z bin and the normal per hit at the start would have found it in one turn. One turn was lost to a stray `cat > /dev/null` that blocked a background run on stdin.
 - S16 planner worker: most turns went to the E1 gate, whose lead thresholds failed on the real scene: 4 measuring runs (global, per radius, per tile, photo scan). Computing all candidate statistics for both frames in one script at the start would have saved ~3 turns; the 4-minute photo scan should have run at 128 px from the start.
+- S16b planner worker: most turns went to F4 speed (about 10 profiling rounds of march and queue variants, one context reset). Per-ray tricks gave little; the time was per march call and per step (numpy overhead on 1-15 k rays). A first profile counting calls x iterations, not rays, plus a knob script (`prof_plan.py` with module constants from JSON) from the start would have saved ~5 turns. The Blender-lane bug and memory request cost ~4 more; a binding-budget test in F5 would have caught the `overlap_frac` crash.
