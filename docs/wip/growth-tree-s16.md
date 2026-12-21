@@ -1604,6 +1604,18 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
       b, against 120 and 204. On mexica it needs 16 against 57, so its empty south arm is a planner gap.
     - Clearest splats-1 b120 top view: `work/tree_s19_b120/show/s18_top_zoom.png` (the middle x -33..38, y -31..32 m of
       `s18_top.png`, 2x, labels readable; legend and colour bar are in the full picture).
+  - [x] 2 Pruning-fix test `tests/test_prune_gate_s19c.py` (slow, `-m slow`; skipped without the s17-calib mexica
+    grid): mexica from his frame 0 at default settings, pruning drops > 0 views and `exact_gate_dropped == 0`.
+    1 passed in 55.7 s; **NEG OK** against 42db54d (`viewer_plan.py`: 106 grown, exact gate dropped 26). The bridge
+    deck could not serve: 8-10 views, old and new code both prune 0-4 and the exact gate drops 0 at
+    prune_min_weight 0.002-0.1.
+  - [~] 3 R1 on mexica. Cause: not stations but **camera origins** (R1 tests both): a view's origin is `tp.OFFSET`
+    0.3 m ahead of its station; N59 (tier -1, gen 13, yaw 90) stood just off the deck edge, its origin 1.3 m under the
+    deck (zone ground 9.14 m, origin 7.83 m); N97 (tier 2, gen 19, yaw 45 pitch -45) origin 4.8 m under a ledge
+    (34.89 vs 30.09 m). Fix: `ViewerMould.node_ok` also applies R1's test (above the zone ground, a missing walk fails)
+    at `viewer_plan.R1_PROBES` (the station, 0.3 m down, 8 points 0.3 m out and 0.3 m down). Test
+    `tests/test_r1_origin_s19c.py` (bridge deck: a tier -1 station 0.1 m off the deck edge is refused, 2.5 m off it
+    passes): 1 passed; **NEG OK** against 08f5e7d. s19 + gain_s19 + order_zone_s18: 6 passed, 1 xfailed.
 
 ## Cost notes
 - S19b planner worker (about 45 calls): most turns went to reading the gain and measure code by slices (5 reads) and

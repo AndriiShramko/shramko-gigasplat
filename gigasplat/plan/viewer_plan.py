@@ -79,6 +79,9 @@ GPX_FLOOR = 2.0 * math.tan(math.radians(20.0)) / vc.ATLAS_W   # a station keeps 
 PAIR_OBS = 4                          # camera directions kept per target for the pair test
 PAIR_R = 2                            # S19 Y6 amendment (lane Q finding 5): a pair gains only as the target's 2nd view
 PRUNE_PAIR_CAP = 8
+_A8 = np.radians(np.arange(0, 360, 45))
+R1_PROBES = np.r_[[[0.0, 0.0, 0.0], [0.0, 0.0, -tp.OFFSET]],     # S19c: where a station's view origins can be
+                  np.c_[tp.OFFSET * np.cos(_A8), tp.OFFSET * np.sin(_A8), np.full(8, -tp.OFFSET)]]
 CACHE_MAX = 600
 _LO, _HI = math.cos(math.radians(vc.PAIR_DEG[1])), math.cos(math.radians(vc.PAIR_DEG[0]))
 _CH = 500_000
@@ -364,14 +367,21 @@ class ViewerMould(mp.MouldPlanner):
     def node_ok(self, P, T):
         """The mould's test on the zone ground, and the node test ``tp.plan`` makes afterwards (``check_up`` on the
         original walk map: above its walkable ground, or the ground below for down layers and off the map); without
-        it a station over the zone but under the original walk map stops the plan (S18c mexica run 1, node 48)."""
+        it a station over the zone but under the original walk map stops the plan (S18c mexica run 1, node 48).
+        S19c: and R1's test on every camera origin the station can have: a view's origin is ``tp.OFFSET`` (0.3 m)
+        ahead of the station, so the station must stand above the zone ground (R1's ``order_ground``: a missing walk
+        fails) also at ``R1_PROBES`` (the station, 0.3 m straight down, and 8 points 0.3 m out and 0.3 m down).
+        Without it a station beside a deck or ledge edge passed while a view's origin poked under the edge (mexica
+        S19: N59 tier -1 origin 1.3 m under the deck, N97 tier 2 origin 4.8 m under a ledge; R1 failed)."""
         ok = super().node_ok(P, T)
         G = self.g0
         P = np.atleast_2d(np.asarray(P, np.float64))
         w, gb = G.walk_at(P), G.ground_below(P)
         gg = np.where((np.asarray(T) < 0) | ~np.isfinite(w), gb, w)
+        Q = (P[:, None, :] + R1_PROBES[None]).reshape(-1, 3)
         with np.errstate(invalid="ignore"):
-            return ok & np.isfinite(gg) & (P[:, 2] - gg > 0) & ~(gb >= P[:, 2])
+            above = (Q[:, 2] > self.g.walk_at(Q)).reshape(len(P), -1).all(1)
+            return ok & np.isfinite(gg) & (P[:, 2] - gg > 0) & ~(gb >= P[:, 2]) & above
 
     def phase(self, g):
         g = np.asarray(g)
