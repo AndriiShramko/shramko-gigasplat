@@ -219,6 +219,23 @@ def node_geo(tree, field):
     return pos, geo
 
 
+def order_ground(grid, tree):
+    """S18b: the ground the tree was planned on. A viewer-objective tree (``tree["viewer"]["zone"]``) stood on the M1
+    zone of its source (``viewer_plan.ViewerMould.place_trunk``), which replaces the walk map where it is defined; its
+    geodesic field must be seeded there too (on mexica the walk map is the valley floor and the trunk stands on the
+    bridge, so the band over the walk map holds no free cell near the trunk). -> a shallow copy of ``grid`` with that
+    walk map, or ``grid`` itself for other trees."""
+    src = ((tree.get("viewer") or {}).get("zone") or {}).get("trunk")
+    if src is None or grid.walk is None:
+        return grid
+    import copy
+    from gigasplat.plan import viewer_cover as vc
+    Z, _ = vc.viewer_zone(grid, src)
+    g = copy.copy(grid)
+    g.walk = np.where(np.isfinite(Z), Z, grid.walk).astype(grid.walk.dtype)
+    return g
+
+
 def check_order(tree, grid, field=None, settings=None) -> dict:
     """H6 on a tree.json dict. Nodes without ``ring`` / ``geo_dist`` (older trees) get them from the field (rings of
     ``ring_m``; the trunk is ring 0, every other node at least ring 1). Returns a report: ``ok`` ((a)-(d)),
@@ -231,7 +248,7 @@ def check_order(tree, grid, field=None, settings=None) -> dict:
     trunk = next(k for k, n in enumerate(nodes) if n.get("parent") is None)
     t0 = time.perf_counter()
     if field is None:
-        field = geo_field(grid, np.array(nodes[trunk]["position"], np.float64), S)
+        field = geo_field(order_ground(grid, tree), np.array(nodes[trunk]["position"], np.float64), S)
     pos, geo = node_geo(tree, field)
     ring = np.array([int(n["ring"]) if n.get("ring") is not None else
                      (0 if k == trunk else max(1, int(geo[k] // ring_m)) if np.isfinite(geo[k]) else -1)

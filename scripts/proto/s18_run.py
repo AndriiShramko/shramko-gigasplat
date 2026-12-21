@@ -57,6 +57,25 @@ def stats(tree, rep):
             "rows": {r["R"]: r["pass"] for r in rep["rows"]} if rep else None}
 
 
+def mexica():
+    """-> (grid, his tree.json, photo pose = his frame 0)."""
+    grid = tp.load_grid(str(MEXICA_GRID))
+    his = json.loads(HIS_TREE.read_text(encoding="utf-8"))
+    his.pop("_field", None)
+    v0 = min((v for v in his["views"] if v.get("order")), key=lambda v: v["order"])
+    c2w = np.asarray(v0["c2w"], np.float64)
+    f = -c2w[:3, 2]
+    pose = {"c2w": c2w, "position": c2w[:3, 3], "heading": tp.heading_of(f),
+            "pitch": math.degrees(math.asin(float(np.clip(f[2], -1, 1)))), "hfov": float(v0["fov_h_deg"])}
+    # his scene is a bridge over a valley: no dominant ground plane, so the S16 up gate fails (lane s17-calib G1).
+    # The frame is confirmed by calibration C1 (his Atlas cameras map into it level: 64 of 65 within 15 deg), so
+    # the gate's problems are recorded and overridden for this grid only.
+    gate = tp.check_up(grid)
+    grid.meta["up_check"] = dict(gate, ok=True, problems=[], overridden=list(gate["problems"]),
+                                 override="frame confirmed by calibration C1 (his cameras level in it)")
+    return grid, his, pose
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("scene", choices=("mexica", "splats1", "his"))
@@ -69,20 +88,8 @@ def main():
     ref = None
     t0 = time.perf_counter()
     if a.scene in ("mexica", "his"):
-        grid = tp.load_grid(str(MEXICA_GRID))
-        his = json.loads(HIS_TREE.read_text(encoding="utf-8"))
-        v0 = min((v for v in his["views"] if v.get("order")), key=lambda v: v["order"])
-        c2w = np.asarray(v0["c2w"], np.float64)
-        f = -c2w[:3, 2]
-        pose = {"c2w": c2w, "position": c2w[:3, 3], "heading": tp.heading_of(f),
-                "pitch": math.degrees(math.asin(float(np.clip(f[2], -1, 1)))), "hfov": float(v0["fov_h_deg"])}
+        grid, his, pose = mexica()
         ref = HIS_REF
-        # his scene is a bridge over a valley: no dominant ground plane, so the S16 up gate fails (lane s17-calib G1).
-        # The frame is confirmed by calibration C1 (his Atlas cameras map into it level: 64 of 65 within 15 deg), so
-        # the gate's problems are recorded and overridden for this grid only.
-        gate = tp.check_up(grid)
-        grid.meta["up_check"] = dict(gate, ok=True, problems=[], overridden=list(gate["problems"]),
-                                     override="frame confirmed by calibration C1 (his cameras level in it)")
     else:
         import growth_tree_s16 as gs
         grid = gs.load_plan_grid(None)

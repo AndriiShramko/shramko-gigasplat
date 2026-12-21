@@ -1135,6 +1135,17 @@ His views are about 40× more efficient. Causes:
     candidate per direction and test 90 / 120 only for the chosen direction; drop stations whose cube sees no target
     within the GSD bound; vectorise `view_targets` per station (all views of a station in one matrix product).
   - [ ] 3 splats-1 runs. [ ] 4 V5 sweep.
+- Stage S18b (planner worker, 21.12.2026): fix the order check, exact measure on the existing mexica b65 tree,
+  speed, splats-1 runs, pictures.
+  - [ ] 1 crash fix and the exact measure.
+    - [x] 1a `tree_order.order_ground(grid, tree)`: a tree with `viewer.zone` (planned on the M1 zone) gets its
+      geodesic field on a grid copy whose walk map is that zone (from `viewer.zone.trunk`, as `ViewerMould`
+      planned); `check_order` uses it when no field is passed. `check_requirements(..., viewer_report=)` takes a
+      precomputed `tree_measure` report. Test `tests/test_order_zone_s18.py` (deck 8 m over a valley floor with side
+      walls to 14 m; contrast: without the zone `check_order` raises "no free band cell"): 1 passed; NEG OK against
+      60d2549 (old `tree_order.py`: the ValueError). Runner `scripts/proto/s18_compare.py --tree` (no re-plan; R-table,
+      his vs ours, plan vs exact curve, covered weight per view by pitch); `s18_run.mexica()` shared.
+    - [ ] 1b the run on `work/s18/mexica_b65/tree.json` (started under memguard, log `work/s18/compare_b65.log`).
 
 ## Cost notes
 - S18a planner worker: most turns went to step 1's design inside the 1,000-line mould planner (subclass hooks for

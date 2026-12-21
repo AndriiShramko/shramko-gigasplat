@@ -94,7 +94,8 @@ def nn_stats(P):
 VIEWER_R5, VIEWER_R9 = 0.60, 0.35      # S18 V3 (calibration M5: his 0.703 / 0.447 minus 0.10)
 
 
-def check_requirements(tree, grid, settings=None, panel_src=None, field=None, viewer=True, ref=None) -> dict:
+def check_requirements(tree, grid, settings=None, panel_src=None, field=None, viewer=True, ref=None,
+                       viewer_report=None) -> dict:
     """R1-R12 on ``tree`` (tree.json dict) over ``grid``. ``panel_src``: text of the panel source(s) for R11 (None:
     the panel part is not checked). S18 V3: R5, R8 and R9 on the viewer measure (``viewer_cover.tree_measure``; the
     S17 cell numbers stay in the report-only row "R5old"); ``viewer`` False skips it (R5 / R8 / R9 then report None).
@@ -223,7 +224,7 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
     capped = S["max_views"] > 0
     vr = None
     if viewer and nv:
-        vr = vc.tree_measure(grid, tree)[0]
+        vr = dict(viewer_report) if viewer_report is not None else vc.tree_measure(grid, tree)[0]
         k = np.flatnonzero(np.asarray(vr["curve"]) >= VIEWER_R5)
         vr["views_for_R5"] = int(k[0]) + 1 if len(k) else None
     rows.append(_row("R5", None if vr is None else vr["coverage"] >= VIEWER_R5,
