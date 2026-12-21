@@ -86,8 +86,10 @@ def test_check_order_flags_each_broken_rule(room, wave_room):
     assert rep["d"]["children_not_farther"] >= 1 and not rep["ok"]
 
 
-def cliff_points():
-    """A plateau (z = 0) cut by a 4 m wide, 4 m deep trench across it (x 15..19), 5 m outer walls."""
+def cliff_points(lips=False):
+    """A plateau (z = 0) cut by a 4 m wide, 4 m deep trench across it (x 15..19), 5 m outer walls. ``lips``: 1 m
+    ledges at the rim (z 0, x 15..16 and 18..19) hide the trench walls under them from the tier-0 nodes above, so
+    only a down-tier node sees them (without them the tier-0 nodes see the walls at ~62 deg: no food below)."""
     step = 0.1
     P = [_plane(0, 15, 0, 12, step, lambda a, b: np.c_[a, b, np.zeros(len(a))]),
          _plane(19, 24, 0, 12, step, lambda a, b: np.c_[a, b, np.zeros(len(a))]),
@@ -99,13 +101,15 @@ def cliff_points():
         P.append(_plane(0, 24, 0, 5, step, lambda a, b: np.c_[a, np.full(len(a), y), b]))
     for x in (0.0, 24.0):
         P.append(_plane(0, 12, 0, 5, step, lambda a, b: np.c_[np.full(len(a), x), a, b]))
+    if lips:
+        for x0, x1 in ((15.0, 16.0), (18.0, 19.0)):
+            P.append(_plane(x0, x1, 0, 12, step, lambda a, b: np.c_[a, b, np.zeros(len(a))]))
     return np.concatenate(P)
 
 
-@pytest.mark.xfail(strict=True, reason="OPEN (brief Status, S16d step 2): no down-tier node is generated over the "
-                   "trench yet; diagnose with scratch cliff_diag (candidates of tier -1, their ring and views)")
 def test_cliff_down_tier_over_the_drop_never_in_the_ground():
-    g = make_grid(cliff_points())
+    """S16d H4, stage 7: target 1.0 (WROOM) and rim lips; a tier -1 node stands over the trench, below the rim."""
+    g = make_grid(cliff_points(lips=True))
     t = tp.plan(g, WROOM, {"position": [3.0, 6.0, 1.6], "heading": 0.0, "pitch": 0.0, "hfov": 60.0})
     down = [n for n in t["nodes"] if n.get("tier") == -1]
     assert down, t.get("wave", {}).get("nodes_per_tier")

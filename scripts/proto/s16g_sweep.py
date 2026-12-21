@@ -49,6 +49,9 @@ def main():
             row = {"ring_m": r, "views_grown": w["budget"]["views_grown"], "views_kept": tree["n_generated"],
                    "nodes": len(tree["nodes"]), "rings": w["rings"], "coverage": tree["coverage_total"],
                    "v50": views_for(cv, 0.5), "v80": views_for(cv, 0.8), "v90": views_for(cv, 0.9),
+                   # none of the values reached 0.5 in the first sweep: the lower levels decide (brief, Status)
+                   "v10": views_for(cv, 0.1), "v20": views_for(cv, 0.2), "v25": views_for(cv, 0.25),
+                   "curve": cv,
                    "cov_at_120": next((c for v, c in cv if v == 120), None),
                    "plan_s": tree["summary"]["plan_s"], "order_check_s": tree["summary"].get("order_check_s"),
                    "wall_s": round(dt, 2), "order_ok": oc["ok"],
@@ -57,17 +60,17 @@ def main():
                    "spearman": oc["e"]["spearman"], "nodes_per_tier": w["nodes_per_tier"], "views_per_tier": tiers,
                    "stop": tree["stop_reason"]}
         rows.append(row)
-        print(json.dumps(row), flush=True)
+        print(json.dumps({k: v for k, v in row.items() if k != "curve"}), flush=True)
         tree = None
     Path(g16.OUT / "s16g_sweep.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
-    print("| ring_m = node_gap | grown | kept | nodes | coverage | views 0.5 / 0.8 / 0.9 | cov at 120 | plan s | "
-          "check (a)-(d) | Spearman |")
+    print("| ring_m = node_gap | grown | kept | nodes | coverage | views 0.5 / 0.8 / 0.9 | views 0.1 / 0.2 / 0.25 | "
+          "cov at 120 | plan s | check (a)-(d) | Spearman |")
     for x in rows:
         if "error" in x:
             print(f"| {x['ring_m']:g} | error: {x['error'][:80]} |")
             continue
         print(f"| {x['ring_m']:g} | {x['views_grown']} | {x['views_kept']} | {x['nodes']} | {x['coverage']} | "
-              f"{x['v50']} / {x['v80']} / {x['v90']} | {x['cov_at_120']} | {x['plan_s']} | "
+              f"{x['v50']} / {x['v80']} / {x['v90']} | {x['v10']} / {x['v20']} / {x['v25']} | {x['cov_at_120']} | {x['plan_s']} | "
               f"{'ok' if x['order_ok'] else 'FAIL'} {x['abcd']} | {x['spearman']} |")
 
 

@@ -441,11 +441,54 @@ The plan is virtual: nothing is spent until the generation. So:
     the capped plan's views are exactly the uncapped plan's first B, every ring before the last kept one complete,
     check_order ok; n_generated == B with pruned views inside the kept span. NEG OK against 224f467. s16d + s16f +
     s16g + tree_plan_s16: 26 pass, 1 xfail, 9.1 s.
-  - [ ] 2 H8 relay maze, H2 shrink, cliff tests
-  - [ ] 3 K2 sweep on the real grid
-  - [ ] 4 Final real plans, pictures, render b120
+  - [~] 2 Stage-6 tests.
+    - [x] Cliff: target 1.0 (WROOM) alone still gave no tier -1 node; with 1 m rim lips (`cliff_points(lips=True)`,
+      z 0, x 15-16 and 18-19) one tier -1 node N11 at (16.5, 4.5, -1.3), ground -3.95, clearance 1.31, ring 8. xfail
+      removed. NEG OK against fd84766 (pre-wave tree_plan.py; the stage-7 planner change does not touch the uncapped
+      plan, so 224f467 is no control for it).
+    - [ ] H2 shrink. Finding (scratch scan, room, ring_m 2 / 3 / 4 x min_overlap 0.5-0.8, shrink on vs off):
+      identical plans, 0 nodes shrunk; "no overlap" dropped a node once (ring 4, 0.8) and the shrink did not rescue it.
+      In the room every node has a view looking back, so the anchor rule never binds. Needs a scene where a child
+      sees mostly new space (a door into a large second room, ring_m >= 4, min_overlap 0.8) - print drops first.
+    - [ ] H8 relay maze. Scratch maze (room A -> leg 1 east -> leg 2 north 3 m -> leg 3 east -> room B, dead end
+      north of room A; walls 3 m, corridors 3 m) is in the stage-7 worker's scratch only, not run (time). The scene
+      notes under stage 6 still hold.
+  - [x] 3 K2 sweep (`scripts/proto/s16g_sweep.py`, log `work/tree/s16g_sweep.log`, rows + curves
+    `work/tree/s16g_sweep.json`; memguard peak 0.90 GB, 12 s for all four; uncapped, stage-7 code):
+
+    | ring_m = node_gap | grown | kept | nodes | coverage | views 0.5 / 0.8 / 0.9 | views 0.1 / 0.2 / 0.25 | cov at 120 | plan s | check (a)-(d) | Spearman |
+    |---|---|---|---|---|---|---|---|---|---|---|
+    | 4 | 641 | 264 | 149 | 0.3402 | - / - / - | 56 / 130 / 179 | 0.192 | 5.22 | ok | 0.9943 |
+    | 6 | 434 | 230 | 102 | 0.3173 | - / - / - | 62 / 129 / 171 | 0.186 | 2.70 | ok | 0.9874 |
+    | 8 | 280 | 182 | 65 | 0.2945 | - / - / - | 52 / 118 / 152 | 0.205 | 1.78 | ok | 0.9771 |
+    | 10 | 192 | 153 | 49 | 0.2778 | - / - / - | 44 / 98 / 134 | 0.231 | 1.38 | ok | 0.9581 |
+
+    No value reaches 0.5 (the wave stops when empty rings span max_dist 20 m: "rings 7..8 added no view" at 10 m,
+    "18..22" at 4 m). Decision: the K2 rule applied at the highest level all four reach (0.25): 10 m (134 views; it
+    also needs the fewest for 0.1 and 0.2 and has the most coverage at 120 views). `settings_defaults()` ring_m =
+    node_gap = 10. Trade-off: uncapped it ends lowest (0.278 vs 0.340). 10 m is the edge of the swept set and the
+    trend is monotone; 12 / 14 m were not measured. Plan time: 5.22 s at 4 m (0.22 s over the target; the wave grows
+    641 views), 1.38 s at 10 m. K3: Spearman 0.958 at 10 m (>= 0.85, nothing to trace).
+  - [~] 4 Final plans with the 10 m default (stale `settings.json` of the three folders deleted first; log
+    `work/tree/s16g_final.log`, memguard peak 1.02 GB each, all exit 0):
+
+    | out | nodes per tier 0 / 1 / -1 | views per tier 0 / 1 / -1 | trunk views (narrow + wide) | grown / kept before budget / cut / kept | coverage | 0.5 / 0.8 / 0.9 | check_order | Spearman | plan s |
+    |---|---|---|---|---|---|---|---|---|---|
+    | `work/tree_s16` | 34 / 13 / 2 | 104 / 44 / 5 | 3 (1 + 2) | 192 / 153 / 0 / 153 | 0.2778 | - | ok | 0.9581 | 1.91 |
+    | `work/tree_s16_b120` | 26 / 10 / 1 | 81 / 38 / 1 | 3 (1 + 2) | 192 / 153 / 33 / 120 | 0.2312 | - | ok | 0.9300 | 1.83 |
+    | `work/tree_s16_120_b120` | 25 / 9 / 1 | 83 / 35 / 2 | 6 (1 + 5) | 199 / 160 / 40 / 120 | 0.2191 | - | ok | 0.9462 | 1.68 |
+
+    b120 cuts: default ring 4 at azimuth 330 deg (node N37), `120:*` ring 4 at 213 deg (N35); 8 rings grown.
+    Stage-6 b120 (budget before pruning) for comparison: 47 kept views, coverage 0.0858.
+    LEFT, in order: (1) pictures into each `show/`: `growth_tree_s16.py show` draws level colours, NOT order numbers,
+    and its side view has no tiers - a drawing change is needed (top: numbers coloured by order, blue first, red
+    last; side: tiers, the drop past the bridge, skull tops), then `growth_tree_s16.py curve` for the curve; look at
+    each; (2) render the b120 views detached, log `work/tree_s16_b120/render.log` (the old `views/` and
+    `render_log.json` there are from the S16c greedy plan: move them aside first); (3) the H2 shrink and H8 maze
+    tests of step 2.
 
 ## Cost notes
+- S16e stage-7 planner worker: most turns went to the step-2 scenes (cliff, shrink scan, maze) and to a scratch script that failed to import because the shared venv's editable install points at the blender-panel worktree (scripts need `PYTHONPATH=<worktree>`); the K1 change, the sweep (12 s) and the three plans (3-4 s each) took one command each. Running the cheap real runs first and the scene tests last, and checking what `show` draws before planning the pictures, would have left room for step 4's pictures.
 - S16d stage-6 planner worker: most turns went to designing the relay rule (what "food beyond, through a corridor" means when corridor walls are themselves food) before any scene existed; a scratch maze printing food per candidate in turn 2 would have shown that a straight corridor never needs a relay and saved ~3 turns. The real b120 try was one command (memguard, 3 s); the H8 maze, shrink and cliff tests did not fit the 30-reply budget.
 - S16d planner worker: most turns went to reading the 1,900-line planner and to synthetic test scenes failing for scene reasons (grid bounds cut the up tier at 4.1 m in a 3 m hall; a plain before a trench stopped the wave). A scene checklist (bounds cover every tier, the gate passes, the wave reaches the feature) printed by one scratch script before writing the asserts would have saved ~3 turns; two mid-stage requirement additions (H7, H8-H10) took ~4.
 - S16 stage 2 worker: most turns went to the synthetic-room stall. The reach fix the lead suggested did not change it (reach was already all 1,258 surface cells). The cause was the 26-neighbour normal on one-voxel floors. One diagnostic script printing uncovered cells by z bin and the normal per hit at the start would have found it in one turn. One turn was lost to a stray `cat > /dev/null` that blocked a background run on stdin.

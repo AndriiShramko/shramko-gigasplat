@@ -874,7 +874,9 @@ def settings_defaults() -> dict:
             "clearance_m": 0.5, "height_range": [0.4, 3.0], "open_min": 0.6, "min_gain_cells": None,
             "max_incidence": 75.0, "trunk_search_m": 20.0, "jump_m": 0.0,
             # S16d: the wave (H2-H4); "greedy" = the S16b/S16c order, kept for comparison and its tests
-            "growth": "wave", "ring_m": 4.0, "node_gap": 4.0, "cand_step": 0.0, "tiers_up": 1, "tiers_down": 1,
+            # S16e K2 (stage 7 sweep on the real grid, 4 / 6 / 8 / 10 m): 10 m needs the fewest kept views for every
+            # coverage level all values reach (0.1 / 0.2 / 0.25) and leads at 120 views; none reaches 0.5
+            "growth": "wave", "ring_m": 10.0, "node_gap": 10.0, "cand_step": 0.0, "tiers_up": 1, "tiers_down": 1,
             "tier_dz_up": 2.5, "tier_dz_down": 3.0, "tier_density_up": 0.5, "tier_density_down": 0.5,
             # S16d H7: the trunk generates the photo view plus trunk_narrow - 1 narrow views beside it, the rest of
             # its sphere at trunk_fill_fov
