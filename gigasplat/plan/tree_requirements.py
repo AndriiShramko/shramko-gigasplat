@@ -7,7 +7,8 @@ Definitions that the table leaves open (ours, stated here and in the rows' ``how
 - lattice-visible cells (R5, R6): reachable cells (``Grid.reach``) seen within ``max_dist`` at incidence below
   ``max_incidence`` from a valid 2 m probe of ``Grid.lat`` (the S16h diag's denominator);
 - covered: hit by a generated view's ray within ``max_dist`` at incidence <= ``max_incidence``;
-- b(D) (R3, R7): ``photogrammetry.baseline`` at the station's FOV with D = ``station_depth`` (as the planner);
+- b(D) (R3, R7): ``photogrammetry.spacing`` (S17b D4: the Pix4D baseline clamped to 0.2-0.6 D) at the station's FOV
+  with D = ``station_depth`` (as the planner);
 - known (R4): the share of a view's rays that hit something whose cell an earlier view (by order) hit; rays with no
   surface within ``max_dist`` are left out; a view with < 5 % hits is sky and passes; the photo view (order 1) is the
   source;
@@ -28,6 +29,7 @@ TOP_MIN_M, TOP_MAX_M = 1.0, 30.0
 SKY_HITS = 0.05
 WEB_FRAMES = 65          # the maintainer's web world (web-import work/web/cameras.json)
 SPEARMAN_R2 = 0.95
+KNOWN_MIN, KNOWN_MEDIAN = 0.25, 0.5   # R4 after S17b D2: Atlas docs ~50 % shared, ~10 % floor; 0.25 is our L0 gate
 CV_MAX = 0.35
 NN_MIN_B = 0.5
 VIEWS_PER_STATION_MAX = 3
@@ -137,7 +139,7 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None) ->
     fov_st = np.array([float(nodes[k].get("fov_h_deg") or 90.0) for k in stations])
     hag_st = SP[:, 2] - grid.walk_at(SP)
     Dst = pg.station_depth(grid, SP, hag_st, S["cam_height"], md)
-    b = pg.baseline(Dst, fov_st)
+    b = pg.spacing(Dst, fov_st)          # S17b D4: the station spacing r(D) the planner uses
     dd = np.linalg.norm(SP[:, None] - SP[None], axis=2)
     np.fill_diagonal(dd, np.inf)
     bij = 0.5 * (b[:, None] + b[None])
@@ -167,14 +169,19 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None) ->
             kfrac.append(1.0)
         else:
             kfrac.append(float(seen[c[h]].mean()))
-            if kfrac[-1] < 0.5:
+            if kfrac[-1] < KNOWN_MIN:
                 bad4.append(gen[k]["id"])
         seen[c[h]] = True
     kf = np.array(kfrac)
-    rows.append(_row("R4", not bad4, {"views_below_half_known": len(bad4), "min_known": round(float(kf.min()), 3)
-                                      if nv else None, "p10_known": round(float(np.percentile(kf, 10)), 3) if nv else
-                                      None, "sky_views": sky, "examples": bad4[:6]},
-                     "every view >= 50 % known at its turn (the photo view is the source)"))
+    med4 = float(np.median(kf[1:])) if nv > 1 else 1.0
+    rows.append(_row("R4", not bad4 and med4 >= KNOWN_MEDIAN,
+                     {"views_below_gate": len(bad4), "views_below_half_known": int((kf < 0.5).sum()),
+                      "min_known": round(float(kf.min()), 3) if nv else None,
+                      "median_known": round(med4, 3),
+                      "p10_known": round(float(np.percentile(kf, 10)), 3) if nv else None, "sky_views": sky,
+                      "examples": bad4[:6]},
+                     f"every view >= {KNOWN_MIN:.0%} known at its turn and the median >= {KNOWN_MEDIAN:.0%} (S17b D2; "
+                     "the photo view is the source and is left out of the median)"))
 
     # ---------------------------------------------------------------- R5 / R6 coverage
     LV = lattice_visible(grid, S)

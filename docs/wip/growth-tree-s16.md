@@ -755,6 +755,28 @@ Our hard 50 % was stricter than the source. Decisions:
   - LEFT: the rule change above, then re-run step 3; H10 pruning for the mould (S7 says pruning stays; not ported);
     pictures. The CLI printed a KeyError after writing tree.json (wave-only print); fixed in
     `growth_tree_s16.py` in this commit and not re-run.
+- Stage S17b (planner worker, 21.12.2026), D1-D5:
+  - [x] 1 D1-D5 in `mould_plan.py`, R4 in `tree_requirements.py`. Choices the decisions leave open (worker's):
+    - D1: a station takes views in one round only, so check (a) stays; `check_order` (b) also counts views of an
+      earlier round after a later round of the same ring (`round_views_out_of_order`); tree.json views carry
+      `round` (trunk phase 0).
+    - D3: the trunk station's candidates are `trunk_fill_fov` views at yaw steps of half the photo FOV x pitch
+      {photo, +30, 0, -45} and narrow views (photo FOV) turned +-1/2 and +-1 photo FOV. Stepped stations sit at 1/3
+      of the photo's median ray depth, at 0, +-0.25, +-0.45 photo FOV off its axis (valid, seen from the trunk), as
+      ring-0 nodes; each takes wide views turned 0, +-1/2, +-1 photo FOV x pitch {photo, -45}, station by station,
+      each view gated in turn (order = turn).
+    - D4: `pg.spacing` is used for the Poisson radius, for the band width (median r of the ground layer at the deep
+      FOV) and in `tree_requirements` for R3 / R7's b(D), so the check measures the spacing the planner uses.
+    - D5: `tree_wave.prune_order` with min_overlap = GATE (no later view falls under 0.25 known), then the budget
+      cuts at band / round boundaries (a round is a sub-band); budget-cut views stay with reason "budget".
+    - Tests: 6 new in `tests/test_mould_s17.py` (d1, d2, d3 x 2, d4, d5); NEG OK against bd94a99 (5 source files
+      swapped, 6 failed). The D1 test runs at GATE 0.5: at 0.25 neither synthetic scene needs a second round. S17a
+      test adapted: `_close_visible_pairs` uses `pg.spacing` (D4); its contrast samples candidates at 0.3 r
+      (`POISSON_R`), since the clamped r spaces candidates so that the 0.5 r rule off alone gave no close pair.
+      12 pass (12.3 s); old S16 tests 29 pass (14.3 s).
+    - Synthetic finding, hall 24 x 16 m with a block: H10 pruning (prune_min_cells 0 = 2 x min_new_cells) costs R7
+      and R9. Prune off: 66 views, coverage 0.986, CV NN/r 0.186, R9 0.57. Prune on: 13 views, coverage 0.868, CV
+      0.707, R9 0.12. Pruning by unique cells removes the parallax partners S4 chose.
 
 ## Cost notes
 - S17a planner worker: most turns went to reading the S16 planner, order check and grid API (about 10 slices) before writing; the code, tests and real runs took one command each. The first real run showed the S5 starvation in 7 s; a scratch run of the S5 gate on the photo alone (share of trunk and band-1 views >= 50 % known) before building the bands would have found the rule conflict in one turn.

@@ -1,27 +1,42 @@
-"""S17 mould planner (docs/wip/growth-tree-s16.md, "Decisions S17", S1-S9): spreading AND photogrammetry.
+"""S17 mould planner (docs/wip/growth-tree-s16.md, "Decisions S17", S1-S9, and "Decisions S17b", D1-D5):
+spreading AND photogrammetry.
 
 - S1 the unit is a view at a station; a station carries 1..``node_views_max`` views (the trunk its wider set).
-- S2 stations: a Poisson-disk sample of the valid free 2 m lattice per height layer, radius b(D) / layer density,
-  b(D) = (1 - 0.6) 2 D tan(fov / 2) (Pix4D 75 / 60, QGroundControl ``CameraCalc.cc``); two stations that see each
-  other are never closer than 0.5 b (checked when a station becomes real).
+- S2 / D4 stations: a Poisson-disk sample of the valid free 2 m lattice per height layer, radius r(D) / layer density,
+  r(D) = clamp(b_overlap(D), 0.2 D, 0.6 D) (``photogrammetry.spacing``; b_overlap = (1 - 0.6) 2 D tan(fov / 2), Pix4D
+  75 / 60, QGroundControl ``CameraCalc.cc``; the clamp keeps a neighbour pair's angle in Smith 2018's 11-45 deg); two
+  stations that see each other are never closer than 0.5 r (checked when a station becomes real).
 - S3 layers: 0 at ``cam_height`` over the walkable ground; up layer k at ``cam_height`` 2^k (each no more than double
   the one below, Pix4D), kept where the layer below is not yet ``TOP_MARGIN_M`` above the tallest structure within
   ``TALL_R_M``; up views oblique -45 and nadir (DJI Terra); down layer k over drops at the rim's eye height - k
   ``tier_dz_down`` (kept where that is still ``cam_height`` over its own ground).
 - S4 views per station: 8 yaw x pitch (layer 0: +30, 0, -45; up: -45 and nadir; down: 0, -45 and nadir), FOV by the
-  schedule at the station's band; score = surface area (rays x t^2) of cells that are new, plus of covered cells that
+  schedule at the station's band; gain = surface area (rays x t^2) of cells that are new, plus of covered cells that
   get their first good parallax partner (Smith 2018 w1 w3 >= 0.5, i.e. 11.25-45 deg), both weighted by the Koch 2019
   incidence weight. A view from the same spot at the same surface gains 0 (no new cell, no parallax).
-- S5 Atlas gate: a view enters only if >= 50 % of its rays that hit something hit cells known before its band.
-- S6 order: bands of geodesic distance [g, g + b_bar) from the trunk (b_bar the median ground-layer baseline); inside a
-  band lazy greedy (Minoux 1978, keys refreshed every ``REFRESH`` picks, as v2 §2.6) until the best gain is under
-  ``min_new_cells``; the band's views are numbered by a continuous azimuth sweep around the trunk (station by
-  station), then the band advances.
-- S7 budget ``max_views`` counts kept views and cuts at band boundaries (inside the first band that overflows only if
-  no whole band fits). H10 pruning is not ported yet.
+- S5 / D2 Atlas gate: a view enters only if >= ``GATE`` (0.25) of its rays that hit something hit known cells, and
+  its gain is >= ``min_new_cells``; the ranking score is gain x min(1, known / ``GATE_TARGET``) (0.5: Atlas docs,
+  neighbouring views share ~50 %, ~10 % floor).
+- D3 trunk by the Atlas step rule (from one image: turn ~half the FOV, or move ~a third of the depth): the trunk
+  station's candidates are the wide ``trunk_fill_fov`` views at yaw steps of half the photo FOV, plus narrow views at
+  the photo FOV turned by half and one FOV; a narrow view enters only when no wide one passes, and the trunk holds at
+  most ``trunk_narrow`` narrow views (the photo is one, R10). Then stations stepped a third of the photo's median depth
+  forward and sideways inside the photo frustum (ring 0) take wide views, station by station. Each trunk-phase view
+  gates against everything known before it (its order is its turn).
+- S6 / D1 order: bands of geodesic distance [g, g + r_bar) from the trunk (r_bar the median ground-layer spacing);
+  inside a band rounds: round r gates against what earlier bands and rounds made known, picks by lazy greedy (Minoux
+  1978, keys refreshed every ``REFRESH`` picks, as v2 §2.6), and numbers its views by a continuous azimuth sweep
+  around the trunk; the band ends when a round adds no view (each view adds >= ``min_new_cells``). A station takes
+  views in one round only, so its views stay consecutive (check_order (a)); a round is a sub-band for check (b).
+- S7 / D5 H10 pruning (``tree_wave.prune_order``) on the views in order: a view goes when fewer than
+  ``prune_min_cells`` (0 = 2 x ``min_new_cells``) of its covered cells are covered by no other kept view, unless a
+  later view would fall under ``GATE`` known; pruned views stay in tree.json with reason "pruned". The budget
+  ``max_views`` then counts kept views and cuts at band / round boundaries (inside the first unit only if none fits);
+  cut views keep reason "budget".
 
 Scoring and pair rules come from ``photogrammetry`` (copied in form from view-planning-v2b, commit b59bd65); the
-geodesic field, ``check_order``, validity and the tree contract v3 from the S16 code (``tree_order``, ``tree_plan``)."""
+geodesic field, ``check_order``, validity and the tree contract v3 from the S16 code (``tree_order``, ``tree_plan``),
+pruning from ``tree_wave``."""
 import heapq
 import math
 
@@ -39,10 +54,27 @@ TOP_MARGIN_M = 2.0          # ours: an up layer is useful until the one below cl
 TALL_R_M = 10.0             # ours: "within D": the tallest structure within this radius (median D of the scene ~5-10 m)
 GOOD_PAIR = 0.5             # Smith w1 w3 >= 0.5 <=> 11.25..45 deg
 REFRESH = 25                # v2 §2.6
-GATE = 0.5                  # Atlas: a frame about half known
+GATE = 0.25                 # S17b D2: the hard gate (our L0 threshold between Atlas' ~10 % floor and ~50 % target)
+GATE_TARGET = 0.5           # S17b D2: the score multiplies by min(1, known / GATE_TARGET)
+MAX_ROUNDS = 60             # safety cap on rounds inside one band (D1)
+STEP_DEPTH = 1.0 / 3.0      # D3 (Atlas): move about a third of the typical depth
+TURN_FRAC = 0.5             # D3 (Atlas): turn about half the FOV
+STEP_ANGLES = (0.0, -0.25, 0.25, -0.45, 0.45)   # D3: stepped stations at these fractions of the photo FOV off its axis
+NN_MIN = 0.5                # S2 / R7: two stations that see each other are never closer than NN_MIN x r
+POISSON_R = 1.0             # S2: the candidate Poisson-disk radius in units of r / layer density
 SKY_HITS = 0.05
 OBS_K = pg.PAIR_K
 MOULD_DEFAULTS = tp.MOULD_DEFAULTS
+
+
+def admit(kf, gain, need):
+    """D2: the hard gate (known >= GATE) and the gain floor."""
+    return (np.asarray(kf) >= GATE) & (np.asarray(gain) >= need)
+
+
+def score(gain, kf):
+    """D2: the ranking score; half-known views win."""
+    return np.asarray(gain, np.float64) * np.minimum(1.0, np.asarray(kf, np.float64) / GATE_TARGET)
 
 
 def mould_band_top(S):
@@ -81,8 +113,8 @@ class MouldPlanner(tp._Planner):
         self.Sv = dict(S, height_range=[S["height_range"][0], 1.0e4])
         self.vmax = int(S["node_views_max"])
         self.field, self.bands, self.band_w, self.cinfo = None, [], None, {}
-        self.chosen = []           # generated view dicts, numbered
         self.order_az = 0.0
+        self.trunk_info, self.prune_info, self.pruned_nodes, self.budget_cut = {}, {}, [], None
 
     # ---------------------------------------------------------------- validity
     def valid(self, P):
@@ -135,18 +167,17 @@ class MouldPlanner(tp._Planner):
         hag = P[:, 2] - g.walk_at(P)
         D = self.station_depth(P, hag)
         deep = tp.fov_for_depth(S["fov_schedule"], 99, trunk_fov)
-        b0 = pg.baseline(D, deep)
+        b0 = pg.spacing(D, deep)
         bw = float(np.median(b0[T == 0])) if (T == 0).any() else float(np.median(b0))
         band = (np.floor(geo / bw) + 1).astype(np.int64)
         fov = np.array([tp.fov_for_depth(S["fov_schedule"], int(k), trunk_fov) for k in band])
         dens = np.where(T > 0, S["tier_density_up"], np.where(T < 0, S["tier_density_down"], 1.0))
-        b = pg.baseline(D, fov)
-        r = b / dens
+        b = pg.spacing(D, fov)
+        r = POISSON_R * b / dens
         keep = np.zeros(len(P), bool)
-        D_t = float(self.station_depth(trunk_pos[None], [cam])[0])
-        b_t = float(pg.baseline(D_t, trunk_fov))
+        seed = [(n["pos"], n["b"]) for n in self.nodes if n.get("b") is not None and n["tier"] == 0]
         for t in np.unique(T):
-            acc_p, acc_r = ([trunk_pos], [b_t]) if t == 0 else ([], [])
+            acc_p, acc_r = ([p for p, _ in seed], [x for _, x in seed]) if t == 0 else ([], [])
             for i in np.flatnonzero(T == t)[np.argsort(geo[T == t], kind="stable")]:
                 if acc_p:
                     d = np.linalg.norm(np.asarray(acc_p) - P[i], axis=1)
@@ -155,12 +186,14 @@ class MouldPlanner(tp._Planner):
                 acc_p.append(P[i])
                 acc_r.append(r[i])
                 keep[i] = True
-        self.band_w, self.trunk_b = bw, b_t
+        self.band_w = bw
         self.cinfo = {"lattice_m": round(bs * g.vox, 3), "points": int(len(ok)), "valid": int(len(P)),
                       "stations": int(keep.sum()), "per_tier": {int(t): int((keep & (T == t)).sum()) for t in np.unique(T)},
-                      "band_m": round(bw, 3), "D_median_m": round(float(np.median(D)), 2)}
+                      "band_m": round(bw, 3), "D_median_m": round(float(np.median(D)), 2),
+                      "r_over_D": [round(float(np.min(b / D)), 3), round(float(np.max(b / D)), 3)]}
         k = keep
-        return {"pos": P[k], "tier": T[k], "geo": geo[k], "band": band[k], "b": b[k], "fov": fov[k], "hag": hag[k]}
+        return {"pos": P[k], "tier": T[k], "geo": geo[k], "band": band[k], "b": b[k], "fov": fov[k], "hag": hag[k],
+                "D": D[k]}
 
     # ---------------------------------------------------------------- views
     def layout(self, tier):
@@ -191,7 +224,7 @@ class MouldPlanner(tp._Planner):
         n = len(R)
         area = np.array([solid_angle(f) / nr for f in FOV])[:, None] * (t.reshape(n, nr) ** 2) / self.cell_area
         return {"c": c.reshape(n, nr), "v": v.reshape(n, nr), "q": q.reshape(n, nr), "a": area.astype(np.float32),
-                "u": (-d).reshape(n, nr, 3).astype(np.float32)}
+                "u": (-d).reshape(n, nr, 3).astype(np.float32), "t": t.reshape(n, nr).astype(np.float32)}
 
     def gains(self, A, idx):
         c, v = A["c"][idx], A["v"][idx]
@@ -247,58 +280,158 @@ class MouldPlanner(tp._Planner):
         fresh = cu[~self.covered[cu]]
         self.covered[fresh] = True
         self.n_cov += int(self.g.reach[fresh].sum())
-        return cu, np.unique(c[c >= 0])
+        hu, hcnt = np.unique(c[c >= 0], return_counts=True)
+        return cu, hu, hcnt
 
     def emit(self, st, yaw, pitch, fov, A, i, gain, kf, hits, grown, photo=False):
-        """A generated view (numbered later for bands, now for the trunk)."""
+        """A generated view (numbered later for bands, now for the trunk phase)."""
         self.n_gen += 1
-        cu, hu = self.observe(A, i)
+        cu, hu, hcnt = self.observe(A, i)
         R = tp.cam_rot(yaw, pitch)
         o = st["pos"] + (0.0 if photo else tp.OFFSET) * (-R[:, 2])
         e = {"i": len(st["views"]), "dir": "F" if photo else f"Y{int(round(yaw)) % 360}P{int(round(pitch))}",
              "yaw": yaw, "pitch": pitch, "fov": float(fov), "R": R, "o": o, "photo": photo, "ring": False,
              "node": st, "order": None, "reason": None, "overlap_frac": float(kf), "empty": float(1.0 - hits),
              "new_frac": 0.0, "new_cells": int(round(gain)), "covers": 0.0, "res": f"{tp.RAYS_W}x{tp.RAYS_H}",
-             "grown": self.n_gen, "cu": cu, "hu": hu}
+             "grown": self.n_gen, "cu": cu, "hu": hu, "hcnt": hcnt, "nhit": int(hcnt.sum()), "round": 0}
         st["views"].append(e)
         self.curve.append([self.n_gen, round(self.coverage(), 4)])
         return e
 
-    # ---------------------------------------------------------------- trunk (S1: the wider set, R10)
+    def new_node(self, pos, heading, fov, hag, tier, ring, geo, b, ci=None):
+        nd = {"id": f"N{len(self.nodes)}", "parent": None, "depth": ring, "via_view": None, "pos": pos,
+              "heading": heading, "fov": fov, "hag": float(hag), "step": None, "real": True, "tier": int(tier),
+              "ring": int(ring), "geo": float(geo), "clearance": float(self.g.clearance(pos[None])[0]), "views": [],
+              "b": float(b), "ci": ci}
+        self.nodes.append(nd)
+        return nd
+
+    # ---------------------------------------------------------------- D3 trunk (S1: the wider set, R10)
     def grow_trunk_mould(self, st, photo):
         S = self.S
+        need = S["min_new_cells"]
         pitch, hfov = photo
-        step = hfov * (1.0 - S["overlap"])
-        lay = [(0.0, pitch, hfov, True)]
-        for j in range(1, S["trunk_narrow"]):
-            n = (j + 1) // 2
-            lay.append((-n * step if j % 2 else n * step, pitch, hfov, False))
         fill = float(S["trunk_fill_fov"])
-        lay += [(y, p, fill, False) for _, y, p in tp.sphere_views(fill, S["overlap"], S["row_overlap"])]
-        Rs = [tp.cam_rot(st["heading"] + y, p) for y, p, f, ph in lay]
-        O = [st["pos"] + (0.0 if ph else tp.OFFSET) * (-R[:, 2]) for R, (y, p, f, ph) in zip(Rs, lay)]
+        turn = TURN_FRAC * hfov
+        ny = max(4, int(round(360.0 / turn)))
+        pitches = sorted({round(float(pitch), 3), *PITCH[0]})
+        lay = [(0.0, pitch, hfov, "photo")]
+        lay += [(j * 360.0 / ny, p, fill, "wide") for p in pitches for j in range(ny)]
+        lay += [(s * j * turn, pitch, hfov, "narrow") for j in (1, 2) for s in (-1, 1)]
+        Rs = [tp.cam_rot(st["heading"] + y, p) for y, p, f, kd in lay]
+        O = [st["pos"] + (0.0 if kd == "photo" else tp.OFFSET) * (-R[:, 2]) for R, (y, p, f, kd) in zip(Rs, lay)]
         A = self.cast_rays(O, Rs, [f for _, _, f, _ in lay], tp.RAYS_W, tp.RAYS_H)
-        left = list(range(len(lay)))
+        kind = np.array([kd for *_, kd in lay])
         self.emit(st, st["heading"], pitch, hfov, A, 0, float(self.gains(A, [0])[0]), 1.0, 1.0, 0, photo=True)
         st["views"][-1]["order"] = 1
-        left.remove(0)
         self.known_prev |= self.known
-        while left and len(st["views"]) < tp.MAX_VIEWS_SAFETY:
-            kf, hits = self.known_frac(A, left)
-            gn = self.gains(A, left)
-            ok = (kf >= GATE) & (gn >= S["min_new_cells"])
-            if not ok.any():
+        hit0 = A["c"][0] >= 0
+        D_photo = float(np.median(A["t"][0][hit0])) if hit0.sum() >= SKY_HITS * hit0.size else None
+        left = np.ones(len(lay), bool)
+        left[0] = False
+        narrow = 1
+        while left.any() and len(st["views"]) < tp.MAX_VIEWS_SAFETY:
+            idx = np.flatnonzero(left)
+            kf, hits = self.known_frac(A, idx)
+            gn = self.gains(A, idx)
+            ok = admit(kf, gn, need)
+            sc = score(gn, kf)
+            wide = ok & (kind[idx] == "wide")
+            if wide.any():
+                j = int(np.flatnonzero(wide)[np.argmax(sc[wide])])
+            elif narrow < S["trunk_narrow"] and (ok & (kind[idx] == "narrow")).any():
+                nm = ok & (kind[idx] == "narrow")
+                j = int(np.flatnonzero(nm)[np.argmax(sc[nm])])
+                narrow += 1
+            else:
                 break
-            j = int(np.flatnonzero(ok)[np.argmax(kf[ok])])
-            i = left.pop(j)
-            y, p, f, _ = lay[i]
+            i = int(idx[j])
+            left[i] = False
+            y, p, f, kd = lay[i]
             e = self.emit(st, st["heading"] + y, p, f, A, i, float(gn[j]), float(kf[j]), float(hits[j]), 0)
             e["order"] = self.n_gen
-            e["dir"] = f"W{int(round(y)) % 360}P{int(round(p))}" if f == fill else f"N{int(round(y)) % 360}"
+            e["dir"] = f"W{int(round(y)) % 360}P{int(round(p))}" if kd == "wide" else f"N{int(round(y)) % 360}"
             self.known_prev |= self.known
         st["generated"] = len(st["views"])
+        self.trunk_info = {"trunk_views": len(st["views"]), "narrow": narrow, "photo_depth_m":
+                           None if D_photo is None else round(D_photo, 2)}
+        self.grow_steps(st, pitch, hfov, D_photo)
 
-    # ---------------------------------------------------------------- S6 bands
+    def grow_steps(self, st, pitch, hfov, D_photo):
+        """D3: stations stepped STEP_DEPTH x the photo's median depth forward / sideways inside the photo frustum
+        (ring 0), wide views turned by half the photo FOV; station by station, each view gated in turn."""
+        S, g = self.S, self.g
+        need = S["min_new_cells"]
+        fill = float(S["trunk_fill_fov"])
+        cam = S["cam_height"]
+        D = D_photo if D_photo is not None else float(self.station_depth(st["pos"][None], [cam])[0])
+        step = STEP_DEPTH * D
+        h = st["heading"]
+        P = []
+        for a in STEP_ANGLES:
+            yaw = math.radians(h + a * hfov)
+            q = st["pos"] + step * np.array([math.cos(yaw), math.sin(yaw), 0.0])
+            w = g.walk_at(q[None])[0]
+            if np.isfinite(w):
+                q[2] = w + cam
+            P.append(q)
+        P = np.array(P)
+        ok = self.valid(P) & los_free(g, np.repeat(st["pos"][None], len(P), 0), P)
+        P = P[ok]
+        self.trunk_info.update(step_m=round(step, 2), step_candidates=int(len(P)), steps=0)
+        if not len(P):
+            return
+        hag = P[:, 2] - g.walk_at(P)
+        Dst = self.station_depth(P, hag)
+        bst = pg.spacing(Dst, fill)
+        turn = TURN_FRAC * hfov
+        yl = [h + s * j * turn for j in (0, 1, 2) for s in ((1,) if j == 0 else (-1, 1))]
+        pl = sorted({round(float(pitch), 3), -45.0})
+        lay = [(k, y, p) for k in range(len(P)) for p in pl for y in yl]
+        Rs = [tp.cam_rot(y, p) for _, y, p in lay]
+        O = [P[k] + tp.OFFSET * (-R[:, 2]) for (k, _, _), R in zip(lay, Rs)]
+        A = self.cast_rays(O, Rs, [fill] * len(lay), tp.RAYS_W, tp.RAYS_H)
+        sk = np.array([k for k, _, _ in lay])
+        left = np.ones(len(lay), bool)
+        done = np.zeros(len(P), bool)
+        while not done.all():
+            idx = np.flatnonzero(left & ~done[sk])
+            if not len(idx):
+                break
+            kf, _ = self.known_frac(A, idx)
+            gn = self.gains(A, idx)
+            ok = admit(kf, gn, need)
+            if not ok.any():
+                break
+            sc = score(gn, kf)
+            k = int(sk[idx[np.flatnonzero(ok)[np.argmax(sc[ok])]]])
+            done[k] = True
+            if not self.spacing_at(P[k], float(bst[k]), 0):
+                continue
+            nd = None
+            while nd is None or len(nd["views"]) < self.vmax:
+                ii = np.flatnonzero(left & (sk == k))
+                if not len(ii):
+                    break
+                kf, hits = self.known_frac(A, ii)
+                gn = self.gains(A, ii)
+                ok = admit(kf, gn, need)
+                if not ok.any():
+                    break
+                sc = score(gn, kf)
+                j = int(np.flatnonzero(ok)[np.argmax(sc[ok])])
+                i = int(ii[j])
+                left[i] = False
+                _, y, p = lay[i]
+                if nd is None:
+                    nd = self.new_node(P[k], y, fill, hag[k], 0, 0, self.field.at(P[k][None])[0], bst[k])
+                    nd["step_from_trunk"] = True
+                    self.trunk_info["steps"] += 1
+                e = self.emit(nd, y, p, fill, A, i, float(gn[j]), float(kf[j]), float(hits[j]), 0)
+                e["order"] = self.n_gen
+                self.known_prev |= self.known
+
+    # ---------------------------------------------------------------- S6 bands, D1 rounds
     def run(self, photo_pose):
         S = self.S
         c2w = np.asarray(photo_pose.get("c2w", np.eye(4)), np.float64)
@@ -313,14 +446,14 @@ class MouldPlanner(tp._Planner):
         self.photo_position, self.trunk_how, self.photo_hfov = p0, how, hfov
         self.log.append(f"trunk: {how}; moved {self.trunk_moved:.2f} m")
         self.field = geo_field(self.g, pos, S)
+        D_t = float(self.station_depth(pos[None], [S["cam_height"]])[0])
         trunk = {"id": "N0", "parent": None, "depth": 0, "via_view": None, "pos": pos, "heading": heading,
                  "fov": hfov, "hag": hag, "step": None, "real": True, "tier": 0, "ring": 0,
                  "geo": float(self.field.at(pos)[0]), "clearance": float(self.g.clearance(pos[None])[0]),
-                 "views": [], "b": None}
+                 "views": [], "b": float(pg.spacing(D_t, hfov))}
         self.nodes.append(trunk)
         self.grow_trunk_mould(trunk, (pitch, hfov))
         C = self.candidates(pos, hfov)
-        trunk["b"] = self.trunk_b
         S["ring_m"] = round(self.band_w, 3)          # check_order (c) compares bands within this distance
         self.C = C
         self.stop = self.grow_bands(C)
@@ -328,7 +461,7 @@ class MouldPlanner(tp._Planner):
         return self
 
     def grow_bands(self, C):
-        S, g = self.S, self.g
+        S = self.S
         need = S["min_new_cells"]
         nst = len(C["pos"])
         real = np.zeros(nst, bool)
@@ -336,7 +469,6 @@ class MouldPlanner(tp._Planner):
         nodes_of = {}
         empty = 0
         top = int(C["band"].max()) if nst else 0
-        trunk = self.nodes[0]
         for k in range(1, top + 1):
             if self.n_gen >= tp.MAX_VIEWS_SAFETY:
                 return f"view safety cap {tp.MAX_VIEWS_SAFETY}: after band {k - 1}"
@@ -349,94 +481,111 @@ class MouldPlanner(tp._Planner):
                     vp.append(p)
                     vf.append(float(C["fov"][s]))
             info = {"band": k, "stations": int(len(sts)), "views_cand": len(vst), "gate_ok": 0, "chosen": 0,
-                    "spacing_killed": 0}
-            chosen = []
+                    "spacing_killed": 0, "rounds": []}
+            n_band = 0
             if vst:
                 vst = np.array(vst)
                 Rs = [tp.cam_rot(y, p) for y, p in zip(vy, vp)]
                 O = [C["pos"][s] + tp.OFFSET * (-R[:, 2]) for s, R in zip(vst, Rs)]
                 A = self.cast_rays(O, Rs, vf, LO_W, LO_H)
                 self.n_lo += len(vst)
-                kf, _ = self.known_frac(A, np.arange(len(vst)))
-                gate = kf >= GATE
-                info["gate_ok"] = int(gate.sum())
-                gn = self.gains(A, np.arange(len(vst)))
-                heap = [(-float(gn[i]), i) for i in np.flatnonzero(gate & (gn >= need))]
-                heapq.heapify(heap)
-                done = ~gate.copy()
+                allv = np.arange(len(vst))
+                used = np.zeros(len(vst), bool)
+                closed = np.zeros(nst, bool)        # a station takes views in one round only (check_order (a))
+                full = {}
                 cnt = {}
-                picks = 0
-                while heap:
-                    _, i = heapq.heappop(heap)
-                    s = int(vst[i])
-                    if done[i] or dead[s]:
-                        continue
-                    gi = float(self.gains(A, [i])[0])
-                    if gi < need:
+                for r in range(1, MAX_ROUNDS + 1):
+                    if self.n_gen >= tp.MAX_VIEWS_SAFETY:
+                        break
+                    kf, _ = self.known_frac(A, allv)
+                    wgt = np.minimum(1.0, kf / GATE_TARGET)
+                    gate = (kf >= GATE) & ~used & ~dead[vst] & ~closed[vst]
+                    gn = self.gains(A, allv)
+                    heap = [(-float(gn[i] * wgt[i]), int(i)) for i in np.flatnonzero(gate & (gn >= need))]
+                    heapq.heapify(heap)
+                    done = ~gate
+                    chosen = []
+                    while heap:
+                        _, i = heapq.heappop(heap)
+                        s = int(vst[i])
+                        if done[i] or dead[s]:
+                            continue
+                        gi = float(self.gains(A, [i])[0])
+                        if gi < need:
+                            done[i] = True
+                            continue
+                        key = gi * float(wgt[i])
+                        if heap and key < -heap[0][0]:
+                            heapq.heappush(heap, (-key, i))
+                            continue
+                        if cnt.get(s, 0) >= self.vmax:
+                            done[i] = True
+                            continue
+                        if not real[s] and not self.spacing_ok(C, s, real):
+                            dead[s] = True
+                            info["spacing_killed"] += 1
+                            continue
+                        if i not in full:
+                            full[i] = self.cast_rays([O[i]], [Rs[i]], [vf[i]], tp.RAYS_W, tp.RAYS_H)
+                            self.n_marched += 1
+                        F = full[i]
+                        kfi, hits = self.known_frac(F, [0])
+                        gf = float(self.gains(F, [0])[0])
                         done[i] = True
-                        continue
-                    if heap and gi < -heap[0][0]:
-                        heapq.heappush(heap, (-gi, i))
-                        continue
-                    if cnt.get(s, 0) >= self.vmax:
-                        done[i] = True
-                        continue
-                    if not real[s] and not self.spacing_ok(C, s, real):
-                        dead[s] = True
-                        info["spacing_killed"] += 1
-                        continue
-                    F = self.cast_rays([O[i]], [Rs[i]], [vf[i]], tp.RAYS_W, tp.RAYS_H)
-                    self.n_marched += 1
-                    kfi, hits = self.known_frac(F, [0])
-                    gf = float(self.gains(F, [0])[0])
-                    done[i] = True
-                    if kfi[0] < GATE or gf < need:
-                        continue
-                    if not real[s]:
-                        real[s] = True
-                        nd = {"id": f"N{len(self.nodes)}", "parent": None, "depth": k, "via_view": None,
-                              "pos": C["pos"][s], "heading": vy[i], "fov": vf[i], "hag": float(C["hag"][s]),
-                              "step": None, "real": True, "tier": int(C["tier"][s]), "ring": k,
-                              "geo": float(C["geo"][s]), "clearance": float(g.clearance(C["pos"][s][None])[0]),
-                              "views": [], "b": float(C["b"][s]), "ci": s}
-                        self.nodes.append(nd)
-                        nodes_of[s] = nd
-                    cnt[s] = cnt.get(s, 0) + 1
-                    chosen.append(self.emit(nodes_of[s], vy[i], vp[i], vf[i], F, 0, gf, float(kfi[0]),
-                                            float(hits[0]), self.n_gen))
-                    picks += 1
-                    if picks % REFRESH == 0 and heap:
-                        live = np.array(sorted({j for _, j in heap if not done[j]}), np.int64)
-                        if len(live):
-                            gl = self.gains(A, live)
-                            heap = [(-float(x), int(j)) for x, j in zip(gl, live) if x >= need]
-                            heapq.heapify(heap)
-            info["chosen"] = len(chosen)
-            self.number_band(chosen)
-            self.known_prev |= self.known
+                        if not admit(kfi[0], gf, need):
+                            continue
+                        if not real[s]:
+                            real[s] = True
+                            nodes_of[s] = self.new_node(C["pos"][s], vy[i], vf[i], C["hag"][s], C["tier"][s], k,
+                                                        C["geo"][s], C["b"][s], ci=s)
+                        cnt[s] = cnt.get(s, 0) + 1
+                        used[i] = True
+                        full.pop(i, None)
+                        e = self.emit(nodes_of[s], vy[i], vp[i], vf[i], F, 0, gf, float(kfi[0]), float(hits[0]),
+                                      self.n_gen)
+                        e["round"] = r
+                        chosen.append(e)
+                        if len(chosen) % REFRESH == 0 and heap:
+                            live = np.array(sorted({j for _, j in heap if not done[j]}), np.int64)
+                            if len(live):
+                                gl = self.gains(A, live) * wgt[live]
+                                heap = [(-float(x), int(j)) for x, j in zip(gl, live) if x > 0]
+                                heapq.heapify(heap)
+                    self.number_band(chosen)
+                    self.known_prev |= self.known
+                    info["rounds"].append([int(gate.sum()), len(chosen)])
+                    for e in chosen:
+                        closed[e["node"]["ci"]] = True
+                    n_band += len(chosen)
+                    if not chosen:
+                        break
+                info["gate_ok"] = info["rounds"][0][0] if info["rounds"] else 0
+            info["chosen"] = n_band
             self.bands.append(info)
-            empty = 0 if chosen else empty + 1
+            empty = 0 if n_band else empty + 1
             if empty and empty * self.band_w >= S["max_dist"] - 1e-9:
                 return f"bands {k - empty + 1}..{k} added no view (gain >= {need} cells and >= {GATE:.0%} known)"
         return f"no stations beyond band {top}"
 
-    def spacing_ok(self, C, s, real):
-        """S2 / R7: no station that sees this one is closer than 0.5 b (b = mean of the two). R3 and check_order (c):
-        none that sees it within max(b, band width) is more than one band lower (the 26-neighbour geodesic field
-        reads up to ~8 % long, so a pair just under a band width apart can fall two bands apart)."""
-        p = C["pos"][s]
+    def spacing_at(self, p, b, band):
+        """S2 / R7: no station that sees p is closer than 0.5 r (r = mean of the two). R3 and check_order (c): none
+        that sees it within max(r, band width) is more than one band lower (the 26-neighbour geodesic field reads up
+        to ~8 % long, so a pair just under a band width apart can fall two bands apart)."""
         others = [(n["pos"], n["b"], n["ring"]) for n in self.nodes if n.get("b") is not None]
         if not others:
             return True
         Q = np.array([o for o, _, _ in others])
-        bb = 0.5 * (np.array([b for _, b, _ in others]) + C["b"][s])
-        rg = np.array([r for _, _, r in others])
+        bb = 0.5 * (np.array([x for _, x, _ in others]) + b)
+        rg = np.array([x for _, _, x in others])
         d = np.linalg.norm(Q - p, axis=1)
-        close = np.flatnonzero((d < 0.5 * bb) | ((d < np.maximum(bb, self.band_w)) & (rg < C["band"][s] - 1)))
+        close = np.flatnonzero((d < NN_MIN * bb) | ((d < np.maximum(bb, self.band_w or 0.0)) & (rg < band - 1)))
         if not len(close):
             return True
-        vis = los_free(self.g, np.repeat(p[None], len(close), 0), Q[close])
+        vis = los_free(self.g, np.repeat(np.asarray(p)[None], len(close), 0), Q[close])
         return not vis.any()
+
+    def spacing_ok(self, C, s, real):
+        return self.spacing_at(C["pos"][s], float(C["b"][s]), int(C["band"][s]))
 
     def number_band(self, chosen):
         """S6: a continuous azimuth sweep around the trunk, station by station (views of a station by yaw)."""
@@ -460,52 +609,88 @@ class MouldPlanner(tp._Planner):
         last = sts[-1][1][0]["node"]["pos"]
         self.order_az = math.degrees(math.atan2(last[1] - t[1], last[0] - t[0]))
 
-    # ---------------------------------------------------------------- S7 budget, output
+    # ---------------------------------------------------------------- D5 pruning, S7 budget, output
+    def prune_mould(self, gen):
+        """D5: H10 (``tree_wave.prune_order``) on the generated views in order; the photo is fixed, a later view may
+        not fall under GATE known. Returns the kept mask."""
+        from gigasplat.plan.tree_wave import prune_order
+        S = self.S
+        mc = S["prune_min_cells"] or 2 * S["min_new_cells"]
+        self.prune_info = {"views_before": len(gen), "prune_min_cells": mc, "coverage_before": round(self.coverage(), 4)}
+        if not S["prune"] or not gen:
+            return np.ones(len(gen), bool)
+        nix = {id(nd): k for k, nd in enumerate(self.nodes)}
+        kept, ov0, ov1 = prune_order([(e["hu"], e["hcnt"]) for e in gen], [e["cu"] for e in gen],
+                                     [e["nhit"] for e in gen], mc, GATE,
+                                     fixed=[j for j, e in enumerate(gen) if e["photo"]],
+                                     node_of=[nix[id(e["node"])] for e in gen])
+        self.prune_info.update(views_pruned=int((~kept).sum()),
+                               known_below_gate_after=int((ov1[kept][1:] < GATE - 1e-9).sum()))
+        return kept
+
     def finalize_mould(self):
         S = self.S
-        nodes = self.nodes
+        gen = sorted((e for nd in self.nodes for e in nd["views"]), key=lambda e: e["order"])
+        kept = self.prune_mould(gen)
+        for j, e in enumerate(gen):
+            if not kept[j]:
+                e["pruned_from"], e["order"], e["reason"] = e["order"], None, "pruned"
+        kgen = [e for j, e in enumerate(gen) if kept[j]]
         cut = None
-        if S["max_views"] > 0:
-            n_tr = len(nodes[0]["views"])
-            keep_band, tot = 0, n_tr
-            for info in self.bands:
-                if tot + info["chosen"] > S["max_views"]:
-                    break
-                tot += info["chosen"]
-                keep_band = info["band"]
-            gen = sorted((e for nd in nodes for e in nd["views"]), key=lambda e: e["order"])
-            if keep_band == 0 and len(gen) > S["max_views"]:
-                kept = gen[:S["max_views"]]
-                cut = f"inside band {self.bands[0]['band'] if self.bands else 0} at {S['max_views']} views"
+        if S["max_views"] > 0 and len(kgen) > S["max_views"]:
+            unit = [(e["node"]["ring"], e.get("round") or 0) for e in kgen]
+            n_keep = 0
+            for j in range(1, len(kgen) + 1):            # the last band / round boundary within the budget
+                if j <= S["max_views"] and (j == len(kgen) or unit[j] != unit[j - 1]):
+                    n_keep = j
+            if n_keep == 0:
+                n_keep = S["max_views"]
+                cut = f"inside band {unit[0][0]} round {unit[0][1]} at {S['max_views']} views"
             else:
-                kept = [e for e in gen if e["node"]["ring"] <= keep_band]
-                cut = f"after band {keep_band} ({len(kept)} views <= {S['max_views']})"
-            ks = {id(e) for e in kept}
-            for nd in nodes:
-                nd["views"] = [e for e in nd["views"] if id(e) in ks]
-            self.nodes = [nodes[0]] + [nd for nd in nodes[1:] if nd["views"]]
-            self.covered[:] = False
-            for e in kept:
-                self.covered[e["cu"]] = True
-            self.n_cov = int((self.covered & self.g.reach).sum())
-            self.n_gen = len(kept)
-            self.curve = [c for c in self.curve if c[0] <= len(kept)]
-            self.stop = f"view budget {S['max_views']}: cut {cut}; plan stop: {self.stop}"
+                cut = f"after band {unit[n_keep - 1][0]} round {unit[n_keep - 1][1]} ({n_keep} views <= " \
+                      f"{S['max_views']})"
+            for e in kgen[n_keep:]:
+                e["budget_from"], e["order"], e["reason"] = e["order"], None, "budget"
+            kgen = kgen[:n_keep]
+            self.stop = f"view budget {S['max_views']} (kept views): cut {cut}; plan stop: {self.stop}"
         self.budget_cut = cut
-        # parents: the nearest station of an earlier band (its geodesic distance is smaller by construction)
+        for o, e in enumerate(kgen, 1):
+            e["order"] = o
+        alive = [self.nodes[0]] + [nd for nd in self.nodes[1:] if any(e["order"] for e in nd["views"])]
+        ids = {id(nd) for nd in alive}
+        self.pruned_nodes = [nd for nd in self.nodes if id(nd) not in ids]
+        self.nodes = alive
+        # coverage and curve over the kept views
+        self.covered[:] = False
+        self.known[:] = False
+        first = np.full(len(self.covered), np.iinfo(np.int64).max, np.int64)
+        for o, e in enumerate(kgen, 1):
+            self.known[e["hu"]] = True
+            c = e["cu"][~self.covered[e["cu"]]]
+            self.covered[c] = True
+            first[c] = o
+        self.n_cov = int((self.covered & self.g.reach).sum())
+        self.n_gen = len(kgen)
+        gain = np.bincount(first[self.covered & self.g.reach], minlength=len(kgen) + 1)[1:len(kgen) + 1]
+        cum = np.cumsum(gain)
+        self.curve = [[o, round(float(cum[o - 1]) / max(1, self.n_reach), 5)] for o in range(1, len(kgen) + 1)]
+        self.prune_info.update(views_after=len(kgen), coverage_after=round(self.coverage(), 4),
+                               nodes_dropped=len(self.pruned_nodes))
+        # parents: the nearest kept station of an earlier ring that is geodesically nearer (else the trunk)
+        trunk = self.nodes[0]
         for nd in self.nodes[1:]:
-            prev = [m for m in self.nodes if m["ring"] < nd["ring"]]
+            prev = [m for m in self.nodes if m is trunk or (m["ring"] < nd["ring"] and m["geo"] < nd["geo"])]
             P = np.array([m["pos"] for m in prev])
             par = prev[int(np.argmin(np.linalg.norm(P - nd["pos"], axis=1)))]
             nd["parent"] = par["id"]
-            first = min(par["views"], key=lambda e: e["order"])
-            nd["via_view"] = f"{par['id']}-{first['dir']}"
+            fv = min((e for e in par["views"] if e["order"]), key=lambda e: e["order"])
+            nd["via_view"] = f"{par['id']}-{fv['dir']}"
             nd["step"] = round(float(np.linalg.norm(nd["pos"] - par["pos"])), 3)
-        for nd in self.nodes:
-            nd["generated"] = len(nd["views"])
+        for nd in self.nodes + self.pruned_nodes:
+            nd["generated"] = sum(1 for e in nd["views"] if e["order"])
             nd["coverage"] = 0.0
         self.views = [dict(e, node=nd["id"], level=nd["depth"], id=f"{nd['id']}-{e['dir']}")
-                      for nd in self.nodes for e in nd["views"]]
+                      for nd in self.nodes + self.pruned_nodes for e in nd["views"]]
 
     def info(self):
         tiers = {}
@@ -513,5 +698,6 @@ class MouldPlanner(tp._Planner):
             tiers[n["tier"]] = tiers.get(n["tier"], 0) + 1
         return {"method": "mould", "bands": len(self.bands), "band_m": round(self.band_w or 0.0, 3),
                 "band_stats": self.bands, "nodes_per_tier": tiers, "candidates": self.cinfo, "field": self.field.info,
-                "budget_cut": self.budget_cut, "rings": len(self.bands),
+                "budget_cut": self.budget_cut, "rings": len(self.bands), "trunk": self.trunk_info,
+                "prune": self.prune_info, "gate": GATE, "gate_target": GATE_TARGET,
                 "coverage_surface": round(float(self.covered[self.g.surf].mean()) if self.g.surf.any() else 0.0, 4)}

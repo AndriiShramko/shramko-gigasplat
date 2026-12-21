@@ -66,7 +66,7 @@ def _close_visible_pairs(g, t, S):
     nodes = [n for n in t["nodes"] if n["generated"]]
     P = np.array([n["position"] for n in nodes])
     hag = P[:, 2] - g.walk_at(P)
-    b = pg.baseline(pg.station_depth(g, P, hag, S["cam_height"], S["max_dist"]), [n["fov_h_deg"] for n in nodes])
+    b = pg.spacing(pg.station_depth(g, P, hag, S["cam_height"], S["max_dist"]), [n["fov_h_deg"] for n in nodes])  # D4
     d = np.linalg.norm(P[:, None] - P[None], axis=2)
     I, J = np.nonzero(np.triu(d < 0.25 * (b[:, None] + b[None]), 1))
     return int(los_free(g, P[I], P[J]).sum()) if len(I) else 0
@@ -74,8 +74,12 @@ def _close_visible_pairs(g, t, S):
 
 def test_no_two_visible_stations_closer_than_half_b(hall, mould, monkeypatch):
     assert _close_visible_pairs(hall, mould, mould["settings"]) == 0
-    monkeypatch.setattr(mp.MouldPlanner, "spacing_ok", lambda self, C, s, real: True)   # contrast: S2 rule off
-    loose = tp.plan(hall, MS, PHOTO)
+    dense = dict(MS, prune=False)               # S17b D4: the clamped r spaces the candidates themselves; candidates
+    monkeypatch.setattr(mp, "POISSON_R", 0.3)   # sampled at 0.3 r make the rule do the work
+    t = tp.plan(hall, dense, PHOTO)
+    assert _close_visible_pairs(hall, t, t["settings"]) == 0
+    monkeypatch.setattr(mp, "NN_MIN", 0.0)     # contrast: the S2 0.5 r rule off (the band-gap rule stays, check (c))
+    loose = tp.plan(hall, dense, PHOTO)
     assert _close_visible_pairs(hall, loose, loose["settings"]) > 0
 
 
@@ -117,3 +121,93 @@ def test_check_order_passes(hall, mould):
         per[v["node"]] = per.get(v["node"], 0) + 1
     trunk = next(n["id"] for n in mould["nodes"] if n["parent"] is None)
     assert max(c for n, c in per.items() if n != trunk) <= 3
+
+
+# ---------------------------------------------------------------- S17b D1-D5 (each fails on the S17a code, bd94a99)
+CPHOTO = {"position": [1.5, 1.5, 1.6], "heading": 0.0, "pitch": 0.0, "hfov": 60.0}
+
+
+@pytest.fixture(scope="module")
+def corridor():
+    return make_grid(hall_points(L=30.0, W=3.0, H=3.0))
+
+
+def test_d1_a_later_round_uses_what_the_first_round_made_known(hall, monkeypatch):
+    monkeypatch.setattr(mp, "GATE", 0.5)          # the S17a gate, under which one round per band starved
+    t = tp.plan(hall, dict(MS, prune=False), PHOTO)
+    assert t["order_check"]["ok"], t["order_check"]["problems"]
+    gen = sorted((v for v in t["views"] if v["order"]), key=lambda v: v["order"])
+    C2W = [np.array(v["c2w"]) for v in gen]
+    cell, _, _, _ = pg.cast_views(hall, [c[:3, 3] for c in C2W], [c[:3, :3] for c in C2W],
+                                  [v["fov_h_deg"] for v in gen], t["settings"]["max_dist"])
+    ring = np.array([v["ring"] for v in gen])
+    rnd = np.array([v["round"] or 0 for v in gen])
+
+    def share(k, mask):
+        h = cell[k] >= 0
+        return float(np.isin(cell[k][h], cell[mask][cell[mask] >= 0]).mean())
+
+    late = [k for k in range(len(gen)) if rnd[k] >= 2]
+    assert late
+    used = [k for k in late if share(k, ring < ring[k]) < 0.5 <= share(k, (ring < ring[k]) |
+                                                                      ((ring == ring[k]) & (rnd < rnd[k])))]
+    assert used, "no later-round view needed what an earlier round of its band made known"
+
+
+def test_d2_gate_passes_0_3_known_and_rejects_0_2(hall):
+    S = tp.normalize_settings(dict(MS, growth="mould"))
+    P = mp.MouldPlanner(hall, S)
+    A = P.cast_rays([np.array([5.0, 8.0, 1.6])], [tp.cam_rot(0.0, 0.0)], [90.0], tp.RAYS_W, tp.RAYS_H)
+    gain = float(P.gains(A, [0])[0])
+    assert gain >= S["min_new_cells"]
+    c = A["c"][0][A["c"][0] >= 0]
+    cells, cnt = np.unique(c, return_counts=True)
+    cum = np.cumsum(cnt) / len(c)
+    got = {}
+    for target, n in ((0.3, int(np.searchsorted(cum, 0.3)) + 1), (0.2, int(np.searchsorted(cum, 0.2, side="right")))):
+        P.known_prev[:] = False
+        P.known_prev[cells[:n]] = True
+        kf = float(P.known_frac(A, [0])[0][0])
+        got[target] = (kf, bool(mp.admit(kf, gain, S["min_new_cells"])))
+    assert 0.3 <= got[0.3][0] < 0.35 and got[0.3][1], got
+    assert 0.15 < got[0.2][0] <= 0.2 and not got[0.2][1], got
+    assert math.isclose(float(mp.score(gain, 0.3)), 0.6 * gain) and math.isclose(float(mp.score(gain, 0.7)), gain)
+
+
+@pytest.mark.parametrize("narrow", [1, 3])
+def test_d3_trunk_grows_in_a_corridor_with_at_most_trunk_narrow_narrow_views(corridor, narrow):
+    t = tp.plan(corridor, dict(MS, trunk_narrow=narrow, prune=False), CPHOTO)
+    assert t["order_check"]["ok"], t["order_check"]["problems"]
+    ring0 = [v for v in t["views"] if v["order"] and v["ring"] == 0]
+    assert len(ring0) >= 3, [v["id"] for v in ring0]                # the photo alone does not open a corridor
+    fill = t["settings"]["trunk_fill_fov"]
+    assert sum(1 for v in ring0 if v["node"] == "N0" and v["fov_h_deg"] < fill - 0.5) <= narrow
+    steps = {v["node"] for v in ring0} - {"N0"}
+    assert steps and all(v["fov_h_deg"] >= fill - 0.5 for v in ring0 if v["node"] in steps)
+    D = t["wave"]["trunk"]["photo_depth_m"]
+    p0 = np.array(next(n for n in t["nodes"] if n["id"] == "N0")["position"])
+    for n in t["nodes"]:
+        if n["id"] in steps:
+            d = np.array(n["position"]) - p0
+            assert np.hypot(d[0], d[1]) <= D / 3 + 0.05                 # Atlas: about a third of the depth
+            assert abs(math.degrees(math.atan2(d[1], d[0]))) <= 30.0  # inside the photo frustum (heading 0, 60 deg)
+
+
+def test_d4_station_spacing_stays_clamped(mould):
+    D = np.array([1.0, 5.0, 10.0])
+    assert np.allclose(pg.spacing(D, 120.0), 0.6 * D)               # unclamped ~1.39 D
+    assert np.allclose(pg.spacing(D, 10.0), 0.2 * D)                # unclamped ~0.07 D
+    assert np.allclose(pg.spacing(D, 70.0), pg.baseline(D, 70.0))   # 0.56 D: inside the clamp
+    lo, hi = mould["wave"]["candidates"]["r_over_D"]
+    assert 0.2 - 1e-9 <= lo and hi <= 0.6 + 1e-9
+
+
+def test_d5_pruned_views_are_marked(hall, mould):
+    pr = [v for v in mould["views"] if v["skip_reason"] == "pruned"]
+    assert pr and all(v["order"] is None and v["skipped"] and v["image"] is None for v in pr)
+    assert mould["wave"]["prune"]["views_pruned"] == len(pr)
+    orders = sorted(v["order"] for v in mould["views"] if v["order"])
+    assert orders == list(range(1, len(orders) + 1))
+    off = tp.plan(hall, dict(MS, prune=False), PHOTO)
+    assert not any(v["skip_reason"] == "pruned" for v in off["views"])
+    assert len([v for v in off["views"] if v["order"]]) > len(orders)

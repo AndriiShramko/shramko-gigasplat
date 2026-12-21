@@ -41,6 +41,16 @@ def baseline(D, fov_deg, o_side=O_SIDE):
     return (1.0 - o_side) * 2.0 * np.asarray(D, np.float64) * np.tan(np.radians(np.asarray(fov_deg, np.float64)) / 2)
 
 
+SPACING_CLAMP = (0.2, 0.6)   # S17b D4: r(D) within 0.2 D .. 0.6 D (Smith 2018 11-45 deg pair angle; 0.6 is ours)
+
+
+def spacing(D, fov_deg, o_side=O_SIDE):
+    """S17b D4 station spacing r(D) = clamp(b_overlap(D), 0.2 D, 0.6 D), b_overlap the Pix4D side spacing
+    (``baseline``). With a 120 deg view b_overlap is ~1.4 D, too far apart for neighbours to share content."""
+    D = np.asarray(D, np.float64)
+    return np.clip(baseline(D, fov_deg, o_side), SPACING_CLAMP[0] * D, SPACING_CLAMP[1] * D)
+
+
 _DDIRS = None
 
 

@@ -259,6 +259,16 @@ def check_order(tree, grid, field=None, settings=None) -> dict:
     pairs_b = [[int(r), int(s)] for r, s in zip(rings[:-1], rings[1:]) if last[r] > first[s]]
     rep["b"] = {"rings": len(rings), "views_after_a_higher_ring_started": late, "ring_pairs_overlapping": len(pairs_b),
                 "examples": pairs_b[:8]}
+    # (b) S17b D1: a round inside a band counts as a sub-band: within a ring no view of an earlier round comes after
+    # a view of a later round (views without "round" count as round 0)
+    rd = np.array([int(v.get("round") or 0) for v in gen], np.int64)
+    late_r = 0
+    for r in rings:
+        m = np.flatnonzero(rv == r)
+        rr = rd[m][np.argsort(o[m], kind="stable")]
+        if len(rr) > 1:
+            late_r += int((rr[1:] < np.maximum.accumulate(rr)[:-1]).sum())
+    rep["b"]["round_views_out_of_order"] = late_r
     # (c) close, mutually visible nodes are at most one ring apart
     dd = np.linalg.norm(pos[:, None] - pos[None], axis=2)
     I, J = np.nonzero(np.triu(dd < ring_m, 1))
@@ -292,6 +302,8 @@ def check_order(tree, grid, field=None, settings=None) -> dict:
         P.append(f"(a) {len(bad_a)} nodes have views that are not consecutive")
     if late or pairs_b:
         P.append(f"(b) {late} views come after a higher ring started; {len(pairs_b)} ring pairs overlap in order")
+    if late_r:
+        P.append(f"(b) {late_r} views of an earlier round come after a later round of their ring started")
     if far.any():
         P.append(f"(c) {int(far.sum())} of {len(I)} visible pairs closer than {ring_m:g} m are > 1 ring apart")
     if bad_d:
