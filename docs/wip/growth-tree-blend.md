@@ -55,7 +55,7 @@ Code only. Never commit the data under `work/`.
 
 ## Status
 
-- [ ] 1 synth tree + contract validator + tests
+- [x] 1 synth tree + contract validator + tests (`tests/test_growth_tree_show.py`: 10 passed; 20 generated views, 4 skipped B)
 - [ ] 2 tree.blend builder (scene, views, labels, images, branches, skipped)
 - [ ] 3 slider: property, drivers, panel with the newest picture, persists on reopen; headless test at 1 / mid / N
 - [ ] 4 `blend --open` on synth: Studio shots t5 at 1 / mid / N checked by eye, own window closed, pushed
