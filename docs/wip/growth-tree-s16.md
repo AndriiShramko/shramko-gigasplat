@@ -1584,6 +1584,26 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
       one-sentence checks; then R1's 2 stations not above walkable on mexica (pruning used to drop them).
   - [ ] 4 verdict (so far: mexica fails R1 only; Y5 places 0 look-back views on mexica, mostly under the gain floor),
     [ ] 5 Y8 sweep.
+- Stage S19c (planner worker, 21.12.2026): pictures, pruning-fix test, R1 on mexica, b120 time, Y7 verdict, Y8 sweep.
+  - [x] 1 Pictures (no re-plan): `s18_show.py` into `work/tree_s19_b120/show/`, `work/tree_s19/show/`,
+    `work/s19/mexica/show/`; numbers by the new `scripts/proto/s19_y7pics.py <plan> <grid>` (system python: heaps =
+    XY clusters of >= 3 stations within 0.5 b, b = median R7 b; empty = zone share whose nearest station is > b away,
+    i.e. inside an empty disk wider than 2 b; R3 open pairs as s18_show).
+    - splats-1 b120 (b 2.54 m): no heap of the S18 kind (1 XY cluster of 3 stacked stations at (8.3, -9.3), the rest
+      single or vertical pairs), but the plan fills only the middle of the 7728 m2 zone: 83 % of the zone (6427 m2) is
+      farther than b from any station, worst 22.6 b at the south-west edge; 0 open pairs more than 1 generation apart
+      closer than r (9 within one).
+    - splats-1 uncapped (b 3.18 m): the same single 3-stack, the west and south now filled, yet 56 % of the zone
+      (4304 m2) is still farther than b, worst 9.6 b in the north arm (-11.4, 60.9); 0 open generation-gap pairs (20
+      within one).
+    - mexica uncapped (b 6.03 m): 8 XY stacks of 3-4 stations (layers on one spot, e.g. (12.2, 5.0), (2.6, -14.4)),
+      17 of 57 stations outside the zone (x -27 at y 9-15 and y 50-60), the south arm (y -15 to -38) empty: 18 % of
+      the zone (270 m2) farther than b, worst 4.5 b at (-19.4, -37.6); 0 open generation-gap pairs (22 within one).
+    - **Y7 "no empty area > 2 b" cannot hold on splats-1 by count:** covering 7728 m2 so that no point is farther than
+      b from a station needs >= area / (2.6 b^2) stations (hexagonal covering): 461 at b120's b, 294 at the uncapped
+      b, against 120 and 204. On mexica it needs 16 against 57, so its empty south arm is a planner gap.
+    - Clearest splats-1 b120 top view: `work/tree_s19_b120/show/s18_top_zoom.png` (the middle x -33..38, y -31..32 m of
+      `s18_top.png`, 2x, labels readable; legend and colour bar are in the full picture).
 
 ## Cost notes
 - S19b planner worker (about 45 calls): most turns went to reading the gain and measure code by slices (5 reads) and
