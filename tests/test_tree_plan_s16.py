@@ -92,7 +92,10 @@ def test_room_nodes_free_and_through_door(room, room_plan):
     assert (P[:, 0] > 8.5).any(), "growth did not pass through the door"
     for n in t["nodes"][1:]:                                            # every branch passes the wall at the door
         par = P[[m["id"] for m in t["nodes"]].index(n["parent"])]
-        assert room.segment_free(par[None], np.array(n["position"])[None])[0]
+        # straight step (F1), or a jump (stage 4) along free lattice moves from the parent to the node
+        path = np.array(n["path"]) if n.get("jump") else np.array([par, n["position"]])
+        assert np.allclose(path[0], par, atol=1e-3) and np.allclose(path[-1], n["position"], atol=1e-3)
+        assert room.segment_free(path[:-1], path[1:]).all()
     assert t["coverage_total"] >= 0.95, t["stop_reason"]
     assert t["version"] == 3 and "stop_reason" in t and "trunk_moved_m" in t
     v = [x for x in t["views"] if x["order"]][0]

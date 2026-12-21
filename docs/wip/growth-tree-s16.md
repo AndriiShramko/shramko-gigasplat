@@ -186,8 +186,42 @@ Stage 2: default 93 nodes, 376 generated views (about 15,000 credits at about 40
     nodes' ring views toward new ground are "nothing new" within 20 m: no child that way) and long steps fail
     clearance (step 6 / 8 / 10 m: clearance 80 / 105 / 107 of the trials, gap 49-51, path blocked 9-30, overlap
     4-40); 44 spawns failed "sphere below need" (130 cells), 27 "no usable step".
+  - [~] 2 Fix (in progress; default behaviour unchanged: `jump_m` 0). Done and committed:
+    - Grid format 3 (`GRID_FORMAT` 3, param `pair_range` 40): `build_reach` keeps the probe lattice (`Grid.lat`: pos, ij,
+      and every (probe, surface cell, nearest distance as float16) seen at incidence < 75 deg up to 40 m; real grid
+      2.4 M pairs... see `lattice_pairs` in `work/tree/grid.json`). `save_grid` / `load_grid` carry it. `grid`
+      upgrades a cached grid of the same PLY without re-rasterising: `work/tree/grid_e3841e927e63.npz`, 6.0 s, peak
+      1.04 GB; grid reach now 129,951 cells (was 129,912: the 40 m march).
+    - `_Planner.setup_lattice` (only when `jump_m` > 0): lattice at cam_height over the walk map, E2-valid points,
+      free 8-neighbour moves, components; counted cells = those a valid lattice point sees within max_dist
+      (`reach_valid`; also reports `reach_joined` for the trunk's component). `spawn_jumps`: per 45 deg sector the
+      farthest lattice point within `jump_m` of path (Dijkstra) that keeps min_node_gap x its distance from nodes
+      and candidates and whose sphere overlaps >= min_overlap; node gets `jump` and `path` (polyline of free moves).
+      tree.json adds `coverage_grid_reach`, `reachable_cells`, `lattice`, node `jump` / `path`, summary
+      `jumps_spawned`, `jump_nodes`, `reachable_cells_grid`. Test `test_room_nodes_free_and_through_door` checks a
+      jump's path segments instead of the straight segment. 14 tests pass (4.5 s).
+    - Real runs (log `work/tree/s16d_g2.log`): default (`--jump-m 0`, `work/tree_s16`): 127 nodes, 336 generated,
+      coverage 0.3789, plan 4.66 s. Jumps (`--jump-m 12`, `work/tree_s16_j12`): 207 nodes (155 jumps), 328
+      generated, coverage 0.3918 of 127,684 valid-lattice cells (0.385 of the grid's), plan 10.0 s. Lattice: 1,890
+      points, 1,831 valid, 5,865 free moves, 13 components; the trunk's holds only 1,112 points (`reach_joined`
+      64,958). A first version counted only the trunk's component: 0.7567 of 64,958 = the same 0.378 of the grid.
+    - So: (a)/(b) are small (valid-lattice cells 127,684 = 0.983 of the grid reach); jumps are spawned and realised
+      but do NOT raise coverage. Left for the next worker, in this order:
+      1. Run `s16_reach_diag.py --out work/tree_s16_j12` (reads its settings.json, jump_m 12) and see which class
+         the west / north-west cells move to. Suspects: (i) `cand_pos` keeps dropped candidates, so the gap rule
+         blocks frontier lattice points for good; (ii) at the frontier the sphere overlap >= 0.4 lets only short
+         jumps pass; (iii) frontier views fail `min_new` (c was min_new-dominated: 8,401 cells; 5 % of 1,296 rays
+         = 65 new rays); (iv) `need` (sphere >= 130 cells).
+      2. Fix by that evidence; then plan time (10 s with jumps: 2,148 views over 207 nodes; limit 5 s): march only
+         frontier jump candidates, cap jumps per node, drop the 3-try loop.
+      3. Tests with negative controls for the jump rule and the valid-lattice coverage; then coverage at max_dist
+         20 and 40 m (the pairs already go to 40 m), views / credits for 0.5 / 0.8 / 0.9 (default and `120:*`), and
+         step 4 (four real runs, pictures, curve; render b120 only if its node set changed).
+  - [ ] 3 Limits (time <= 5 s, memory <= 0.8 GB added, contract v3, tests) for the final defaults
+  - [ ] 4 Real runs and pictures
 
 ## Cost notes
 - S16 stage 2 worker: most turns went to the synthetic-room stall. The reach fix the lead suggested did not change it (reach was already all 1,258 surface cells). The cause was the 26-neighbour normal on one-voxel floors. One diagnostic script printing uncovered cells by z bin and the normal per hit at the start would have found it in one turn. One turn was lost to a stray `cat > /dev/null` that blocked a background run on stdin.
 - S16 planner worker: most turns went to the E1 gate, whose lead thresholds failed on the real scene: 4 measuring runs (global, per radius, per tile, photo scan). Computing all candidate statistics for both frames in one script at the start would have saved ~3 turns; the 4-minute photo scan should have run at 128 px from the start.
+- S16 stage 4 planner worker: most turns went to building the jump machinery (grid format 3, lattice, Dijkstra jumps) before checking its premise; the diagnosis's d3 ("joined by the lattice") was joined to any node, not to the trunk, and jumps did not raise coverage. Running the diag on a cheap prototype (jumps from a scratch subclass, no format change) first would have shown that in 2 turns.
 - S16b planner worker: most turns went to F4 speed (about 10 profiling rounds of march and queue variants, one context reset). Per-ray tricks gave little; the time was per march call and per step (numpy overhead on 1-15 k rays). A first profile counting calls x iterations, not rays, plus a knob script (`prof_plan.py` with module constants from JSON) from the start would have saved ~5 turns. The Blender-lane bug and memory request cost ~4 more; a binding-budget test in F5 would have caught the `overlap_frac` crash.

@@ -209,9 +209,10 @@ def check_up(grid_or_points, up=None, nodes=None, base=None):
 # --------------------------------------------------------------------------------------------------- E2: grid
 GRID_DEFAULTS = {"vox": 0.15, "min_opacity": 0.3, "sigma": 2.0, "pct": 99.5, "margin": 1.0, "cell": 4,
                  "dist_cap": 16, "max_raster_r": 6, "probe_step": 2.0, "probe_rays": 1024, "probe_height": 1.6,
-                 "probe_range": 20.0, "probe_incidence": 75.0, "probe_clear": 0.5,
+                 "probe_range": 20.0, "probe_incidence": 75.0, "probe_clear": 0.5, "pair_range": 40.0,
                  "walk_coarse": 4, "walk_seed_tol": 0.75, "walk_step_tol": 0.5, "walk_min_cols": 4, "walk_fill_m": 8.0}
-GRID_FORMAT = 2                  # 2: walkable-ground map ``walk``; reach from probes over it (S16 stage 2)
+GRID_FORMAT = 3                  # 2: walkable-ground map ``walk``; reach from probes over it (S16 stage 2)
+                                 # 3: the probe lattice and its (probe, cell, distance) pairs to pair_range (stage 4)
 _OFF26 = np.array([(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1) if (i, j, k) != (0, 0, 0)])
 
 
@@ -243,6 +244,7 @@ class Grid:
             raise ValueError("dist must be 0 exactly on the occupied voxels")
         self.surf, self.reach, self.cell, self.meta = surf, reach, int(cell), meta
         self.walk = walk
+        self.lat = None          # format 3: probe lattice {"pos", "ij", "pp", "pc", "pt"} (build_reach)
         self.cshape = tuple(-(-s // self.cell) for s in self.shape)
         self.n_reach = int(reach.sum())
 
@@ -696,30 +698,51 @@ def build_reach(g, params=None):
     """Reachable surface cells: hit within ``probe_range`` at incidence < ``probe_incidence`` by a ray from at least
     one probe, a free point at ``probe_height`` over the walkable ground (``probe_step`` lattice, clearance >=
     ``probe_clear`` by the distance field). Cells seen only from above objects or only at grazing angles are not
-    reachable for a camera at that height; coverage is reported against these cells."""
+    reachable for a camera at that height. Stage 4 (format 3): the rays run to ``pair_range`` (40 m) and every
+    (probe, surface cell, nearest distance) seen at incidence < ``probe_incidence`` is kept, with the probes' lattice
+    indices (``Grid.lat``): ``plan`` counts coverage against the cells seen from valid probes joined to the trunk."""
     P = dict(GRID_DEFAULTS, **(params or {}))
     lo, hi = g.bounds()
     xs = np.arange(lo[0] + P["probe_step"] / 2, hi[0], P["probe_step"])
     ys = np.arange(lo[1] + P["probe_step"] / 2, hi[1], P["probe_step"])
-    X, Y = (a.ravel() for a in np.meshgrid(xs, ys, indexing="ij"))
+    I, J = (a.ravel() for a in np.meshgrid(np.arange(len(xs)), np.arange(len(ys)), indexing="ij"))
+    X, Y = xs[I], ys[J]
     wz = g.walk_at(np.c_[X, Y, np.zeros(len(X))])
-    pr = np.c_[X, Y, wz + P["probe_height"]][np.isfinite(wz)]
+    fin = np.isfinite(wz)
+    pr, ij = np.c_[X, Y, wz + P["probe_height"]][fin], np.c_[I, J][fin]
     qq = g.ijk(pr)
     inb = g.inb(qq)
-    pr, qq = pr[inb], qq[inb]
-    pr = pr[g.dist[g.flat(qq)] >= int(math.ceil(P["probe_clear"] / g.vox))]
+    pr, qq, ij = pr[inb], qq[inb], ij[inb]
+    keep = g.dist[g.flat(qq)] >= int(math.ceil(P["probe_clear"] / g.vox))
+    pr, ij = pr[keep], ij[keep]
     D = fib_dirs(int(P["probe_rays"]))
     cos_inc = math.cos(math.radians(P["probe_incidence"]))
     reach = np.zeros(len(g.surf), bool)
+    rng = max(P["probe_range"], P.get("pair_range", 0.0))
+    pp, pc, pt = [], [], []
     for s in range(0, len(pr), 48):
         o = np.repeat(pr[s:s + 48], len(D), 0)
         dd = np.tile(D, (len(pr[s:s + 48]), 1))
-        hit, t = g.march(o, dd, tmax=P["probe_range"])
+        hit, t = g.march(o, dd, tmax=rng)
         h = np.flatnonzero(hit >= 0)
         nrm = g.view_normals(o[h], dd[h], t[h])
         ok = (np.linalg.norm(nrm, axis=1) < 1e-6) | (-(nrm * dd[h]).sum(1) >= cos_inc)
-        reach[g.cell_of(hit[h[ok]])] = True
-    return reach & g.surf, int(len(pr))
+        h = h[ok]
+        c = g.cell_of(hit[h])
+        sf = g.surf[c]
+        h, c = h[sf], c[sf]
+        reach[c[t[h] <= P["probe_range"]]] = True
+        pid = s + h // len(D)
+        order = np.lexsort((t[h], c, pid))           # per (probe, cell) the nearest hit
+        k = pid[order] * len(g.surf) + c[order]
+        first = np.r_[True, k[1:] != k[:-1]]
+        pp.append(pid[order][first].astype(np.int32))
+        pc.append(c[order][first].astype(np.int32))
+        pt.append(t[h][order][first].astype(np.float16))
+    lat = {"pos": pr.astype(np.float32), "ij": ij.astype(np.int32), "pp": np.concatenate(pp) if pp else
+           np.zeros(0, np.int32), "pc": np.concatenate(pc) if pc else np.zeros(0, np.int32),
+           "pt": np.concatenate(pt) if pt else np.zeros(0, np.float16), "step": float(P["probe_step"])}
+    return reach & g.surf, int(len(pr)), lat
 
 
 def finish_grid(g, params=None, log=print):
@@ -732,12 +755,13 @@ def finish_grid(g, params=None, log=print):
     t1 = time.perf_counter()
     g.walk, wst = build_walk(g, uc["plane_normal"], uc["plane_d"], P)
     t2 = time.perf_counter()
-    g.reach, npr = build_reach(g, P)
+    g.reach, npr, g.lat = build_reach(g, P)
     g.n_reach = int(g.reach.sum())
     t3 = time.perf_counter()
     g.meta.setdefault("times_s", {}).update({"check_up": round(t1 - t0, 1), "walk": round(t2 - t1, 1),
                                               "probes": round(t3 - t2, 1)})
-    g.meta.update({"params": P, "format": GRID_FORMAT, "walk": wst, "probes": npr, "reachable_cells": g.n_reach})
+    g.meta.update({"params": P, "format": GRID_FORMAT, "walk": wst, "probes": npr, "reachable_cells": g.n_reach,
+                   "lattice_pairs": int(len(g.lat["pp"]))})
     log(f"walkable ground {wst} in {t2 - t1:.1f} s; probes {npr}, reachable cells {g.n_reach} in {t3 - t2:.1f} s")
     return g
 
@@ -763,7 +787,8 @@ def save_grid(g, path):
     np.savez_compressed(path, origin=g.origin, vox=g.vox, shape=np.array(g.shape), occ=np.packbits(g.occ),
                         dist=g.dist, ground=g.ground, surf=np.packbits(g.surf), reach=np.packbits(g.reach),
                         cell=g.cell, meta=json.dumps(g.meta),
-                        **({"walk": g.walk} if g.walk is not None else {}))
+                        **({"walk": g.walk} if g.walk is not None else {}),
+                        **({"lat_" + k: v for k, v in g.lat.items()} if g.lat is not None else {}))
 
 
 def load_grid(path) -> Grid:
@@ -776,9 +801,13 @@ def load_grid(path) -> Grid:
         dist = z["dist"]
         if dist.dtype != np.uint8:
             dist = dist.astype(np.uint8)
-        return Grid(z["origin"], float(z["vox"]), shape, None, dist, z["ground"],
-                    np.unpackbits(z["surf"], count=nc).astype(bool), np.unpackbits(z["reach"], count=nc).astype(bool),
-                    cell, json.loads(str(z["meta"])), walk=z["walk"] if "walk" in z.files else None)
+        g = Grid(z["origin"], float(z["vox"]), shape, None, dist, z["ground"],
+                 np.unpackbits(z["surf"], count=nc).astype(bool), np.unpackbits(z["reach"], count=nc).astype(bool),
+                 cell, json.loads(str(z["meta"])), walk=z["walk"] if "walk" in z.files else None)
+        if "lat_pp" in z.files:
+            g.lat = {k: (float(z["lat_step"]) if k == "step" else z["lat_" + k])
+                     for k in ("pos", "ij", "pp", "pc", "pt", "step")}
+        return g
 
 
 # ------------------------------------------------------------------------------------- settings and the layout
@@ -840,7 +869,7 @@ def settings_defaults() -> dict:
             "render_h": 270, "cam_height": 1.6, "step_m": [2.0, 4.0, 6.0, 8.0, 10.0], "min_node_gap": 0.75,
             "min_new": 0.05, "min_new_cells": 40, "min_overlap": 0.4, "target_coverage": 0.95, "max_dist": 20.0,
             "clearance_m": 0.5, "height_range": [0.4, 3.0], "open_min": 0.6, "min_gain_cells": None,
-            "max_incidence": 75.0, "trunk_search_m": 20.0}
+            "max_incidence": 75.0, "trunk_search_m": 20.0, "jump_m": 0.0}
 
 
 MIN_GAIN_SHARE, MIN_GAIN_FLOOR = 0.001, 50   # auto min_gain_cells = max(50, 0.1 % of the reachable cells)
@@ -858,7 +887,7 @@ def normalize_settings(settings=None) -> dict:
     S["fov_schedule"] = parse_fov_schedule(S["fov_schedule"] if isinstance(S["fov_schedule"], str)
                                            else schedule_text(S["fov_schedule"]))
     for k in ("overlap", "row_overlap", "skip_known", "cam_height", "min_node_gap", "min_new", "min_overlap",
-              "target_coverage", "max_dist", "clearance_m", "open_min", "max_incidence", "trunk_search_m"):
+              "target_coverage", "max_dist", "clearance_m", "open_min", "max_incidence", "trunk_search_m", "jump_m"):
         S[k] = float(S[k])
     mg = S["min_gain_cells"]
     S["min_gain_cells"] = None if mg in (None, 0, "0", "auto", "") else int(float(mg))
@@ -1097,6 +1126,8 @@ class _Planner:
         self.photo_hfov = 60.0
         self.calib = CALIB if CALIB_ON else None   # profiling: (coarse rank, exact new cells) of marched views
         self.lo_scale, self.lo_ratios, self.n_lo = LO_SCALE0, [], 0
+        self.reach, self.n_reach = grid.reach, grid.n_reach   # stage 4: the trunk-joined cells (setup_lattice)
+        self.lat, self.lat_info, self.cand_pos, self.n_jumps = None, {}, [], 0
 
     # ---------------------------------------------------------------- rays
     def cast(self, o, d, tmax=np.inf):
@@ -1112,7 +1143,7 @@ class _Planner:
             n = g.view_normals(o[h], d[h], t[h])
             cosv = -(n * d[h]).sum(1)
             inc_ok = (np.linalg.norm(n, axis=1) < 1e-6) | (cosv >= self.cos_inc)
-            valid[h] = inc_ok & (t[h] <= self.S["max_dist"]) & g.reach[cell[h]]
+            valid[h] = inc_ok & (t[h] <= self.S["max_dist"]) & self.reach[cell[h]]
         return cell, t, valid
 
     def sphere(self, P):
@@ -1294,7 +1325,7 @@ class _Planner:
         self.known[e["hu"]] = True
         self.n_gen += 1
         e["order"], e["reason"] = self.n_gen, None
-        self.curve.append([self.n_gen, round(self.n_cov / max(1, self.g.n_reach), 5)])
+        self.curve.append([self.n_gen, round(self.n_cov / max(1, self.n_reach), 5)])
 
     def grow_trunk(self, node, photo=None):
         """The trunk closes its sphere in the S15 order: only sky and "nothing new" are skipped; views below
@@ -1411,7 +1442,168 @@ class _Planner:
             if v["est"] * EST_SAFETY >= S["min_new_cells"]:
                 self.push(v, v["est"])
         self.n_children += 1
+        self.cand_pos.append(child["pos"])
         return child
+
+    # ---------------------------------------------------------------- stage 4: lattice, jumps, joined reach
+    def setup_lattice(self, trunk):
+        """The probe lattice of the grid (format 3) at cam_height over the walkable ground: E2-valid points, free
+        moves between 8-neighbours, the component joined to the trunk. The coverage cells become the surface cells
+        a joined valid point sees within max_dist at incidence < max_incidence (``reach``); cells no free path from
+        the trunk leads to (islands) and cells no valid position sees are not counted."""
+        g, S = self.g, self.S
+        L = g.lat
+        if L is None or not len(L["pos"]):
+            return
+        t0 = time.perf_counter()
+        P = L["pos"].astype(np.float64)
+        P[:, 2] = g.walk_at(P) + S["cam_height"]
+        ok = np.isfinite(P[:, 2])
+        clr, hag = np.zeros(len(P)), np.zeros(len(P))
+        if ok.any():
+            idx = np.flatnonzero(ok)
+            ok[idx], clr[idx], hag[idx], _ = self.validate(P[idx])
+        ij = L["ij"].astype(np.int64)
+        W = int(ij[:, 1].max()) + 3
+        key = (ij[:, 0] + 1) * W + ij[:, 1] + 1
+        order = np.argsort(key)
+        A, B = [], []
+        for di, dj in ((1, 0), (0, 1), (1, 1), (1, -1)):
+            tk = key + di * W + dj
+            pos = np.clip(np.searchsorted(key[order], tk), 0, len(key) - 1)
+            hit = key[order][pos] == tk
+            A.append(np.flatnonzero(hit))
+            B.append(order[pos[hit]])
+        A, B = np.concatenate(A), np.concatenate(B)
+        m = ok[A] & ok[B]
+        A, B = A[m], B[m]
+        if len(A):
+            f = g.segment_free(P[A], P[B])
+            A, B = A[f], B[f]
+        lab = np.arange(len(P))
+        while len(A):                               # connected components: label propagation + pointer jumping
+            mn = np.minimum(lab[A], lab[B])
+            new = lab.copy()
+            np.minimum.at(new, A, mn)
+            np.minimum.at(new, B, mn)
+            new = new[new]
+            if np.array_equal(new, lab):
+                break
+            lab = new
+        link = L["step"] * 1.5
+        d0 = np.linalg.norm(P - trunk, axis=1)
+        src = np.flatnonzero(ok & (d0 <= link))
+        if len(src):
+            src = src[g.segment_free(np.repeat(trunk[None], len(src), 0), P[src])]
+        joined = np.isin(lab, np.unique(lab[src])) & ok if len(src) else np.zeros(len(P), bool)
+        EA, EB = np.r_[A, B], np.r_[B, A]
+        o = np.argsort(EA, kind="stable")
+        self.lat = {"P": P, "ok": ok, "clr": clr, "hag": hag, "joined": joined, "link": link,
+                    "indptr": np.r_[0, np.cumsum(np.bincount(EA, minlength=len(P)))], "nbr": EB[o],
+                    "w": np.linalg.norm(P[EA[o]] - P[EB[o]], axis=1)}
+        near = L["pt"].astype(np.float32) <= S["max_dist"]
+        rj, rv = np.zeros(len(g.surf), bool), np.zeros(len(g.surf), bool)
+        rj[L["pc"][joined[L["pp"]] & near]] = True
+        rv[L["pc"][ok[L["pp"]] & near]] = True
+        rj &= g.surf
+        rv &= g.surf
+        # stage 4 run 1: the trunk's lattice component held only 1,112 of 1,831 valid points (fragmented by
+        # segment_free on 2 m moves), so the counted cells are those any valid lattice point sees (lead's rule)
+        if rv.any():
+            self.reach, self.n_reach = rv, int(rv.sum())
+        self.lat_info = {"points": int(len(P)), "valid": int(ok.sum()), "moves": int(len(A)),
+                         "components": int(len(np.unique(lab[ok]))), "joined": int(joined.sum()),
+                         "trunk_links": int(len(src)), "reach_joined": int(rj.sum()), "reach_valid": int(rv.sum()),
+                         "reach_grid": int(g.n_reach), "s": round(time.perf_counter() - t0, 3)}
+
+    def spawn_jumps(self, nd):
+        """Stage 4 (G1): candidate children reached from a real node along free lattice moves (Dijkstra up to
+        ``jump_m`` of path), not only straight along its generated ring views. Per 45 deg sector the farthest
+        lattice point that keeps ``min_node_gap`` x its distance from every node and candidate and whose sphere
+        overlaps the generated views by >= min_overlap; its sphere must add >= the growth floor."""
+        L, S, g = self.lat, self.S, self.g
+        if L is None or S["jump_m"] <= 0 or nd["depth"] + 1 > S["max_depth"]:
+            return
+        p = nd["pos"]
+        P = L["P"]
+        d0 = np.linalg.norm(P - p, axis=1)
+        src = np.flatnonzero(L["ok"] & (d0 <= L["link"]))   # any component: F1 steps cross between them
+        if len(src):
+            src = src[g.segment_free(np.repeat(p[None], len(src), 0), P[src])]
+        if not len(src):
+            return
+        dist = {int(k): float(d0[k]) for k in src}
+        prev = {int(k): -1 for k in src}
+        heap = [(v, k) for k, v in dist.items()]
+        heapq.heapify(heap)
+        ip, nb, w = L["indptr"], L["nbr"], L["w"]
+        while heap:
+            dk, k = heapq.heappop(heap)
+            if dk > dist[k]:
+                continue
+            for j in range(ip[k], ip[k + 1]):
+                q, nd_ = int(nb[j]), dk + w[j]
+                if nd_ <= S["jump_m"] and nd_ < dist.get(q, math.inf):
+                    dist[q], prev[q] = nd_, k
+                    heapq.heappush(heap, (nd_, q))
+        K = np.fromiter(dist.keys(), np.int64)
+        V = P[K] - p
+        s = np.hypot(V[:, 0], V[:, 1])
+        keep = s >= min(S["step_m"])
+        others = [n["pos"] for n in self.nodes] + self.cand_pos
+        if others and keep.any():
+            O = np.array(others)
+            md = np.full(len(K), np.inf)
+            for a in range(0, len(O), 256):
+                md = np.minimum(md, np.linalg.norm(P[K][:, None, :2] - O[None, a:a + 256, :2], axis=2).min(1))
+            keep &= md >= S["min_node_gap"] * s - 1e-9
+        if not keep.any():
+            return
+        K, V, s = K[keep], V[keep], s[keep]
+        sector = (np.floor((np.degrees(np.arctan2(V[:, 1], V[:, 0])) + 22.5) / 45.0).astype(np.int64)) % 8
+        tries = {}
+        for k in np.argsort(-s):
+            lst = tries.setdefault(int(sector[k]), [])
+            if len(lst) < 3 and (not lst or s[k] <= s[lst[-1]] - 2.0):
+                lst.append(int(k))
+        chosen = {}
+        for r in range(3):
+            batch = [(sec, lst[r]) for sec, lst in tries.items() if sec not in chosen and len(lst) > r]
+            if not batch:
+                break
+            cell, t, valid = self.sphere(P[K[[k for _, k in batch]]])
+            for j, (sec, k) in enumerate(batch):
+                c = cell[j]
+                hit = c >= 0
+                ov = float(self.known[c[hit]].mean()) if hit.any() else 0.0
+                if ov >= S["min_overlap"]:
+                    chosen[sec] = (k, ov, c, t[j], valid[j])
+        for sec, (k, ov, c, t, valid) in sorted(chosen.items()):
+            wv = self.sphere_new_area(c, t, valid)
+            total = float(wv.sum())
+            vid = f"{nd['id']}-J{sec}"
+            if total < self.need:
+                self.log.append(f"{vid} +{s[k]:.1f} m: sphere adds {total:.0f} < {self.need:.0f} cells")
+                continue
+            lk = int(K[k])
+            path = [lk]
+            while prev[path[-1]] >= 0:
+                path.append(prev[path[-1]])
+            depth = nd["depth"] + 1
+            child = {"id": None, "parent": nd["id"], "depth": depth, "via_view": vid, "pos": P[lk].copy(),
+                     "heading": heading_of(np.r_[V[k, :2], 0.0]), "fov": fov_for_depth(S["fov_schedule"], depth,
+                                                                                       self.photo_hfov),
+                     "clearance": float(L["clr"][lk]), "hag": float(L["hag"][lk]), "step": float(s[k]),
+                     "est_new": total, "real": False, "step_overlap": ov, "sphere": (c, t, valid), "jump": True,
+                     "path": [p.copy()] + [P[q].copy() for q in path[::-1]]}
+            for v in self.make_views(child, node_layout(child["fov"], S)):
+                v["emask"] = _in_frustum(self.cand_dirs, v["R"], v["fov"])
+                v["est"] = float(wv[v["emask"]].sum())
+                if v["est"] * EST_SAFETY >= S["min_new_cells"]:
+                    self.push(v, v["est"])
+            self.n_children += 1
+            self.n_jumps += 1
+            self.cand_pos.append(child["pos"])
 
     def refresh_est(self, nd):
         """Estimates of the node's unmarched views against the current coverage (its cached sphere, no marching)."""
@@ -1434,9 +1626,10 @@ class _Planner:
                 pr = self.measure(v) if v["marched"] else self.lo_gain(v)
                 if pr * EST_SAFETY >= self.S["min_new_cells"]:
                     self.push(v, pr)
+        self.spawn_jumps(nd)
 
     def coverage(self):
-        return float(self.n_cov / max(1, self.g.n_reach))
+        return float(self.n_cov / max(1, self.n_reach))
 
     # ---------------------------------------------------------------- the queue (F2)
     def push(self, e, prio):
@@ -1555,6 +1748,9 @@ class _Planner:
         self.trunk_how = how
         self.log.append(f"trunk: {how}; moved {self.trunk_moved:.2f} m")
         self.photo_hfov = hfov
+        if S["jump_m"] > 0:                        # stage 4, experimental: off by default (see the brief's Status)
+            self.setup_lattice(pos)
+            self.need = min_gain_cells(S, self.n_reach)
         root = {"id": "N0", "parent": None, "depth": 0, "via_view": None, "pos": pos, "heading": heading,
                 "fov": fov_for_depth(S["fov_schedule"], 0, hfov), "clearance": clr, "hag": hag, "step": None,
                 "real": True}
@@ -1564,6 +1760,8 @@ class _Planner:
         for e in root["views"]:
             if e["order"] and e["ring"] and self.n_gen < self.budget:
                 self.spawn_child(root, e)
+        if self.n_gen < self.budget:
+            self.spawn_jumps(root)
         self.stop = self.greedy()
         self.finalize()
         return self
@@ -1610,7 +1808,7 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
     dict that receives the coverage arrays ("covered", "known": bool over the grid's coverage cells)."""
     t0 = time.perf_counter()
     S = normalize_settings(settings)
-    if grid.walk is None:
+    if grid.walk is None or (grid.lat is None and S["jump_m"] > 0):
         finish_grid(grid, log=lambda s: None)
     gate = grid.meta.get("up_check") or check_up(grid)
     if not gate["ok"]:
@@ -1623,7 +1821,7 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
     if not node_gate["ok"]:
         raise UpAxisError("planned nodes failed the up-axis check: " + "; ".join(node_gate["problems"][:5]))
     if state is not None:
-        state.update(covered=P.covered.copy(), known=P.known.copy())
+        state.update(covered=P.covered.copy(), known=P.known.copy(), reach=P.reach.copy())
     gen = sorted((v for v in P.views if v["order"]), key=lambda v: v["order"])
     n = len(gen)
     views = []
@@ -1651,13 +1849,19 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
                       "step_m": nd["step"], "generated": nd.get("generated", 0),
                       "est_new": round(float(nd.get("est_new", 0.0)), 1),
                       "step_overlap": None if nd.get("step_overlap") is None else round(nd["step_overlap"], 3),
-                      "step_trials": nd.get("step_trials", {})})
+                      "step_trials": nd.get("step_trials", {}), "jump": bool(nd.get("jump", False)),
+                      **({"path": np.round(np.array(nd["path"]), 3).tolist()} if nd.get("path") else {})})
     up = grid.meta.get("up", [0.0, 0.0, 1.0])
     return {"version": VERSION, "frame": "corrected (+Z up) = frame_fix @ S15 Blender frame",
             "up": up, "frame_fix": grid.meta.get("frame_fix", np.eye(4).tolist()),
             "trunk_moved_m": round(P.trunk_moved, 3), "trunk_moved_xy_m": round(P.trunk_moved_xy, 3),
             "trunk_note": P.trunk_how, "photo_position": np.round(P.photo_position, 4).tolist(),
-            "coverage_total": round(P.coverage(), 4), "coverage_of": "reachable surface cells (Grid.reach)",
+            "coverage_total": round(P.coverage(), 4),
+            "coverage_of": ("reachable surface cells joined to the trunk: seen within max_dist at incidence < "
+                            "max_incidence from a valid lattice point that free moves join to the trunk"
+                            if P.lat is not None else "reachable surface cells (Grid.reach)"),
+            "coverage_grid_reach": round(float((P.covered & grid.reach).sum()) / max(1, grid.n_reach), 4),
+            "reachable_cells": P.n_reach, "lattice": P.lat_info,
             "stop_reason": P.stop, "min_gain_cells": P.need, "settings": S,
             "fov_schedule": S["fov_schedule"], "n_generated": n, "points": "points.npz", "nodes": nodes,
             "views": views, "curve": P.curve, "curve_of": "[generated views, coverage_total after that view]",
@@ -1666,5 +1870,7 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
             "summary": {"plan_s": round(t_plan, 2), "gate_s": round(t_gate, 2), "rays": P.rays,
                         "nodes": len(P.nodes), "generated": n, "marched_views": P.n_marched, "coarse_views": P.n_lo,
                         "lo_scale": round(P.lo_scale, 3),
-                        "children_spawned": P.n_children, "reachable_cells": grid.n_reach,
+                        "children_spawned": P.n_children, "jumps_spawned": P.n_jumps,
+                        "jump_nodes": sum(1 for x in P.nodes if x.get("jump")), "reachable_cells": P.n_reach,
+                        "reachable_cells_grid": grid.n_reach,
                         "levels": _level_stats(P), "log": P.log[-400:]}}

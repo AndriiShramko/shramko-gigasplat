@@ -184,6 +184,21 @@ def cmd_grid(args):
     if path.exists() and not args.force:
         print(f"cached: {path}")
         return 0
+    old = json.loads((OUT / "grid.json").read_text(encoding="utf-8")) if (OUT / "grid.json").exists() else {}
+    if not args.force and old.get("ply_sha1") == h and Path(old.get("path", "")).exists():
+        # stage 4: same PLY, older format or params: keep the raster and distance field, redo walk / reach / lattice
+        t = time.perf_counter()
+        g = tp.load_grid(old["path"])
+        g.meta.pop("up_check", None)
+        g.meta["key"] = key
+        tp.finish_grid(g, log=lambda s: print(s, flush=True))
+        tb = time.perf_counter() - t
+        g.meta["upgrade_s"] = round(tb, 1)
+        tp.save_grid(g, path)
+        (OUT / "grid.json").write_text(json.dumps(dict(g.meta, path=str(path), shape=g.shape), indent=1),
+                                       encoding="utf-8")
+        print(f"upgraded {old['path']} -> {path} (format {tp.GRID_FORMAT}) in {tb:.1f} s")
+        return 0
     scene, _ = gt.load_scene()
     R = fix[:3, :3]
     pos = current_points(scene) @ R.T.astype(np.float32)
@@ -208,7 +223,7 @@ def cmd_grid(args):
 ROOT = gt.ROOT
 PLAN_FLAGS = {"fov_schedule": str, "max_nodes": int, "max_views": int, "cam_height": float, "min_gain_cells": int,
               "target_coverage": float, "min_new": float, "min_new_cells": int, "min_overlap": float,
-              "max_dist": float, "step_m": str,
+              "max_dist": float, "step_m": str, "jump_m": float,
               "render_w": int, "render_h": int}
 
 
@@ -279,7 +294,7 @@ def cmd_plan(args):
     (out / "settings.json").write_text(json.dumps(S, indent=1), encoding="utf-8")
     np.savez_compressed(out / "coverage.npz", covered=np.flatnonzero(st["covered"]).astype(np.int32),
                         known=np.flatnonzero(st["known"]).astype(np.int32),
-                        reach=np.flatnonzero(grid.reach).astype(np.int32), cshape=np.array(grid.cshape),
+                        reach=np.flatnonzero(st["reach"]).astype(np.int32), cshape=np.array(grid.cshape),
                         cell=grid.cell, origin=grid.origin, vox=grid.vox)
     scene, _ = gt.load_scene()
     R = np.asarray(fix, np.float64)[:3, :3]
@@ -291,8 +306,10 @@ def cmd_plan(args):
     print(f"grid load {t_load:.1f} s; plan {t_plan:.2f} s (summary plan_s {tree['summary']['plan_s']}); trunk "
           f"{np.round(n0['position'], 2).tolist()} moved {tree['trunk_moved_m']} m (xy {tree['trunk_moved_xy_m']} m): "
           f"{tree['trunk_note']}", flush=True)
-    print(f"nodes {len(tree['nodes'])}, views {len(tree['views'])}, generated {tree['n_generated']}, coverage "
-          f"{tree['coverage_total']} of {grid.n_reach} reachable cells, stop: {tree['stop_reason']}")
+    print(f"nodes {len(tree['nodes'])} (jumps {tree['summary']['jump_nodes']}), views {len(tree['views'])}, generated "
+          f"{tree['n_generated']}, coverage {tree['coverage_total']} of {tree['reachable_cells']} trunk-joined "
+          f"reachable cells ({tree['coverage_grid_reach']} of the grid's {grid.n_reach}), stop: {tree['stop_reason']}; "
+          f"lattice {tree['lattice']}")
     for d, s in tree["summary"]["levels"].items():
         print(f"  L{d} fov {s['fov']}: nodes {s['nodes']}, views {s['views']}, generated {s['generated']}, skipped "
               f"{s['skipped']} {s['skip_reasons']}")
