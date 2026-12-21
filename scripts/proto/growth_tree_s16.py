@@ -207,7 +207,8 @@ def cmd_grid(args):
 # ------------------------------------------------------------------------------------------- P4: plan (thin CLI)
 ROOT = gt.ROOT
 PLAN_FLAGS = {"fov_schedule": str, "max_nodes": int, "max_views": int, "cam_height": float, "min_gain_cells": int,
-              "target_coverage": float, "min_new": float, "min_overlap": float, "max_dist": float, "step_m": str,
+              "target_coverage": float, "min_new": float, "min_new_cells": int, "min_overlap": float,
+              "max_dist": float, "step_m": str,
               "render_w": int, "render_h": int}
 
 

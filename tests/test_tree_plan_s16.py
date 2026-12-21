@@ -53,7 +53,7 @@ def room():
     return make_grid(room_points())
 
 
-ROOM_S = {"min_gain_cells": 20}   # the 50-cell default floor is sized for real scenes; this room has ~1,260 cells
+ROOM_S = {"min_gain_cells": 20, "min_new_cells": 10}   # the 50-cell and 40-cell floors are sized for real scenes (130 k cells); this room has ~1,260
 
 
 @pytest.fixture(scope="module")
@@ -125,7 +125,7 @@ def test_nodes_do_not_stand_on_table_plate():
     cam_height (the walkable ground is the floor, not the plate)."""
     plate = _plane(3.0, 7.5, 1.0, 4.5, 0.1, lambda a, b: np.c_[a, b, np.full(len(a), 0.8)])
     g = make_grid(np.concatenate([room_points(pillars=()), plate]))
-    t = tp.plan(g, {"max_nodes": 12, "min_gain_cells": 5}, {"position": [1.6, 2.5, 1.6], "heading": 0.0, "pitch": 0.0, "hfov": 60.0})
+    t = tp.plan(g, {"max_nodes": 12, "min_gain_cells": 5, "min_new_cells": 10}, {"position": [1.6, 2.5, 1.6], "heading": 0.0, "pitch": 0.0, "hfov": 60.0})
     P = np.array([n["position"] for n in t["nodes"]])
     over = (P[:, 0] > 3.0) & (P[:, 0] < 7.5) & (P[:, 1] > 1.0) & (P[:, 1] < 4.5)
     assert over.any(), P                                                 # the test reaches the plate
@@ -150,10 +150,10 @@ def test_views_minimal_rules(room_plan):
     S = room_plan["settings"]
     for v in room_plan["views"]:
         if v["order"] and not (v["node"] == "N0" and v["dir"] == "F"):
-            assert v["new_frac"] >= S["min_new"] - 1e-9
+            assert v["new_frac"] >= S["min_new"] - 1e-9 and v["new_cells"] >= S["min_new_cells"]   # S16b F3
             assert v["empty"] <= 0.97
         if v["skip_reason"] == "nothing new":
-            assert v["new_frac"] < S["min_new"]
+            assert v["new_frac"] < S["min_new"] or v["new_cells"] < S["min_new_cells"]
     assert any(v["skip_reason"] == "sky" for v in room_plan["views"])      # the open top is sky
 
 
