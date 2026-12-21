@@ -207,7 +207,10 @@ def cmd_c1(a):
     picks = picks_of(fr)
     cams = prep_cams(fr, a.web, picks)
     rows = []
-    for name, T, flip in candidates(atlas_c2w(fr[0])):
+    cands = candidates(atlas_c2w(fr[0]))
+    for s in a.scales or []:        # G2 diagnostic: identity axes, Atlas world scaled by s about its origin
+        cands.append((f"identity x {s:g}", np.diag([s, s, s, 1.0]), np.eye(3)))
+    for name, T, flip in cands:
         res = eval_candidate(grid, A, T, flip, cams)
         res.update(name=name, T=T.round(6).tolist(), camflip=flip.tolist())
         rows.append(res)
@@ -222,6 +225,56 @@ def cmd_c1(a):
     OUT.mkdir(parents=True, exist_ok=True)
     json.dump(out, open(a.c1, "w", encoding="utf-8"), indent=1)
     print("chosen:", out["chosen"], "| best:", best["name"], "| per camera:", best["per_camera"])
+
+
+def cmd_zbuf(a):
+    """G2 ceiling: is the Atlas depth consistent with ANY splat cloud of this world? Splat centres (opacity >= 0.3)
+    of his own SPZ and of the PLY, Atlas world -> cloud by identity, projected into the 8 C1 frames; per 64 x 36 bin
+    the nearest centre's planar depth against the full-resolution Atlas depth at its pixel (median relative error,
+    share of bins with a centre). Venv: OpenEXR and zstandard."""
+    from gigasplat.geometry.spz import read_spz
+    s = read_spz(a.spz)
+    keep = np.flatnonzero(1 / (1 + np.exp(-np.asarray(s.logit_opacity, np.float64))) >= 0.3)
+    clouds = {"his SPZ": np.asarray(s.pos, np.float64)[keep]}
+    del s
+    clouds["PLY " + Path(a.ply).name] = ply_xyz(a.ply, 2_000_000)[0]
+    fr = load_frames(a.web)
+    res = {}
+    for nm, Pw in clouds.items():
+        er_all, per = [], []
+        for k in picks_of(fr):
+            f = fr[k]
+            i = f["camera"]["intrinsics"]
+            W, H = i["width"], i["height"]
+            dep = read_depth(Path(a.web) / "frames" / f"{int(f['n']):03d}-depth.exr")
+            if dep.shape != (H, W):
+                raise SystemExit(f"depth {dep.shape} != image {(H, W)}")
+            m = atlas_c2w(f)
+            pc = (Pw - m[:3, 3]) @ m[:3, :3]
+            z = -pc[:, 2]
+            ok = z > 0.05
+            U = i["cx"] + i["fx"] * pc[ok, 0] / z[ok]
+            V = i["cy"] - i["fy"] * pc[ok, 1] / z[ok]
+            z = z[ok]
+            inb = (U >= 0) & (U < W) & (V >= 0) & (V < H)
+            U, V, z = U[inb].astype(int), V[inb].astype(int), z[inb]
+            b = (V * 36 // H) * 64 + (U * 64 // W)
+            o = np.lexsort((z, b))
+            first = o[np.r_[True, b[o][1:] != b[o][:-1]]]
+            d = dep[V[first], U[first]]
+            v = np.isfinite(d) & (d > 0) & (d <= TMAX)
+            er = np.abs(z[first][v] - d[v]) / d[v]
+            er_all.append(er)
+            per.append({"frame": int(f["n"]), "bins_with_centre": round(len(first) / (64 * 36), 3),
+                        "err_z": round(float(np.median(er)), 3), "ratio": round(float(np.median(z[first][v] / d[v])), 3)})
+        er = np.concatenate(er_all)
+        res[nm] = {"centres": len(Pw), "err_z_median": round(float(np.median(er)), 4),
+                   "share_err_le_0.10": round(float((er <= 0.10).mean()), 4), "per_frame": per}
+        print(nm, {k: v for k, v in res[nm].items() if k != "per_frame"}, flush=True)
+        print("   ", per, flush=True)
+    c1 = json.load(open(a.c1, encoding="utf-8"))
+    c1["zbuffer_ceiling"] = {"how": cmd_zbuf.__doc__, "results": res}
+    json.dump(c1, open(a.c1, "w", encoding="utf-8"), indent=1)
 
 
 # ------------------------------------------------------------------------------ G1: the planning grid of his scene
@@ -771,10 +824,11 @@ def cmd_table(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["c1", "spzdump", "c1sim", "c1alt", "grid", "c2", "c3", "c4", "g4", "table"])
+    ap.add_argument("cmd", choices=["c1", "spzdump", "c1sim", "c1alt", "zbuf", "grid", "c2", "c3", "c4", "g4", "table"])
     ap.add_argument("--c1", default=str(OUT / "c1.json"), help="C1 result: c1 writes it, c2 / g4 read the transform")
     ap.add_argument("--ours", help="c4: a tree.json of ours on the same grid, drawn in grey")
     ap.add_argument("--only", nargs="*", help="g4: ours_mexica and / or ours_mexica_b65 (default both)")
+    ap.add_argument("--scales", type=float, nargs="*", help="c1: extra candidates identity x s (uniform scale)")
     ap.add_argument("--vox", type=float, help="grid: voxel size override (default GRID_DEFAULTS 0.15)")
     ap.add_argument("--pct", type=float, help="grid: central extent percentile override (default 99.5)")
     ap.add_argument("--his-dist", type=float, default=80.0)
@@ -792,7 +846,7 @@ def main():
                for c in prep_cams(fr, a.web, picks_of(fr), nx, ny)}
         np.savez(a.spz_cache, pos=pos, n=n, **dep)
         return
-    {"c1": cmd_c1, "c1sim": cmd_c1sim, "c1alt": cmd_c1alt, "grid": cmd_grid, "c2": cmd_c2, "c3": cmd_c3, "c4": cmd_c4,
+    {"c1": cmd_c1, "c1sim": cmd_c1sim, "c1alt": cmd_c1alt, "zbuf": cmd_zbuf, "grid": cmd_grid, "c2": cmd_c2, "c3": cmd_c3, "c4": cmd_c4,
      "g4": cmd_g4, "table": cmd_table}[a.cmd](a)
 
 
