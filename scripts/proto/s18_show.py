@@ -55,13 +55,16 @@ def main():
     show.mkdir(parents=True, exist_ok=True)
     hag = P[:, 2] - gw.walk_at(P)
     in_zone = np.isfinite(Z[tuple(np.clip(g.ijk(P)[:, :2], 0, np.array(Z.shape) - 1).T)])
-    r = pg.spacing(pg.station_depth(gw, P, np.nan_to_num(hag, nan=S["cam_height"]), S["cam_height"], S["max_dist"]),
+    # S18c: r is R3 / R7's b (height over the original walk map), the gap is on R3's phases (trunk phase = 1, W3)
+    r = pg.spacing(pg.station_depth(g, P, P[:, 2] - g.walk_at(P), S["cam_height"], S["max_dist"]),
                    [n["fov_h_deg"] for n in nodes])
     d = np.linalg.norm(P[:, None] - P[None], axis=2)
     I, J = np.nonzero(np.triu(d < 0.5 * (r[:, None] + r[None]), 1))
     vis = los_free(g, P[I], P[J]) if len(I) else np.zeros(0, bool)
     I, J = I[vis], J[vis]
-    bad = np.abs(ng[I] - ng[J]) > 1
+    from gigasplat.plan.tree_requirements import phase_of, trunk_phase_gens
+    ph = phase_of(ng, trunk_phase_gens(t))
+    bad = np.abs(ph[I] - ph[J]) > 1
     cmap = plt.get_cmap("turbo")
     top = max(2, int(ng.max()))
 

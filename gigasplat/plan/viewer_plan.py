@@ -260,6 +260,18 @@ class ViewerMould(mp.MouldPlanner):
         D = pg.station_depth(G, P, P[:, 2] - G.walk_at(P), self.S["cam_height"], self.S["max_dist"])
         return pg.spacing(D, fov)
 
+    def node_ok(self, P, T):
+        """The mould's test on the zone ground, and the node test ``tp.plan`` makes afterwards (``check_up`` on the
+        original walk map: above its walkable ground, or the ground below for down layers and off the map); without
+        it a station over the zone but under the original walk map stops the plan (S18c mexica run 1, node 48)."""
+        ok = super().node_ok(P, T)
+        G = self.g0
+        P = np.atleast_2d(np.asarray(P, np.float64))
+        w, gb = G.walk_at(P), G.ground_below(P)
+        gg = np.where((np.asarray(T) < 0) | ~np.isfinite(w), gb, w)
+        with np.errstate(invalid="ignore"):
+            return ok & np.isfinite(gg) & (P[:, 2] - gg > 0) & ~(gb >= P[:, 2])
+
     def phase(self, g):
         g = np.asarray(g)
         if self.trunk_T is None:
