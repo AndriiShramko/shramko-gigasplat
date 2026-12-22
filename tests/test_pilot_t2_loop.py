@@ -80,6 +80,7 @@ class World:
         argv = [str(x) for x in argv]
         opt = lambda k: argv[argv.index(k) + 1] if k in argv else None  # noqa: E731
         self.calls.append(kind)
+        assert len(self.calls) < 200, "the loop does not stop"
         pathlib.Path(log).write_text(f"{kind}\n", encoding="utf-8")
         # "running" is on disk before the command starts: a crash cannot leave it unknown
         assert '"state": "running"' in (loop.home / "state.json").read_text(encoding="utf-8")
@@ -392,7 +393,7 @@ def test_adopts_a_finished_batch_and_begins_with_the_plan(w):
     s = pn.jload(w.home / "state.json")
     assert [c["n"] for c in s["cycles"]] == [1, 2] and s["cycles"][0]["adopted"] and w.calls.count("plan") == 1
     assert len(w.posts) == 2 and all("request4" in x for x in w.posts)
-    assert [pathlib.Path(x).name for x in s["bought"]] == ["p3_o1", "p3_o2", "p4_o1", "p4_o2"]
+    assert [pathlib.Path(x).name for x in s["bought"]] == ["p3_o1", "p4_o1", "p4_o2"]      # t2_p3/p3_o2 is known by name (BASE)
     assert files(d) == before                              # nothing is written into the batch sent by hand
 
 
@@ -400,11 +401,10 @@ def test_an_unfinished_batch_is_not_adopted(w):
     d = sent_by_hand(w)
     approve(w)
     (d / "p3_o2" / "verdict.json").unlink()
-    for kw in (dict(adopt=d), {}):                         # nor is a plan made over it
-        assert loop(w, **kw).go() == "step" and w.calls == []
-        w.home = w.home.parent / "home3"
+    for i, kw in enumerate((dict(adopt=d), {}, dict(adopt=w.tmp / "pilot" / "t2_p9"))):     # nor is a plan made over it
+        w.home = w.tmp / f"other{i}"
         w.home.mkdir()
-    assert loop(w, adopt=w.tmp / "pilot" / "t2_p9").go() == "step"
+        assert loop(w, **kw).go() == "step" and w.calls == []
 
 
 def test_first_operation_of_a_batch_is_rehearsed(w):

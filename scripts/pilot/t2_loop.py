@@ -210,8 +210,11 @@ class Loop:
     def wait_ram(self):
         from gigasplat.memguard import memory_status
 
-        t0 = time.time()
-        while memory_status()["available"] < (self.min_free_gb + 0.1) * GB and time.time() - t0 < self.ram_wait_s:
+        t0, told = time.time(), False
+        while (free := memory_status()["available"] / GB) < self.min_free_gb + 0.1 and time.time() - t0 < self.ram_wait_s:
+            if not told and time.time() - t0 > 15:
+                self.say(f"waiting for RAM: {free:.1f} GB free, a step needs {self.min_free_gb:g} (at most {self.ram_wait_s / 60:.0f} min)")
+                told = True
             time.sleep(3)
         return round(time.time() - t0, 1)
 
@@ -727,6 +730,9 @@ def rehearse(a):
         ends.append(f"cut before the check of {e}")
     pn.PILOT = real
     ends.append(Loop(loop, **kw).go())
+    while ends[-1] == "bad":                              # the mock shows his point world, not Atlas's pictures: most views fail
+        pn.PILOT = real
+        ends.append(Loop(loop, **kw).go(reviewed=True))
     s, same = jload(loop / "state.json"), prints(real) == before
     per = list(posts(mock, taken).values())
     own = [o for c in s["cycles"] if not c.get("adopted") for o in c.get("operations", [])]

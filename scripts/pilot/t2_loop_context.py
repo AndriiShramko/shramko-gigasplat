@@ -39,7 +39,10 @@ def main(argv):
     sys.path.insert(0, str(WALK / "scripts" / "proto"))
     import t2_ops_context as oc
 
-    oc.t2_run.BOUGHT_ALL = bought_all(oc.t2_run.BOUGHT_ALL, os.environ.get("GIGASPLAT_T2_LOOP_STATE"), oc.PILOT, pilot)
+    state = os.environ.get("GIGASPLAT_T2_LOOP_STATE")
+    oc.t2_run.BOUGHT_ALL = bought_all(oc.t2_run.BOUGHT_ALL, state, oc.PILOT, pilot)
+    if state and "--state" in Path(oc.__file__).read_text(encoding="utf-8"):     # since N3 it reads a state.json itself: this loop's
+        argv = [*argv, "--state", state]
     oc.main(argv)
 
 

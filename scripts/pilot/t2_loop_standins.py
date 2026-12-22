@@ -1,8 +1,8 @@
 """Stand-ins for the plan and the show command of the loop (``t2_loop.py rehearse``), until the real ones are there and for tests.
 
   plan --out DIR [--max-views N] [--nothing]    the operations of plan_l again as the next request: a view that was accepted last time
-       moves 0.12 m aside (a new direction), a failed one stays (so it can fail twice), an unchecked one stays and is asked for again
-       ("rebuy"; plan_l names its judges). --nothing: exit 3.
+       moves 0.12 m aside (a new direction), so does every other failed one, the rest of the failed stay (so they can fail twice), an
+       unchecked one stays and is asked for again ("rebuy"; plan_l names its judges). --nothing: exit 3.
   show --plan DIR [--bought DIR ...] --shots DIR [--fail]    writes list.json with the counts
 """
 from __future__ import annotations
@@ -24,13 +24,18 @@ def base_id(x):
     return x.split("~", 1)[-1]
 
 
+def verdict(d):
+    f = pathlib.Path(d) / "verdict_v2.json"
+    return load(f if f.exists() else f.with_name("verdict.json"))["views"]
+
+
 def last_time(bought):
     """{plan_l's view id: (c2w it was bought with, "accepted" | "failed" | "unchecked")}, the newest purchase."""
     out = {}
     for d in map(pathlib.Path, bought):
         plan = load(d / "plan.json")
         trees = {v["id"]: v for v in load(pathlib.Path(plan["plan"]) / "tree.json")["views"]}
-        for v in load(d / "verdict_v2.json")["views"]:
+        for v in verdict(d):
             state = "accepted" if v["checked_ok"] else "unchecked" if v["verdict"] == "unchecked" else "failed"
             out[base_id(v["view"])] = (trees[v["view"]]["c2w"], state)
     return out
@@ -43,13 +48,14 @@ def plan(out, max_views, state_file):
     name = {x: f"C{k}~{x}" for x in req["views"]}
     if len(name) > max_views:
         raise SystemExit(f"plan_l has {len(name)} views, more than {max_views}")
-    views, rebuy = [], []
+    views, rebuy, n_failed = [], [], 0
     for v in tree["views"]:
         if v["id"] not in name:
             continue
         c2w, state = seen.get(v["id"], (v["c2w"], "accepted"))
         c2w = copy.deepcopy(c2w)
-        if state == "accepted":
+        n_failed += state == "failed"
+        if state == "accepted" or state == "failed" and n_failed % 2:
             c2w[0][3] += MOVE_M
         elif state == "unchecked":
             rebuy.append(name[v["id"]])
@@ -73,7 +79,7 @@ def plan(out, max_views, state_file):
 def show(a):
     if a.fail:
         raise SystemExit("the stand-in show fails as asked")
-    got = [v["verdict"] for d in a.bought for v in load(pathlib.Path(d) / "verdict_v2.json")["views"]]
+    got = [v["verdict"] for d in a.bought for v in verdict(d)]
     rec = dict(plan=a.plan, planned=len(load(pathlib.Path(a.plan) / "requests.json")[0]["views"]), bought=len(got),
                verdicts={x: got.count(x) for x in sorted(set(got))})
     pathlib.Path(a.shots).mkdir(parents=True, exist_ok=True)
