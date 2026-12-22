@@ -9,12 +9,25 @@ One branch with every finished lane on top of `origin/main` 7a054a1, for the lea
       growth-tree-360-blend 68bc075, quality-study ce83868, test-bed 12e7fc7, view-planning-v2 72b2625,
       view-planning-v2b b59bd65, view-planning-budget 72535a5, live-e1 7fcb9da.
 - [x] 2 Paths with the Windows user folder replaced by `~` / `Path.home()` (2 docs, 2 scripts).
-- [ ] 3 Public scan of the tree.
-- [ ] 4 Whole default suite once; every red test explained.
-- [ ] 5 Pushed.
+- [x] 3 Public scan: `work/` has 0 tracked files, no binary added, 0 user-folder paths, no key or token (three scanner
+      hits read by eye: a rule range, a picture path, an HTML colour; 36 word hits are variable and class names). The
+      account id in `t2a_run.py` is now the variable `GIGASPLAT_T2A_ACCOUNT` (unset = the paid run refuses).
+- [x] 4 Whole default suite, one run under memguard 3 GB (`work/suite.log`, on 4ccce8b): 725 passed, 10 failed, 1 error,
+      38 skipped, 1 xfailed, 1 xpassed in 1296 s. Every red one:
+  - 5 from the merge, fixed: `test_show_t2f` (2), `test_show_t2h` (3). The window scripts imported code from the lane's
+    worktree, where the renamed `t2_window_j` does not exist; they now import from the tree they stand in.
+  - 6 red on walk-plan 783d6bc too (rerun there; five of them also on growth-planner 19d834e). Two fixed: `test_v1`
+    (`viewer_plan._nearest` asked for 1.1 GB in one chunk, now ~100 MB, same results) and `test_w8` (the test's bare
+    object lacked `path`). Four are `xfail(strict=True)`, see `known-issues.md`.
+  - After the fixes the reruns are green: `work/merged.log`, `work/final.log` (28 passed, 1 skipped, 5 xfailed).
+  - The tests skipped for missing lane data (request 2 window, plan_j, plan_k, test-bed grid) were run with copies of the
+    lanes' `work/` data: passed. Not run: Spark build-lod, splat-transform, live API, the `slow` tests.
+- [x] 5 origin/main moved during the work (docs-2212, web-2212): 4d83a92 merged, no conflicts; the tests that read the
+      changed data: 200 passed. The whole suite was not run again after this merge.
+- [x] 6 Pushed as `integrate-2212`.
 
-Not included: local-train (still running); commits made on pilot-checks, quality-study and test-bed after the states
-above.
+Not included: local-train (still running); the drift study on pilot-checks (e887197..8795f95) and whatever quality-study
+and test-bed got after the states above.
 
 ## Conflicts and how each was resolved
 
@@ -27,4 +40,6 @@ above.
 | `docs/agent-map.md` | pilot-run vs walk-plan | No textual conflict: both texts kept. |
 
 ## Cost notes
-
+- Most turns went to waiting for the 22 min suite (each wait is cut at 3 min) and to finding that window scripts import
+  code from a fixed worktree path. Cheaper: grep the lanes for `gigasplat-wt` in `sys.path` lines before the first merge,
+  and copy the lanes' small `work/` data in before the suite, so nothing is skipped and rerun.
