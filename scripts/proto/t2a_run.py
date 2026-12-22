@@ -50,7 +50,7 @@ MOCK_OUT = ROOT / "work" / "t_bed" / "t2_mock"
 ORDER = ("A", "E", "C", "D", "D-wide", "B")
 CEILING = 6200.0
 PROFILE, KEY_ENV = "maze2", "WLT_API_KEY_2"  # the profile, key and account of growth rounds 1 and 2
-ACCOUNT = "acct_9d149e8d7a354f75ac8368f6c02de760"  # ownerId of round 2's operation (growth round2/real)
+ACCOUNT = os.environ.get("GIGASPLAT_T2A_ACCOUNT", "")  # ownerId of round 2's operation; unset = send refuses
 ROUND2_OP = "0e565a2ed5dc4e24b5230fdad55d655e"
 SEED = 59
 MAX_GEN = 10  # generated context views per request; + the photo = 11, the returnDepth context limit
