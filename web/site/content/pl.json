@@ -210,7 +210,7 @@
       "total": "Razem",
       "totalCredits": "około 1390"
     },
-    "tableNote": "Widok z ostrzeżeniem liczy się jako przyjęty. Kredyty policzyliśmy sami z cennika World Labs: odpowiedź API nie podaje, ile pobrano. W dzienniku te partie nazywają się „requests” 1, 2 i 3.",
+    "tableNote": "Widok z ostrzeżeniem liczy się jako przyjęty. 13 z tych 61 widoków (6, 3 i 4) nie miało sąsiada na tyle bliskiego, by je porównać, więc nie wiemy jeszcze, czy są dobre. Kredyty policzyliśmy sami z cennika World Labs: odpowiedź API nie podaje, ile pobrano. W dzienniku te partie nazywają się „requests” 1, 2 i 3.",
     "labels": {
       "problem": "Problem",
       "tried": "Co sprawdziliśmy",
@@ -221,7 +221,7 @@
         "t": "Zaplanować, pokazać, dopiero potem zapłacić",
         "problem": "Wygenerowany widok może sam wyglądać dobrze, a mimo to przeczyć sąsiadom: ściana stoi dwa razy, pojawia się obiekt, którego nie widzi żaden inny widok. Jeden zły widok psuje wszystko, co na nim zbudujemy.",
         "tried": "Kamery rozrastają się rundami na zewnątrz od trasy spaceru. Plan widać w Blenderze i żadna płatna partia nie wychodzi bez wyraźnej zgody opiekuna projektu. Każdy widok, który wraca, rzutujemy na sąsiednie i porównujemy: głębię, kolor, podwójne powierzchnie, nowe obiekty, kopie.",
-        "result": "Przyjęliśmy 61 z 77 widoków. Odrzucony widok nie trafia ani do następnej partii, ani do rekonstrukcji, a progów nie luzujemy po fakcie, żeby go uratować."
+        "result": "Z 77 widoków 48 przeszło, 16 odpadło, a 13 nie miało sąsiada do porównania. To była luka w naszej kontroli i właśnie ją zamykamy. Odrzucony widok nie trafia ani do następnej partii, ani do rekonstrukcji, a progów nie luzujemy po fakcie, żeby go uratować."
       },
       {
         "t": "W każdej partii odpada więcej widoków",

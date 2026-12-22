@@ -17,6 +17,9 @@ planned.
 | Request 2 | 28 | 22 | 6 | 320 |
 | Request 3, part 1 of 3 | 21 | 12 | 9 | 250 |
 
+13 of the 61 views in "pass or warn" (6, 3 and 4) had no neighbour close enough to be compared with, so their quality is not
+known ([journal](docs/journal.md)).
+
 - **Stopped.** The share of failed views rose in every batch, so parts 2 and 3 of request 3 were not sent (D35).
 - **Running, free of credits.** (a) Preparing a paired test of the diagnosis: failed cameras again, once with the old
   context and once with the earlier frames that judge them. The diagnosis cleared colour and depth drift: pairs fail 16 of 63
