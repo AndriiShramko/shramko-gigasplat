@@ -83,5 +83,6 @@ def test_points_of_failed_views_are_refused(tmp_path):
 
 
 @need
+@pytest.mark.skipif(not WINDOW.exists(), reason="the window file is a work file of the lane that built it")
 def test_window_file_has_request_2(tmp_path):
     check(blender_dump(WINDOW, tmp_path, False))

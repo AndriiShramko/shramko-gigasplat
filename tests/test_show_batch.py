@@ -22,9 +22,10 @@ import t2_show_batch as sb  # noqa: E402
 PLANS = pathlib.Path("C:/dev/gigasplat-wt/walk-plan/work/t2")
 PLAN_L, PLAN_K = PLANS / "plan_l", PLANS / "plan_k"
 P3 = sb.FIRST_BOUGHT[2]
+OLD = "verdict_v2_before_turn90.json"   # the verdicts the numbers below were read from, kept when the batches were judged again
 LIGHT = sb.ROOT / "work" / "show" / "t2" / "old_world" / "t2_before_t2e.blend"      # his path, no bought batch yet
 need = pytest.mark.skipif(not (PLAN_L / "tree.json").exists() or not (PLAN_K / "tree.json").exists()
-                          or not all((p / "verdict_v2.json").exists() for p in sb.FIRST_BOUGHT),
+                          or not all((p / OLD).exists() for p in sb.FIRST_BOUGHT),
                           reason="the plans or the bought batches are not on this machine")
 
 
@@ -32,8 +33,14 @@ def read(p):
     return json.loads(pathlib.Path(p).read_text(encoding="utf-8"))
 
 
+def judged(folder) -> pathlib.Path:
+    """The verdict file the test holds a batch to: the kept one of a bought batch, verdict_v2.json of a folder made here."""
+    f = pathlib.Path(folder) / OLD
+    return f if f.exists() else pathlib.Path(folder) / "verdict_v2.json"
+
+
 def raw_accepted(folders) -> int:
-    return sum(v["verdict"] in ("pass", "warn") for f in folders for v in read(f / "verdict_v2.json")["views"])
+    return sum(v["verdict"] in ("pass", "warn") for f in folders for v in read(judged(f))["views"])
 
 
 def raw_plan(plan, ops=None) -> list:
@@ -64,7 +71,7 @@ def result_numbers(rows) -> list:
 
 
 def raw_result(folder) -> list:
-    v = [x["verdict"] for x in read(folder / "verdict_v2.json")["views"]]
+    v = [x["verdict"] for x in read(judged(folder))["views"]]
     return [len(v), v.count("pass") + v.count("warn"), v.count("fail"), v.count("unchecked")]
 
 
@@ -72,6 +79,8 @@ def raw_result(folder) -> list:
 def only_the_first_batches(monkeypatch):
     monkeypatch.setattr(sb, "STATE", pathlib.Path("no/such/state.json"))
     monkeypatch.setattr(sb.bought_folders, "__defaults__", (pathlib.Path("no/such/state.json"),))
+    now = sb.verdict_file
+    monkeypatch.setattr(sb, "verdict_file", lambda f: judged(f) if (pathlib.Path(f) / OLD).exists() else now(f))
 
 
 @need
@@ -121,7 +130,7 @@ def test_a_flipped_verdict_changes_the_caption(tmp_path):
     (f / "real").mkdir(parents=True)
     for x in ("plan.json", "real/frames.json"):
         shutil.copy2(P3 / x, f / x)
-    v = read(P3 / "verdict_v2.json")
+    v = read(judged(P3))
     next(x for x in v["views"] if x["verdict"] == "fail")["verdict"] = "pass"
     (f / "verdict_v2.json").write_text(json.dumps(v), encoding="utf-8")
     known = list(sb.FIRST_BOUGHT[:2])
