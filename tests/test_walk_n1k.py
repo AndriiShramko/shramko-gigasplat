@@ -113,6 +113,40 @@ def test_w19_anchor_is_the_seen_first_hit_share(holed):  # noqa: F811
     assert r["per_view"] == [1.0, 0.0] and r["median"] == 0.5 and r["min"] == 0.0, r
 
 
+def _cam(yaw, pos):
+    m = np.eye(4)
+    m[:3, :3], m[:3, 3] = tp.cam_rot(yaw, 0.0), pos
+    return {"c2w": m, "fov_h": 90.0, "fov_v": 60.0}
+
+
+def test_row_d_new_dir_share_counts_near_frusta_only():
+    D = wp.w9_dirs()
+    R = tp.cam_rot(0.0, 0.0)
+    full = wp.new_dir_share([0, 0, 0], R, 90.0, 60.0, [], D=D)
+    assert 0.1 < full < 0.3, full                                       # one 90 x 60 frustum of the +-60 deg band
+    assert wp.new_dir_share([0, 0, 0], R, 90.0, 60.0, [_cam(0.0, [1, 0, 0])], D=D) == 0.0     # same look, 1 m
+    assert wp.new_dir_share([0, 0, 0], R, 90.0, 60.0, [_cam(0.0, [5, 0, 0])], D=D) == full    # beyond W9_NEAR_M
+    assert wp.new_dir_share([0, 0, 0], R, 90.0, 60.0, [_cam(180.0, [1, 0, 0])], D=D) == full  # looks the other way
+    half = wp.new_dir_share([0, 0, 0], R, 90.0, 60.0, [_cam(45.0, [0, 1, 0])], D=D)
+    assert 0.3 * full < half < 0.7 * full, (half, full)
+
+
+def test_row_d_relaxed_second_look_passes_new_directions(holed):  # noqa: F811
+    _, pair = _plan(holed, walk_photo_sphere_mode="outside")
+    g, tree = _plan(holed, walk_photo_sphere_mode="outside", walk_second_look="w9")
+    w10p, w10 = pair["viewer"]["walk"]["w10"], tree["viewer"]["walk"]["w10"]
+    sw = w10["second_w9"]
+    assert "second_w9" not in w10p
+    assert sw["tested"] >= sw["passed"] > 0, sw
+    rp, rd = pair["viewer"]["emit_refused"]["second"], tree["viewer"]["emit_refused"]["second"]
+    assert rp >= 1 and rd < rp, (rp, rd)                                # the refused second look now passes
+    w9p = wp.w9_cover([np.array(LINE)], _views(pair), _frames())
+    w9d = wp.w9_cover([np.array(LINE)], _views(tree), _frames())
+    assert w9d["mean"] >= w9p["mean"], (w9p["mean"], w9d["mean"])
+    with pytest.raises(ValueError):
+        _plan(holed, walk_second_look="cells")
+
+
 def test_row_c_pullback_keeps_path_views_in_the_tube(holed):  # noqa: F811
     g, tree = _plan(holed, walk_photo_sphere_mode="outside", walk_pullback_m=2.0)
     pl = tree["viewer"]["walk"]["w10"]["pullback"]

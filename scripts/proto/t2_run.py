@@ -151,6 +151,7 @@ def _row(d):
     r["nmv2"], r["nmv3"], r["anchor_med"], r["anchor_min"] = nm.get("ge2"), nm.get("ge3"), an.get("median"), an.get("min")
     r["sphere"], r["sphere_ring_to_w9"] = w15.get("views"), w15.get("ring_views_to_target")
     r["copy_vs_his"] = ((t["viewer"].get("walk") or {}).get("copy_vs_his") or {}).get("flagged")
+    r["second_w9"] = (((t["viewer"].get("walk") or {}).get("w10") or {}).get("second_w9") or {}).get("passed")  # row D
     r["his_in_ctx"] = sum(c.startswith("his") for q in t["requests"] for c in q.get("context", []))
     w = s.get("w10") or {}
     r["known"], r["shell"], r["objective"] = w.get("known_coverage"), w.get("shell_coverage"), w.get("objective")

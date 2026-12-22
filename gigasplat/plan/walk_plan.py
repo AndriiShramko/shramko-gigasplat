@@ -74,7 +74,11 @@ WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk
                    "walk_photo_sphere": True, "walk_sphere_w9": 0.9,
                    # N1k W18: "inside" (W15: cameras 0.55-1 m out along the view) or "outside" (cameras behind the
                    # photo, looking through it); row C: path views pulled back along their view up to this (m)
-                   "walk_photo_sphere_mode": "inside", "walk_pullback_m": 0.0}
+                   "walk_photo_sphere_mode": "inside", "walk_pullback_m": 0.0,
+                   # N1k row D: "pair" (Y3: a second look needs a near-pair gain) or "w9" (it also passes when it adds
+                   # >= SECOND_W9_SHARE of the W9 direction set at its own camera)
+                   "walk_second_look": "pair"}
+SECOND_W9_SHARE = 0.05      # row D: the new W9 direction share that lets a second look pass
 
 
 # ---------------------------------------------------------------- his web walk -> the planner frame
@@ -217,6 +221,35 @@ def his_w9_views(frames, w=None, h=None) -> list:
 def w9_cover(lines, views, frames=None, step=2.0) -> dict:
     """N1k W20: W9 over his path stations every ``step`` m, his frames counted as views (``his_w9_views``)."""
     return direction_cover(path_stations(lines, step), list(views) + his_w9_views(frames), W9_NEAR_M, 60.0, 4000)
+
+
+def w9_dirs(elev=60.0, ndir=4000) -> np.ndarray:
+    """The W9 direction set (``direction_cover``): ``tp.fib_dirs`` between -``elev`` and +``elev`` deg."""
+    D = tp.fib_dirs(int(ndir))
+    return D[np.abs(D[:, 2]) <= math.sin(math.radians(elev)) + 1e-12]
+
+
+def frustum_mask(D, R, fov_h, fov_v) -> np.ndarray:
+    """Which directions ``D`` fall inside the frustum of a camera with rotation ``R`` (rub columns, forward -z)."""
+    dc = np.asarray(D, np.float64) @ np.asarray(R, np.float64)
+    f = -dc[:, 2]
+    a, b = math.radians(float(fov_h)) / 2, math.radians(float(fov_v)) / 2
+    return (f > 1e-9) & (np.abs(np.arctan2(dc[:, 0], f)) <= a) & (np.abs(np.arctan2(dc[:, 1], f)) <= b)
+
+
+def new_dir_share(o, R, fov_h, fov_v, views, near=W9_NEAR_M, D=None) -> float:
+    """N1k row D: the share of the W9 direction set inside the frustum of a candidate camera at ``o`` that no view of
+    ``views`` (``direction_cover`` dicts: emitted views, his frames) standing within ``near`` m already holds."""
+    D = w9_dirs() if D is None else D
+    m = frustum_mask(D, R, fov_h, fov_v)
+    o = np.asarray(o, np.float64)
+    for v in views:
+        if not m.any():
+            break
+        c = np.asarray(v["c2w"], np.float64)
+        if float(np.linalg.norm(c[:3, 3] - o)) <= near:
+            m &= ~frustum_mask(D, c[:3, :3], v["fov_h"], v["fov_v"])
+    return float(m.sum()) / max(1, len(D))
 
 
 # ---------------------------------------------------------------- N1k W19: comparison metrics
@@ -1126,6 +1159,41 @@ class WalkMould(ViewerMould):
                 _, A["near"], A["dmed"] = tr.ray_shares(seen, t, d[..., 2])
         return A
 
+    def near_pair_gain(self, F, i=0):
+        """Row D (N1k, ``walk_second_look: w9``): a second look (known > KNOWN_HI) without a near-pair gain still
+        passes when it adds >= SECOND_W9_SHARE of the W9 direction set at its own camera (directions in no frustum of
+        an emitted view or his frame within W9_NEAR_M). Why: Y3 counts new cells only, the goal is every direction at
+        every station; at the path end the forward views see known cells yet are the only ones facing forward."""
+        g = super().near_pair_gain(F, i)
+        c = getattr(self, "_second_cand", None)
+        need = self.S["min_new_cells"]
+        if c is None or g >= need:
+            return g
+        O, R, f, geo = c
+        if getattr(self, "_w9_D", None) is None:
+            self._w9_D = w9_dirs()
+            self._his_w9 = his_w9_views(self.S.get("walk_frames") or [])
+        fv = math.degrees(2 * math.atan(math.tan(math.radians(f) / 2) * float(self.S["render_h"]) /
+                                        float(self.S["render_w"])))
+        own = []
+        for nd in self.nodes:
+            for e in nd["views"]:
+                m = np.eye(4)
+                m[:3, :3], m[:3, 3] = e["R"], e["o"]
+                fe = float(e["fov"])
+                own.append({"c2w": m, "fov_h": fe, "fov_v": math.degrees(2 * math.atan(
+                    math.tan(math.radians(fe) / 2) * float(self.S["render_h"]) / float(self.S["render_w"])))})
+        share = new_dir_share(O, R, f, fv, own + self._his_w9, W9_NEAR_M, self._w9_D)
+        info = self.w10.setdefault("second_w9", {"tested": 0, "passed": 0, "min_share": SECOND_W9_SHARE,
+                                                 "passed_by_geo4": {}})
+        info["tested"] += 1
+        if share >= SECOND_W9_SHARE - 1e-12:
+            info["passed"] += 1
+            b = str(int(float(geo) // 4) * 4 if np.isfinite(geo) else -1)
+            info["passed_by_geo4"][b] = info["passed_by_geo4"].get(b, 0) + 1
+            return float(need)
+        return g
+
     def try_emit(self, C, s, *a, **k):
         """N1j step 2: in a path scene, count each exact view test by the station's geodesic 4 m band and its outcome
         (emitted or the refusal reason) in ``w10["emit_by_geo4"]``: where along his path views were refused, and why."""
@@ -1137,11 +1205,17 @@ class WalkMould(ViewerMould):
             a[0] = self.pull_back(a[0], a[1], pb)
             self._pull_o = np.asarray(a[0], np.float64)
             self.w10.setdefault("pullback", {"tested": 0, "max_m": pb})["tested"] += 1
+        sl = str(self.S.get("walk_second_look") or "pair").strip().lower()
+        if sl not in ("pair", "w9"):
+            raise ValueError(f"walk_second_look {sl!r}: pair or w9")
+        if sl == "w9" and len(a) >= 5:                # row D: the candidate's camera for near_pair_gain
+            self._second_cand = (np.asarray(a[0], np.float64), np.asarray(a[1], np.float64), float(a[4]), C["geo"][s])
         b0, h0 = dict(self.emit_refused), self.req_info.get("hop_refused", 0)
         try:
             v = super().try_emit(C, s, *a, **k)
         finally:
             self._pull_o = None
+            self._second_cand = None
         if pb > 0 and v is not None:
             pl = self.w10["pullback"]
             m = float(np.linalg.norm(np.asarray(v["o"]) - (np.asarray(v["node"]["pos"]) + tp.OFFSET * (-v["R"][:, 2]))))

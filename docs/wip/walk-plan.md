@@ -783,6 +783,22 @@ Lead decisions:
   `t2_run.py export DIR work/t2/plan_h`, pictures top, side and a close top view of the photo sphere (`t2_run.py
   pics` with system python; the close view needs a crop option), commit, push walk-plan.
 
+## N1k2
+
+Brief N1k2 (22.12.2026): steps 2-4 of N1k plus row D. Scripts and logs `work/t2/n1k2/` (not in git).
+
+### Status
+- [x] 1 Row D in code: setting `walk_second_look: pair | w9` (default pair; registered in `WALK_DEFAULTS` and
+  `tree_plan.VIEWER_DEFAULTS`). `WalkMould.near_pair_gain` (path scene, set by `try_emit`): a second look without a
+  near-pair gain passes when `new_dir_share` (the W9 direction set in its frustum that no emitted view or his frame
+  within 4 m holds) >= `SECOND_W9_SHARE` 0.05; report `w10.second_w9` (tested, passed, passed_by_geo4); `t2_run._row`
+  column `second_w9`. Tests `tests/test_walk_n1k.py` +2 (`new_dir_share` counts only frusta within 4 m; on the
+  synthetic path the refused second look passes, refusals 1 -> 0, W9 mean 0.7121 -> 0.7158); n1h-n1k 13 passed
+  (`work/t2/n1k2/tests.log`); NEG OK against c867495 (`neg_d.log`, both tests fail on the old code).
+- [ ] 2 A/B/C/D runs on t2.
+- [ ] 3 Pick and defaults.
+- [ ] 4 Sweep, export plan_h, pictures, push.
+
 ## Cost notes
 - 2026-12-22, N1k (~32 calls, step 1 of 4): most turns went to two avoidable reruns: a setting dropped because
   `tree_plan.VIEWER_DEFAULTS` repeats the walk keys (adding to `WALK_DEFAULTS` alone is not enough), and a mexica run
