@@ -147,6 +147,13 @@ def test_row_d_relaxed_second_look_passes_new_directions(holed):  # noqa: F811
         _plan(holed, walk_second_look="cells")
 
 
+def test_n1k2_pick_defaults_are_row_a():
+    """N1k2 step 3: A (inside-out sphere, no pull-back, Y3 pair second look) stays the default in both places."""
+    win = {"walk_photo_sphere_mode": "inside", "walk_pullback_m": 0.0, "walk_second_look": "pair"}
+    for D in (wp.WALK_DEFAULTS, tp.VIEWER_DEFAULTS):
+        assert {k: D[k] for k in win} == win
+
+
 def test_row_c_pullback_keeps_path_views_in_the_tube(holed):  # noqa: F811
     g, tree = _plan(holed, walk_photo_sphere_mode="outside", walk_pullback_m=2.0)
     pl = tree["viewer"]["walk"]["w10"]["pullback"]

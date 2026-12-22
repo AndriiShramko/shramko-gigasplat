@@ -795,8 +795,29 @@ Brief N1k2 (22.12.2026): steps 2-4 of N1k plus row D. Scripts and logs `work/t2/
   column `second_w9`. Tests `tests/test_walk_n1k.py` +2 (`new_dir_share` counts only frusta within 4 m; on the
   synthetic path the refused second look passes, refusals 1 -> 0, W9 mean 0.7121 -> 0.7158); n1h-n1k 13 passed
   (`work/t2/n1k2/tests.log`); NEG OK against c867495 (`neg_d.log`, both tests fail on the old code).
-- [ ] 2 A/B/C/D runs on t2.
-- [ ] 3 Pick and defaults.
+- [x] 2 A/B/C/D on t2, foot3 cap 128, `walk_path_views` 3 (`work/t2/n1k2/row.sh`, `table.py`, `ab/table.md`; each
+  250-280 s, peak 1.61 GB, two at a time). D = A (the A/B pick, step 3) + `walk_second_look=w9`.
+
+  | row | sphere (ring to W9 0.9) | W9 st 0-3 | W9 st 20-23 | W9 mean / min | NMV >=2 / >=3 | ANCHOR med / min (mean) | objective | R9 own / with his | cross pairs | copy | views | credits |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | A inside | 19 (17) | .94 .97 .81 .74 | .66 .53 .39 .21 | 0.667 / 0.208 | 0.714 / 0.585 | 0 / 0 (0.028) | 0.7265 | 0.283 / 0.313 fail | 0.557 | 16 | 109 | 9360 |
+  | B outside | 19 (17) | .94 .96 .80 .81 | .67 .57 .37 .28 | 0.657 / 0.281 | 0.725 / 0.593 | 0 / 0 (0.046) | 0.7372 | 0.302 / 0.327 fail | 0.574 | 11 | 106 | 9240 |
+  | C B+pull 2 m | 19 (17) | .95 .97 .81 .77 | .70 .66 .47 .33 | 0.682 / 0.332 | 0.759 / 0.583 | 0 / 0 | 0.7509 | 0.321 / 0.344 fail | 0.531 | 11 | 108 | 9320 |
+  | D A+w9 | 19 (17) | .94 .97 .80 .71 | .70 .55 .41 .25 | 0.686 / 0.253 | 0.752 / 0.614 | 0 / 0 | 0.7361 | 0.297 / 0.327 fail | 0.569 | 12 | 109 | 9360 |
+
+  Smallest sphere reaching W9 0.9 at the photo: 17 ring views for A (0.919) and B (0.911), + up / down = 19. B's
+  cameras stand 1.0-3.0 m behind the photo (A 0.75-1.0 m). C moved 127 of 167 emitted path views (847 tested).
+  D passed 14 of 423 refused second looks (3 in band 20, 3 in band 40); second refusals 665 -> 409.
+  **ANCHOR is 0 at the median in every row**, measured on the tube-carved grid (`anchor_diag.py`, `anchor_diag_B.log`):
+  15 of 19 sphere views of B have no seen-occupied first hit; their rays leave the 1.5 m tube into unknown voxels
+  2.4-3.8 m out; only the views facing his frames' cone (S30P0 0.36, S330P25 0.31, S330P-25 0.19) are anchored. His 11
+  depth maps saw only that cone around frame 000, so ANCHOR median cannot separate the rows on t2.
+- [x] 3 Pick: **A stays** (rule of brief N1k step 3). B: W9 photo 0.94 ok, objective +0.011 ok, but NMV +0.011 (< 0.05)
+  and ANCHOR median 0 = 0. C: W9 photo 0.95 ok, objective +0.024 ok, but NMV +0.045 (< 0.05) and ANCHOR median
+  0 = 0. D not kept: st 22-23 0.41 / 0.25 (< 0.6), although objective +0.010 and copy 12 (< 16). Defaults unchanged
+  (inside, pull-back 0, second look pair); test `test_n1k2_pick_defaults_are_row_a`. For the lead: C beats A on
+  every other column (objective +0.024, W9 min 0.33 vs 0.21, st 20-23, R9, copy 11 vs 16); the rule fails C only on
+  NMV by 0.005 and on the ANCHOR median that is 0 everywhere.
 - [ ] 4 Sweep, export plan_h, pictures, push.
 
 ## Cost notes

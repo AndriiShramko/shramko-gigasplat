@@ -333,7 +333,47 @@ def pics(d, outdir):
         fig.tight_layout()
         fig.savefig(outdir / f"{name}.png")
         plt.close(fig)
+    sphere_top(t, P, C, Hc, Hf, V, Vc, Vf, outdir, plt)
     print("pics", outdir)
+
+
+def sphere_top(t, P, C, Hc, Hf, V, Vc, Vf, outdir, plt, half=5.0):
+    """N1k2: a close top view of the photo sphere (``half`` m around the photo): the sphere views (node of the photo,
+    dir S...) as arrows coloured by elevation, the other new views grey, his frames orange, the photo a star."""
+    p0 = np.asarray(t["photo_pose"]["position"], np.float64)
+    m = (np.abs(P[:, 0] - p0[0]) < half) & (np.abs(P[:, 1] - p0[1]) < half) & (P[:, 2] > p0[2] - 8.0) & (P[:, 2] < p0[2] + 3.0)
+    n0 = next((v["node"] for v in t["views"] if v.get("order") == 1), "N0")      # the photo's station
+    sph = np.array([str(v.get("dir", "")).startswith("S") and v["node"] == n0 for v in V]) if V else np.zeros(0, bool)
+    near = (np.abs(Vc[:, 0] - p0[0]) < half) & (np.abs(Vc[:, 1] - p0[1]) < half) if len(V) else np.zeros(0, bool)
+    fig, ax = plt.subplots(figsize=(9, 9), dpi=110)
+    ax.scatter(P[m, 0], P[m, 1], s=1.5, c=C[m], alpha=0.6, linewidths=0)
+    o = near & ~sph
+    ax.quiver(Vc[o, 0], Vc[o, 1], Vf[o, 0], Vf[o, 1], color="0.55", angles="xy", scale_units="xy", scale=1.0,
+              width=0.003, label=f"другие новые кадры рядом: {int(o.sum())}")
+    if sph.any():
+        el = np.degrees(np.arcsin(np.clip(Vf[sph, 2], -1, 1)))
+        q = ax.quiver(Vc[sph, 0], Vc[sph, 1], Vf[sph, 0], Vf[sph, 1], el, cmap="coolwarm", angles="xy",
+                      scale_units="xy", scale=1.0, width=0.005, clim=(-90, 90), zorder=4)
+        ax.scatter(Vc[sph, 0], Vc[sph, 1], s=18, c=el, cmap="coolwarm", vmin=-90, vmax=90, edgecolors="k",
+                   linewidths=0.3, zorder=5, label=f"сфера у фото: {int(sph.sum())} кадров (цвет = наклон)")
+        fig.colorbar(q, ax=ax, shrink=0.6, label="наклон взгляда, градусы")
+    h = (np.abs(Hc[:, 0] - p0[0]) < half) & (np.abs(Hc[:, 1] - p0[1]) < half)
+    ax.quiver(Hc[h, 0], Hc[h, 1], Hf[h, 0], Hf[h, 1], color="#ff7f00", angles="xy", scale_units="xy", scale=1.0,
+              width=0.004, zorder=6, label="его кадры (000 = фото)")
+    ax.scatter([p0[0]], [p0[1]], marker="*", s=220, color="k", zorder=7, label="точка фото")
+    w15 = (t["viewer"].get("walk") or {}).get("w15") or {}
+    ax.set_xlim(p0[0] - half, p0[0] + half)
+    ax.set_ylim(p0[1] - half, p0[1] + half)
+    ax.set_aspect("equal")
+    ax.set_xlabel("x, м")
+    ax.set_ylabel("y, м")
+    ax.set_title(f"Сфера у первой точки, вид сверху ±{half:g} м · режим {w15.get('mode')} · кадров {w15.get('views')} · "
+                 f"камеры в {sorted(set(w15.get('camera_m') or []))} м от фото\nW9 в точке фото "
+                 f"{w15.get('w9_station0_sphere')} (стрелка 1 м = куда смотрит)", fontsize=9)
+    ax.legend(fontsize=7, loc="upper left")
+    fig.tight_layout()
+    fig.savefig(Path(outdir) / "sphere_top.png")
+    plt.close(fig)
 
 
 def main():
