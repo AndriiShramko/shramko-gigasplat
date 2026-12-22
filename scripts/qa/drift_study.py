@@ -203,7 +203,8 @@ def stage_solve(out):
 def judge(frames, earlier, photo, out):
     """request_report's verdict per view with the pairs it is blamed for."""
     out.mkdir(parents=True, exist_ok=True)
-    v = rr.build(frames, earlier, photo, out, pics=0, log=lambda *a: None)
+    # the study reproduces the bought verdicts: full checks only (its rows read "unchecked" where the bought ones passed)
+    v = rr.build(frames, earlier, photo, out, pics=0, log=lambda *a: None, geometry=False)
     pairs = jload(out / "gen_checks.json")["pairs"]
     early = {f.name for f in earlier}
     fr = {}

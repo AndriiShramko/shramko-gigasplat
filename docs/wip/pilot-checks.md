@@ -8,6 +8,15 @@ heavy runs under `-m gigasplat.memguard --limit-gb 3 --min-free-gb 2`.
 
 ## Status
 
+P0e (22.12, a view compared with nothing must not count as accepted):
+- [x] 1. Verdict `unchecked` (no pair with overlap >= 0.2 both ways, no defect found): `use_for_context` and `use_for_fusion`
+      False, counted apart, exit code 0. In gen_checks, request_report, drift_study (kept on the old pairs to reproduce the
+      bought verdicts); calibrate_gen_checks needs nothing. `tests/test_unchecked.py` (synthetic floor), 6 of 7 fail on 8795f95.
+- [x] 2. `scripts/qa/calibrate_turn.py` (pairs, plants, own, bought, fit) -> `gigasplat/qa/gen_thresholds_geometry.json`: free
+      space and front regions of one-sided pairs, any turn, as a veto. See "One-sided pairs (P0e)".
+- [ ] 3. Re-score of the three requests (`scripts/qa/rescore_requests.py`), eye review of the views that change.
+- [ ] 4. Planner guarantee, plan_k views that break it.
+
 P0d (22.12, why do requests fail more and more; brief: colour drift, depth scale, counterfactual, thresholds, context):
 - [x] 1. `gigasplat/qa/drift.py` (pair observations on the same surface, robust joint solution against the photo,
       `apply`; not wired into a runner) + `tests/test_drift.py` (planted gain / scale recovered).
