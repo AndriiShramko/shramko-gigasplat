@@ -256,8 +256,15 @@ def after(d):
     return p1.stage_after(d)
 
 
-def room(cap, limit=5000.0, spent=None):
+LIMIT = p1.ROOT / "work" / "pilot" / "limit.json"         # {"views_and_drafts": credits}, kept out of git; no file, no paid run
+
+
+def room(cap, limit=None, spent=None):
     """Views and drafts of this scene may cost ``limit`` credits together: stop when the worst case of this request does not fit."""
+    if limit is None:
+        if not LIMIT.exists():
+            raise SystemExit(f"no spending limit: write {LIMIT}")
+        limit = float(p1.jload(LIMIT)["views_and_drafts"])
     if spent is None:
         import t2_pn
 

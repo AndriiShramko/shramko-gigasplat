@@ -71,9 +71,9 @@ def test_the_second_request_stands_between_the_first_and_beside_the_walk():
 
 
 def test_the_limit_for_views_and_drafts_holds():
-    assert tw.room(850, spent=2720) == 1430
+    assert tw.room(850, 5000, spent=2720) == 1430
     with pytest.raises(SystemExit):
-        tw.room(850, spent=4200)
+        tw.room(850, 5000, spent=4200)
 
 
 def test_context_and_targets_fit_together(monkeypatch):
@@ -90,3 +90,11 @@ def test_context_and_targets_fit_together(monkeypatch):
     ctx = [{"camera": {"intrinsics": {"width": 1280, "height": 720}}, "imageAsset": {"assetId": f"local:{i}"}} for i in range(100)]
     body = {"contextFrames": ctx, "targetCameras": [tw.camera(np.asarray(x["c2w"]), 110) for x in v]}
     assert any("over 128" in b for b in tw.check(body, v))
+
+
+def test_no_paid_run_without_a_written_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(tw, "LIMIT", tmp_path / "limit.json")
+    with pytest.raises(SystemExit, match="no spending limit"):
+        tw.room(1, spent=0)
+    tw.LIMIT.write_text('{"views_and_drafts": 100}', encoding="utf-8")
+    assert tw.room(40, spent=50) == 10
