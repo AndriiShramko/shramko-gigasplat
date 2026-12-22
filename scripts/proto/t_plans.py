@@ -162,12 +162,16 @@ def requests_of(tree, pose):
             if T:
                 out.append((list(q.get("gens", [])), T))
         # trunk_widen (B): the planner flags its widened view at the photo pose as the photo and leaves it out of the
-        # export, but Atlas has to generate it, from the photo, before the rest: its own first request
+        # export, but Atlas has to generate it, from the photo. T1f: it joins the first request (alone it would be a
+        # request whose cameras all stand at the photo position, which the export check refuses)
         sent = {v["id"] for _, T in out for v in T}
         miss = [v for v in by_id.values() if not is_photo(v, pose) and v["id"] not in sent]
         if miss:
             assert all(int(v["gen"]) == 1 for v in miss), [v["id"] for v in miss]
-            out.insert(0, ([1], miss))
+            if out:
+                out[0] = (sorted({1, *out[0][0]}), miss + out[0][1])
+            else:
+                out.append(([1], miss))
     else:
         for g in tree["generations"]:
             for ids in g["requests"]:
@@ -491,6 +495,42 @@ def atlas_cam(c2w, fov_h):
                            "width": ATLAS_W, "height": ATLAS_H}}
 
 
+ONE_POS_M = 1.0       # a request whose cameras (sources and targets) all stand within this of each other adds no base
+
+
+def check_export(doc):
+    """T1f: the problems of a T2 export (empty = valid): a target yaw outside [0, 360) or pitch outside [-90, 90], and a
+    request whose cameras, its sources (the photo, earlier frames) and targets, all stand at one position (largest
+    pairwise distance < ONE_POS_M). -> list of strings"""
+    bad = []
+    photo = np.asarray(doc["photo"]["camera"]["extrinsics"]["position"], np.float64)
+    for V, d in doc["variants"].items():
+        pos = {}
+        for r in d["requests"]:
+            P = []
+            for s in r["sources"]:
+                if s["frame"] == "photo":
+                    P.append(photo)
+                elif s["frame"] in pos:
+                    P.append(pos[s["frame"]])
+                else:
+                    bad.append(f"{V} request {r['request']}: source {s['frame']} is not an earlier target")
+            for t in r["targets"]:
+                y, p = float(t["yaw_deg"]), float(t["pitch_deg"])
+                if not (0.0 <= y < 360.0):
+                    bad.append(f"{V} request {r['request']} {t['frame']}: yaw {y} not in [0, 360)")
+                if not (-90.0 <= p <= 90.0):
+                    bad.append(f"{V} request {r['request']} {t['frame']}: pitch {p} not in [-90, 90]")
+                P.append(np.asarray(t["camera"]["extrinsics"]["position"], np.float64))
+            P = np.array(P).reshape(-1, 3)
+            spread = float(np.linalg.norm(P[:, None] - P[None], axis=2).max()) if len(P) else 0.0
+            if spread < ONE_POS_M:
+                bad.append(f"{V} request {r['request']}: all {len(P)} cameras within {spread:.2f} m of each other")
+            for t in r["targets"]:
+                pos[t["frame"]] = np.asarray(t["camera"]["extrinsics"]["position"], np.float64)
+    return bad
+
+
 def cmd_export(a):
     """Per variant the exact requests T2 would send: sources = the photo (unless trunk_widen dropped it after the
     first request) plus every frame of the earlier requests (Y4: known against the earlier rounds); targets = the
@@ -528,6 +568,11 @@ def cmd_export(a):
                               "credits": CREDITS_PER_VIEW * views, "sequential": seq, "context_only_frames": ctx}
         rows.append((V, len(out), views, CREDITS_PER_VIEW * views, "yes" if seq else "no",
                      max(r["n_sources"] for r in out), len(ctx)))
+    bad = check_export(doc)
+    if bad:
+        raise SystemExit("export check failed:\n  " + "\n  ".join(bad[:20]))
+    nt = sum(len(r["targets"]) for d in doc["variants"].values() for r in d["requests"])
+    print(f"export check: {nt} targets, yaw in [0, 360), pitch in [-90, 90], every request's cameras >= {ONE_POS_M} m apart")
     p = OUT / "t2_requests.json"
     p.write_text(json.dumps(doc, indent=1, default=float), encoding="utf-8")
     print("| variant | requests | views | credits | sequential | max sources | context-only |")
