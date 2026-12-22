@@ -929,6 +929,9 @@ def settings_defaults() -> dict:
             # limit), request 1 with the photo as context, each later one with the photo + request_context_max
             # earlier views that overlap its targets most; "z12" = S20's per-generation forming
             "request_packing": "z14", "request_targets_max": 32, "request_context_max": 10,
+            # N1c W7: "patch" cuts the requests as compact patches next to generated space with an overlap band
+            # (request_overlap: aimed share of a request's hit cells already generated); "plain" = every 32 in order
+            "request_cut": "patch", "request_overlap": 0.3,
             # S22 Z14 3 (T2b): copy check at export: a view is flagged when one context frame holds >= copy_known1 of
             # its hits, or looks within copy_heading_deg of its heading from within 1/3 of the frame's median depth;
             # copy_drop drops flagged views before export

@@ -239,6 +239,134 @@ def pack_requests(views, tmax=32, cmax=10):
     return reqs, ctx
 
 
+def _cells(e):
+    return np.asarray(e["hu4"], np.int64)
+
+
+def patch_context(vs, prev, cmax=10):
+    """N1c W7 (a): the context frames of one request: earlier views chosen greedily to border the whole patch (each
+    next frame sees the most of the patch's hit cells that no chosen frame sees yet), up to ``cmax``; in order."""
+    U = np.unique(np.concatenate([_cells(e) for e in vs])) if vs else np.zeros(0, np.int64)
+    left, pick = U, []
+    cand = list(range(len(prev)))
+    while len(pick) < max(0, int(cmax)) and len(left) and cand:
+        ov = [int(np.isin(_cells(prev[j]), left).sum()) for j in cand]
+        b = int(np.argmax(ov))
+        if ov[b] <= 0:
+            break
+        j = cand.pop(b)
+        pick.append(j)
+        left = left[~np.isin(left, _cells(prev[j]))]
+    return [prev[j] for j in sorted(pick)]
+
+
+def pack_patches(views, tmax=32, cmax=10, overlap=0.3, photo=None):
+    """N1c W7: the export requests cut the mould way. The views in placement order (the wave from the photo); the
+    requests are compact patches of the growth front, each next to what the photo and earlier requests generated:
+    (c) a patch starts at the earliest view that sees cells already generated (none: the view nearest to the
+    generated cameras); (a) it grows by the remaining view nearest to its cameras (along his walk: a path segment);
+    (b) while the share of its hit cells already generated is under ``overlap``, views that see generated cells count
+    at half their distance (the overlap band). Sizes are balanced: ceil(n / ceil(n / tmax)) targets per request. Each
+    request's context frames border the patch (``patch_context``). ``photo``: the photo view (its cells and camera
+    are generated space). -> (requests [[view]], contexts [[view]], photo not included), as ``pack_requests``."""
+    n = len(views)
+    if not n:
+        return [], []
+    tmax = max(1, int(tmax))
+    nreq = -(-n // tmax)
+    size = -(-n // nreq)
+    O = np.array([np.asarray(e["o"], np.float64) for e in views]).reshape(-1, 3)
+    H = [_cells(e) for e in views]
+    gen_cells = _cells(photo) if photo is not None else np.zeros(0, np.int64)
+    gen_cams = [np.asarray(photo["o"], np.float64)] if photo is not None else []
+    left = list(range(n))                              # placement order
+    reqs, ctx = [], []
+    while left:
+        touch = [j for j in left if len(gen_cells) and np.isin(H[j], gen_cells).any()]
+        if touch:
+            seed = touch[0]
+        elif gen_cams:
+            G = np.array(gen_cams)
+            seed = min(left, key=lambda j: (float(np.min(np.linalg.norm(G - O[j], axis=1))), j))
+        else:
+            seed = left[0]
+        patch = [seed]
+        left.remove(seed)
+        pc = H[seed]
+        while len(patch) < size and left:
+            P = O[patch]
+            d = np.array([float(np.min(np.linalg.norm(P - O[j], axis=1))) for j in left])
+            share = float(np.isin(pc, gen_cells).mean()) if len(pc) and len(gen_cells) else 1.0
+            if share < overlap and len(gen_cells):
+                d = d * np.where([np.isin(H[j], gen_cells).any() for j in left], 0.5, 1.0)
+            j = left[int(np.lexsort((np.array(left), d))[0])]
+            patch.append(j)
+            left.remove(j)
+            pc = np.union1d(pc, H[j])
+        patch.sort()
+        prev = [views[j] for r in reqs for j in r]
+        ctx.append(patch_context([views[j] for j in patch], prev, cmax) if prev else [])
+        reqs.append(patch)
+        gen_cells = np.union1d(gen_cells, pc)
+        gen_cams += [O[j] for j in patch]
+    return [[views[j] for j in r] for r in reqs], ctx
+
+
+def request_report(reqs, ctx, photo=None, border=0.1):
+    """N1c W7 per request: ``spread_m`` (max distance between its cameras), ``shared_share`` (its hit cells already
+    seen by the photo and earlier requests), ``context_bordering`` (context frames that see its cells) and
+    ``views_bordered`` (its views with >= ``border`` of their hit cells seen by the photo or its context frames)."""
+    out, seen = [], _cells(photo) if photo is not None else np.zeros(0, np.int64)
+    for q, (vs, cx) in enumerate(zip(reqs, ctx), 1):
+        O = np.array([np.asarray(e["o"], np.float64) for e in vs]).reshape(-1, 3)
+        sp = float(np.max(np.linalg.norm(O[:, None] - O[None], axis=2))) if len(O) > 1 else 0.0
+        U = np.unique(np.concatenate([_cells(e) for e in vs])) if vs else np.zeros(0, np.int64)
+        C = np.unique(np.concatenate([_cells(c) for c in cx] + ([_cells(photo)] if photo is not None else []) +
+                                     [np.zeros(0, np.int64)]))
+        bd = sum(1 for e in vs if len(_cells(e)) and np.isin(_cells(e), C).mean() >= border)
+        out.append({"request": q, "targets": len(vs), "context": len(cx), "spread_m": round(sp, 2),
+                    "shared_share": round(float(np.isin(U, seen).mean()), 3) if len(U) else 0.0,
+                    "context_bordering": int(sum(bool(np.isin(_cells(c), U).any()) for c in cx)),
+                    "views_bordered": bd})
+        seen = np.union1d(seen, U)
+    return out
+
+
+def cross_pair_share(tcs, cams, req, tpos, W, cap=None):
+    """N1c W4 (T2c): the target weight of good view pairs (11.25-45 deg at the target, among its first ``cap``
+    covering views, as V4) whose two views sit in different requests, over the weight of all good pairs. ``req[v]``
+    the request of view v (0 = the photo, the input of every request: its pairs are within). None: no good pair."""
+    cap = int(cap or PRUNE_PAIR_CAP)
+    if not len(tcs):
+        return None
+    cams = np.asarray(cams, np.float64).reshape(-1, 3)
+    req = np.asarray(req, np.int64)
+    tv = np.concatenate([np.full(len(np.unique(t)), i, np.int64) for i, t in enumerate(tcs)])
+    tt = np.concatenate([np.unique(np.asarray(t, np.int64)) for t in tcs])
+    o = np.lexsort((tv, tt))
+    tv, tt = tv[o], tt[o]
+    ut, s0 = np.unique(tt, return_index=True)
+    ncov = np.r_[s0[1:], len(tt)] - s0
+    mm = np.minimum(ncov, cap)
+    W = np.asarray(W, np.float64)
+    tot = cross = 0.0
+    for m in range(2, cap + 1):
+        ks = np.flatnonzero(mm == m)
+        if not len(ks):
+            continue
+        ia, ib = np.triu_indices(m, 1)
+        V = tv[s0[ks][:, None] + np.arange(m)[None]]
+        U = _unit(cams[V] - np.asarray(tpos, np.float64)[ut[ks]][:, None])
+        G = np.einsum("kid,kjd->kij", U, U)[:, ia, ib]
+        good = (G >= _LO) & (G <= _HI)
+        ra, rb = req[V[:, ia]], req[V[:, ib]]
+        x = (ra != rb) & (ra > 0) & (rb > 0)
+        w = W[ut[ks]][:, None]
+        tot += float((w * good).sum())
+        cross += float((w * (good & x)).sum())
+    return round(cross / tot, 4) if tot > 0 else None
+
+
 def copy_flags(e, frames, known1=0.5, deg=5.0, short=None):
     """S22 Z14 3 (the T2b copy rule): why view ``e`` may come back as a copy of one of its context frames.
     'known1': one frame's hit cells hold >= ``known1`` of e's hits; 'heading': a frame looks within ``deg`` of e's
@@ -2220,8 +2348,12 @@ class ViewerMould(mp.MouldPlanner):
     def pack(self, kgen):
         """S22 Z14 1: ``pack_requests`` on the kept targets (the photo is every request's context, not a target)."""
         S = self.S
-        return pack_requests([e for e in kgen if not e["photo"]], S.get("request_targets_max") or 32,
-                             S.get("request_context_max", 10))
+        vs = [e for e in kgen if not e["photo"]]
+        if str(S.get("request_cut") or "patch").strip().lower() == "plain":
+            return pack_requests(vs, S.get("request_targets_max") or 32, S.get("request_context_max", 10))
+        ph = [e for e in kgen if e["photo"] and "hu4" in e]       # N1c W7: patches next to generated space
+        return pack_patches(vs, S.get("request_targets_max") or 32, S.get("request_context_max", 10),
+                            float(S.get("request_overlap", 0.3)), ph[0] if ph else None)
 
     def copy_check(self, kgen):
         """S22 Z14 3 (T2b): pack, flag every target against its context frames (the photo and its request's earlier
@@ -2350,7 +2482,15 @@ class ViewerMould(mp.MouldPlanner):
                             "chain_requests": int(sum(bool(q["chain"]) for q in out))}
         if self.packing and not self.req_mode:            # S22 Z14 1 / 3
             ci = self.copy_info or {}
+            ph = [e for e in kgen if e["photo"] and "hu4" in e]
+            vids = [e for e in kgen if not e["photo"] and "tc" in e]
             self.export_info.update(packing="z14", targets_max=int(self.S.get("request_targets_max") or 32),
+                                    cut=str(self.S.get("request_cut") or "patch"),
+                                    per_request=request_report(reqs, self._ctx, ph[0] if ph else None),
+                                    cross_pair_share=cross_pair_share(
+                                        [e["tc"] for e in kgen if "tc" in e], [e["o"] for e in kgen if "tc" in e],
+                                        [0 if e["photo"] else int(e["req"]) for e in kgen if "tc" in e],
+                                        self.tpos, self.tW) if vids and len(self.tW) else None,
                                     context_frames=[len(q["context"]) for q in out],
                                     copy={k: ci.get(k) for k in ("known1", "heading_deg", "dropped", "rounds")},
                                     copy_flagged=len(ci.get("flagged") or []), copy_flags=(ci.get("flagged") or [])[:60])

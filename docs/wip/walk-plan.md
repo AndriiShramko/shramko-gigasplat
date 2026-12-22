@@ -191,7 +191,19 @@ Lead decisions:
   target set whose only pair must stay; random views, loss <= steps x floor): NEG OK against 03b7020
   (`work/walk/neg_n1c_w6.log`); `test_walk_plan.py` + `test_walk_n1c.py` 12 passed (`work/walk/n1c_tests_w6.log`).
   Every viewer plan prunes fewer views now (S22b and other lanes' numbers change once this is merged; not rerun).
-- [ ] 2 W4 + W7 in code: cap sweep and elbow rule, W7 patch packing for caps above 32, cross-request pair share.
+- [x] 2 W4 + W7 in code. `gigasplat/plan/cap_sweep.py`: `elbow_cap({cap: coverage})` (smallest cap whose next +32
+  adds < 0.02; none: the largest, said so), `sweep(run, caps)` over 32 / 64 / 96 / 128. `viewer_plan.pack_patches`
+  (W7, setting `request_cut` "patch" default, "plain" = the old cut every 32 in order; `request_overlap` 0.3):
+  balanced sizes ceil(n / ceil(n / 32)); a request starts at the earliest view that sees generated cells (photo +
+  earlier requests; none: nearest to the generated cameras), grows by the remaining view nearest to its cameras,
+  and while under 0.3 of its cells are generated, views that see generated cells count at half distance;
+  `patch_context` picks up to 10 earlier views greedily to border the whole patch. The copy check runs on these packs
+  unchanged (d). Export reports `cut`, `per_request` (`request_report`: spread_m, shared_share, context_bordering,
+  views_bordered) and `cross_pair_share` (target weight of good pairs whose views sit in different requests; the
+  photo is in every request). Tests (`tests/test_walk_n1c.py`, 6 passed): elbow; a line scene whose wave alternates
+  sides (plain cut spread >= 24 m, patches <= 6 m, all later patches share cells and are bordered by context);
+  cross pair share; the bridge walk plan at 4 targets per request (3 valid requests). NEG OK against 00a99b8 (3 failed,
+  `work/walk/neg_n1c_w4.log`).
 - [ ] 3 W5 export: his frames as fusion-only frames, the 512 check.
 - [ ] 4 Sweep on mexica (drone, foot): rows per cap, the elbow pick; W7 vs plain cut at 64 and 96.
 
