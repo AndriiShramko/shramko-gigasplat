@@ -179,7 +179,7 @@ def stage_solve(out):
         est[n].update(sd_log_gain=round(float(sg[i]), 4), sd_log_scale=round(float(ss[i]), 4),
                       gain_distance_corrected=round(math.exp(xd[n]), 4))
     # planted control: three views at once, estimated again from scratch
-    cand = sorted((n for n in names if n[:2] in ("p1", "p2", "p3")), key=lambda n: est[n]["pairs_colour"])
+    cand = sorted((n for n in names if n[:2] in ("p1", "p2", "p3") and est[n]["pairs_colour"] >= 4), key=lambda n: est[n]["pairs_colour"])
     pick = {cand[len(cand) // 10]: (1.2, 1.1), cand[len(cand) // 2]: (0.85, 0.92), cand[-3]: (1.35, 1.06)}
     pl = {n: (drift.apply(f, {"gain_rgb": [1 / pick[n][0]] * 3, "scale": 1 / pick[n][1]}) if n in pick else f)
           for n, f in fr.items()}
@@ -188,7 +188,7 @@ def stage_solve(out):
              "got_gain": round(e2[n]["gain"] / est[n]["gain"], 4),
              "got_scale": round(e2[n]["scale"] / est[n]["scale"], 4)} for n, gs in pick.items()]
     leak = max(max(abs(math.log(e2[n]["gain"] / est[n]["gain"])), abs(math.log(e2[n]["scale"] / est[n]["scale"])))
-               for n in names if n not in pick)
+               for n in names if n not in pick and est[n]["pairs_colour"] >= 4)
     print("control:", ctrl, "largest change on an untouched view (log)", round(leak, 4))
     ctx = contexts()
     jsave(out / "solve.json", {
@@ -516,6 +516,14 @@ def stage_tables(out):
     T["q1"]["residual_pair_abs_log"] = q([abs(o["lum"] - lg[o["b"]] + lg[o["a"]]) for o in co])
     T["q1"]["dark_minus_bright_half_abs"] = q([abs(o["lum_dark"] - o["lum_bright"]) for o in co])
     T["q1"]["beta_distance"] = round(S["beta_distance"], 4)
+    # warmth: red / blue against the photo, with and without the distance covariate (blue haze between camera and surface)
+    rb = [dict(o, lum=o["red"] - o["blue"]) for o in obs if o.get("n_col")]
+    x0 = drift.solve(rb, list(fr), [PHOTO], "lum")[0]
+    x1, brb, _ = solve_with_distance(rb, list(fr))
+    T["q1"]["red_over_blue"] = {"beta_distance": round(brb, 3), **{t: {
+        "median": round(float(np.exp(np.median([x0[n] for n in fr if n.startswith(t) and solid(n, "gain")]))), 3),
+        "median_distance_removed": round(float(np.exp(np.median([x1[n] for n in fr if n.startswith(t) and solid(n, "gain")]))), 3)}
+        for t in ("web", *REQ)}}
     # Q3
     V = {k: {n: x for t in REQ for n, x in C["variants"][k][t]["views"].items()} for k in C["variants"]}
     lop = {}
@@ -587,6 +595,48 @@ def stage_tables(out):
     T["q4"]["partner"] = {"partner_fails_elsewhere": [a, a + b], "partner_never_fails_elsewhere": [c, c + d], "fisher_p": fisher(a, b, c, d)}
     T["q4"]["partners_most_failing"] = sorted(([e, sum(z["fail"] for z in ps), len(ps)] for e, ps in hub.items()
                                                if sum(z["fail"] for z in ps) >= 2), key=lambda x: -x[1])
+    # was the partner among the frames the request was made from? (its content was given / it was invented apart)
+    kind = {}
+    for p in O:
+        x, e = (p["a"], p["b"]) if p["a"].startswith(p["req"]) else (p["b"], p["a"])
+        p["partner"] = "same request" if e.startswith(p["req"]) else "in the context" if e in ctx[x] else "not in the context"
+        for key in (p["partner"], f"{p['req']}: {p['partner']}", f"overlap {'>=' if p['ov'] >= 0.3 else '<'} 0.3: {p['partner']}",
+                    f"rotation {'<' if p['rot_deg'] < 45 else '>='} 45: {p['partner']}"):
+            k, n = kind.get(key, (0, 0))
+            kind[key] = (k + p["fail"], n + 1)
+    (a, m), (c, o_) = kind["in the context"], kind["not in the context"]
+    T["q5"]["partner_context"] = {**{k: list(v) for k, v in sorted(kind.items())}, "fisher_p_in_vs_not": fisher(a, m - a, c, o_ - c)}
+    # the same difference with whole views resampled (the pairs of one view are not independent)
+    vs = {}
+    for p in O:
+        if p["partner"] != "same request":
+            x = p["a"] if p["a"].startswith(p["req"]) else p["b"]
+            c = vs.setdefault(x, [0, 0, 0, 0])
+            i = 0 if p["partner"] == "in the context" else 2
+            c[i] += p["fail"]; c[i + 1] += 1
+    W, r = np.array(list(vs.values()), float), np.random.default_rng(RNG)
+    s = W[r.integers(0, len(W), (4000, len(W)))].sum(axis=1)
+    d_ = s[:, 2] / np.maximum(s[:, 3], 1) - s[:, 0] / np.maximum(s[:, 1], 1)
+    T["q5"]["not_in_minus_in_context_rate"] = {"value": round((c / o_) - (a / m), 3), "views": len(W),
+                                               "ci95_views_resampled": [round(float(x), 3) for x in np.percentile(d_, [2.5, 97.5])]}
+    # views that would fail if only the context frames (and the request itself) judged them
+    T["q5"]["failed_views_judged_by_context_and_request_only"] = {
+        t: sum(any(b["other"] in ctx[n] or b["other"].startswith(t) for b in x["blamed"]) for n, x in raw[t]["views"].items()
+               if x["verdict"] == "fail") for t in REQ}
+    # how far over the limit: the failing pairs' worst value / fail level
+    T["q5"]["badness_of_failing_pairs"] = {s: sorted(round(g.badness(p["scores"], th), 2) for p in O if p["fail"] and p["partner"] == s)
+                                           for s in ("in the context", "not in the context", "same request")}
+    # colour_l1 is an absolute difference (0..1): it grows with the brightness of what is looked at
+    lum = {n: float(f.grey[f.valid].mean()) for n, f in fr.items()}
+    for p in P:
+        p["lum"] = 0.5 * (lum[p["a"]] + lum[p["b"]])
+    base_l = float(np.median([p["lum"] for p in P if p["req"] == "web"]))
+    T["q4"]["colour_l1_and_brightness"] = {
+        "pair_luminance_median": {t: round(float(np.median([p["lum"] for p in P if p["req"] == t])), 3) for t in ("web", *REQ)},
+        "spearman_l1_luminance": spearman([p["lum"] for p in O], [p["scores"]["colour_l1"] for p in O]),
+        "l1_fails": {t: sum(p["scores"]["colour_l1"] > th["colour_l1"]["fail"] for p in P if p["req"] == t) for t in ("web", *REQ)},
+        "l1_fails_at_calibration_brightness": {t: sum(p["scores"]["colour_l1"] * base_l / p["lum"] > th["colour_l1"]["fail"]
+                                                      for p in P if p["req"] == t) for t in ("web", *REQ)}}
     # view level: how many failed views a constant pair rate would give, and views that cannot fail (nothing checked)
     pool = sum(p["fail"] for p in O) / len(O)
     T["q4"]["views"] = {t: {"views": len(raw[t]["views"]), "checkable": sum(x["checked_pairs"] > 0 for x in raw[t]["views"].values()),
@@ -642,10 +692,130 @@ def stage_tables(out):
     T["control"], T["control_max_leak_log"], T["reproduces"] = S["control"], S["control_max_leak_log"], C["reproduces"]
     T["est"] = est
     jsave(out / "drift.json", T)
-    for k in ("q1", "q2", "q3", "q4", "q5"):
-        print("==", k)
-        for a, b in T[k].items():
-            print(" ", a, json.dumps(b)) if a != "per_view" else [print("   ", n, json.dumps(x)) for n, x in b.items()]
+    print("tables ->", out / "drift.json")
+
+
+# --- stage page -----------------------------------------------------------------------------------------------------
+def _font(size):
+    for f in ("C:/Windows/Fonts/segoeui.ttf", "DejaVuSans.ttf"):
+        try:
+            return ImageFont.truetype(f, size)
+        except OSError:
+            pass
+    return ImageFont.load_default()
+
+
+def _full(name):
+    tag, stem = name.split("/")
+    p = WEB / "frames" / f"{stem}.jpg" if tag == "web" else REQ[tag] / "real" / f"{stem}.jpg"
+    return np.asarray(Image.open(p).convert("RGB").resize((640, 360), Image.LANCZOS), np.float32) / 255.0
+
+
+def fixes_picture(T, path, findings):
+    """Rows «кадр как есть | после поправки цвета | кадр того же места»: views a correction rescues, then two it does
+    not (the largest colour gain among them)."""
+    pv, est = T["q3"]["per_view"], T["est"]
+    ok = [n for n, x in pv.items() if any(x[k] != "fail" for k in ("colour", "depth", "both"))]
+    no = sorted((n for n in pv if n not in ok), key=lambda n: -abs(math.log(est[n]["gain"])))[:2]
+    pick = findings.get("rows") or no
+    rows = [(n, True) for n in ok[:4]] + [(n, False) for n in pick if n not in ok][:6 - min(len(ok), 4)]
+    lab, W, H = 44, 640, 360
+    find_ru = findings.get("rows_ru", {})
+    im = Image.new("RGB", (3 * W + 20, 40 + len(rows) * (H + lab)), (18, 18, 20))
+    dr, f1, f2 = ImageDraw.Draw(im), _font(22), _font(17)
+    for j, s in enumerate(("кадр как есть", "после поправки цвета", "кадр того же места")):
+        dr.text((j * (W + 10) + 8, 6), s, font=f1, fill=(255, 255, 255))
+    for i, (n, good) in enumerate(rows):
+        y, x, e = 40 + i * (H + lab), pv[n], est[n]
+        a, other = _full(n), x["raw"][0][0]
+        fixed = np.clip(a / np.array(e["gain_rgb"], np.float32), 0, 1)
+        by = [r for r, k in (("цвета", "colour"), ("глубины", "depth"), ("обеих", "both")) if x[k] != "fail"]
+        txt = (f"{n}: проверка проходит после поправки " + " / ".join(by)) if good else f"{n}: поправка не помогает" + (f" ({find_ru[n]})" if n in find_ru else "")
+        txt += (f". Яркость ×{e['gain']:.2f}, глубина ×{e['scale']:.3f}. Не сошлось с {other}: "
+                + ", ".join({"colour": "цвет", "doubled": "двойная поверхность", "new_object": "новый предмет",
+                             "free_space": "пустое место занято", "geometry": "глубина"}.get(d, d) for d in x["raw"][0][1]))
+        dr.text((8, y + 10), txt, font=f2, fill=(150, 235, 160) if good else (255, 170, 150))
+        for j, img in enumerate((a, fixed, _full(other))):
+            im.paste(Image.fromarray((img * 255).astype(np.uint8)), (j * (W + 10), y + lab))
+    im.save(path, quality=88)
+    return [n for n, _ in rows]
+
+
+def _svg(series, xlab, ylab, w=560, h=250, ref=1.0):
+    """Scatter: series = [(label, colour, [(x, y, tip)])]; a dashed line at ``ref``."""
+    pts = [p for _, _, ps in series for p in ps]
+    x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
+    y0, y1 = min([ref] + [p[1] for p in pts]), max([ref] + [p[1] for p in pts])
+    sx = lambda x: 46 + (x - x0) / max(x1 - x0, 1e-9) * (w - 66)  # noqa: E731
+    sy = lambda y: h - 34 - (y - y0) / max(y1 - y0, 1e-9) * (h - 60)  # noqa: E731
+    s = [f"<svg width='{w}' height='{h}' style='background:#fafafa;border:1px solid #ccc'>",
+         f"<line x1='46' x2='{w - 20}' y1='{sy(ref):.1f}' y2='{sy(ref):.1f}' stroke='#888' stroke-dasharray='4 3'/>"]
+    for v in (y0, ref, y1):
+        s.append(f"<text x='4' y='{sy(v) + 4:.1f}' font-size='11'>{v:.2f}</text>")
+    for v in (x0, x1):
+        s.append(f"<text x='{sx(v) - 8:.1f}' y='{h - 18}' font-size='11'>{v:.1f}</text>")
+    s.append(f"<text x='{w / 2 - 60}' y='{h - 5}' font-size='12'>{html.escape(xlab)}</text>"
+             f"<text x='50' y='14' font-size='12'>{html.escape(ylab)}</text>")
+    for i, (lab, col, ps) in enumerate(series):
+        s.append(f"<text x='{w - 90}' y='{14 + 13 * i}' font-size='11' fill='{col}'>{html.escape(lab)}</text>")
+        s += [f"<circle cx='{sx(x):.1f}' cy='{sy(y):.1f}' r='3.4' fill='{col}' fill-opacity='.75'><title>{html.escape(t)}"
+              f"</title></circle>" for x, y, t in ps]
+    return "".join(s) + "</svg>"
+
+
+def _table(head, rows):
+    e = lambda x: html.escape(x if isinstance(x, str) else json.dumps(x, ensure_ascii=False))  # noqa: E731
+    return ("<table><tr>" + "".join(f"<th>{e(h)}</th>" for h in head) + "</tr>"
+            + "".join("<tr>" + "".join(f"<td>{e(c)}</td>" for c in r) + "</tr>" for r in rows) + "</table>")
+
+
+def stage_page(out):
+    T = jload(out / "drift.json")
+    find = jload(out / "findings.json") if (out / "findings.json").exists() else {}     # the review: notes, causes, rows
+    rows = fixes_picture(T, out / "fixes.jpg", find)
+    est, V, q3, q4, q5 = T["est"], T["views"], T["q3"], T["q4"], T["q5"]
+    colr = {"web": "#444", "p1": "#2a7", "p2": "#27c", "p3": "#c33"}
+    ser = lambda k: [(t, colr[t], [(V[n]["distance_from_photo"], est[n][k], f"{n} {est[n][k]:.3f}") for n in V  # noqa: E731
+                                   if n.startswith(t) and est[n]["pairs_colour"] >= 4]) for t in REQ]
+    path = [("web", colr["web"], [(i, est[f"web/{i:03d}"]["gain"], f"web/{i:03d}") for i in range(11)])]
+    img = lambda p: "data:image/jpeg;base64," + base64.b64encode((out / p).read_bytes()).decode()  # noqa: E731
+    notes, cause = find.get("notes", []), find.get("causes", {})
+    ep = q4["equal_partners"]
+    h = ["<!doctype html><meta charset='utf-8'><title>Drift study</title><style>body{font:14px sans-serif;margin:18px;"
+         "max-width:1240px}table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #bbb;padding:2px 6px;"
+         "vertical-align:top;font-size:12px}img{max-width:100%}</style><h1>Why do generations fail more with every request?</h1>",
+         f"<p>88 frames («тест 2»): the photo, 10 web frames, 28 + 28 + 21 bought views. Raw re-run reproduces the bought "
+         f"verdicts: {T['reproduces']}.</p><ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in notes) + "</ul>",
+         "<h2>Is it the check? Pairs, not views</h2>",
+         _table(["request", "failed views", "checked pairs per view (mean / median)", "failing pairs", "11 random earlier frames: failed views",
+                 "his 11 frames only", "1 partner per view", "2 partners", "4 partners"],
+                [[t, f"{x['failed_views']} / {x['views']}", f"{x['checked_pairs_per_view']['mean']} / {x['checked_pairs_per_view']['median']}",
+                  f"{x['pair_fail'][0]} / {x['pair_fail'][1]} = {x['pair_fail'][2]:.1%}", x["subset_11"], x["his_11_frames_only"],
+                  x["partners_1"], x["partners_2"], x["partners_4"]] for t, x in ep.items()]),
+         "<h2>Partner in the request's context or not</h2>", _table(["pairs", "fail, all"], q5["partner_context"].items()),
+         "<h2>1. Colour gain on the same surfaces (photo = 1)</h2>", _svg(path, "his path, frame", "gain"),
+         _svg(ser("gain"), "distance from the photo", "gain"),
+         _table(["group", "numbers"], [(k, v) for k, v in T["q1"].items()]),
+         "<h2>2. Depth scale (photo = 1)</h2>", _svg(ser("scale"), "distance from the photo", "scale"),
+         _table(["group", "numbers"], [(k, v) for k, v in T["q2"].items()]),
+         "<h2>Control: planted on three views</h2>", _table(list(T["control"][0]), [list(c.values()) for c in T["control"]]),
+         "<h2>3. Counterfactual, thresholds unchanged</h2>",
+         _table(["variant", "failed views", "failing pairs", "newly failing views"],
+                [[k, v, q3["failing_pairs"][k], q3["new_failures"].get(k, [])] for k, v in q3["failed_views"].items()]),
+         _table(["failed view", "cause (reviewed by eye)", "gain", "scale", "failing / checked pairs", "fails against (detectors, overlap, rotation)", "colour", "depth",
+                 "both", "still blamed after both", "passes with a correction made without the pair"],
+                [[n, cause.get(n, ""), x["gain"], x["scale"], q4["failing_of_checked"][n], x["raw"], x["colour"], x["depth"], x["both"], x["both_blamed"],
+                  x["without_the_pair"]] for n, x in q3["per_view"].items()]),
+         "<h3>fixes.jpg</h3>", f"<img src='{img('fixes.jpg')}' alt='fixes'>",
+         "<h2>Planted defects still caught</h2>",
+         _table(["set", "raw", "after both corrections"], [[k, T[k]["t2"]["raw"] if k == "plants" else T[k]["raw"],
+                                                            T[k]["t2"]["both"] if k == "plants" else T[k]["both"]]
+                                                           for k in ("plants", "mexica") if k in T]
+                + ([["bought views", T["plants"]["bought"]["raw"], T["plants"]["bought"]["both"]]] if "plants" in T else [])),
+         "<h2>4. Thresholds with distance and partner</h2>", _table(["table", "numbers"], [(k, v) for k, v in q4.items()]),
+         "<h2>5. Context and failure</h2>", _table(["feature", "failed against passed"], [(k, v) for k, v in q5.items()])]
+    (out / "drift.html").write_text("\n".join(h), encoding="utf-8")
+    print("page:", out / "drift.html", (out / "drift.html").stat().st_size, "bytes; rows", rows)
 
 
 def main(argv=None):
