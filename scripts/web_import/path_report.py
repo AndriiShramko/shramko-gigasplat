@@ -221,7 +221,7 @@ for i, f in enumerate(frames):
                   "h": man[i]["camera"]["intrinsics"]["height"], "pitch_deg": round(float(pitch[i]), 1),
                   "op": f["op"], "time": f["time"], "ctx_frames": len(f["ctx"])})
 (W / "tree_his.json").write_text(json.dumps({
-    "source": "web walk (World Labs, new account), path_report.py", "frame": "planner (Z up, measured)",
+    "source": "web walk (World Labs), path_report.py", "frame": "planner (Z up, measured)",
     "frame_fix": frame_fix.round(6).tolist(), "up": up_check, "ground_level": round(g0, 4), "views": views},
     indent=1, ensure_ascii=False), encoding="utf-8")
 print(json.dumps({k: rep[k] for k in ("frames", "points", "path_length", "steps_min_p10_p50_p90_max", "hfov_deg",

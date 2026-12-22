@@ -88,7 +88,7 @@ blender-panel venv was used).
 
 ## T3 intake
 
-Maintainer, 22.12.2026: new World Labs account (key `WLT_API_KEY_3`, run with `WLT_KEY_VAR=WLT_API_KEY_3`), test
+Maintainer, 22.12.2026: read with the key variable named in `WLT_KEY_VAR`, test
 scene «тест 2» with images along a path, into `work/web_t2/` for the camera planner. Free reads only.
 
 - [x] 1. Output folder setting: `scripts/web_import/wi_out.py` (`--out DIR`, env `WEB_IMPORT_OUT`, the old positional
