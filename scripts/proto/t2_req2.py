@@ -42,9 +42,9 @@ def verdicts(folder=P2) -> dict:
     return {v["name"]: v["verdict"] for v in td.jload(folder / "verdict.json")["views"]}
 
 
-def bought_views(M=None, folder=P2, tag="2") -> list[dict]:
+def bought_views(M=None, folder=P2, tag="2", ver=None) -> list[dict]:
     M = td.rub_to_window() if M is None else M
-    ver = verdicts(folder)
+    ver = verdicts(folder) if ver is None else ver
     out = []
     for f in td.jload(folder / "real" / "frames.json")["frames"]:
         cam = f["camera"]

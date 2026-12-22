@@ -12,7 +12,8 @@ With ``--bought``: the views of these folders by ``verdict_v2.json`` (accepted g
 the accepted ones add their points; operations of the plan that are not bought yet stay in their colour.
 Accepted = pass or warn of verdict_v2.json. Provisional requests of a plan are counted in the caption, not drawn.
 
-The bridge of the running window is used; a window that is not open is started on the same file. World Labs is never
+The bridge of the running window is used; a window that is not open is started on the same file, and one that leaves the
+machine too little memory is saved and opened again (its watchdog closes it below 1 GB available). World Labs is never
 called. Exit 0 = pictures written and the window holds exactly the plan and the verdicts; 1 = it does not (the
 differences are printed); 2 = bad input or no window. ``t2_show_batch_blend.py`` is the part that runs in Blender.
 """
@@ -51,6 +52,7 @@ OP_RGB = ((0.95, 0.0, 0.55), (0.0, 0.3, 1.0), (1.0, 0.85, 0.0), (0.55, 0.0, 0.95
           (0.05, 0.05, 0.05), (1.0, 0.65, 0.85), (0.0, 0.42, 0.4))      # by place in the sending order
 PER_VIEW = 6500                                 # points per accepted view (before the cap)
 MAX_POINTS = 500_000
+LOW_GB, BIG_GB = 1.5, 2.0                       # open the window again: less available than LOW and it holds more than BIG
 
 
 class BadInput(ValueError):
@@ -101,11 +103,18 @@ def batch(folder, tag: str, M=None) -> dict:
 
     folder = Path(folder)
     ver, p = verdicts(folder), jload(folder / "plan.json")
-    views = [dict(v, state=ver[v["name"]], verdict=None) for v in r2.bought_views(M, folder=folder, tag=tag)]
+    views = [dict(v, state=v["verdict"]) for v in r2.bought_views(M, folder=folder, tag=tag, ver=ver)]
     if len(views) != len(ver):
         raise BadInput(f"{folder}: {len(views)} frames, {len(ver)} verdicts")
-    return dict(folder=str(folder), views=views, plan=p.get("plan"), request=p.get("request"),
-                operation=p.get("operation"), order=p.get("order"))
+    return dict(folder=str(folder), views=views, request=p.get("request"), operation=p.get("operation"),
+                order=p.get("order"))
+
+
+def bought_from(folder, plan) -> bool:
+    """Was this operation sent from ``plan`` as it is now (path and sha1 of requests.json)?"""
+    p = jload(Path(folder) / "plan.json")
+    sha = hashlib.sha1((Path(plan) / "requests.json").read_bytes()).hexdigest()[:12]
+    return bool(p.get("plan")) and same(p["plan"], plan) and p.get("plan_sha1", sha) == sha
 
 
 def spec(plan, bought=(), known=None) -> dict:
@@ -117,16 +126,18 @@ def spec(plan, bought=(), known=None) -> dict:
     if not (plan / "requests.json").is_file() or not (plan / "tree.json").is_file():
         raise BadInput(f"{plan}: no requests.json or tree.json")
     M = td.rub_to_window()
+    for f in bought:
+        if not (Path(f) / "plan.json").is_file() or not bought_from(f, plan):
+            raise BadInput(f"{f} was not bought from {plan} as it is now")
+    rest = [f for f in (known if known is not None else bought_folders()) if not any(same(f, g) for g in bought)]
+    # a batch of ANOTHER plan that has no v2 verdict yet gives nothing; one of this plan is an error (``verdicts``)
+    waiting = [f for f in rest if not (Path(f) / "verdict_v2.json").is_file() and not bought_from(f, plan)]
     new = [batch(f, f"n{k}", M) for k, f in enumerate(bought, 1)]
-    old = [batch(f, f"b{k}", M) for k, f in enumerate(known if known is not None else bought_folders(), 1)
-           if not any(same(f, g) for g in bought)]
-    for b in new:
-        if b["plan"] is None or not same(b["plan"], plan):
-            raise BadInput(f"{b['folder']} was bought from {b['plan']}, not from {plan}")
+    old = [batch(f, f"b{k}", M) for k, f in enumerate(rest, 1) if f not in waiting]
     reqs = jload(plan / "requests.json")
     pose = {v["id"]: v for v in jload(plan / "tree.json")["views"]}
     firm = [q for q in reqs if not q.get("provisional")] or reqs
-    of_plan = [b for b in old + new if b["plan"] is not None and same(b["plan"], plan)]
+    of_plan = [b for b in old + new if bought_from(b["folder"], plan)]
     ops = []
     for q in firm:
         mine = [b for b in of_plan if b["request"] in (None, q["request"])]
@@ -159,6 +170,7 @@ def spec(plan, bought=(), known=None) -> dict:
                        w=v["intr"]["width"], h=v["intr"]["height"])
                   for b in old for v in b["views"] if v["state"] == "accepted"],
              bought_folders=[b["folder"] for b in old + new], result_folders=[b["folder"] for b in new],
+             not_checked_folders=[str(f) for f in waiting],
              provisional_views=sum(len(o["views"]) for q in reqs if q not in firm for o in q["operations"]))
     s["counts"] = counts(s)
     s["_batches"] = old + new
@@ -203,10 +215,10 @@ def caption_rows(s: dict, kind: str) -> list:
         if t["views"]:
             rows += _wrap(f"Ещё не отправлено: {n_views(t['views'])}, {price}:", ops)
     rows.append([(f"принято раньше: {c['accepted_before']}", OLD_RGB), ("его путь", HIS_RGB)])
-    tail = f"Точки только из {plural(c['accepted_all'], 'принятого вида', 'принятых видов', 'принятых видов')}; {view}"
+    rows.append(f"Точки только из {plural(c['accepted_all'], 'принятого вида', 'принятых видов', 'принятых видов')}; {view}")
     if c["provisional_views"]:
-        tail += f"; ещё {n_views(c['provisional_views'])} в черновых запросах плана, не показаны"
-    return rows + [tail]
+        rows.append(f"Ещё {n_views(c['provisional_views'])} в черновых запросах плана, здесь не показаны")
+    return rows
 
 
 def _wrap(head: str, ops: list, per_row: int = 5) -> list:
@@ -356,6 +368,32 @@ def window(work=WORK, blend=BLEND, wait_s: float = 90.0) -> tuple[dict, bool]:
         time.sleep(0.5)
 
 
+def memory(pid: int) -> dict:
+    from gigasplat import memguard
+
+    return dict(available_gb=round(memguard.memory_status()["available"] / memguard.GB, 2),
+                window_gb=round((memguard.process_private_bytes(pid) or 0) / memguard.GB, 2))
+
+
+def roomy_window(work=WORK, blend=BLEND) -> tuple[dict, bool, dict]:
+    """``window``, opened again when it holds much of a nearly full memory: the build would meet its watchdog."""
+    from gigasplat.studio import client
+
+    s, started = window(work, blend)
+    m = memory(s["pid"])
+    if not started and m["available_gb"] < LOW_GB and m["window_gb"] > BIG_GB:
+        client.exec_code("bpy.ops.wm.save_mainfile()\nbpy.app.timers.register(lambda: bpy.ops.wm.quit_blender() and None, "
+                         "first_interval=0.5)\n", work, 60.0)
+        t0 = time.monotonic()
+        while alive(s["pid"]):
+            if time.monotonic() - t0 > 30.0:
+                raise BadInput(f"window {s['pid']} did not close for its restart ({m})")
+            time.sleep(0.3)
+        s, started = window(work, blend)
+        m = dict(memory(s["pid"]), before_restart=m)
+    return s, started, m
+
+
 def in_window(work, limit_s: float = 100.0, **g) -> None:
     """Run the Blender half in the window with ``g`` as its globals."""
     from gigasplat.studio import client
@@ -386,7 +424,7 @@ def main(argv=None) -> int:
         light = {k: v for k, v in s.items() if k != "_batches"}
         light.update(state_rgb=STATE_RGB, old_rgb=OLD_RGB, npz=str(OUT / "points.npz"))
         (OUT / "spec.json").write_text(json.dumps(light, ensure_ascii=False), encoding="utf-8")
-        session, started = window(a.work, a.blend)
+        session, started, mem = roomy_window(a.work, a.blend)
         lap["window"] = round(time.monotonic() - t0, 1)
     except (BadInput, OSError) as e:
         print(f"t2_show_batch: {e}", file=sys.stderr)
@@ -398,14 +436,15 @@ def main(argv=None) -> int:
     in_window(a.work, SPEC=str(OUT / "spec.json"), OUT_JSON=str(dump_json), BLEND=str(a.blend.resolve()),
               SHOTS={k: str(v) for k, v in raw.items()})
     lap["blender"] = round(time.monotonic() - t0, 1)
+    mem = dict(before=mem, after=memory(session["pid"]))
     bad = problems(jload(dump_json), s)
     shots = {k: caption(raw[k], a.shots / f"{a.prefix}{k}.png", caption_rows(s, k)) for k in raw}
     lap["total"] = round(time.monotonic() - t0, 1)
     res = dict(plan=s["plan"], mode=s["mode"], counts=s["counts"], caption=caption_rows(s, "top"), problems=bad,
                operations=[dict(send=o["send"], request=o["request"], operation=o["operation"], credits=o["credits"],
                                 views=[dict(id=v["id"], state=v["state"]) for v in o["views"]]) for o in s["operations"]],
-               points=sum(s["points_per_view"].values()), bought_folders=s["bought_folders"], shots=shots,
-               window=dict(pid=session["pid"], started=started, blend=str(a.blend)), seconds=lap)
+               points=sum(s["points_per_view"].values()), bought_folders=s["bought_folders"], not_checked_folders=s["not_checked_folders"],
+               shots=shots, window=dict(pid=session["pid"], started=started, blend=str(a.blend), memory=mem), seconds=lap)
     (a.shots / f"{a.prefix}list.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({k: res[k] for k in ("mode", "counts", "points", "problems", "window", "seconds")}
                      | dict(shots=[x["png"] for x in shots.values()]), ensure_ascii=False))

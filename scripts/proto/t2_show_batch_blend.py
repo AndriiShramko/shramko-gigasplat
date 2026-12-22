@@ -34,7 +34,7 @@ DEPTH, OLD_DEPTH = 1.25, 0.45                # length of a planned / an earlier 
 TOP_FILL = G.get("TOP_FILL", 0.93)
 EYE_BACK, EYE_UP, EYE_LEFT, AHEAD, LENS = (G.get(k, v) for k, v in
                                            (("EYE_BACK", 11.0), ("EYE_UP", 12.0), ("EYE_LEFT", 0.0), ("AHEAD", 12.0), ("LENS", 40.0)))
-SIZE = G.get("SIZE", (2400, 1200))
+SIZE = G.get("SIZE", (2000, 1000))
 LABEL_PX = 24.0                              # letter height of a label, px of the 3D view
 sc = bpy.context.scene
 vl = bpy.context.view_layer
@@ -331,6 +331,13 @@ def bl_rgb(lin):
     return np.where(x <= 0.0031308, 12.92 * x, 1.055 * np.power(np.maximum(x, 1e-9), 1 / 2.4) - 0.055).round(4).tolist()
 
 
+def free_pictures():
+    """The pictures of every camera in the file come back from disk when looked at; loaded they hold about 0.2 GB."""
+    for im in bpy.data.images:
+        if im.source == "FILE" and im.filepath and not im.packed_file and not im.is_dirty:
+            im.buffers_free()
+
+
 if G.get("BLEND") and Path(bpy.data.filepath).resolve() != Path(G["BLEND"]).resolve():
     raise RuntimeError(f"the window has {bpy.data.filepath!r} open, not {G['BLEND']}")
 if G.get("BUILD", True):
@@ -339,4 +346,5 @@ if G.get("BUILD", True):
         pictures()
     if G.get("SAVE", True):
         bpy.ops.wm.save_mainfile()
+    free_pictures()
 Path(OUT_JSON).write_text(json.dumps(dump(), ensure_ascii=False), encoding="utf-8")  # noqa: F821
