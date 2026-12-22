@@ -7,7 +7,7 @@ what we tried, the result with numbers, and what follows from it. Attempts that 
 
 - The offline prototype plans cameras, talks to a mock of the World Labs Atlas API, merges chunks and exports files.
 - On one real scene ("test 2") we generated 77 views in three small batches and checked each view against its
-  neighbours. 61 were accepted, 16 failed. The three batches and one draft reconstruction cost about 1,390 credits.
+  neighbours. 48 passed, 16 failed, and 13 had no neighbour close enough to be compared with. The three batches and one draft reconstruction cost about 1,390 credits.
 - The share of failed views rose with every batch: 1 of 28, 6 of 28, 9 of 21. We stopped
   sending. The first finding: new views contradict earlier frames that were not in their request.
 - There is no refined reconstruction, no real chunked scene and no 50-million-splat world yet.
@@ -24,6 +24,27 @@ generated world. Code, numbers, method and our own diagrams are here.
 ---
 
 ## 22 December 2026
+
+### 13 accepted views were never compared with anything
+
+**Problem.** In Blender the points of an accepted view stood in front of what a frame of the walk sees. The checks had said
+nothing about it.
+
+**What we tried.** We counted for every view how many neighbours it had really been compared with. A pair is compared only when
+the two views overlap enough and are turned by at most 60 degrees against each other.
+
+**Result.** 13 of the 61 accepted views had no compared pair at all: 6, 3 and 4 in the three batches. Such a view fell through as
+"pass" or "warn". The view that started this is turned by 72 degrees against the walk frame, so its bad score was ignored.
+
+| Batch | Views | Compared | Fail | Not compared |
+|---|---|---|---|---|
+| Request 1 | 28 | 22 | 1 | 6 |
+| Request 2 | 28 | 25 | 6 | 3 |
+| Request 3, part 1 of 3 | 21 | 17 | 9 | 4 |
+
+**What follows.** "Accepted" in the entries below means "not failed", and for these 13 views it means "not known". A view that was
+compared with nothing gets its own state and goes neither into later context nor into the reconstruction. We are testing which
+checks still work at large turns. The planner has to give every new view a neighbour that can judge it.
 
 ### Why views fail: not colour, not depth, but frames the model could not see
 
