@@ -1,0 +1,679 @@
+"""Sidebar panel «Рост деревом» (View3D › Sidebar › tab «Gigasplat») for a growth tree.blend
+(scripts/proto/growth_tree_show.py blend).
+
+The file carries everything the panel needs: the slider is the scene custom property ``gs_step`` (1..N, drivers
+on the views' visibility are simple expressions), ``gs_views`` lists the generated views by order, ``gs_view`` the
+overview. The Studio add-on registers this panel on every start (``addon.register``), so it is there whenever
+the file opens in a Studio window, and a load handler opens the sidebar on this tab, frames the tree and shows the
+pictures in the Solid view (colour type TEXTURE, flat light). Without the add-on the slider still works from Scene › Custom Properties.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+import bpy
+from bpy.app.handlers import persistent
+
+STEP = "gs_step"
+CAM_SIZE = "gs_cam_size"  # «Размер камер» (growth_tree_blend.pivot_at_apex): frusta, pictures, numbers × this
+LABEL_MIN_PX = 13  # a number smaller than this on screen is drawn again by the overlay at this size
+TAB = "Gigasplat"
+DIR_RU = {"F": "вперёд", "R": "вправо", "L": "влево", "U": "вверх", "D": "вниз", "B": "назад"}
+_CACHE: dict = {}
+
+
+def is_tree(scene) -> bool:
+    return scene is not None and STEP in scene.keys() and "gs_views" in scene.keys()
+
+
+def views(scene) -> dict:
+    raw = scene["gs_views"]
+    if _CACHE.get("raw") != raw:
+        _CACHE.update(raw=raw, views={int(v["order"]): v for v in json.loads(raw)})
+    return _CACHE["views"]
+
+
+_ROW = re.compile(r"^([UD])(\d+)([FRLB]\d*)$")  # v2 rows above / below the ring: U1R2 = row 1 up, right 2
+
+
+def dir_ru(d: str) -> str:
+    m = _ROW.match(d)
+    if m:
+        return f"{DIR_RU[m.group(1)]} {m.group(2)} · {dir_ru(m.group(3))}"
+    base = d.rstrip("0123456789")
+    return DIR_RU.get(base, base) + (f" {d[len(base):]}" if d[len(base):] else "")
+
+
+def caption(v: dict) -> str:
+    known = "фото" if v["order"] == 1 else f"известно {round(100 * v['known'])} %"
+    return f"#{v['order']} · узел {v['node']} · {dir_ru(v['dir'])} · {known}"
+
+
+class GIGASPLAT_PT_growth(bpy.types.Panel):
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", TAB
+    bl_label = "Рост деревом"
+    bl_order = 0
+
+    @classmethod
+    def poll(cls, context):
+        return is_tree(context.scene)
+
+    def draw(self, context):
+        scene, layout = context.scene, self.layout
+        n = int(scene.get("gs_n", 1))
+        step = int(scene[STEP])
+        col = layout.column()
+        col.scale_y = 2.2
+        col.prop(scene, f'["{STEP}"]', text="Шаг генерации", slider=True)
+        if CAM_SIZE in scene.keys():
+            row = layout.row()
+            row.scale_y = 1.5
+            row.prop(scene, f'["{CAM_SIZE}"]', text="Размер камер", slider=True)
+        if "gs_point_size" in scene.keys():
+            row = layout.row(align=True)
+            row.scale_y = 1.3
+            row.prop(scene, '["gs_point_size"]', text="Размер точек сцены", slider=True)
+            row.prop(scene, '["gs_show_scene"]', text="Показать сцену", toggle=True)
+        layout.label(text=f"Показаны картинки 1…{step} из {n}")
+        v = views(scene).get(step)
+        if v is None:
+            layout.label(text=f"нет картинки с номером {step}", icon="ERROR")
+            return
+        box = layout.box()
+        row = box.row()
+        row.scale_y = 1.4
+        row.label(text=caption(v))
+        img = bpy.data.images.get(v["image"])
+        pv = img.preview if img is not None else None
+        if pv is None:
+            box.label(text="нет превью картинки", icon="ERROR")
+            return
+        unit = 20.0 * context.preferences.system.ui_scale
+        # the viewport overlay shows the newest picture large; here a smaller square leaves room for «План»
+        scale = max(5.0, 0.6 * (context.region.width - 1.6 * unit) / unit)
+        box.template_icon(icon_value=pv.icon_id, scale=scale)  # a square button: squeezing it shrinks the picture
+        if "gs_file" in img:  # a planned view before render: its colour placeholder
+            box.label(text="Картинки ещё нет (заглушка)", icon="TIME")
+        box.label(text="Белая рамка — новейшая картинка")
+
+
+def _draw_small_numbers(ctx, scene, region, ui, blf):
+    """Minimum on-screen size of the view numbers: a 3D number (disc + text, scaled by «Размер камер») that comes out
+    under LABEL_MIN_PX on screen is drawn again here, in screen pixels, at its place. 3D text itself cannot keep a
+    screen size: Blender has no screen-space text object, and drivers cannot see the view's zoom."""
+    rv3d = ctx.region_data
+    if rv3d is None:
+        return
+    from bpy_extras.view3d_utils import location_3d_to_region_2d
+    from mathutils import Vector
+
+    s = float(scene.get(CAM_SIZE, 1.0))
+    step = int(scene[STEP])
+    right = rv3d.view_rotation @ Vector((1.0, 0.0, 0.0))
+    px = LABEL_MIN_PX * ui
+    blf.size(0, px)
+    blf.enable(0, blf.SHADOW)
+    blf.shadow(0, 3, 0.0, 0.0, 0.0, 1.0)
+    for order, v in views(scene).items():
+        if order > step or "label" not in v:
+            continue
+        apex = Vector(v["apex"])
+        p = apex + s * (Vector(v["label"]) - apex)
+        c = location_3d_to_region_2d(region, rv3d, p)
+        e = location_3d_to_region_2d(region, rv3d, p + right * (s * v["r"]))
+        if c is None or e is None or (e - c).length * 2.0 >= px:
+            continue
+        txt = str(order)
+        tw, th = blf.dimensions(0, txt)
+        blf.color(0, *v["color"], 1.0)
+        blf.position(0, c.x - tw / 2, c.y - th / 2, 0)
+        blf.draw(0, txt)
+    blf.disable(0, blf.SHADOW)
+
+
+def _draw_overlay():
+    """The newest picture large in the 3D view's lower left corner (30 % of the view's width), framed in its colour,
+    with its caption: the sidebar is too narrow to judge a picture."""
+    ctx = bpy.context
+    scene, region = ctx.scene, ctx.region
+    if not is_tree(scene) or region is None:
+        return
+    import blf
+    import gpu
+    from gpu_extras.batch import batch_for_shader
+
+    ui = ctx.preferences.system.ui_scale
+    if _LIVE["await_draw"] is not None:
+        _note_drawn()
+    _draw_small_numbers(ctx, scene, region, ui, blf)
+    v = views(scene).get(int(scene[STEP]))
+    img = bpy.data.images.get(v["image"]) if v else None
+    if img is None or not img.size[0] or "gs_file" in img:  # no picture yet: no large placeholder over the scene
+        return
+    try:
+        tex = gpu.texture.from_image(img)
+    except Exception:  # noqa: BLE001 - a missing file: no overlay
+        return
+    w = region.width * 0.30
+    h = w * img.size[1] / img.size[0]
+    x, y = 16 * ui, 16 * ui
+    quad = ((x, y), (x + w, y), (x + w, y + h), (x, y + h))
+    try:  # the texture samples linear: back to sRGB, or the picture shows darker than it is
+        sh = gpu.shader.from_builtin("IMAGE_SCENE_LINEAR_TO_REC709_SRGB")
+    except (ValueError, TypeError):
+        sh = gpu.shader.from_builtin("IMAGE")
+    sh.bind()
+    sh.uniform_sampler("image", tex)
+    batch_for_shader(sh, "TRI_FAN", {"pos": quad, "texCoord": ((0, 0), (1, 0), (1, 1), (0, 1))}).draw(sh)
+    line = gpu.shader.from_builtin("UNIFORM_COLOR")
+    gpu.state.line_width_set(4.0)
+    line.bind()
+    line.uniform_float("color", (*v["color"], 1.0))
+    batch_for_shader(line, "LINE_LOOP", {"pos": quad}).draw(line)
+    gpu.state.line_width_set(1.0)
+    blf.size(0, 20 * ui)
+    blf.color(0, 1.0, 1.0, 1.0, 1.0)
+    blf.enable(0, blf.SHADOW)
+    blf.shadow(0, 5, 0.0, 0.0, 0.0, 1.0)
+    blf.position(0, x, y + h + 10 * ui, 0)
+    blf.draw(0, caption(v))
+    blf.disable(0, blf.SHADOW)
+
+
+_HANDLES: list = []
+
+
+def set_step(step: int) -> dict:
+    """Set the slider as dragging it does (tag the scene so the drivers run) and redraw; report what shows."""
+    scene = bpy.context.scene
+    if not is_tree(scene):
+        return {"error": "not a growth tree file"}
+    scene[STEP] = int(step)
+    scene.update_tag()
+    bpy.context.view_layer.update()
+    for win in bpy.context.window_manager.windows:
+        for area in win.screen.areas if win.screen else []:
+            area.tag_redraw()
+    tc = bpy.data.collections.get("Дерево генерации")
+    shown = sum(any(o.visible_get() for o in c.objects if o.name.endswith("картинка")) for c in tc.children
+                if c.name.startswith("#")) if tc else -1
+    return {"step": int(scene[STEP]), "views_shown": shown, "n": int(scene.get("gs_n", 0))}
+
+
+def setup_window(step: int | None = None) -> dict:
+    """Sidebar open on the tab, Solid view with textures and flat light, the saved overview."""
+    from mathutils import Euler
+
+    scene = bpy.context.scene
+    if not is_tree(scene):
+        return {"error": "not a growth tree file"}
+    view = json.loads(scene.get("gs_view", "{}"))
+    for o in list(bpy.context.view_layer.objects.selected):  # the selected point cloud draws an orange outline
+        o.select_set(False)
+    n_areas = 0
+    for win in bpy.context.window_manager.windows:
+        for area in win.screen.areas if win.screen else []:
+            if area.type != "VIEW_3D":
+                continue
+            space = area.spaces.active
+            space.show_region_ui = True
+            space.shading.type = "SOLID"
+            space.shading.color_type = "TEXTURE"
+            space.shading.light = "FLAT"
+            space.clip_start, space.clip_end = 0.05, 5000.0
+            space.overlay.show_floor = False
+            space.overlay.show_axis_x = space.overlay.show_axis_y = False
+            r3 = space.region_3d
+            if r3 is not None and view:
+                r3.view_perspective = "PERSP"
+                r3.view_location = view["centre"]
+                r3.view_distance = view["distance"]
+                r3.view_rotation = Euler(view["euler"], "XYZ").to_quaternion()
+            n_areas += 1
+    try:
+        from gigasplat.studio import bridge
+
+        bridge.open_sidebar_tab_soon()
+    except Exception:  # noqa: BLE001 - the tab is a convenience; the panel works on any tab
+        pass
+    res = set_step(step if step is not None else int(scene[STEP]))
+    res["areas"] = n_areas
+    try:
+        res["settings"] = str(load_fields(scene))
+    except Exception as e:  # noqa: BLE001 - a broken settings.json shows in the panel, never as a crash
+        _JOB["note"] = f"настройки не прочитаны: {e}"
+    return res
+
+
+# --------------------------------------------------------------------------------------- «План (настройки)» (S15)
+FIELDS = ("trunk_photo", "trunk_fov", "trunk_levels", "mid_fov", "mid_levels", "wide_fov", "overlap_pct", "skip_pct",
+          "max_depth", "max_nodes", "max_views")
+_JOB: dict = {"job": None, "note": ""}
+DEBOUNCE_S = 1.0  # S16 live plan: a field change recounts after this quiet time
+# live plan state: due (monotonic time to start), job (LivePlan), error, last (numbers of the shown plan), the
+# timing of the last recount (field change -> plan -> cameras rebuilt -> first viewport draw)
+_LIVE: dict = {"due": None, "job": None, "error": "", "loading": False, "t_change": None, "timing": None,
+               "await_draw": None, "summary": None, "summary_key": None, "timer": False}
+
+
+def _field_changed(self, context):
+    """A plan field changed: on a v3 tree recount in the background after ``DEBOUNCE_S`` of quiet (S16 live)."""
+    if _LIVE["loading"]:
+        return
+    scene = context.scene if context else bpy.context.scene
+    if not is_tree(scene) or not _tp().is_v3(scene.get("gs_tree", "")):
+        return
+    live_request(DEBOUNCE_S)
+
+
+def _plan_settings_class():
+    """The fields as a PropertyGroup (built with type(): this module's postponed annotations would hide them)."""
+    P = bpy.props
+    up = dict(update=_field_changed)
+    fov = dict(min=20.0, max=170.0, precision=0, step=500, **up)
+    ann = {
+        "trunk_photo": P.BoolProperty(name="фото", default=True, description="Ствол с углом самой фотографии", **up),
+        "trunk_fov": P.FloatProperty(name="Угол ствола", default=60.0, **fov),
+        "trunk_levels": P.IntProperty(name="Уровней с ним", default=1, min=0, max=10, **up),
+        "mid_fov": P.FloatProperty(name="Средний угол", default=90.0, **fov),
+        "mid_levels": P.IntProperty(name="Уровней с ним", default=1, min=0, max=10, **up),
+        "wide_fov": P.FloatProperty(name="Широкий угол (все глубже)", default=120.0, **fov),
+        "overlap_pct": P.IntProperty(name="Перекрытие соседних %", default=50, min=0, max=90, **up),
+        "skip_pct": P.IntProperty(name="Пропускать, если известно больше %", default=90, min=50, max=100),
+        "max_depth": P.IntProperty(name="Глубина", default=3, min=0, max=99, **up),
+        "max_nodes": P.IntProperty(name="Узлов максимум", default=15, min=1, max=500, **up),
+        "max_views": P.IntProperty(name="Бюджет видов (0 = без предела)", default=0, min=0, max=100000,
+                                   description="Не больше стольких сгенерированных видов (max_views); 0 = без предела",
+                                   **up),
+        "extra": P.IntProperty(default=0),
+    }
+    return type("GIGASPLAT_PG_tree_plan", (bpy.types.PropertyGroup,), {"__annotations__": ann})
+
+
+GIGASPLAT_PG_tree_plan = _plan_settings_class()
+
+
+def _tp():
+    from gigasplat.studio import tree_plan
+
+    return tree_plan
+
+
+def _proto():
+    p = str(Path(__file__).resolve().parents[2] / "scripts" / "proto")
+    if p not in sys.path:
+        sys.path.insert(0, p)
+    import growth_tree_blend
+
+    return growth_tree_blend
+
+
+def load_fields(scene):
+    """Fields from settings.json beside the tree (else the tree's own settings, else the defaults)."""
+    tp, tj = _tp(), scene.get("gs_tree")
+    if not tj or not hasattr(scene, "gs_plan"):
+        return None
+    sp = tp.settings_path(tj)
+    f = tp.to_fields(tp.load(sp, tj))
+    _LIVE["loading"] = True  # setting the fields here is not a user's change: no recount
+    try:
+        for k in FIELDS + ("extra",):
+            setattr(scene.gs_plan, k, f[k])
+    finally:
+        _LIVE["loading"] = False
+    return sp
+
+
+def fields(scene) -> dict:
+    return {k: getattr(scene.gs_plan, k) for k in FIELDS}
+
+
+def save_fields(scene):
+    tp, tj = _tp(), scene["gs_tree"]
+    sp = tp.settings_path(tj)
+    return tp.save(sp, tp.from_fields(fields(scene), tp.load(sp, tj)))
+
+
+def _redraw():
+    for win in bpy.context.window_manager.windows:
+        for area in win.screen.areas if win.screen else []:
+            area.tag_redraw()
+
+
+def _wrap(text: str, width: int = 44) -> list[str]:
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        if cur and len(cur) + 1 + len(w) > width:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = f"{cur} {w}".strip()
+    return lines + ([cur] if cur else [])
+
+
+# ------------------------------------------------------------------- S16 live plan (tree.json v3), no subprocess
+def live_request(delay_s: float = DEBOUNCE_S) -> None:
+    """Recount the plan ``delay_s`` after now (a later change moves it again: debounce) and keep the timer running."""
+    import time
+
+    now = time.monotonic()
+    _LIVE.update(due=now + delay_s, t_change=now, error="")
+    if not bpy.app.timers.is_registered(_live_tick):
+        _LIVE["timer"] = True
+        bpy.app.timers.register(_live_tick, first_interval=0.1)
+    _redraw()
+
+
+def live_apply(lp) -> dict:
+    """Main thread: write the new tree.json, rebuild only the camera collections (the scene stays), slider at N."""
+    import time
+
+    t = time.monotonic()
+    tj = lp.write()
+    r = _proto().rebuild(str(tj))
+    res = set_step(int(bpy.context.scene["gs_n"]))
+    rebuild_s = round(time.monotonic() - t, 2)
+    _LIVE.update(summary=None, summary_key=None)
+    timing = dict(plan_s=lp.seconds, grid_s=lp.grid_s, rebuild_s=rebuild_s, clear_s=r.get("clear_s"),
+                  build_s=r.get("build_s"), views=r["views"], skipped=r["skipped"],
+                  shown=res.get("views_shown"), change_to_rebuilt_s=round(time.monotonic() - _LIVE["t_change"], 2)
+                  if _LIVE["t_change"] else None, change_to_drawn_s=None)
+    _LIVE.update(timing=timing, await_draw=timing)
+    return timing
+
+
+def _live_tick():
+    import time
+
+    lp = _LIVE["job"]
+    try:
+        if lp is not None:
+            if not lp.done:
+                _redraw()
+                return 0.25
+            _LIVE["job"] = None
+            if lp.error:
+                _LIVE["error"] = lp.error
+            else:
+                live_apply(lp)
+            _redraw()
+        scene = bpy.context.scene
+        if _LIVE["due"] is not None and time.monotonic() >= _LIVE["due"] and is_tree(scene):
+            _LIVE["due"] = None
+            tp, tj = _tp(), scene["gs_tree"]
+            settings = tp.from_fields(fields(scene), tp.load(tp.settings_path(tj), tj))
+            _LIVE["job"] = tp.LivePlan(tj, settings).start()
+            _redraw()
+            return 0.25
+    except BaseException as e:  # noqa: BLE001 - shown in the panel, never a crash of the window
+        _LIVE.update(job=None, due=None, error=f"{type(e).__name__}: {e}")
+        _redraw()
+    if _LIVE["due"] is None and _LIVE["job"] is None:
+        _LIVE["timer"] = False
+        return None
+    return 0.25
+
+
+def live_numbers(scene) -> dict | None:
+    """The live numbers of the tree on screen (from its tree.json, cached by path and mtime)."""
+    tj = scene.get("gs_tree")
+    if not tj or not Path(tj).is_file():
+        return None
+    key = (tj, Path(tj).stat().st_mtime)
+    if _LIVE["summary_key"] != key:
+        _LIVE.update(summary=_tp().summary(json.loads(Path(tj).read_text(encoding="utf-8"))), summary_key=key)
+    return _LIVE["summary"]
+
+
+def _note_drawn():
+    """The first viewport draw after a live rebuild: the new cameras are on screen."""
+    import time
+
+    t = _LIVE["await_draw"]
+    if t is not None and _LIVE["t_change"] is not None:
+        t["change_to_drawn_s"] = round(time.monotonic() - _LIVE["t_change"], 2)
+        _LIVE["await_draw"] = None
+
+
+class GIGASPLAT_PT_growth_plan(bpy.types.Panel):
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", TAB
+    bl_label = "План (настройки)"
+    bl_parent_id = "GIGASPLAT_PT_growth"
+
+    @classmethod
+    def poll(cls, context):
+        return is_tree(context.scene) and hasattr(context.scene, "gs_plan")
+
+    def draw(self, context):
+        scene, layout, tp = context.scene, self.layout, _tp()
+        pg, job = scene.gs_plan, _JOB["job"]
+        # counts, button and job state first: the sidebar cuts off the bottom of a long panel
+        sch = tp.from_fields(fields(scene))["fov_schedule"]
+        live = tp.is_v3(scene.get("gs_tree", ""))
+        num = live_numbers(scene) if live else None
+        if num:  # short lines: the sidebar cuts a long label in the middle («видо...о 760»)
+            for i, ln in enumerate(_wrap(tp.summary_line(num), 30)):
+                layout.label(text=ln, icon="OUTLINER_OB_CAMERA" if i == 0 else "BLANK1")
+            layout.label(text="Уровень: сгенер. / пропущ.")
+            lines = tp.levels_detail(num["levels"], 3)
+            for ln in lines[:3]:  # a deep tree (49 levels) would push the state and the fields off the sidebar
+                layout.label(text=ln)
+            if len(lines) > 3:
+                layout.label(text=f"… ещё {len(num['levels']) - 9} уровн. (всего {len(num['levels'])})")
+        else:
+            layout.label(text=tp.levels_line(json.loads(scene.get("gs_levels", "[]"))))
+        layout.label(text=f"Схема углов: {tp.schedule_text(sch)}")
+        row = layout.row(align=True)
+        row.scale_y = 1.6
+        row.operator("gigasplat.tree_plan_save", text="Сохранить", icon="FILE_TICK")
+        if job and job.running:
+            row.operator("gigasplat.tree_replan_cancel", text="Отменить", icon="CANCEL")
+        else:
+            row.operator("gigasplat.tree_replan", text="Пересчитать план", icon="FILE_REFRESH")
+        if live:
+            lp, tm = _LIVE["job"], _LIVE["timing"]
+            box = layout.box()
+            if lp is not None:
+                box.label(text=f"считаю план в фоне: {lp.seconds:.0f} с", icon="TIME")
+            elif _LIVE["due"] is not None:
+                box.label(text="пересчёт через секунду после правки", icon="TIME")
+            elif _LIVE["error"]:
+                for i, ln in enumerate(_wrap(_LIVE["error"], 30)):
+                    box.label(text=ln, icon="ERROR" if i == 0 else "BLANK1")
+            elif tm:
+                drawn = tm.get("change_to_drawn_s")
+                box.label(text=f"план {tm['plan_s']:.1f} с · камеры {tm['rebuild_s']:.1f} с", icon="CHECKMARK")
+                box.label(text=f"от правки до экрана {drawn if drawn is not None else tm['change_to_rebuilt_s']} с",
+                          icon="BLANK1")
+            else:
+                box.label(text="правка поля пересчитывает план сама (через 1 с)", icon="INFO")
+        msgs = []
+        if job is not None:
+            icon = {"error": "ERROR", "done": "CHECKMARK"}.get(job.state, "TIME")
+            msgs.append((job.progress(), icon))
+        if _JOB["note"]:
+            msgs.append((_JOB["note"], "INFO"))
+        for text, icon in msgs:
+            box = layout.box()
+            for i, ln in enumerate(_wrap(text)):
+                box.label(text=ln, icon=icon if i == 0 else "BLANK1")
+        col = layout.column(align=True)
+        col.enabled = not (job and job.running)
+        row = col.row(align=True)
+        row.prop(pg, "trunk_photo", toggle=True)
+        sub = row.row(align=True)
+        sub.enabled = not pg.trunk_photo
+        sub.prop(pg, "trunk_fov")
+        col.prop(pg, "trunk_levels")
+        col.separator()
+        col.prop(pg, "mid_fov")
+        col.prop(pg, "mid_levels")
+        col.separator()
+        col.prop(pg, "wide_fov")
+        col.separator()
+        col.prop(pg, "overlap_pct")
+        col.prop(pg, "skip_pct", text="Пропускать, если известно > %")
+        col.prop(pg, "max_depth")
+        col.prop(pg, "max_nodes")
+        col.prop(pg, "max_views")
+        if pg.extra:
+            col.label(text=f"в файле ещё {pg.extra} промежуточн. угла: не показаны", icon="INFO")
+
+
+class GIGASPLAT_OT_tree_plan_save(bpy.types.Operator):
+    bl_idname = "gigasplat.tree_plan_save"
+    bl_label = "Сохранить настройки плана"
+    bl_description = "Записать поля в settings.json рядом с деревом"
+
+    @classmethod
+    def poll(cls, context):
+        return is_tree(context.scene) and hasattr(context.scene, "gs_plan")
+
+    def execute(self, context):
+        try:
+            _JOB["note"] = f"сохранено: {save_fields(context.scene)}"
+        except Exception as e:  # noqa: BLE001
+            _JOB["note"] = f"не сохранено: {e}"
+        _redraw()
+        return {"FINISHED"}
+
+
+def after_plan(context, tree_json) -> str:
+    """The plan is written: the frusta are rebuilt from it (pictures follow after render), the slider at N."""
+    r = _proto().rebuild(tree_json)
+    setup_window(step=int(context.scene["gs_n"]))
+    return f"дерево перестроено: {r['views']} картинок, {r['skipped']} пропущено; ждём картинки"
+
+
+def after_render(context) -> str:
+    k = _proto().fill_images()
+    set_step(int(context.scene[STEP]))
+    try:
+        bpy.ops.wm.save_mainfile()
+        saved = "файл сохранён"
+    except Exception as e:  # noqa: BLE001 - an unsaved file is a note, not a failure
+        saved = f"файл не сохранён: {e}"
+    return f"картинки на месте: {k}; {saved}"
+
+
+class GIGASPLAT_OT_tree_replan(bpy.types.Operator):
+    """Save the fields, run plan then render as subprocesses (memory guard 3 GB), polled by a modal timer so Blender
+    stays responsive; rebuild the frusta after plan, fill the pictures in after render; errors show in the panel."""
+    bl_idname = "gigasplat.tree_replan"
+    bl_label = "Пересчитать план"
+    bl_description = "Сохранить настройки, запустить планировщик (план, затем картинки) и перестроить дерево"
+    _timer = None
+
+    @classmethod
+    def poll(cls, context):
+        job = _JOB["job"]
+        return is_tree(context.scene) and hasattr(context.scene, "gs_plan") and not (job and job.running)
+
+    def execute(self, context):
+        return self.invoke(context, None)
+
+    def invoke(self, context, event):
+        if _tp().is_v3(context.scene.get("gs_tree", "")):  # S16: the plan in a thread of this window, no subprocess
+            live_request(0.0)
+            return {"FINISHED"}
+        try:
+            job = _tp().Job(save_fields(context.scene)).start()
+        except Exception as e:  # noqa: BLE001
+            _JOB.update(job=None, note=f"планировщик не запустился: {e}")
+            _redraw()
+            return {"CANCELLED"}
+        _JOB.update(job=job, note="")
+        wm = context.window_manager
+        self._timer = wm.event_timer_add(0.5, window=context.window)
+        wm.modal_handler_add(self)
+        _redraw()
+        return {"RUNNING_MODAL"}
+
+    def modal(self, context, event):
+        if event.type != "TIMER":
+            return {"PASS_THROUGH"}
+        job = _JOB["job"]
+        if job is None:
+            return self._end(context)
+        try:
+            done = job.poll()
+            if done == "plan":
+                _JOB["note"] = after_plan(context, job.tree)
+                job.advance()
+            elif done == "render":
+                _JOB["note"] = after_render(context)
+                job.advance()
+        except BaseException as e:  # noqa: BLE001 - SystemExit of the contract check too: shown, never a crash
+            job.fail(f"{type(e).__name__}: {e}")
+        _redraw()
+        return {"PASS_THROUGH"} if job.running else self._end(context)
+
+    def _end(self, context):
+        if self._timer is not None:
+            context.window_manager.event_timer_remove(self._timer)
+            self._timer = None
+        _redraw()
+        return {"FINISHED"}
+
+
+class GIGASPLAT_OT_tree_replan_cancel(bpy.types.Operator):
+    bl_idname = "gigasplat.tree_replan_cancel"
+    bl_label = "Отменить пересчёт"
+
+    def execute(self, context):
+        job = _JOB["job"]
+        if job is not None and job.running:
+            job.fail("отменено")
+        _redraw()
+        return {"FINISHED"}
+
+
+CLASSES = (GIGASPLAT_PG_tree_plan, GIGASPLAT_PT_growth_plan, GIGASPLAT_OT_tree_plan_save, GIGASPLAT_OT_tree_replan,
+           GIGASPLAT_OT_tree_replan_cancel)
+
+
+def _setup_soon():
+    if not bpy.app.background and is_tree(bpy.context.scene):
+        bpy.app.timers.register(lambda: (setup_window(), None)[1], first_interval=0.6)
+
+
+@persistent
+def _on_load(_dummy=None):
+    _setup_soon()
+
+
+def register():
+    if not hasattr(bpy.types, GIGASPLAT_PT_growth.__name__):
+        bpy.utils.register_class(GIGASPLAT_PT_growth)
+    for cls in CLASSES:
+        if not getattr(cls, "is_registered", False):
+            bpy.utils.register_class(cls)
+    if not hasattr(bpy.types.Scene, "gs_plan"):
+        bpy.types.Scene.gs_plan = bpy.props.PointerProperty(type=GIGASPLAT_PG_tree_plan)
+    if _on_load not in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.append(_on_load)
+    if not _HANDLES and not bpy.app.background:
+        _HANDLES.append(bpy.types.SpaceView3D.draw_handler_add(_draw_overlay, (), "WINDOW", "POST_PIXEL"))
+    _setup_soon()  # Studio opens the file before the add-on registers: set the window up for it now
+
+
+def unregister():
+    if _on_load in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(_on_load)
+    while _HANDLES:
+        bpy.types.SpaceView3D.draw_handler_remove(_HANDLES.pop(), "WINDOW")
+    if _JOB["job"] is not None:
+        _JOB["job"].cancel()
+    if bpy.app.timers.is_registered(_live_tick):
+        bpy.app.timers.unregister(_live_tick)
+    _LIVE.update(timer=False, due=None)
+    if hasattr(bpy.types.Scene, "gs_plan"):
+        del bpy.types.Scene.gs_plan
+    for cls in reversed(CLASSES):
+        if getattr(cls, "is_registered", False):
+            bpy.utils.unregister_class(cls)
+    if hasattr(bpy.types, GIGASPLAT_PT_growth.__name__):
+        bpy.utils.unregister_class(GIGASPLAT_PT_growth)

@@ -276,7 +276,7 @@ class AtlasClient:
         r = self._send(self._api, method, path, json=body, headers={IDEMPOTENCY_HEADER: idem_key})
         if r.status_code in (200, 201):
             return M.Operation.model_validate(r.json()).id
-        raise J.PostRejected(str(r.status_code))
+        raise J.PostRejected(str(r.status_code), self._clean(r.text[:500]))
 
     def settle_submitted(self, journal: J.Journal) -> list[dict]:
         """Review m1: on resume, wait on every operation the journal shows as ``submitted`` for this backend and

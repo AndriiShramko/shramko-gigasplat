@@ -58,7 +58,9 @@ def test_child_past_the_limit_gets_memory_error_and_returns_fast():
 @pytest.mark.skipif(os.name != "nt", reason="job objects are Windows")
 def test_job_is_not_kill_on_close():
     job = memguard.Job(512 * 1024 ** 2)
-    assert job.limit_flags() == memguard.LIMIT_PROCESS_MEMORY  # 0x100 only; 0x2000 would kill a detached studio
+    flags = job.limit_flags()
+    assert flags & memguard.LIMIT_PROCESS_MEMORY and not flags & 0x2000  # 0x2000 would kill a detached studio
+    assert flags & memguard.LIMIT_BREAKAWAY_OK  # a Studio window may leave a tight parent job (see launch.py)
 
 
 def test_studio_launch_and_background_runs_go_through_the_guard(monkeypatch, tmp_path):

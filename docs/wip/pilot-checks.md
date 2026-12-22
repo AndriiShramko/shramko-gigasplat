@@ -1,0 +1,165 @@
+# Lane pilot-checks: checks for generated views before the first paid request
+
+Branch `pilot-checks` from web-import 82d024f. Brief (22.12.2026): detectors for copies, doubled surfaces, new objects
+and depth / colour disagreement on posed RGBD frames (web-import `cameras.json`), calibrated on the World Labs walks
+we already own: «тест 2» (`web-import/work/web_t2`, 11 frames) and mexica (`web-import/work/web`, 65 frames). No
+network to World Labs, no paid call. Python `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8`,
+heavy runs under `-m gigasplat.memguard --limit-gb 3 --min-free-gb 2`.
+
+## Status
+
+P0c (22.12, noise filters; brief: far / sky limit, angle cap, recalibration, self-contained report):
+- [x] 1. Far limit in gen_checks (PIX far_k: free space / doubled / new objects skip source pixels deeper than
+      far_k x the frame's median confident depth). t2 sweep far_k none / 4 / 6 / 8 / 10 (`work/qa/sweep_t2.log`):
+      6 chosen (see "Noise filters").
+- [x] 2. Angle cap (PIX max_axis_deg 60, every detector, the cone of both frames; the cone is the frame for overlap
+      and shares; copy statistics on the whole co-visible part). Mexica sweeps A / B / C (`work/qa/sweep_mx*.log`).
+- [x] 3. Recalibrated (`work/qa/calib_p0c.log`, `work/qa/calibration_p0c/`, same plant pairs as P0), both reports
+      re-run. Tests: 20 passed (`work/qa/pytest_p0c.log`); NEG OK vs 7ae99f2 for gen_checks.py + request_report.py,
+      5 new tests failed on the old code (`work/qa/neg_p0c.log`; in_cone / angle-cap tests by AttributeError, far,
+      wide-border and report tests by AssertionError). The near-object guard test passes on the old code by design.
+- [x] 4. report.html self-contained: pictures inlined as data URIs, inline CSS; both reports 6 pictures, 0 "http",
+      0 absolute paths (grep), ~3.9 MB each. Not opened in a browser.
+
+Open (for the lead; the lane's steps are done):
+- [ ] The angle cap drops the real mexica 040 x 056 (canal water on 056's border): its in-cone mutual overlap is
+      below 0.2, so it is no longer a checked pair (free space 0.204 there, would fail).
+- [ ] Mexica frame fails 17 -> 19 although clean pair fails dropped: 460 checked pairs (391 before) and 7 known
+      000 pairs (4 before) now blame more frames; the 6 worst pairs (the pictures) are all 000 x 051..058.
+- [ ] Provisional levels: scale |log s| warn 0.10 / fail 0.22 from t2 only; L1 warn 0.15 at 16px_10pct from two
+      scenes; the narrow pair thresholds from 17 checked pairs. Recalibrate when real requests exist.
+- [ ] Mexica's L2 against photo 000 means little until web-import fixes 000's 36.87 deg pose (4 scale fails there).
+- [ ] report.html not opened in a browser (checked: verdict.json, the pair PNGs, `Review:` blocks present).
+
+Done (P0b, 22.12):
+- [x] 3b. Worst-pair review, final thresholds (phrases also in `work/qa/review_notes_*.json`, shown in the HTML):
+      t2 007 x 009 new_object 0.65 % (fail 0.57 %): real but small, background trees right of the giant stem in
+      007 land where 009 shows haze ~6 x farther. t2 009 x 010 free_space 0.140 (fail 0.137): noise, sky haze 28 %
+      nearer in 009 (generated sky depth follows the camera); separator: far / sky layer out. t2 008 x 009 doubled
+      3.62 % (fail 3.55 %): real marginal drift, cap underside / stem 17-79 % nearer in 008, same colour. Mexica
+      000 x 059 / 011 / 038 (the 3 worst): real, the known 000 pose defect. Worst without 000: 040 x 056 free_space
+      0.238, real (canal water takes the reflected buildings' depth in 056); 008 x 051 doubled 7.4 %, mostly noise
+      of the 144 deg border (separator: off-axis cap).
+- [x] L1. `gen_checks.fb_agree` (MVSNet forward-backward: ref pixel -> src with ref depth, src bilinear depth back
+      -> ref; px in full-resolution pixels via Frame.px_scale) and per-frame `multiview` in run() (share of
+      confident pixels supported by >= 2 other frames, settings ref_1px_1pct, 4px_3pct, 8px_5pct, 16px_10pct).
+      Calibrated loose = 16px_10pct, warn < 0.15 (report only warns: new ground legitimately has no support).
+- [x] 5. NEG in the suite: `test_disabled_detector_misses_its_defect` (6 cases: each detector monkeypatched blind,
+      its planted case raises AssertionError). Doubled case raised to box 0.25..0.75 x 1.5: free_space 0.195 ->
+      fail with thresholds unchanged (0.3..0.7 read 0.1265 = warn), so clean pairs gain no fail. 14 passed; NEG OK
+      for the L1 / L2 tests against 07fa3dc.
+- [x] L2 + 4. `scripts/qa/request_report.py REQUEST [--earlier ..] [--photo ..] [--out ..] [--notes ..]` ->
+      `report.html`, `verdict.json` (per frame pass / warn / fail, reasons, use_for_context / use_for_fusion, depth
+      scale vs photo, L1 support), `gen_checks.json`, `pairs/*.png` (regions boxed). Blame rule: a failing pair
+      blames the request frame against an earlier frame, inside the request the frame with the larger fail share of
+      its checked pairs (tie: both); unblamed -> warn. L2 `gen_checks.depth_scale` (median shift of log ratios from
+      s = 1 inside a x1.2 window; shared = not > 1.2 s behind). Runs: t2 `work/qa/report_t2` (5 s), mexica
+      `work/qa/report_mexica` (`web@1-64 --earlier web@0`, 73 s, peak 0.68 GB).
+
+Done:
+- [x] 1. `gigasplat/qa/gen_checks.py` (detectors, per pair / per frame scores and verdicts, heat-map pictures of the
+      worst pairs; CLI `python -m gigasplat.qa.gen_checks SPEC [--earlier SPEC..] --out DIR`) and
+      `gigasplat/qa/plant.py` (planted defects on real frames).
+- [x] 2. `tests/test_gen_checks.py`, t2 frames 004-006: untouched 004 x 005 passes every detector and 004 x 006 the
+      copy detector; pasted object -> new_object fail with its region on the paste; surface pushed x1.5 -> doubled
+      fail (004 in front) and free_space >= warn; 006 given 004's content -> copy fail; 005 turned 30 deg ->
+      geometry and colour fail. 6 passed; NEG OK against web-import (module absent). Skips without the t2 frames.
+- [x] 3. `scripts/qa/calibrate_gen_checks.py` -> `gigasplat/qa/gen_thresholds.json` (date, sources, method,
+      profiles narrow = t2, wide = mexica). Run: memguard limit 3 GB / 2 GB free, peak 0.66 GB, 51 s; full numbers in
+      `work/qa/calibration/calibration.json`, log `work/qa/calib_run3.log`. Mexica frame 000 excluded from clean
+      (known 36.87 deg pose defect, web-import T3 pose 3): its 4 checked pairs all fail.
+
+## Calibration (2026-12-22, checked pairs = mutual co-visible overlap >= 0.2)
+
+P0 numbers (no filters). gen_thresholds.json now holds the P0c levels (far_k 6, cap 60): see "Noise filters".
+t2: 55 pairs, 51 overlapping, 17 checked, 10 planted pairs. Mexica: 2080 pairs, 1507 overlapping, 395 checked (391
+clean), 12 planted pairs. Planted: object 0.5 x local depth in the centre, centre surface x1.5, exact copy, 30 deg turn.
+
+| metric | narrow warn / fail | t2 clean p50 / p99 | planted p10 | planted fail | wide warn / fail | mexica clean p50 / p99 | planted p10 | planted fail |
+|---|---|---|---|---|---|---|---|---|
+| depth_med_rel | 0.080 / 0.184 | 0.034 / 0.105 | 0.324 | 100 % | 0.140 / 0.193 | 0.074 / 0.182 | 0.204 | 91 % |
+| depth_share10 | 0.405 / 0.610 | 0.137 / 0.523 | 0.711 | 100 % | 0.691 / 0.868 | 0.353 / 0.868 | 0.770 | 55 % |
+| colour_l1 | 0.071 / 0.099 | 0.048 / 0.074 | 0.132 | 100 % | 0.162 / 0.180 | 0.103 / 0.180 | 0.138 | 9 % |
+| ssim (low bad) | 0.487 / 0.269 | 0.717 / 0.804 | 0.093 | 100 % | 0.107 / 0.081 | 0.271 | 0.025 | 27 % |
+| freespace_share | 0.124 / 0.137 | 0.042 / 0.137 | 0.082 | 40 % | 0.114 / 0.152 | 0.045 / 0.152 | 0.113 | 67 % |
+| doubled_share | 0.033 / 0.036 | 0.007 / 0.036 | 0.035 | 90 % | 0.031 / 0.047 | 0.004 / 0.047 | 0.025 | 50 % |
+| new_share | 0.001 / 0.006 | 0.000 / 0.006 | 0.006 | 90 % | 0.017 / 0.026 | 0.000 / 0.026 | 0.003 | 25 % |
+| copy_score | 0.087 / 0.174 | 0 / 0 | 0.348 | 100 % | 0.174 / 0.347 | 0 / 0 | 0.695 | 100 % |
+
+Reading: on t2 (68 deg) every detector separates its planted defect from the clean pairs (clean fail rate 0-6 %:
+1 of 17 pairs). On mexica (144 deg, frames only roughly agree) geometry and copies separate, colour / ssim / new
+objects do not at this defect size: the generator's own noise floor is as high as the planted defect. t2 has only 17
+checked pairs: its p95 and p99 are 1-2 pairs, the narrow thresholds are provisional until more requests exist.
+
+## Noise filters (P0c, 2026-12-22)
+
+Probe (`work/qa/probe_far.log`, clean checked pairs, share of tested pixels that read free space): t2 by depth / frame
+median 0-1 0.012, 1-2 0.038, 3-6 0.07, > 6 0.47 (0.4 % of the pixels, 7 % of the hits; planted defects 0 hits
+there); t2 frames' p99 / p50 depth 3.7-6.8. Mexica by angle off-axis 0-30 deg 0.012, 55-60 0.028, 60-65 0.038,
+65-70 0.045, > 70 0.058 (regions 0.005 -> 0.036); mexica's far layer is mostly below conf 0.3 already.
+- far_k 6: the knee of the t2 hit rate and ~ each frame's p99; a multiple of the frame's own median because generated
+  sky depth follows the camera (a fixed scene depth would cut near frames' ground or keep far frames' sky). t2 sweep:
+  4 lost a doubled plant (8/10), 8 and 10 kept 009 x 010 at fail. No change on mexica (22 / 391 either way).
+- max_axis_deg 60: the only cap where no pair-level detection drops (sweep A: 70 / 65 / 60 / 55 -> clean fail 26 / 22
+  / 21 / 23; 65 lost a colour plant, 55 lost doubled plants). Sweep B ("checked" on the whole frame) and C (plus >= 10 %
+  tested) kept pairs whose in-cone overlap is tiny: free space 0.4..1.0 on few pixels, free-space detection 4/12 and
+  1/12; so the cone is the frame. Copy statistics stay on the whole co-visible part (A lost a copy plant at 60).
+
+| pair level (verdicts) | t2 before | t2 after (far 6) | mexica before | mexica after (far 6, cap 60) |
+|---|---|---|---|---|
+| clean checked pairs failing | 3 / 17 | 2 / 17 | 22 / 391 (5.6 %) | 21 / 453 (4.6 %) |
+| pasted -> new_object | 9 / 10 | 9 / 10 | 3 / 12 | 8 / 12 |
+| pushed -> doubled / free_space | 9 / 10, 4 / 10 | 9 / 10, 7 / 10 | 5 / 12, 7 / 12 | 10 / 12, 10 / 12 |
+| copy -> copy | 10 / 10 | 10 / 10 | 12 / 12 | 12 / 12 |
+| turned 30 -> geometry / colour (turned pairs often not checked) | 6 / 10, 6 / 10 | same | 4 / 12, 2 / 12 | 5 / 12, 5 / 12 |
+| review pairs | 009 x 010 fs fail; 007 x 009 new fail; 008 x 009 dbl fail | 009 x 010 warn; others fail | 008 x 051 fail; 040 x 056 fail | 008 x 051 warn; 040 x 056 not checked |
+
+Metric level (planted raw scores over the new fail levels, mexica): depth_med_rel 91 -> 67 %, depth_share10 55 -> 42 %
+(both drop: the cap removes most of a turned frame's overlap), colour_l1 9 -> 33 %, ssim 27 -> 67 %, freespace 67 ->
+92 %, doubled 50 -> 92 %, new 25 -> 67 %, copy 100 %. t2: freespace 40 -> 70 %, the rest unchanged.
+Reports: t2 frames pass / warn / fail 2 / 7 / 2 -> 2 / 8 / 1 (009), pairs 11 / 4 / 2 of 17; mexica 14 / 33 / 17 ->
+17 / 28 / 19, pairs 360 / 72 / 28 of 460 (`work/qa/report_t2/report.html`, `work/qa/report_mexica/report.html`).
+
+## L1 / L2 (2026-12-22)
+
+| | t2 (11 frames) | mexica (001-064 + earlier 000) |
+|---|---|---|
+| frames pass / warn / fail | 2 / 7 / 2 (009, 010) | 14 / 33 / 17 |
+| checked pairs pass / warn / fail | 11 / 3 / 3 | 311 / 58 / 26 |
+| copy share (fail; warn or fail) | 0; 0 | 0; 0 |
+| L2 scale vs photo 000: measured, median, range | 10, 0.986, 0.833 .. 1.058 | 30 of 64, 0.993, 0.819 .. 1.554 |
+| L2 median p95 abs log ratio | 0.509 | 0.538 |
+| L1 median share ge2: ref 1px/1% / 4px 3% / 8px 5% / 16px 10% | 0.082 / 0.266 / 0.386 / 0.594 | 0.105 / 0.368 / 0.514 / 0.672 |
+| L1 min over frames at 16px_10pct | 0.259 | 0.212 |
+
+t2 005 turned 30 deg (added to the walk): L1 ge2 0.002 / 0.012 / 0.025 / 0.057. Scale plants (t2 005 vs 004, all
+depths x 1.5 / x 1.2 / x 0.7): s 1.339 / 1.132 / 0.781; the median shift under-reads large scales. Two estimators
+rejected on t2: a plain median over "not hidden" drifts low (004 0.87, 005 0.83) and the two-direction one reads
+010 as 1.98 because generated sky depth follows the camera. Mexica fails: 4 frames vs 000 (its pose; 011, 038, 059 only there), 4 scale
+fails vs 000, 001 fails 4 / 4 pairs (geometry, colour).
+
+## Facts
+
+- Working resolution 320 px wide (t2 and mexica: 320 x 180); colour block mean, depth and confidence block centre;
+  confident = conf >= 0.3. Depth is z-depth (pose_check's convention).
+- Overlap is co-visible: a pixel that lands > 20 % behind the other frame's surface is hidden there and not tested
+  (first version counted it: t2 004 x 010, 27 units apart, read median depth error 3.16 from legal occlusion).
+- Free-space violation (Merrell 2007): the source surface lies in front of what the other frame sees along the ray
+  by more than front_thr = clip(4 x the direction's median |rel|, 0.1, 0.3); the other frame looks through it, never
+  a legal occlusion. freespace_share = its pixel share; its connected regions (3 x 3 opening, >= 0.2 % of the frame)
+  are new objects when the region's median colour difference > max(0.12, 2 x the direction's median), else doubled.
+  A fixed 20 % threshold missed a near-ground pasted object seen from 5 units behind (17 % in the other frame).
+- Copy = direct NCC (80-px greys) >= 0.8 while the warp predicts motion >= 2 % of the width; score = direct NCC minus
+  NCC after the depth warp. Clean pairs: 0 on both scenes (no pair reaches NCC 0.8 unwarped).
+- Profile by median HFOV of the frames under test: > 100 deg = wide (mexica thresholds), else narrow (t2).
+
+## Cost notes
+- 2026-12-22, P0 worker: most turns went to the detector design against real data (fixed 20 % front threshold,
+  occlusion counted as error, pooled thresholds across 68 / 144 deg scenes: 3 calibration runs). Cheaper: plant one
+  defect and print per-direction stats on one clean pair of EACH scene before writing the calibration script.
+- 2026-12-22, P0b worker (~26 replies): most turns went to the L2 scale estimator (3 versions, each judged on the
+  t2 report and a planted whole-frame scale) and to frame verdicts (worst-over-pairs failed half of mexica: blame
+  rule). Cheaper: write the planted-scale probe first and try the estimators on it plus t2 004-010 in one script.
+- 2026-12-22, P0c worker (~60 replies, over budget): most turns went to the angle-cap semantics (three 5-9 min mexica
+  sweeps A / B / C, waits) and to a far-layer plant that works (a band of rows failed, real far pixels work). Cheaper:
+  decide what "checked" means under a cap before sweeping, and sweep caps x semantics in one background script.
