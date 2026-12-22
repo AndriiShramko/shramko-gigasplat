@@ -237,8 +237,42 @@ Script: `scripts/proto/t_bed.py` (inv, look, grid, zone, photo, gt, sheet; syste
   - **Left:** the lead picks which variants go to T2; whether C should be held at one target per request (`request_size_max: 1`); show the S20d plans in Blender from `work/t_bed/plans/<V>/tree.json` (the yaw of every view is now in [0, 360)).
 - [x] T1f-1 **merged growth-planner at 5122f5a** (S20f: Z8b fallback ring, Z7a b_eff per station on by default under a cap) with `git merge --no-ff 5122f5a`, merge commit 548c70b. **No conflicts**: since 389194f test-bed touched only `t_plans.py`, `test_t_plans_angles.py` and this file; growth-planner touched only planner files, its tests and its docs. Tests under memguard 3 GB (log `work/t_bed/plans/t1f_merge_tests.log`): `test_kitchen2_s20d.py`, `test_kitchen2_s20f.py`, `test_kitchen2_s20f_z7a.py`, `test_t_plans_angles.py`: **15 passed in 55 s**, peak 0.70 GB.
 - **Lead decision (T1f): generated frames as sources are allowed — verified in the docs.** `atlas-generate.md:104–107`: "Add generated RGBD views when they reveal needed areas". Still not verified: whether Atlas keeps the order of targets inside a request, and what it charges for sources.
+- [x] T1f-2 **C held at one target per request** (lead decision: `"request_size_max": 1` in `VARIANTS["C"]`, commit 0a99f2e), and **all six remade at 24** with the T1d remake command (163 s, peak 2.04 GB, log `work/t_bed/plans/t1f_remake.log`). After step 4 the remake ran again (210 s, peak 2.05 GB, `t1f_remake2.log`): the same plan stats to the last digit, and only B's export changed. The T1e summaries, trees, top views and export are kept in `work/t_bed/plans/t1e_old/`.
+- [x] T1f-3 **six variants, T1e → T1f** (S20f planner: Z8b, Z7a on under the cap). "Photo spot" = views on the photo's station node (the views within 1 m in brackets). "Empty share" = the share of the viewer zone whose nearest station (XY) is farther than the median b (`scripts/proto/s19_y7pics.py`, the S20f measure), computed on the first remake's trees and on `t1e_old`, with m² and the worst distance in b. D-wide's count includes its context-only skeleton stations.
+
+  | | A (72°) | B (120°, widen) | C (144°, level, chain) | D (skeleton 72°) | D-wide (context-only skeleton) | E (A in one request) |
+  |---|---|---|---|---|---|---|
+  | targets | 24 → 24 | 24 → 24 | 21 → **20** | 24 | 24 | 24 → 24 |
+  | stations | 22 → **24** | 22 → 22 | 22 → 21 | 25 | 25 | 22 → **24** |
+  | requests (views each) | 3 (8,8,8) → 3 (8,6,10) | 3 (1,12,11) → **3 (8,9,7)** | 2 (12,9) → **20 (1 each)** | 2 (12,12) | 2 (12,12) | 1 (24) → 1 (24) |
+  | views at the photo spot (within 1 m) | 4 (5) → **2 (2)** | 3 (4) → 3 (3) | 1 (1) → 1 (2) | 1 (1) | 1 (1) | 4 (5) → **2 (2)** |
+  | max sky / max near | 0.234 / 0 → 0.234 / 0 | 0.224 / 0.008 → 0.224 / 0.008 | 0.244 / 0.008 → 0.246 / 0.008 | 0.245 / 0 | 0.226 / 0 | 0.234 / 0 → 0.234 / 0 |
+  | coverage ×1 | 0.466 → **0.487** | 0.607 → 0.593 | 0.484 → 0.496 | 0.539 | 0.429 (0.578 with context) | 0.466 → 0.487 |
+  | vppd ≥ 15 share, floor 0 | 0.216 → 0.230 | 0.064 → 0.071 | 0.057 → 0.047 | 0.194 | 0.168 | 0.216 → 0.230 |
+  | empty share (m², worst in b) | 0.575 (125.7, 11.43) → **0.545** (119.3, 11.81) | 0.133 (29.2, 2.88) → 0.221 (48.3, 4.72) | 0.349 (76.3, 11.17) → 0.389 (85.0, 11.17) | 0.381 (83.3, 2.25) | 0.191 (41.8, 1.92) | as A |
+
+  - A's 0.4872 and empty share 0.545 match S20f's own kitchen2 run at 24. The empty share uses each plan's own median b (A 2.05 m, B 3.84 → 3.12 m, C 2.09 m, D 1.83 m, D-wide 2.44 m), so it compares plans only roughly. A and E now hold one view at pitch -90 (`N22-Y0P-90`, inside the range).
+  - Before the step-4 fix B exported 4 requests (1,7,9,7): its widened view stood alone in request 1.
+  - **A's top view** (`work/t_bed/plans/A/show/s18_top.png`): the north strip (y -6 to 13.7, about 20 m) still has no station, since the northernmost station is 7·1 at y -8.0. The east yard past x 5.5 (to x 12) is still empty. The worst empty point is (-8.9, 13.8), 11.81 b from the nearest station.
+- [x] T1f-4 **export checked and updated** (`work/t_bed/plans/t2_requests.json`, no World Labs call). `t_plans.check_export` runs in every export and stops it on a problem. It checks that every target yaw is in [0, 360) and every pitch in [-90, 90]. It also checks that no request has all of its cameras (sources: the photo and earlier frames; plus targets) within `ONE_POS_M` = 1.0 m of each other. On the remake it printed `export check: 140 targets, yaw in [0, 360), pitch in [-90, 90], every request's cameras >= 1.0 m apart`.
+  - **Fix found by the check:** B's widened 120° view at the photo pose went alone in request 1 with the photo as its only source, so both cameras stood at one position. It now joins the first planner request, as a target from the photo.
+  - Test `tests/test_t_plans_export.py` (3 synthetic export cases: valid, angles out of range, one position; plus plan B through `cmd_plan` / `cmd_export`) runs together with `test_t_plans_angles.py`: **17 passed in 48 s** (`t1f_export_tests.log`). **NEG OK** against 0a99f2e (`t1f_export_neg.log`): `test_b_first_request_has_a_base` fails there on an assertion.
+
+  | variant | requests (T1e) | views | credits | sequential | sources per request | context-only frames |
+  |---|---|---|---|---|---|---|
+  | A | 3 (3) | 24 | 960 | yes | 1, 9, 15 | none |
+  | B | 3 (3) | 24 | 960 | yes | 1, 8, 17 | none |
+  | C | **20** (2) | 20 | 800 | yes | 1, 2, …, 20 | none |
+  | D | 2 (2) | 24 | 960 | yes | 1, 13 | none |
+  | D-wide | 2 (2) | 24 | 960 | yes | 1, 13 | the 12 skeleton frames S1..S12 |
+  | E | 1 (1) | 24 | 960 | **no** | 1 (the photo) | none |
+  | all | 32 (13) | 140 | **5600** (T1e 5640) | | | |
+
+  - **Not verified:** whether Atlas keeps the order of targets inside a request, and what it charges for sources. The credits count 40 per generated target only. T2 still waits for the maintainer's yes in Blender.
+  - **Left:** the lead picks which variants go to T2. The north strip and the east yard stay empty in A, E and C; that is for the planner lane (S20f names Z8b's behind-wall corridor). Show the plans in Blender from `work/t_bed/plans/<V>/tree.json`.
 
 ## Cost notes
+- T1f worker (about 25 calls): the merge was clean and cheap. Most turns went to the new export check: it found B's lone widened request, which meant a code fix, a test with a negative control and a second remake (210 s, it went to the background). A further turn went to finding where the "empty share" is computed (`s19_y7pics.py`, not in `summary.json`). Cheaper next time: put the empty share into `variant_stats`, and add the check to the export before the remake runs, so that it needs one remake.
 - T1e worker (about 25 calls): most turns went to the merged planner's new contracts, not the merge itself (clean): Z12 requests live in `tree["requests"]`, the widened B photo is left out of them, and S20 Z6 moved the GSD floor into the tree's settings, so the old floor patch silently measured at floor 0. Cheaper next time: a brief that lists the planner's output fields that changed (tree keys, request unit, floor setting) next to the commits.
 - T1d worker (about 20 calls): most turns went to finding the primitives' contracts (tree.json fields that s18_show, tree_measure and the export read; the S20 near share exists only on growth-planner, so `t_plans` carries a copy). Cheaper next time: docs/agent-map.md merged into test-bed (it is on growth-planner only), and a brief that says whether the fill-in of a context-only skeleton counts it as known.
 - T1c worker (about 30 calls): most turns went to working out the planner's contract: how the photo is flagged, that a request is a generation (`generations[*].requests`, not the views' `request` field) and that level has no setting (pitch -45 is hard-coded in `grow_steps`). Cheaper next time: a brief that names the request unit and the settings per variant, or a planner `level` / `pitches` setting in S20 so the patch in `t_plans.level_only` can go.
