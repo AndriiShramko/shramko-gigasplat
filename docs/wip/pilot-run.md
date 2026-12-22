@@ -19,8 +19,17 @@ the worst case and the send cap is the worst case. Each paid request has its own
 ## Status
 - [x] 1 Worktree, merge pilot-checks; `t2_p1.py` build / mock / send (held without the flag): request 1 = 28 targets
   + 6 context, quote 1120 normal / 1400 worst; mock: 1 POST for two runs, body passed the OpenAPI check.
-- [ ] 2 rehearse (p1) end to end on the mock with the lane journal path; after = request_report + verdict.json
-- [ ] 3 draft-build / draft-rehearse (fusing mock that honours the mask) / draft-after (disc test)
+- [x] 2 rehearse (p1) end to end on the mock (14 s, peak 0.65 GB; `work/pilot/t2_p1/rehearse.log`): copy of the lane
+  journal `p1/journal.jsonl` (absent: empty), dummy key, profile t2acc3, backend atlas: paid run sent (1 POST), the same
+  command again refused (already sent, prints the result), journal resume without POST, cap 1399 < 1400 refused before
+  any POST, no flag held; POSTs in all 1. after: request_report vs his 000-010 and the photo: mock views pass 20, warn
+  1, fail 7 (the mock renders his point world; holes), confidence placeholders 28 (the mock returns none).
+- [x] 3 draft-build / draft-rehearse (8 s, peak 0.84 GB; `draft_rehearse.log`): 32 frames (21 passing mock views +
+  photo + his 10), refine false; red disc in 27_N11-Y90P-45 at (616, 236) r 76 px (5 other frames see the spot), blue
+  disc + mask in 26_N5-Y90P30 at (616, 540) (support 4); paid path as in 2 (1 POST, cap 499 refused, held); the fusing
+  mock (back-projects the posed frames, drops mask 0) -> 776,734 splats, 6.75 MB SPZ; red share 0.317 appears, blue
+  0.0 absent: "mask works" read right. Pictures `rehearse/draft/show/disc_{red,blue}.png` (original | planted | render).
+  On the real draft the spots are chosen again from the real passing views (draft-build after the lead's send).
 - [ ] 4 tests + NEG (refusal, frame limit)
 - [ ] 5 push
 
