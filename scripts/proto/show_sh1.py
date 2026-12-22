@@ -73,7 +73,8 @@ def his_frames(path) -> list[dict]:
     vs = sorted(json.loads(pathlib.Path(path).read_text(encoding="utf-8"))["views"], key=lambda v: v["order"])
     return [dict(name=f"{int(v['frame']):03d}", c2w=v["c2w"], fov_h=float(v["fov_h_deg"]), w=v["w"], h=v["h"])
             for v in vs]
-KITCHEN2_PLY = r"C:\Users\andri\Downloads\TUTOR\LCC_PLY_USDZ\PLY\point_cloud\iteration_100\point_cloud_1.ply"
+KITCHEN2_PLY = str(pathlib.Path.home().joinpath("Downloads", "TUTOR", "LCC_PLY_USDZ", "PLY", "point_cloud",
+                                                "iteration_100", "point_cloud_1.ply"))
 
 
 def newest_s20_mexica():

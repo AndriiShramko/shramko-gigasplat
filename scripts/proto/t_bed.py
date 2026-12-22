@@ -38,7 +38,7 @@ sys.path.insert(0, str(REPO / "scripts" / "proto"))
 from gigasplat.plan import tree_plan as tp  # noqa: E402
 from gigasplat.plan import viewer_cover as vc  # noqa: E402
 
-DL = Path(r"C:\Users\andri\Downloads")
+DL = Path.home() / "Downloads"
 CANDS = {   # trained PortalCam (XGRIDS LCC) exports; the !scans folders hold only raw .xbin captures
     "n46a": DL / "New folder (46)" / "PLY" / "PLY" / "point_cloud" / "iteration_100" / "point_cloud.ply",
     "n46b": DL / "New folder (46)" / "PLY (1)" / "PLY" / "point_cloud" / "iteration_100" / "point_cloud.ply",

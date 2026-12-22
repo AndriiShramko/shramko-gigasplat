@@ -27,7 +27,7 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     no generations), hidden; kitchen2 «Photo (source camera)» from plan A's `photo_pose`, shown. Frustum depth per
     plan = 0.25 × median nearest-station XY distance (0.1-3 m).
   - Newest S20 mexica plan (by mtime, same `up` as S19): `growth-planner/work/s20/s20c/mex/tree.json` (22 views).
-  - kitchen2 LOD1 PLY: `C:\Users\andri\Downloads\TUTOR\LCC_PLY_USDZ\PLY\point_cloud\iteration_100\point_cloud_1.ply`
+  - kitchen2 LOD1 PLY: `~/Downloads/TUTOR/LCC_PLY_USDZ/PLY/point_cloud/iteration_100/point_cloud_1.ply`
     (1.89 GB; t_bed.py `CANDS["kitchen2_l1"]`); not built yet.
   - Panel fix found on the way (`growth_tree_show.validate`): S17+ viewer plans (`generations` present) use node
     `depth` as the band, so a station may stay in its parent's band or skip outward (S19 mexica N1 0 under N0 0,

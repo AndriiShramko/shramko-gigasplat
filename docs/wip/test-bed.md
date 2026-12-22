@@ -82,7 +82,7 @@ The maintainer (22.12) wants paid runs to be the last step: placement is checked
 ## Status
 Script: `scripts/proto/t_bed.py` (inv, look, grid, zone, photo, gt, sheet; system Python, heavy runs under memguard 3 GB). Outputs in `work/t_bed/` (gitignored), pictures in `work/t_bed/show/`.
 
-- [x] 1 inventory and pick — **picked kitchen2 LOD1** (`C:\Users\andri\Downloads\TUTOR\LCC_PLY_USDZ\PLY\point_cloud\iteration_100\point_cloud_1.ply`, tag `kitchen2_l1`, read in place, cropped to raw box x -15..16, y -30..20, z -4..13).
+- [x] 1 inventory and pick — **picked kitchen2 LOD1** (`~/Downloads/TUTOR/LCC_PLY_USDZ/PLY/point_cloud/iteration_100/point_cloud_1.ply`, tag `kitchen2_l1`, read in place, cropped to raw box x -15..16, y -30..20, z -4..13).
   The `!scans` folders named in the brief hold only raw PortalCam captures (`.xbin`, 0.5–33 GB) and a 95k-point potree preview, with no trained splats. Training them needs LCC Studio (installed under AppData\Local\LccStudio, GUI, hours of GPU time), so that is not in T1. The trained PortalCam (XGRIDS LCC) PLY exports on this machine are in Downloads:
 
   | candidate | splats | extent at the floor band | quality look (`work/t_bed/show/inv_*.png`, `look_*.png`) |
