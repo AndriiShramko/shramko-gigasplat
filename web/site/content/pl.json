@@ -184,7 +184,7 @@
     "intro": "Jedna scena testowa: jedno zdjęcie i 10 klatek zrobionych podczas spaceru do przodu w aplikacji webowej World Labs. Wokół tej trasy dokładamy widoki małymi partiami i sprawdzamy każdy, zanim zaplanujemy następną partię. To, co się nie udało, jest tu tak samo jak każdy inny wynik.",
     "chart": {
       "alt": "Wykres słupkowy trzech partii. Partia 1: odrzucony 1 z 28 widoków. Partia 2: 6 z 28. Partia 3, część 1 z 3: 9 z 21.",
-      "caption": "Jeden pasek to jeden widok. Pomarańczowy: odrzucony. Niebieskoszary: zaliczony albo zaliczony z ostrzeżeniem. Progi były takie same we wszystkich trzech partiach. Nie wiemy jeszcze, dlaczego odsetek odrzuconych rósł.",
+      "caption": "Jeden pasek to jeden widok. Pomarańczowy: odrzucony. Niebieskoszary: zaliczony albo zaliczony z ostrzeżeniem. Progi były takie same we wszystkich trzech partiach. Pierwsze ustalenie o przyczynie jest na drugiej karcie poniżej.",
       "bars": [
         "Partia 1",
         "Partia 2",
@@ -227,8 +227,8 @@
         "t": "W każdej partii odpada więcej widoków",
         "tag": "otwarte pytanie",
         "problem": "W pierwszej partii odpadł 1 z 28 widoków, w drugiej 6 z 28, w trzeciej 9 z 21.",
-        "tried": "Podejrzewaliśmy zbyt ubogi kontekst. W trzeciej partii każdy nowy widok dostał dwie znane klatki, które powinny najlepiej widzieć jego cel.",
-        "result": "Mimo to odpadło 9 z 21, więc to wyjaśnienie się nie potwierdza. Przyczyny jeszcze nie znamy. Dwóch ostatnich części partii nie wysłaliśmy; badamy dane, które już mamy."
+        "tried": "Podejrzewaliśmy zbyt ubogi kontekst i każdemu nowemu widokowi z trzeciej partii daliśmy dwie znane klatki, które powinny najlepiej widzieć jego cel. Potem porównaliśmy te same powierzchnie na wszystkich 88 klatkach.",
+        "result": "Dwie klatki nie wystarczyły: odpadło 9 z 21. Przyczyną nie jest dryf koloru ani głębi. Nowe widoki są sprzeczne z wcześniejszymi klatkami, których nie było w ich zapytaniu: nie zgadza się 25% takich par, a 7% z klatkami, które w nim były. Następny krok: test porównawczy w parach."
       },
       {
         "t": "Maski działają, ale nikt za nas nie posprząta",

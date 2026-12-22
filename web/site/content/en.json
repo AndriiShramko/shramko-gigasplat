@@ -203,7 +203,7 @@
     "intro": "One test scene: one photo and 10 frames made while walking forward in the World Labs web app. We add views around that path in small batches and check every view before we plan the next batch. What went wrong is listed here like any other result.",
     "chart": {
       "alt": "Bar chart of the three batches. Batch 1: 1 of 28 views failed. Batch 2: 6 of 28. Batch 3, part 1 of 3: 9 of 21.",
-      "caption": "One stripe is one view. Orange: failed. Blue-grey: passed, or passed with a warning. The thresholds were the same for all three batches. We do not know yet why the share of failed views rose.",
+      "caption": "One stripe is one view. Orange: failed. Blue-grey: passed, or passed with a warning. The thresholds were the same for all three batches. The first finding about the cause is in the second card below.",
       "bars": [
         "Batch 1",
         "Batch 2",
@@ -246,8 +246,8 @@
         "t": "More views fail in every batch",
         "tag": "open question",
         "problem": "1 of 28 views failed in the first batch, 6 of 28 in the second, 9 of 21 in the third.",
-        "tried": "We suspected poor context. For the third batch every new view got the two known frames that should see its target best.",
-        "result": "9 of 21 failed anyway, so this explanation is not supported. We do not know the cause yet. The last two parts of the batch were not sent; we are studying the data we already have."
+        "tried": "We suspected poor context and gave every new view of the third batch the two known frames that should see its target best. Then we compared the same surfaces in all 88 frames.",
+        "result": "Two frames were not enough: 9 of 21 failed. Colour and depth drift are not the cause. New views contradict earlier frames that were missing from their request: 25% of such pairs fail, against 7% for frames that were in it. Next: a paired test."
       },
       {
         "t": "Masks work, but nothing cleans up for us",
