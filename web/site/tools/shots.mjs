@@ -1,4 +1,4 @@
-// Screenshots of the built or live site: full page and first screen, 1440 and 375 px, images eager.
+// Screenshots of the built or live site: full page, first screen and the sections below, 1440 and 375 px, images eager.
 // node tools/shots.mjs <base-url> <out-dir> [lang ...]
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,6 +11,7 @@ const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application
 mkdirSync(out, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
 const problems = [];
+const SECTIONS = ['how', 'status', 'learnt'];
 for (const lang of langs) {
     for (const [w, h, tag] of [[1440, 900, 'desktop'], [375, 812, 'mobile']]) {
         for (const path of ['', 'privacy/']) {
@@ -30,6 +31,10 @@ for (const lang of langs) {
             const name = `${lang}-${path ? 'privacy' : 'home'}-${tag}`;
             await tab.screenshot({ path: join(out, `${name}-first.png`) });
             if (!path) await tab.screenshot({ path: join(out, `${name}-full.png`), fullPage: true });
+            if (!path) {
+                await tab.evaluate(() => document.querySelectorAll('.top, .fb-open').forEach((e) => { e.style.visibility = 'hidden'; })); // they float over a section picture
+                for (const id of SECTIONS) await (await tab.$(`#${id}`)).screenshot({ path: join(out, `${name}-${id}.png`) });
+            }
             await tab.close();
         }
     }

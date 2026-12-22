@@ -122,4 +122,22 @@ function drone() {
         + `<path d="${route}" fill="none" stroke="#6fd6ea" stroke-opacity=".8" stroke-width="1.8" stroke-dasharray="7 7"/>` + icon(300, 200) + icon(540, 80));
 }
 
+// Failed views per batch: one stripe is one view, failed ones at the bottom. Drawn from content/batches.json.
+// The only picture with text, so it is written once per language (labels from content/<lang>.json).
+export function failures(rows, c, lang) {
+    const W = 600, H = 420, BASE = 336, STEP = 9, BAR = 124, SLOT = W / 3;
+    const percent = new Intl.NumberFormat(lang, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const text = (x, y, size, color, weight, s) => `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${color}" text-anchor="middle">${xml(s)}</text>`;
+    const bars = rows.filter((r) => r.views).map((r, i) => {
+        const cx = SLOT * (i + 0.5), top = BASE - r.views * STEP;
+        const stripes = (from, to) => { let d = ''; for (let k = from; k < to; k++) d += `M${cx - BAR / 2} ${BASE - (k + 0.5) * STEP}h${BAR}`; return d; };
+        return `<path d="${stripes(r.failed, r.views)}" stroke="#5b6f8c" stroke-width="6.4"/><path d="${stripes(0, r.failed)}" stroke="#f39a4c" stroke-width="6.4"/>`
+            + text(cx, top - 34, 27, '#ffd27f', 700, c.count.replace('{f}', r.failed).replace('{n}', r.views))
+            + text(cx, top - 11, 19, '#d7d3ca', 400, c.share.replace('{p}', percent.format(r.failed / r.views)))
+            + text(cx, BASE + 34, 22, '#ebe7dd', 600, c.bars[i]) + (r.part ? text(cx, BASE + 60, 18, '#b3b8c4', 400, c.part) : '');
+    }).join('');
+    return svg(W, H, `<g font-family="'IBM Plex Sans', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">${bars}</g><path d="M24 ${BASE + 2}H${W - 24}" stroke="#8e96a6" stroke-width="1.6"/>`);
+}
+
 export const DIAGRAMS = { hero, even, aimed, focus, path, drone };

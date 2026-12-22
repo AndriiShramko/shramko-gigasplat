@@ -1,7 +1,7 @@
 {
   "meta": {
     "homeTitle": "Shramko Gigasplat: grandes mundos de Gaussian splats, detalle donde la gente mira",
-    "homeDescription": "Orquestador de código abierto (MIT) que convierte una imagen, unas fotos o un escaneo 3DGS en un mundo de 50 millones de splats con el detalle que tú controlas. Fase temprana: diseño hecho, prototipo en construcción.",
+    "homeDescription": "Orquestador de código abierto (MIT) que convierte una imagen, unas fotos o un escaneo 3DGS en un mundo de 50 millones de splats con el detalle que tú controlas. Fase temprana: planificador y controles en marcha, aún sin mundo terminado.",
     "privacyTitle": "Privacidad: Shramko Gigasplat",
     "privacyDescription": "Qué guarda este sitio, qué cuenta, quién recibe tu solicitud y cómo pedir que se borre.",
     "notFoundTitle": "Página no encontrada: Shramko Gigasplat",
@@ -11,6 +11,7 @@
   },
   "nav": {
     "detail": "Control del detalle",
+    "learnt": "Qué aprendimos",
     "who": "Para quién",
     "build": "Constrúyelo con nosotros",
     "faq": "Preguntas",
@@ -22,7 +23,7 @@
     "kicker": "Código abierto · MIT · Gaussian splatting",
     "title": "Detalle donde la gente mira",
     "sub": "Shramko Gigasplat convierte una imagen, unas pocas fotos o un escaneo existente de 3D Gaussian splats en un mundo de splats muy grande, y pone el detalle donde de verdad mirará la gente: 50 millones de splats como primer objetivo, 200–500 millones más adelante.",
-    "status": "Fase temprana, diciembre de 2026: diseño hecho, prototipo en construcción. Nada de esto funciona todavía.",
+    "status": "22 de diciembre de 2026: el planificador, los controles y el trabajo en Blender ya funcionan, la primera escena de prueba está en marcha y todavía no hay ningún mundo terminado publicado.",
     "cta": "Pedir un mundo",
     "repo": "Ver el código en GitHub",
     "by": "Andrii Shramko, autor",
@@ -35,7 +36,7 @@
     "title": "Un mundo generado reparte sus splats por igual",
     "body": [
       "Una reconstrucción de World Labs devuelve unos **2 millones de splats** (su ejemplo documentado y una ejecución real). Ese presupuesto se reparte por todo el mundo, así que el único lugar al que la gente se acerca, un barco, una puerta, una estatua, nunca queda lo bastante nítido.",
-      "Gigasplat divide la escena en fragmentos, planifica las cámaras de cada uno, reconstruye cada fragmento con su propia región de interés en un único marco común y los une: **25 fragmentos de 2 millones dan 50 millones**. Dónde van los splats extra lo decides tú, con números."
+      "El diseño de Gigasplat divide la escena en fragmentos, planifica las cámaras de cada uno, reconstruye cada fragmento con su propia región de interés en un único marco común y los une: **25 fragmentos de 2 millones dan 50 millones**. Dónde van los splats extra lo decides tú, con números. Por ahora los fragmentos y la unión solo se han ejecutado en un simulador."
     ],
     "evenAlt": "Diagrama: el mismo canal y el mismo barco, con los mismos pocos puntos tenues en todas partes.",
     "evenCaption": "Una generación: el mismo detalle en todas partes.",
@@ -76,41 +77,217 @@
     "note": "Los primeros planos generados los inventa el modelo. No son el registro de un objeto real: no los uses para medir, topografía ni como prueba."
   },
   "how": {
-    "title": "Cómo funcionará",
+    "title": "Cómo funciona y qué falta todavía",
     "steps": [
-      { "t": "Campo de detalle", "d": "Un punto focal, una ruta o un nivel uniforme, como unos pocos números en YAML." },
-      { "t": "Borrador y pirámide", "d": "Primero un mundo borrador ligero. Cada nivel siguiente reduce a la mitad el tamaño del detalle solo donde el campo lo pide." },
-      { "t": "Cámaras y lotes", "d": "Cámaras a la distancia que exige el detalle, con ángulos laterales para la profundidad. Cada lote lleva vistas vecinas ya aceptadas para que los lotes coincidan." },
-      { "t": "Fragmentos y unión", "d": "Los fragmentos se reconstruyen en un mismo sistema de coordenadas y se unen con una costura difuminada en un máster PLY por teselas." },
-      { "t": "Formatos para streaming", "d": "SPZ para intercambio, SOG en streaming y RAD con niveles de detalle para la web y los cascos." }
+      {
+        "t": "Campo de detalle",
+        "d": "Un punto focal, una ruta o un nivel uniforme, como unos pocos números en YAML. La estimación gratuita los lee antes de pagar nada."
+      },
+      {
+        "t": "Borrador y pirámide",
+        "d": "Primero, una reconstrucción borrador ligera; ya se ha ejecutado una vez con generaciones reales. Previsto: cada nivel siguiente reduce a la mitad el tamaño del detalle solo donde el campo lo pide."
+      },
+      {
+        "t": "Cámaras y lotes",
+        "d": "Las cámaras crecen por rondas hacia fuera desde las vistas conocidas, y el plan se ve en Blender. Cada lote lleva vistas vecinas ya aceptadas y se comprueba antes de planificar el siguiente."
+      },
+      {
+        "t": "Fragmentos y unión",
+        "d": "Probado en un simulador, previsto para generaciones reales: los fragmentos se reconstruyen en un mismo sistema de coordenadas y se unen con una costura difuminada en un máster PLY por teselas."
+      },
+      {
+        "t": "Formatos para streaming",
+        "d": "La exportación a SPZ, SOG en streaming y RAD está probada sin conexión. Previsto: niveles de detalle en mundos reales, para la web y los cascos."
+      }
     ],
     "money": "**Seguridad del dinero.** La planificación y la estimación de coste son gratis y sin conexión. Cada llamada de pago pasa por un registro con clave de idempotencia y un tope de presupuesto estricto, así que un fallo o un reintento nunca paga dos veces."
   },
   "status": {
     "title": "Qué existe hoy",
-    "intro": "Una tabla honesta, igual que en el repositorio. Aquí «hecho» significa documentos, no software.",
-    "caption": "Estado de las partes, 20 de diciembre de 2026",
-    "cols": ["Parte", "Estado"],
-    "rows": [
-      ["Arquitectura, 17 decisiones fechadas, presets de detalle, especificación de construcción", "hecho (documentos)"],
-      ["Datos de la API Atlas de World Labs, comprobados con la documentación oficial", "hecho (investigación)"],
-      ["Blender 5.3.1 lee un PLY de 2.000.000 de splats sin interfaz en 0,2 s", "medido"],
-      ["Campo de detalle, presets, estimación de coste gratuita", "en construcción"],
-      ["Planificador de cámaras, lotes, fragmentos, registro de trabajos, tope de presupuesto", "en construcción"],
-      ["Primeras ejecuciones reales con créditos de pago, cada una con tope estricto", "siguiente"],
-      ["Página web con visor de splats; entrenador local para 200–500 millones de splats", "más tarde"]
+    "intro": "Una tabla honesta, igual que en el repositorio. «Probado sin conexión» significa con un simulador de la API de World Labs. «Generaciones reales» significa, por ahora, una sola escena de prueba.",
+    "caption": "Estado de las partes, 22 de diciembre de 2026",
+    "cols": [
+      "Parte",
+      "Estado"
     ],
-    "link": "En qué punto está el trabajo: STATUS.md"
+    "rows": [
+      [
+        "Arquitectura, 35 decisiones fechadas, presets de detalle, especificación de construcción",
+        "hecho (documentos)"
+      ],
+      [
+        "Datos de la API Atlas de World Labs, comprobados con la documentación oficial el 20 de diciembre; tabla de tarifas leída el 22 de diciembre",
+        "hecho (investigación)"
+      ],
+      [
+        "Blender 5.3.1 lee un PLY de 2.000.000 de splats sin interfaz en 0,2 s",
+        "medido"
+      ],
+      [
+        "Campo de detalle, presets, estimación de coste gratuita",
+        "hecho, probado sin conexión"
+      ],
+      [
+        "Planificador de cámaras, lotes, fragmentos, registro de trabajos, tope de presupuesto, simulador de la API Atlas",
+        "hecho, probado sin conexión"
+      ],
+      [
+        "Vista previa en Blender, unión en un máster por teselas, exportación a PLY, SPZ, SOG y RAD, servidor MCP para agentes de IA",
+        "hecho, probado sin conexión"
+      ],
+      [
+        "360 pruebas y 58 controles negativos; ejecución simulada de una escena sintética: 913.438 splats en 15 teselas",
+        "medido en un simulador"
+      ],
+      [
+        "Panel de Blender y un puente para agentes de IA",
+        "hecho, probado con Blender en segundo plano"
+      ],
+      [
+        "Importación a Blender de un recorrido web de World Labs: recorridos de 65 y 11 fotogramas *",
+        "ejecutado con datos reales"
+      ],
+      [
+        "Planificador que extiende las cámaras hacia fuera desde el recorrido: una escena, 77 vistas *",
+        "ejecutado con generaciones reales"
+      ],
+      [
+        "Comprobación de cada vista generada contra sus vecinas, calibrada con defectos introducidos a propósito *",
+        "ejecutado con generaciones reales"
+      ],
+      [
+        "Reconstrucción borrador con máscaras por fotograma: 524.288 splats *",
+        "ejecutado una vez con generaciones reales"
+      ],
+      [
+        "Entrenamiento local con fotogramas generados, todavía sin resultado de calidad *",
+        "en curso"
+      ],
+      [
+        "Causa del aumento de fallos, con los datos que ya tenemos",
+        "en curso"
+      ],
+      [
+        "Reconstrucción refinada, fragmentos reales más allá de unos 2 millones de splats",
+        "siguiente, nunca ejecutado con datos reales"
+      ],
+      [
+        "Página web con visor de splats; entrenador local para 200–500 millones de splats",
+        "más tarde"
+      ]
+    ],
+    "link": "En qué punto está el trabajo: STATUS.md",
+    "note": "* En ramas de trabajo que se están integrando en main. STATUS.md dice qué hay en cada rama."
+  },
+  "learnt": {
+    "title": "Qué hicimos y qué aprendimos",
+    "intro": "Una escena de prueba: una foto y 10 fotogramas hechos al caminar hacia delante en la aplicación web de World Labs. Alrededor de ese recorrido añadimos vistas en lotes pequeños y comprobamos cada una antes de planificar el lote siguiente. Lo que salió mal también está aquí, como un resultado más.",
+    "chart": {
+      "alt": "Gráfico de barras de los tres lotes. Lote 1: falló 1 de 28 vistas. Lote 2: 6 de 28. Lote 3, parte 1 de 3: 9 de 21.",
+      "caption": "Cada franja es una vista. Naranja: falló. Gris azulado: pasó, o pasó con aviso. Los umbrales fueron los mismos en los tres lotes. Todavía no sabemos por qué creció la proporción de fallos.",
+      "bars": [
+        "Lote 1",
+        "Lote 2",
+        "Lote 3"
+      ],
+      "part": "parte 1 de 3",
+      "count": "{f} de {n}",
+      "share": "falló el {p}"
+    },
+    "table": {
+      "caption": "Lotes de la escena de prueba",
+      "cols": [
+        "Lote",
+        "Vistas",
+        "Aceptadas",
+        "Fallaron",
+        "Créditos"
+      ],
+      "batch1": "Lote 1",
+      "draft": "Reconstrucción borrador, 524.288 splats",
+      "batch2": "Lote 2",
+      "batch3": "Lote 3, parte 1 de 3",
+      "total": "Total",
+      "totalCredits": "unos 1390"
+    },
+    "tableNote": "Una vista con aviso cuenta como aceptada. Los créditos los sumamos nosotros con la tabla de tarifas de World Labs: la respuesta de la API no dice cuánto se cobró. En el diario estos lotes se llaman «requests» 1, 2 y 3.",
+    "labels": {
+      "problem": "Problema",
+      "tried": "Qué probamos",
+      "result": "Resultado"
+    },
+    "items": [
+      {
+        "t": "Planificar, enseñar y solo entonces pagar",
+        "problem": "Una vista generada puede verse bien sola y aun así contradecir a sus vecinas: una pared que aparece dos veces, un objeto que ninguna otra vista ve. Una vista mala estropea todo lo que se apoya en ella.",
+        "tried": "Las cámaras crecen por rondas hacia fuera desde el recorrido. El plan se ve en Blender y ningún lote de pago sale sin un sí explícito del responsable del proyecto. Cada vista que llega se proyecta sobre sus vecinas y se compara: profundidad, color, superficies dobles, objetos nuevos, copias.",
+        "result": "Se aceptaron 61 de 77 vistas. Una vista fallida no entra ni en el lote siguiente ni en la reconstrucción, y los umbrales no se relajan después para salvarla."
+      },
+      {
+        "t": "En cada lote fallan más vistas",
+        "tag": "pregunta abierta",
+        "problem": "En el primer lote falló 1 de 28 vistas, en el segundo 6 de 28 y en el tercero 9 de 21.",
+        "tried": "Sospechábamos de un contexto pobre. En el tercer lote, cada vista nueva recibió los dos fotogramas conocidos que mejor debían ver su objetivo.",
+        "result": "Fallaron 9 de 21 de todos modos, así que esa explicación no se sostiene. Aún no conocemos la causa. No enviamos las dos últimas partes del lote y estudiamos los datos que ya tenemos."
+      },
+      {
+        "t": "Las máscaras funcionan, pero nadie limpia por nosotros",
+        "problem": "A veces solo está mal una zona pequeña de una buena vista. ¿La borra la reconstrucción borrador al promediar?",
+        "tried": "Pintamos un disco de color en dos fotogramas y tapamos uno de los discos con una máscara de ese fotograma.",
+        "result": "El disco sin máscara se quedó: el 99 % de su área seguía coloreada. El disco con máscara desapareció: 0 %. Así que un defecto local recibe una máscara. Probado solo con defectos puestos a propósito."
+      },
+      {
+        "t": "Nuestra estimación de coste era cuatro veces mayor",
+        "problem": "Los precios por vista generada no están en la documentación pública de la API. Habíamos contado cada vista como si fuera la primera de su operación.",
+        "tried": "Leímos la tabla de tarifas que muestran los ajustes de desarrollador con la sesión iniciada, el 22 de diciembre de 2026.",
+        "result": "28 vistas en una operación cuestan 320 créditos, no 1400. Tres lotes y una reconstrucción borrador suman unos 1390 créditos."
+      },
+      {
+        "t": "El primer entrenamiento local no sirvió",
+        "problem": "La nube devuelve una cantidad fija de detalle. Para controlarla queremos entrenar los splats nosotros mismos.",
+        "tried": "gsplat con la estrategia MCMC y 1 millón de splats sobre fotogramas generados, en la GPU de un portátil con 8 GB de memoria.",
+        "result": "Entre el 31 y el 59 % de los splats salió volando lejos de la escena. Entrenar en un mundo normalizado lo arregló. Todavía no hay un resultado de calidad."
+      },
+      {
+        "t": "La foto estaba girada 37 grados",
+        "problem": "En Blender el primer fotograma miraba hacia un lado, aunque el recorrido va recto.",
+        "tried": "Medimos el giro entre los dos primeros fotogramas solo con las imágenes y lo comparamos con las cámaras que habíamos importado.",
+        "result": "Las imágenes decían 3,1 grados; nuestras cámaras, 35,3. La aplicación web gira el mundo de la foto 36,87 grados antes de empezar el recorrido. Ahora el importador toma la cámara correcta y una prueba lo vigila."
+      }
+    ],
+    "rights": "Por qué no hay ninguna imagen de la escena: estas ejecuciones usaron créditos gratuitos y, según las condiciones de World Labs, esos resultados son solo para uso personal y no comercial. Por eso esta página enseña números y diagramas propios.",
+    "journal": "El diario completo en GitHub (en inglés)",
+    "open": "Preguntas abiertas que puedes probar sin créditos"
   },
   "who": {
     "title": "Para quién es",
     "intro": "Si te reconoces en alguno, cuéntame qué construirías. Las solicitudes deciden qué probamos primero.",
     "items": [
-      { "id": "production", "t": "Pantallas LED y producción virtual", "d": "Un mundo de fondo que aguanta donde va la cámara: nítido en la zona de rodaje, ligero detrás." },
-      { "id": "studio", "t": "Estudios y VFX", "d": "Grandes sets de splats a partir de arte conceptual o unas pocas fotos, con el detalle dirigido al plano y archivos que se pueden transmitir." },
-      { "id": "archviz", "t": "Arquitectura, inmobiliaria, escenografía", "d": "Recorridos y restyles de un espacio: la ruta nítida a ambos lados, el resto lo bastante ligero para un navegador." },
-      { "id": "museum", "t": "VR, museos y patrimonio", "d": "Mundos explorables para cascos donde la pieza expuesta se lee con claridad y la sala alrededor carga rápido." },
-      { "id": "restyle", "t": "Dueños de escaneos que quieren un restyle", "d": "Mantén la distribución de tu escaneo 3DGS (XGRIDS, SLAM, móvil) y pide un estilo nuevo. Diseñado, primer experimento planificado." }
+      {
+        "id": "production",
+        "t": "Pantallas LED y producción virtual",
+        "d": "Un mundo de fondo que aguanta donde va la cámara: nítido en la zona de rodaje, ligero detrás."
+      },
+      {
+        "id": "studio",
+        "t": "Estudios y VFX",
+        "d": "Grandes sets de splats a partir de arte conceptual o unas pocas fotos, con el detalle dirigido al plano y archivos que se pueden transmitir."
+      },
+      {
+        "id": "archviz",
+        "t": "Arquitectura, inmobiliaria, escenografía",
+        "d": "Recorridos y restyles de un espacio: la ruta nítida a ambos lados, el resto lo bastante ligero para un navegador."
+      },
+      {
+        "id": "museum",
+        "t": "VR, museos y patrimonio",
+        "d": "Mundos explorables para cascos donde la pieza expuesta se lee con claridad y la sala alrededor carga rápido."
+      },
+      {
+        "id": "restyle",
+        "t": "Dueños de escaneos que quieren un restyle",
+        "d": "Mantén la distribución de tu escaneo 3DGS (XGRIDS, SLAM, móvil) y pide un estilo nuevo. Diseñado, primer experimento planificado."
+      }
     ],
     "button": "Pedir para esto"
   },
@@ -170,12 +347,32 @@
     "proTitle": "Programadores",
     "proText": "Lee la arquitectura y las decisiones (no se reabren en silencio: propón un cambio en un issue). Elige un issue por nivel, escribe «I'm taking it», haz un fork y abre un pull request con firma DCO.",
     "levelsCaption": "Etiquetas de issues por nivel",
-    "levelsCols": ["Etiqueta", "Para quién", "Tarea típica"],
+    "levelsCols": [
+      "Etiqueta",
+      "Para quién",
+      "Tarea típica"
+    ],
     "levels": [
-      ["level: 20$-chat", "cualquier chat de IA, sin programar", "investigación con fuentes, una propuesta de preset, documentación, una traducción"],
-      ["level: agent-100", "un agente de código en un plan medio", "una herramienta pequeña, un test, una nota de formato con comprobación"],
-      ["level: agent-200", "un agente de código potente", "una página de visor, un adaptador, una función con tests"],
-      ["level: pro", "conoces a fondo 3DGS, renderizado o formatos", "diseño de formatos, métricas de costuras, reconstrucción"]
+      [
+        "level: 20$-chat",
+        "cualquier chat de IA, sin programar",
+        "investigación con fuentes, una propuesta de preset, documentación, una traducción"
+      ],
+      [
+        "level: agent-100",
+        "un agente de código en un plan medio",
+        "una herramienta pequeña, un test, una nota de formato con comprobación"
+      ],
+      [
+        "level: agent-200",
+        "un agente de código potente",
+        "una página de visor, un adaptador, una función con tests"
+      ],
+      [
+        "level: pro",
+        "conoces a fondo 3DGS, renderizado o formatos",
+        "diseño de formatos, métricas de costuras, reconstrucción"
+      ]
     ],
     "forAgents": "Para tu agente de IA",
     "credit": "Cada contribución aceptada aparece en CONTRIBUTORS.md. Una estrella en GitHub ayuda a que otras personas encuentren el proyecto.",
@@ -185,15 +382,50 @@
   "why": {
     "title": "Por qué así",
     "intro": "Tres formas de conseguir un gran mundo de splats. Los datos tienen fecha; lo que nadie ha medido aún dice «desconocido».",
-    "caption": "Comparación, comprobada el 20 de diciembre de 2026",
-    "cols": ["", "Una generación de World Labs", "Capturar y entrenar tú mismo", "Shramko Gigasplat (planificado)"],
+    "caption": "Comparación, comprobada el 20 de diciembre de 2026; columna de Gigasplat, el 22 de diciembre de 2026",
+    "cols": [
+      "",
+      "Una generación de World Labs",
+      "Capturar y entrenar tú mismo",
+      "Shramko Gigasplat (planificado)"
+    ],
     "rows": [
-      ["Splats en un mundo", "unos 2 millones", "tantos como permitan tus fotos y tu GPU", "50 millones primero, 200–500 millones después"],
-      ["Dónde va el detalle", "por igual", "donde hiciste fotos", "donde lo pidas: punto, ruta, uniforme"],
-      ["De qué partes", "texto, una imagen o unas pocas imágenes", "de cientos a miles de fotos", "una imagen, unas pocas fotos o un escaneo 3DGS existente"],
-      ["Ejemplo real", "unos 2 millones de splats por mundo (documentación de World Labs y una ejecución real)", "unas 20.000 fotos, unas 40 h en una RTX 4090, 106 millones de splats", "ninguno todavía"],
-      ["Coste conocido antes de pagar", "créditos por generación", "tu tiempo y tu hardware", "estimación gratuita; precio por vista de World Labs desconocido (aún no público)"],
-      ["Funciona hoy", "sí", "sí", "no: diseño hecho, prototipo en construcción"]
+      [
+        "Splats en un mundo",
+        "unos 2 millones",
+        "tantos como permitan tus fotos y tu GPU",
+        "50 millones primero, 200–500 millones después"
+      ],
+      [
+        "Dónde va el detalle",
+        "por igual",
+        "donde hiciste fotos",
+        "donde lo pidas: punto, ruta, uniforme"
+      ],
+      [
+        "De qué partes",
+        "texto, una imagen o unas pocas imágenes",
+        "de cientos a miles de fotos",
+        "una imagen, unas pocas fotos o un escaneo 3DGS existente"
+      ],
+      [
+        "Ejemplo real",
+        "unos 2 millones de splats por mundo (documentación de World Labs y una ejecución real)",
+        "unas 20.000 fotos, unas 40 h en una RTX 4090, 106 millones de splats",
+        "ningún mundo terminado; una escena de prueba en marcha"
+      ],
+      [
+        "Coste conocido antes de pagar",
+        "créditos por generación",
+        "tu tiempo y tu hardware",
+        "estimación gratuita antes de cualquier petición; total para 50 millones de splats desconocido"
+      ],
+      [
+        "Funciona hoy",
+        "sí",
+        "sí",
+        "en parte: el planificador y los controles funcionan, aún no hay un mundo terminado"
+      ]
     ],
     "note": "El ejemplo de 20.000 fotos es un escaneo propio de Andrii de una zona de unos 4 × 2 km."
   },
@@ -203,7 +435,7 @@
       "World Labs es un servicio de pago de terceros. Cada usuario usa su propia clave y su propia cuenta; no hay clave compartida ni reparto de claves.",
       "Las condiciones de World Labs prohíben eludir las cuotas de uso, y lo generado con créditos gratuitos es solo para uso personal y no comercial.",
       "Los primeros planos generados los inventa un modelo: nunca son medición, topografía ni prueba.",
-      "Los precios por vista de la API de World Labs aún no son públicos, así que el coste real de un mundo de 50 millones se desconoce hasta medirlo.",
+      "World Labs muestra sus precios por vista generada en los ajustes de desarrollador, con la sesión iniciada, y no en la documentación pública de la API. El coste real de un mundo de 50 millones se desconoce hasta que se mida uno.",
       "Shramko Gigasplat es independiente y no está afiliado a World Labs ni respaldado por ella."
     ],
     "warnings": "Todas las advertencias (docs/warnings.md)",
@@ -212,13 +444,38 @@
   "faq": {
     "title": "Preguntas",
     "items": [
-      { "q": "¿Puedo usarlo hoy?", "a": "Todavía no. El diseño está hecho y es público; el primer prototipo sin conexión (campo de detalle, estimación gratuita, planificador de cámaras, pipeline simulado, unión) se está escribiendo ahora. Este proyecto aún no ha hecho ninguna llamada de pago a la API." },
-      { "q": "¿Es gratis?", "a": "El código es libre y de código abierto bajo licencia MIT. La generación se hace en World Labs, un servicio de pago, con tu propia cuenta y clave, así que ejecutarlo costará créditos de World Labs." },
-      { "q": "¿Cómo consigo más de unos 2 millones de splats de un mundo de World Labs?", "a": "Divide la escena en fragmentos, reconstruye cada uno a partir de vistas planificadas con su propia región de interés en un marco común y únelos: 25 fragmentos de 2 millones dan 50 millones. Es el núcleo del diseño, en construcción ahora." },
-      { "q": "¿Puedo encargar un mundo terminado en lugar de ejecutarlo yo?", "a": "Sí, usa el formulario de solicitud. Respondo personalmente. No hay precios en el sitio: primero acordamos el alcance y luego recibes una oferta por escrito." },
-      { "q": "¿Puedo hacer un restyle de mi escaneo 3DGS?", "a": "Es el modo restyle del diseño: profundidad de tu escaneo en cámaras planificadas, vistas nuevas en el nuevo estilo y reconstrucción. Si los colores antiguos ayudan o arrastran el aspecto anterior es el primer experimento, no una suposición." },
-      { "q": "No soy programador. ¿Cómo puedo ayudar?", "a": "Copia el prompt de «Constrúyelo con nosotros» en tu agente de IA. Busca issues con la etiqueta «level: 20$-chat»: investigación con fuentes, presets, documentación y traducciones no necesitan código." },
-      { "q": "¿Es un producto de World Labs?", "a": "No. Shramko Gigasplat es un proyecto independiente de código abierto, no afiliado a World Labs ni respaldado por ella. Usa su API pública como cualquier otro cliente." }
+      {
+        "q": "¿Puedo usarlo hoy?",
+        "a": "En parte. El prototipo sin conexión (campo de detalle, estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) funciona en tu ordenador sin clave de API: mira la [guía de inicio rápido](@quickstart). Con generaciones reales hay, por ahora, una escena de prueba: 77 vistas comprobadas, 61 aceptadas. Todavía no hay ningún mundo terminado."
+      },
+      {
+        "q": "¿Es gratis?",
+        "a": "El código es libre y de código abierto bajo licencia MIT. La generación se hace en World Labs, un servicio de pago, con tu propia cuenta y clave, así que ejecutarlo costará créditos de World Labs."
+      },
+      {
+        "q": "¿Cuánto cuesta un lote de vistas?",
+        "a": "Según la tabla de tarifas que muestran los ajustes de desarrollador con la sesión iniciada, vista el 22 de diciembre de 2026, una vista generada con profundidad cuesta 50 créditos de World Labs si es la primera de una operación y 10 cada una de las siguientes. Así, 28 vistas en una operación cuestan 320 créditos. Una reconstrucción borrador cuesta 500 y una refinada, 5000; 1000 créditos son 1 dólar. Tu tabla puede ser distinta: mira esa misma página antes de gastar."
+      },
+      {
+        "q": "¿Cómo consigo más de unos 2 millones de splats de un mundo de World Labs?",
+        "a": "Divide la escena en fragmentos, reconstruye cada uno a partir de vistas planificadas con su propia región de interés en un marco común y únelos: 25 fragmentos de 2 millones dan 50 millones. La planificación de fragmentos y la unión están hechas y probadas en un simulador. Todavía no se ha reconstruido ningún fragmento real."
+      },
+      {
+        "q": "¿Puedo encargar un mundo terminado en lugar de ejecutarlo yo?",
+        "a": "Sí, usa el formulario de solicitud. Respondo personalmente. No hay precios en el sitio: primero acordamos el alcance y luego recibes una oferta por escrito."
+      },
+      {
+        "q": "¿Puedo hacer un restyle de mi escaneo 3DGS?",
+        "a": "Es el modo restyle del diseño: profundidad de tu escaneo en cámaras planificadas, vistas nuevas en el nuevo estilo y reconstrucción. El código de las peticiones está probado en un simulador; aún no hay ninguna ejecución real. Si los colores antiguos ayudan o arrastran el aspecto anterior lo dirá un experimento previsto, no una suposición."
+      },
+      {
+        "q": "No soy programador. ¿Cómo puedo ayudar?",
+        "a": "Copia el prompt de «Constrúyelo con nosotros» en tu agente de IA. Busca issues con la etiqueta «level: 20$-chat»: investigación con fuentes, presets, documentación y traducciones no necesitan código."
+      },
+      {
+        "q": "¿Es un producto de World Labs?",
+        "a": "No. Shramko Gigasplat es un proyecto independiente de código abierto, no afiliado a World Labs ni respaldado por ella. Usa su API pública como cualquier otro cliente."
+      }
     ]
   },
   "people": {
@@ -273,15 +530,42 @@
     "back": "Volver a la página principal",
     "lead": "En resumen: sin cookies de seguimiento, sin Google Analytics, sin seguimiento entre sitios. Lo que envías a propósito se guarda hasta que me pidas borrarlo.",
     "sections": [
-      { "t": "Quién es el responsable", "p": "Andrii Shramko, Bydgoszcz, Polonia: zmei116@gmail.com." },
-      { "t": "La única cookie", "p": "Si eliges un idioma, la cookie gigasplat_lang lo recuerda durante un año, para que la dirección sin idioma se abra en el tuyo. Solo contiene el código del idioma. No se usan otras cookies, por eso no hay banner de consentimiento." },
-      { "t": "Qué cuenta nuestro servidor", "p": "Totales diarios de algunos eventos: visitas por idioma, clics en los botones de solicitud y en los enlaces de GitHub, copias del prompt para agentes, apertura de la ventana de comentarios, solicitudes enviadas por tipo y cambios de idioma. Sin cookies, sin direcciones IP, sin identificador de usuario, sin una línea por visitante: solo un número por evento y día." },
-      { "t": "Qué se queda en tu navegador", "p": "Mientras rellenas el formulario de solicitud, lo que escribes se guarda en el almacenamiento de sesión de esta pestaña, para que una recarga no lo borre. No sale de tu navegador hasta que pulses Enviar, y se borra al cerrar la pestaña o tras enviar la solicitud." },
-      { "t": "Qué envías a propósito", "p": "El formulario de solicitud (qué te describe, de qué partes, tu correo, tu nombre si lo das, tu mensaje) y los comentarios (un error, una idea, un contacto si lo das). Los datos técnicos se añaden a un informe de error solo si marcas la casilla; la lista de lo que se envía aparece junto a ella, y esos datos se borran automáticamente a los 180 días. Base jurídica: tu consentimiento para las solicitudes (art. 6.1.a RGPD) y mi interés legítimo en responder y arreglar el sitio para los comentarios (art. 6.1.f)." },
-      { "t": "Adónde va", "p": "El original se guarda en nuestro servidor en la Unión Europea (Hetzner). Una copia del texto de la solicitud o del comentario con tu contacto me llega a través de un bot privado de Telegram para verla rápido. Telegram (Telegram FZ-LLC, Dubái) está fuera del Espacio Económico Europeo; ningún otro servicio recibe tus datos." },
-      { "t": "Cuánto tiempo", "p": "Las solicitudes, los mensajes y los contactos que das se guardan sin plazo fijo, hasta que pidas borrarlos, te opongas o retires tu consentimiento, para poder volver a contactarte más adelante. Solo se usan para responderte y mejorar el proyecto. Como cualquier servidor web, el nuestro guarda registros técnicos de acceso (hora, dirección solicitada, dirección IP, navegador) unas pocas semanas como máximo, por seguridad y para encontrar fallos." },
-      { "t": "Sitios externos", "p": "Los enlaces a GitHub, LinkedIn, Google Calendar, SuperSplat, World Labs y otros se abren en una pestaña nueva; lo que hacen esos sitios se rige por sus propias normas de privacidad." },
-      { "t": "Tus derechos", "p": "Puedes pedir una copia, la corrección o el borrado de tus datos, limitar su uso u oponerte a él y retirar tu consentimiento en cualquier momento: escribe a zmei116@gmail.com y actuaré en el plazo de un mes. También puedes reclamar ante la autoridad polaca de protección de datos (UODO, uodo.gov.pl)." }
+      {
+        "t": "Quién es el responsable",
+        "p": "Andrii Shramko, Bydgoszcz, Polonia: zmei116@gmail.com."
+      },
+      {
+        "t": "La única cookie",
+        "p": "Si eliges un idioma, la cookie gigasplat_lang lo recuerda durante un año, para que la dirección sin idioma se abra en el tuyo. Solo contiene el código del idioma. No se usan otras cookies, por eso no hay banner de consentimiento."
+      },
+      {
+        "t": "Qué cuenta nuestro servidor",
+        "p": "Totales diarios de algunos eventos: visitas por idioma, clics en los botones de solicitud y en los enlaces de GitHub, copias del prompt para agentes, apertura de la ventana de comentarios, solicitudes enviadas por tipo y cambios de idioma. Sin cookies, sin direcciones IP, sin identificador de usuario, sin una línea por visitante: solo un número por evento y día."
+      },
+      {
+        "t": "Qué se queda en tu navegador",
+        "p": "Mientras rellenas el formulario de solicitud, lo que escribes se guarda en el almacenamiento de sesión de esta pestaña, para que una recarga no lo borre. No sale de tu navegador hasta que pulses Enviar, y se borra al cerrar la pestaña o tras enviar la solicitud."
+      },
+      {
+        "t": "Qué envías a propósito",
+        "p": "El formulario de solicitud (qué te describe, de qué partes, tu correo, tu nombre si lo das, tu mensaje) y los comentarios (un error, una idea, un contacto si lo das). Los datos técnicos se añaden a un informe de error solo si marcas la casilla; la lista de lo que se envía aparece junto a ella, y esos datos se borran automáticamente a los 180 días. Base jurídica: tu consentimiento para las solicitudes (art. 6.1.a RGPD) y mi interés legítimo en responder y arreglar el sitio para los comentarios (art. 6.1.f)."
+      },
+      {
+        "t": "Adónde va",
+        "p": "El original se guarda en nuestro servidor en la Unión Europea (Hetzner). Una copia del texto de la solicitud o del comentario con tu contacto me llega a través de un bot privado de Telegram para verla rápido. Telegram (Telegram FZ-LLC, Dubái) está fuera del Espacio Económico Europeo; ningún otro servicio recibe tus datos."
+      },
+      {
+        "t": "Cuánto tiempo",
+        "p": "Las solicitudes, los mensajes y los contactos que das se guardan sin plazo fijo, hasta que pidas borrarlos, te opongas o retires tu consentimiento, para poder volver a contactarte más adelante. Solo se usan para responderte y mejorar el proyecto. Como cualquier servidor web, el nuestro guarda registros técnicos de acceso (hora, dirección solicitada, dirección IP, navegador) unas pocas semanas como máximo, por seguridad y para encontrar fallos."
+      },
+      {
+        "t": "Sitios externos",
+        "p": "Los enlaces a GitHub, LinkedIn, Google Calendar, SuperSplat, World Labs y otros se abren en una pestaña nueva; lo que hacen esos sitios se rige por sus propias normas de privacidad."
+      },
+      {
+        "t": "Tus derechos",
+        "p": "Puedes pedir una copia, la corrección o el borrado de tus datos, limitar su uso u oponerte a él y retirar tu consentimiento en cualquier momento: escribe a zmei116@gmail.com y actuaré en el plazo de un mes. También puedes reclamar ante la autoridad polaca de protección de datos (UODO, uodo.gov.pl)."
+      }
     ],
     "updated": "Última actualización: 20 de diciembre de 2026."
   },
