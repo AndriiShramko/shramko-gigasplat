@@ -220,6 +220,10 @@ e2ad9b4, read-only). Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\py
   and the panel's colour path to find where «запрос» had to go, then one rebuild + window reopen because his path
   cameras were drawn at the plan's tiny frustum size. Cheaper: an agent-map entry for the show builder (scenes(),
   build args, plain_frusta, colour modes) and a frustum-size rule per layer known up front.
+- SH-T2b worker (22.12.2026, ~40 calls): most went to look-and-fix rounds on the live window (4 rebuild + relaunch
+  + shots cycles: sidebar hid the path end, labels too small, overlay copies smeared over the 3D numbers, hidden
+  objects' matrix_world at identity) and the lead's mid-task photo check. Cheaper: a headless screenshot of the
+  built .blend at the window size (no relaunch per round) and the sidebar width / viewport lens noted for framing.
 
 ## S22b
 
@@ -334,4 +338,32 @@ along the path). Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python
   min gap 0.08 r -> 2.15 r after spread, moved median 0.35 m, max 1.09 m. Tests `tests/test_show_t2b.py` (4) +
   `test_show_t2.py` (4): 8 passed. NEG OK against f7c2f78: builder + panel + label_layout swapped (collection error);
   builder + panel only: 3 failed, 1 passed (the pure overlay rule test).
-- [ ] 2 Rebuild with plan_f under memguard, close pid 24120 normally, relaunch, shots top / side / start.
+- [x] 2 Rebuilt and relaunched; after the first look three fixes (same files): labels r 0.65 -> 0.8 d (0.705 m,
+  «2·17» readable in the top view); top view turned along his path (start left), distance (along + 4 m) / 1.08,
+  centre moved 0.15 x distance right of the sidebar; his numbers now ONLY screen-space (`gs_marks` with `p` = place,
+  `v` = frame for the eye icon; the flat 3D numbers hidden in the view: a copy over them read as a smear; a
+  view-hidden object's matrix_world reads identity after load, so all 11 first stacked at 000), font = 3D size on
+  screen clamped 16-30 px, marks close on screen stack upwards. Lead's urgent check (maintainer: «повернутая
+  фотография первого кадра или ещё одно фото?»): cameras within 3 m of the photo in the window:
+  «Фото Андрея (кадр 000) фото» and «Путь Андрея 000» at (-0.052, 0.062, 0.753), yaw 90.7 pitch 8.0, 0.0 deg apart
+  (before and after: no frame defect); «Путь Андрея 001» 0.84 m, 34.9 deg (expected); «002» 2.56 m, 34.9 deg;
+  plan view «#001 N0-F» at (0.073, 2.058, 1.624), 2.18 m ahead and 0.87 m up, 0.0 deg from the photo: the walk
+  planner's root station view (no request; raw plan_f tree.json has it there, not the builder). It was labelled
+  «фото» and drawn photo-white: now `label_layout.at_photo` (<= 0.05 m, <= 1 deg) decides; N0-F is «0·1», grey.
+  Build (memguard 3 GB, exit 0, peak 1.60 GB, 7 s; `work/show/t2/rebuild_t2b.log`, `build.json`): frustum 0.882 m,
+  label r 0.705 m, label min gap 0.068 r -> 2.15 r, moved median 0.62 m / max 1.9 m, 50 leaders, 86 arrows. Tests
+  `test_show_t2b.py` (5) + `test_show_t2.py` (4): 9 passed. NEG OK against c057358 (label_layout alone: 3 failed,
+  2 passed; label_layout + panel + blend: 4 failed, 1 passed). Windows: pid 24120 closed normally
+  (CloseMainWindow); my interim windows 12096 and 2060 closed normally, 11152 too; 23192 (mine, a save prompt after
+  my shot script) stopped. **New window pid 6856** «t2 [...\work\show\t2.blend]», launcher 6992 (studio command
+  of SH-T2). Shots (`show_t2_shots.py`, top now = the window's own `gs_view`):
+  - `work/show/t2/t2_top.png`: whole path left to right, his 000-010 orange, 86 labels blue / green / violet
+    «1·8», «2·15», «3·24» apart, grey «0·1» at the start.
+  - `work/show/t2/t2_side.png`: from his photo along the path; his numbers face the eye (000 beside the photo
+    frustum, 001-010 stacked up the path), grey N0-F frustum ahead, not white.
+  - `work/show/t2/t2_start.png`: 000 / 001 / 002 readable at the start, 003-010 along the path, grey «0·1».
+  - Reload for a later plan (plan_g) unchanged: `python -X utf8 scripts/proto/show_sh1.py rebuild t2 --plan
+    C:\dev\gigasplat-wt\walk-plan\work\t2\plan_g` (venv python, under memguard), close the window normally, relaunch
+    with the studio command.
+  - Not verified: the «Размер камер» slider dragged in the window (labels, arrows and leaders are on the apex
+    pivot like the frusta; not moved by hand); plan_g (does not exist yet).

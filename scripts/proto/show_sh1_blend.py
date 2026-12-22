@@ -113,8 +113,13 @@ def walk_style(scene, meta, tree, d, theta, fixed_xy, fixed_r):
     views = {v["id"]: v for v in tree["views"]}
     ms = sorted(meta, key=lambda m: m["order"])
     lay = ll.plan_labels([dict(views[m["id"]], order=m["order"], request=m.get("request")) for m in ms], d,
-                         fixed_xy, fixed_r)
+                         fixed_xy, fixed_r, (tree.get("photo_pose") or {}).get("c2w"))
     r, texts, A, arrows, X = lay["r"], lay["texts"], lay["anchors"], lay["arrows"], lay["xy"]
+    for m, ph in zip(ms, lay["photo"]):  # a view without a request that is not the photo: grey, not photo-white
+        if m.get("request") is None and not ph:
+            grey = [0.6, 0.6, 0.6]
+            set_rgb(bpy.data.materials[m["mat"]], grey)
+            m["colors"] = dict(m.get("colors") or {}, request=grey)
     n_lead = 0
     for m, body, a, arr, x in zip(ms, texts, A, arrows, X):
         tag, o = f"#{m['order']:03d} {m['id']}", m["order"]
@@ -339,8 +344,12 @@ def build(args):
                 perp = np.array([-ax[1], ax[0]])
                 across = allp[:, :2] @ perp
                 cxy = ax * (along.min() + along.max()) / 2 + perp * (across.min() + across.max()) / 2
+                # the viewport (lens 50) shows 1.44 x the distance across; the panel's sidebar covers its right ~20 %:
+                # the path fills ~75 % of the width, centred on the part left of the sidebar
+                dist = float((np.ptp(along) + 4.0) / 1.08)
+                cxy = cxy + 0.15 * dist * ax
                 centre = [float(cxy[0]), float(cxy[1]), float((allp[:, 2].min() + allp[:, 2].max()) / 2)]
-                top = dict(centre=centre, distance=float(np.ptp(along) + 4.0), euler=[0.0, 0.0, theta])
+                top = dict(centre=centre, distance=dist, euler=[0.0, 0.0, theta])
             gb.set_slider(scene, tree, tree_path, meta, top, len(meta))
             scene.camera = cams[0]
             scene.render.resolution_x, scene.render.resolution_y = tree["views"][0]["w"], tree["views"][0]["h"]
@@ -370,17 +379,23 @@ def build(args):
         items = [(f["name"], f["c2w"], f["fov_h"], f["w"], f["h"]) for f in h["frames"]]
         pts = [tuple(np.asarray(f["c2w"], float)[:3, 3].tolist()) for f in h["frames"]]
         coll = plain_frusta(h["label"], items, dh, theta if walk else yaw, h["rgb"])
-        # SH-T2b: his numbers also as screen-space marks: the panel's overlay draws them facing the eye when the flat
-        # 3D number is seen from the side or too small (label_layout.mark_overlay)
-        scene["gs_marks"] = json.dumps([dict(o=f"{h['label']} {f['name']} номер", t=f["name"], rgb=list(h["rgb"]),
-                                             size=0.4 * dh) for f in h["frames"]], ensure_ascii=False)
+        # SH-T2b: his numbers as screen-space marks, drawn by the panel's overlay facing the eye from any side; the
+        # flat 3D numbers stay for renders but are hidden in the view (read edge-on from the side, smeared under a copy);
+        # «p» = the place: a view-hidden object is out of the depsgraph, its matrix_world reads identity after load
+        scene["gs_marks"] = json.dumps([dict(o=f"{h['label']} {f['name']} номер", v=f"{h['label']} {f['name']} рамка",
+                                             t=f["name"], rgb=list(h["rgb"]), size=0.4 * dh, p=hp.tolist())
+                                        for f, hp in zip(h["frames"], his_pos)],
+                                       ensure_ascii=False)
+        for f in h["frames"]:
+            bpy.data.objects[f"{h['label']} {f['name']} номер"].hide_viewport = True
         gb.lines(f"{h['label']} линия", list(zip(pts[:-1], pts[1:])), 0.03 * dh,
                  gb.colour_mat(f"{h['label']} линия цвет", h["rgb"]), coll)
         coll[PLAN_KEY] = json.dumps(dict(views=len(items), generations=0, plain=True, frustum_m=round(dh, 3)))
         out["plans"][h["label"]] = dict(views=len(items), plain=True, frustum_m=round(dh, 3))
     if args.get("photo"):
         ph = args["photo"]
-        coll = plain_frusta(ph["label"], [("фото", ph["c2w"], ph["fov_h"], 16, 9)], 2.0 * d, yaw, (1.0, 1.0, 1.0))
+        coll = plain_frusta(ph["label"], [("фото", ph["c2w"], ph["fov_h"], 16, 9)], 2.0 * d, yaw, (1.0, 1.0, 1.0),
+                            numbered=not walk)  # SH-T2b: the walk plan's own «фото» label marks it
         coll[PLAN_KEY] = json.dumps(dict(views=1, generations=0, plain=True))
         out["plans"][ph["label"]] = dict(views=1, plain=True)
     vl = bpy.context.view_layer

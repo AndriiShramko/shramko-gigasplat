@@ -11,25 +11,38 @@ import math
 import numpy as np
 
 FRUSTUM_EXT_K = 0.026  # plan frustum depth = this x the plan's XY extent (t2: 34 m -> 0.88 m, ~22 px in the top view)
-LABEL_R_K = 0.65       # label disc radius = this x the frustum depth (t2: 0.57 m: «2·17» ~11 px high in the top view)
+LABEL_R_K = 0.8        # label disc radius = this x the frustum depth (t2: 0.71 m: «2·17» ~13 px high in the top view)
 ARROW_K = 1.3          # arrow tip = apex + this x depth along the view's ground direction
 SEP = 2.15             # label centres at least SEP x radius apart (discs do not touch)
-FLAT_READ = 0.85       # a flat number reads when the eye looks down at it steeper than this (|cos| to the vertical)
-MARK_MIN_PX = 16       # his numbers: drawn by the overlay at this size unless the flat 3D one reads at least as large
+MARK_MIN_PX = 16       # his numbers (overlay, facing the eye): font px, at least
+MARK_MAX_PX = 30       # ... and at most
 
 
 def short_texts(entries) -> list[str]:
-    """«request·index» per view in order: ``entries`` [(order, request)]; a view without a request (the photo) gets
-    «фото». Index counts within its request, from 1, by order."""
+    """«request·index» per view in order: ``entries`` [(order, request[, is_photo])]. Index counts within its request,
+    from 1, by order. A view without a request is «фото» only when it IS the photo (``is_photo``, see ``at_photo``);
+    else «0·k» (no request: the walk planner's root view N0-F sits 2.2 m ahead of t2's photo, same direction, and
+    labelled «фото» it read as a second photo)."""
     seen: dict = {}
     out = []
-    for _, r in sorted(entries, key=lambda e: e[0]):
-        if r is None:
+    for e in sorted(entries, key=lambda e: e[0]):
+        r, photo = e[1], (e[2] if len(e) > 2 else True)
+        if r is None and photo:
             out.append("фото")
             continue
-        seen[r] = seen.get(r, 0) + 1
-        out.append(f"{int(r)}·{seen[r]}")
+        key = 0 if r is None else int(r)
+        seen[key] = seen.get(key, 0) + 1
+        out.append(f"{key}·{seen[key]}")
     return out
+
+
+def at_photo(c2w, photo_c2w, tol_m: float = 0.05, tol_deg: float = 1.0) -> bool:
+    """The view's camera is the photo's: same place (``tol_m``) and the same forward (``tol_deg``)."""
+    if photo_c2w is None:
+        return True
+    A, B = np.asarray(c2w, float), np.asarray(photo_c2w, float)
+    cos = float(np.clip(-A[:3, 2] @ -B[:3, 2], -1.0, 1.0))
+    return bool(np.linalg.norm(A[:3, 3] - B[:3, 3]) <= tol_m and math.degrees(math.acos(cos)) <= tol_deg)
 
 
 def ground_dir(c2w) -> np.ndarray | None:
@@ -94,19 +107,21 @@ def spread(anchors_xy, r: float, fixed_xy=(), fixed_r: float = 0.0, sep: float =
     return X
 
 
-def plan_labels(views, d: float, fixed_xy=(), fixed_r: float = 0.0) -> dict:
+def plan_labels(views, d: float, fixed_xy=(), fixed_r: float = 0.0, photo_c2w=None) -> dict:
     """The whole layout of a walk plan's labels: ``views`` (the generated views with ``order``, ``request``, ``c2w``,
     ``fov_h_deg``, ``w``, ``h``) -> {r, texts, anchors (n x 3), arrows, xy (n x 2)} in the views' order."""
     vs = sorted(views, key=lambda v: v["order"])
     r = LABEL_R_K * d
-    texts = short_texts([(v["order"], v.get("request")) for v in vs])
+    photo = [v.get("request") is None and at_photo(v["c2w"], photo_c2w) for v in vs]
+    texts = short_texts([(v["order"], v.get("request"), ph) for v, ph in zip(vs, photo)])
     anchors, arrows = [], []
     for v in vs:
         hh = d * math.tan(math.radians(float(v["fov_h_deg"])) / 2) * v["h"] / v["w"]
         anchors.append(anchor(v["c2w"], d, r, hh))
         arrows.append(arrow(v["c2w"], d))
     A = np.asarray(anchors, float).reshape(-1, 3)
-    return dict(r=r, texts=texts, anchors=A, arrows=arrows, xy=spread(A[:, :2], r, fixed_xy, fixed_r), ids=[v["id"] for v in vs])
+    return dict(r=r, texts=texts, anchors=A, arrows=arrows, xy=spread(A[:, :2], r, fixed_xy, fixed_r),
+                ids=[v["id"] for v in vs], photo=photo)
 
 
 def min_gap(X, r: float) -> float:
@@ -126,7 +141,8 @@ def path_theta(points) -> float:
     return math.atan2(v[1], v[0])
 
 
-def mark_overlay(view_dir_z: float, px_3d: float, min_px: float = MARK_MIN_PX) -> bool:
-    """A flat (lying) 3D number reads only from above and large enough: draw its screen-space copy otherwise
-    (``view_dir_z``: z of the unit ray from the eye to the number; ``px_3d``: its size on screen)."""
-    return abs(view_dir_z) < FLAT_READ or px_3d < min_px
+def mark_px(px_3d: float) -> float:
+    """His numbers are drawn only by the overlay, facing the eye (a flat 3D number read edge-on from the side, and its
+    overlay copy over it read as a smear): the font follows the number's 3D size on screen (``px_3d``), clamped to
+    MARK_MIN_PX..MARK_MAX_PX, so it stays readable far away and grows a little close up."""
+    return float(min(max(px_3d, MARK_MIN_PX), MARK_MAX_PX))

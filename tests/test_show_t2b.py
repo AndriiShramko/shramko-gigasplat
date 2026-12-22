@@ -49,12 +49,12 @@ def test_short_labels_apart_on_plan_f(plan_f):
     d = show_sh1.plan_frustum(tree, "walk")
     frames = show_sh1.his_frames(show_sh1.scenes()["t2"]["his"]["path"])
     his_xy = np.array([np.asarray(f["c2w"], float)[:3, 3][:2] for f in frames])
-    lay = ll.plan_labels(views, d, his_xy, 0.6)
+    lay = ll.plan_labels(views, d, his_xy, 0.6, tree["photo_pose"]["c2w"])
     r, X, A = lay["r"], lay["xy"], lay["anchors"][:, :2]
     reqs = json.loads((PLAN_F / "requests.json").read_text(encoding="utf-8"))
     reqs = reqs["requests"] if isinstance(reqs, dict) else reqs
     assert len(views) == 1 + sum(len(q["views"]) for q in reqs)
-    assert lay["texts"][0] == "фото" and all(len(t) <= 4 for t in lay["texts"][1:])
+    assert lay["texts"][0] == "0·1" and all(len(t) <= 4 for t in lay["texts"])  # N0-F: not the photo (below)
     assert sorted(t for t in lay["texts"] if t.startswith("3·")) == sorted(f"3·{k}" for k in range(1, 26))
     assert ll.min_gap(A, r) < 2.0          # at their own places the labels overlap
     assert ll.min_gap(X, r) >= 2.05        # pushed apart: no two discs touch
@@ -66,12 +66,33 @@ def test_short_labels_apart_on_plan_f(plan_f):
 
 
 def test_his_numbers_face_the_eye():
-    assert not ll.mark_overlay(-1.0, 40.0)   # from above, large: the flat 3D number reads
-    assert ll.mark_overlay(-0.3, 40.0)       # from the side: drawn facing the eye
-    assert ll.mark_overlay(-1.0, 6.0)        # from above but tiny: drawn at the fixed size
+    assert ll.mark_px(4.0) == ll.MARK_MIN_PX     # far / whole-path view: still readable
+    assert ll.mark_px(22.0) == 22.0              # close: grows with the 3D size
+    assert ll.mark_px(400.0) == ll.MARK_MAX_PX   # very close: capped
     assert abs(ll.path_theta([[0, 0, 0], [0, 10, 0]]) - np.pi / 2) < 1e-9
 
 
 def test_panel_draws_marks():
     src = (pathlib.Path(__file__).resolve().parents[1] / "gigasplat/studio/growth_panel.py").read_text(encoding="utf-8")
-    assert "_draw_marks(ctx, scene, region, ui, blf)" in src and "gs_marks" in src
+    blend = (pathlib.Path(__file__).resolve().parents[1] / "scripts/proto/show_sh1_blend.py").read_text(encoding="utf-8")
+    assert "_draw_marks(ctx, scene, region, ui, blf)" in src and "ll.mark_px(" in src
+    assert 'scene["gs_marks"]' in blend and "hide_viewport = True" in blend
+    assert "p=hp.tolist()" in blend and 'Vector(mk["p"])' in src  # the place travels with the mark (hidden object)
+
+
+@need
+def test_photo_label_only_on_the_photo(plan_f):
+    """Lead 22.12 (maintainer: «повернутая фотография первого кадра или ещё одно фото?»): at the path start the walk
+    plan's root view N0-F (no request) sits 2.18 m from his photo, same direction; it was labelled «фото» and drawn
+    photo-white. His 000 and the «Фото Андрея» camera are the photo pose itself (0 m, 0 deg)."""
+    tree = plan_f["tree"]
+    photo = np.asarray(tree["photo_pose"]["c2w"], float)
+    v0 = min((v for v in tree["views"] if not v["skipped"]), key=lambda v: v["order"])
+    assert v0["request"] is None and v0["id"] == "N0-F"
+    off = np.linalg.norm(np.asarray(v0["c2w"], float)[:3, 3] - photo[:3, 3])
+    assert 2.0 < off < 2.5 and not ll.at_photo(v0["c2w"], photo)
+    fr = show_sh1.his_frames(show_sh1.scenes()["t2"]["his"]["path"])
+    assert ll.at_photo(fr[0]["c2w"], photo)                     # his 000 = the photo (position and direction)
+    assert ll.short_texts([(1, None, False), (2, 1), (3, None, True)]) == ["0·1", "1·1", "фото"]
+    lay = ll.plan_labels([dict(v0, c2w=photo.tolist())], 0.9, photo_c2w=photo)
+    assert lay["texts"] == ["фото"]                             # a view at the photo keeps «фото»

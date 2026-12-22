@@ -167,37 +167,40 @@ def _draw_small_numbers(ctx, scene, region, ui, blf):
 
 def _draw_marks(ctx, scene, region, ui, blf):
     """SH-T2b: numbers that must read from any side (his path frames 000-010 in «тест 2»): ``gs_marks`` lists
-    [{o: flat 3D number object, t: text, rgb, size}]. While the object is visible and its flat number does not read
-    (seen from the side, or under MARK_MIN_PX on screen) the number is drawn here, facing the eye, at a fixed size."""
+    [{o: 3D number object (hidden in the view, gives the place), v: its frame (eye icon), t: text, rgb, size}]: drawn
+    here, facing the eye from any side, font from its 3D size on screen within MARK_MIN_PX..MARK_MAX_PX; numbers close
+    on screen stack upwards."""
     raw = scene.get("gs_marks")
     rv3d = ctx.region_data
     if not raw or rv3d is None:
         return
-    from bpy_extras.view3d_utils import location_3d_to_region_2d, region_2d_to_vector_3d
+    from bpy_extras.view3d_utils import location_3d_to_region_2d
     from mathutils import Vector
 
     from gigasplat.studio import label_layout as ll
 
     right = rv3d.view_rotation @ Vector((1.0, 0.0, 0.0))
-    px = ll.MARK_MIN_PX * ui
-    blf.size(0, px)
     blf.enable(0, blf.SHADOW)
     blf.shadow(0, 5, 0.0, 0.0, 0.0, 1.0)
+    drawn = []
     for mk in json.loads(raw):
-        ob = bpy.data.objects.get(mk["o"])
-        if ob is None or not ob.visible_get():
+        ob, vis = bpy.data.objects.get(mk["o"]), bpy.data.objects.get(mk.get("v", mk["o"]))
+        if ob is None or vis is None or not vis.visible_get():  # «v»: the frame (eye icon); «o»: the hidden number
             continue
-        p = ob.matrix_world.translation
+        p = Vector(mk["p"]) if "p" in mk else ob.matrix_world.translation  # hidden: matrix_world is not evaluated
         c = location_3d_to_region_2d(region, rv3d, p)
         if c is None:
             continue
-        e = location_3d_to_region_2d(region, rv3d, p + right * (mk.get("size", 1.0) * ob.matrix_world.to_scale().x))
+        e = location_3d_to_region_2d(region, rv3d, p + right * mk.get("size", 1.0))
         px_3d = (e - c).length if e is not None else 0.0
-        if not ll.mark_overlay(region_2d_to_vector_3d(region, rv3d, c).z, px_3d / ui):
-            continue
+        blf.size(0, ll.mark_px(px_3d / ui) * ui)
         tw, th = blf.dimensions(0, mk["t"])
+        x, y = c.x - tw / 2, c.y - th / 2
+        while any(abs(x - a) < tw + 4 * ui and abs(y - b) < th + 4 * ui for a, b in drawn):  # frames close on
+            y += th + 4 * ui  # screen (his 000-002 from the side) stack upwards instead of overprinting
+        drawn.append((x, y))
         blf.color(0, *mk.get("rgb", (1.0, 1.0, 1.0)), 1.0)
-        blf.position(0, c.x - tw / 2, c.y - th / 2, 0)
+        blf.position(0, x, y, 0)
         blf.draw(0, mk["t"])
     blf.disable(0, blf.SHADOW)
 

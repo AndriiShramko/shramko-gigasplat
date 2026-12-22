@@ -1,11 +1,12 @@
 # SH-T2: shots of the open «t2» window (run by `python -m gigasplat blender exec scripts/proto/show_t2_shots.py
 # --work work/studio_show_t2`; ``bpy``, ``area``, ``rv3d`` and ``shot`` come from the bridge). Top, side (from his
 # photo looking along his path) and close (the path start); the window is left in the top view.
+import json
 import math
 from pathlib import Path
 
 import numpy as np
-from mathutils import Quaternion, Vector
+from mathutils import Euler, Vector
 
 out = Path(r"C:\dev\gigasplat-wt\growth-tree-360-blend\work\show\t2")
 out.mkdir(parents=True, exist_ok=True)
@@ -36,10 +37,17 @@ def look(eye, target):
 
 
 res = {}
-rv3d.view_perspective = "ORTHO"  # top: straight down over the plan and his path
-rv3d.view_rotation = Quaternion((1.0, 0.0, 0.0, 0.0))
-rv3d.view_location = Vector(c.tolist())
-rv3d.view_distance = 1.1 * ext
+top = json.loads(sc["gs_view"])  # SH-T2b: the window's own top view (along his path, start left)
+
+
+def to_top():
+    rv3d.view_perspective = "PERSP"
+    rv3d.view_rotation = Euler(top["euler"], "XYZ").to_quaternion()
+    rv3d.view_location = Vector(top["centre"])
+    rv3d.view_distance = top["distance"]
+
+
+to_top()
 res["top"] = shot(str(out / "t2_top.png"), None, False)
 start, end = H[0], H[-1]
 along = (end - start) / np.linalg.norm(end - start)
@@ -51,7 +59,4 @@ look(start + 4.0 * side - 2.0 * along + np.array([0.0, 0.0, 4.0]), start + 3.0 *
 res["start"] = shot(str(out / "t2_start.png"), None, False)
 print({k: {a: b for a, b in v.items() if a != "log"} for k, v in res.items()})
 space.lens = lens0  # back to the top view the window opened in
-rv3d.view_perspective = "ORTHO"
-rv3d.view_rotation = Quaternion((1.0, 0.0, 0.0, 0.0))
-rv3d.view_location = Vector(c.tolist())
-rv3d.view_distance = 1.1 * ext
+to_top()
