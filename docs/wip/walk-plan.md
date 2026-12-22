@@ -1036,6 +1036,8 @@ and the end sphere go first).
 - 2026-12-22, N1h (~35 calls, steps 1-2 done, step 3 skipped by the lead): most turns went to reading the trunk / zone / spacing / prune / pack chain to place the sphere (5 files), and to one 3-min test run that showed the old cap-13 path fixtures starving under the sphere. Cheaper: an agent-map line for path-scene hooks (place_trunk -> zone_source, path_ground, photo_sphere, exact_gate / prune fixed) and a fixture cap that leaves room for the trunk's own views.
 - 2026-12-22, P3-R (one worker for both lanes, walk-plan part ~5 calls): most of it was reading `t2_plan_k.py` whole to
   reuse `Table` / `load_frames`. Cheaper: the agent map line now names the rebuild command and `fixed_context`.
+- N2 + N3: most turns went into two changes of the rules after the calibration had run (turn limit, verdict states) and into speed; a profile of one full
+  run at the start would have shown that one flood fill took half of the time.
 
 ## N1n
 - [x] 1 Picture titles (`t2_run.sphere_title` / `end_title`): the count is the views drawn (17, was the planner's 19 before the
@@ -1225,5 +1227,22 @@ BASE 783d6bc. Code `gigasplat/plan/walk_judges.py`, `scripts/proto/t2_judges.py`
 Loop contract (22.12.2026, evening): `scripts/proto/t2_plan_next.py`, the plan_l rules as one command for any state of bought batches.
 
 ### Status
-- [ ] 1 Fast path (cache by content, one projection for all frames), pool of directions, twice-failed rule, exit 3
-- [ ] 2 Tests with negative controls; rehearsal twice in a row with the time of each part
+- [x] 1 `t2_plan_next.py --out DIR [--max-views 27] [--state state.json]`: exit 0 = plan_l's files + `timing.json`; exit 3 = nothing worth
+  buying. Pool: plan_k's requests 3-5 not bought yet, failed, unchecked; best worth first. Dropped: a direction with two failures, counted
+  over its stand-ins and over views within 3 m / 20 deg. At most 3 operations: when the judges do not fit, only the stronger ones are sure
+  of a slot (0.18 -> 0.20 -> 0.25 -> the best judge of each target). `t2_state.py`: bought list (three folders + the loop's state.json),
+  what a folder writes into the grid cached by content in `work/t2/cache`. `viewer_zone` 63 s -> 3 s, same zone.
+  Faster judging than plan_l's (largest difference of an overlap 0.0033 on 29 poses); the pose search uses every third pixel and kept 49
+  of 61 of plan_l's poses on 8 directions: another choice among equals, every pose is judged again on the full raster.
+- [x] 2 `work/t2/plan_m` from the real state after plan_l (8 folders, 59 accepted, 30 failed, 13 unchecked): request 4, 27 views, 2 operations
+  (18 + 9), 350 credits, objective 0.574 -> 0.770, exit 0, 214 s with a training and the loop's rehearsal running. Runner build + mock of
+  operation 1 pass in the copy. Cache equal to a fresh computation. 7 mutants caught by the tests (exit 3, twice failed, cache key).
+
+### Open
+- plan_l came back 13 / 13 / 1: failed checks with earlier frames {'in_context': [19, 79], 'not_in_context': [5, 15], 'same_request': [2, 18]}; 8 of them colour only at >= 60 deg. The count is above 13: the
+  context does not explain the failures.
+- plan_m: only 57 of 125 expected checks have their judge in the context (plan_l: 93 of 108): the relaxation went to "best" and stopped at 2
+  operations; a third one (+40) would hold more judges.
+- `gains` of plan_k's end sphere (K81) carry half of plan_m's worth; exit 3 has been seen in a test only, not on a real state.
+- Not run: two t2_plan_next runs in a row with a made-up batch of my own (the pilot-run lane's loop rehearsal called it for requests 4 and 5);
+  full suite.
