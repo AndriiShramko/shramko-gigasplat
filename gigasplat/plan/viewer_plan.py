@@ -77,6 +77,7 @@ from gigasplat.plan import photogrammetry as pg
 from gigasplat.plan import tree_plan as tp
 from gigasplat.plan import tree_requirements as tr
 from gigasplat.plan import viewer_cover as vc
+from gigasplat.plan.tree_order import los_free
 
 VIEW_FOVS = (90.0, 120.0, 144.0)      # V2
 VIEWER_SAMPLE = 30_000                # targets that carry the plan (ours)
@@ -99,8 +100,21 @@ KNOWN_LO, KNOWN_HI, KNOWN_PREF = tr.KNOWN_LO, tr.KNOWN_HI, 0.5    # S19 Y3 (P3)
 FOV_RANGE, FOV_FALLBACK = (60.0, 110.0), 80.0                    # S19 Y1 (P1)
 REQ_MIN = 6                                                      # S20 Z3: a request holds 6-12 views
 EMPTY_MARGIN_M = 0.5                                             # S20 Z11: a station stands >= 0.5 m before a hit
+Z8_STEPS = (0.5, 0.25)                                           # S20 Z8a: fractions of station -> nearest empty cell
 LOOK_SECTORS = 8                                                # S19 Y5: the outermost clusters, 45 deg sectors (ours)
 LOOK_REACH_B = 2.0                                               # S19 Y5: a look-back station within 2 b of the far end
+
+
+def _nearest(A, B, chunk=4096):
+    """For each point of A (N x 2) its nearest point of B (M x 2): (distance, index); chunked numpy (no scipy in the
+    planner's venv)."""
+    A, B = np.asarray(A, np.float64), np.asarray(B, np.float64)
+    d, j = np.empty(len(A)), np.empty(len(A), np.int64)
+    for i in range(0, len(A), chunk):
+        D = ((A[i:i + chunk, None, :] - B[None]) ** 2).sum(2)
+        j[i:i + chunk] = D.argmin(1)
+        d[i:i + chunk] = np.sqrt(D[np.arange(len(D)), j[i:i + chunk]])
+    return d, j
 
 
 def view_fov(S, photo_hfov):
@@ -318,6 +332,10 @@ class ViewerMould(mp.MouldPlanner):
         self.req_max = int(S.get("request_size_max") or self.round_max)
         self.req_min = min(int(S.get("request_size_min") or REQ_MIN), self.req_max) if self.req_mode else 1
         self.one_hop, self.st_empty = on("one_hop"), on("station_empty")
+        self.z8 = on("frontier_fallback")             # S20 Z8 / Z8a
+        self.zone_xy = None                           # XY of the viewer-zone cells (place_trunk)
+        self.z8_src, self.z8_keys = {}, {}            # fallback station -> [source position, fraction, distance]
+        self.z8_info = {"steps": [], "stations_tried": 0, "views": 0, "refused_order_c": 0, "refused_spacing": 0}
         self.req = None                               # the open request: {"g", "views", "anchors" (hu4 arrays)}
         self.free_views, self._free_n = [], 0         # committed views' rays: origin, unit dirs, free depth, tol
         self._eok, self._ever = {}, {}                # station -> shown empty; the free-view count it was judged at
@@ -679,6 +697,8 @@ class ViewerMould(mp.MouldPlanner):
         Z, zst = vc.viewer_zone(g, src)
         fin = np.isfinite(Z)
         g.walk = np.where(fin, Z, g.walk).astype(g.walk.dtype)
+        ii, jj = np.nonzero(fin)                      # S20 Z8: the zone cells, as s19_y7pics counts the empty share
+        self.zone_xy = np.c_[g.origin[0] + (ii + 0.5) * g.vox, g.origin[1] + (jj + 0.5) * g.vox]
         zst.update(source=how)
         self.vinfo["zone"] = zst
         res = super().place_trunk(p0)
@@ -910,6 +930,8 @@ class ViewerMould(mp.MouldPlanner):
                         continue
                     break
                 info["gate_ok"] = info["rounds"][0][0] if info["rounds"] else 0
+            info["frontier"] = self.frontier(C, k, info, k)   # S20 Z8: a band ends only when no empty cell it
+            n_band += info["frontier"]                        # passed is reachable
             info["chosen"] = n_band
             self.bands.append(info)
             empty = 0 if n_band else empty + 1
@@ -917,6 +939,12 @@ class ViewerMould(mp.MouldPlanner):
                 stop = (f"bands {k - empty + 1}..{k} added no view (gain >= {S['min_new_cells']} and known in "
                         f"[{KNOWN_LO}, {KNOWN_HI}])")
                 break
+        if self.bands and self.n_gen < mp.MAX_GROWN:   # S20 Z8: then every far cell, in the last band visited
+            n8 = self.frontier(C, self.bands[-1]["band"], self.bands[-1])
+            if n8:
+                self.bands[-1]["frontier"] += n8
+                self.bands[-1]["chosen"] += n8
+                stop += f"; frontier fallback after the bands: {n8} views"
         n = self.look_back(C)
         self.req_close()                              # S20 Z3: the last request may be smaller
         return f"{stop}; look-back round: {n} views"
@@ -930,13 +958,132 @@ class ViewerMould(mp.MouldPlanner):
         vst, vy, vp, vf = self.band_views(C, sts)
         if not vst:
             return sts, None
+        return sts, self.make_B(C, vst, vy, vp, vf)
+
+    def make_B(self, C, vst, vy, vp, vf):
+        """Candidate views (station, yaw, pitch, fov) with their coarse casts, as grow_round takes them."""
         Rs = [mp._rot(y, p) for y, p in zip(vy, vp)]
         B = {"st": np.array(vst), "y": vy, "p": vp, "f": vf, "R": Rs,
              "O": [C["pos"][s] + tp.OFFSET * (-R[:, 2]) for s, R in zip(vst, Rs)],
              "used": np.zeros(len(vst), bool), "closed": np.zeros(len(C["pos"]), bool)}
         B["A"] = self.cast_rays(B["O"], Rs, vf, mp.LO_W, mp.LO_H)
         self.n_lo += len(vst)
-        return sts, B
+        return B
+
+    # ---------------------------------------------------------------- S20 Z8 / Z8a frontier fallback
+    def far_cells(self, kmax=None):
+        """Z8: viewer-zone cells farther than b from every station with a view, in XY; b = the median own b of those
+        stations, as ``s19_y7pics`` counts the empty share. ``kmax``: only cells the wave has passed (geodesic band
+        <= kmax at cam_height over the zone; cells the field does not reach are left out). -> (nodes with a view,
+        far cell XY)"""
+        nd = [n for n in self.nodes if n["views"]]
+        if not nd or self.zone_xy is None or not len(self.zone_xy):
+            return nd, np.zeros((0, 2))
+        if getattr(self, "zone_band", None) is None:
+            Q = np.c_[self.zone_xy, np.zeros(len(self.zone_xy))]
+            Q[:, 2] = self.g.walk_at(Q) + self.S["cam_height"]
+            geo = self.field.at(Q)
+            self.zone_band = np.where(np.isfinite(geo), np.floor(np.nan_to_num(geo) / self.band_w) + 1, np.inf)
+        P = np.array([np.asarray(n["pos"], np.float64)[:2] for n in nd])
+        d, _ = _nearest(self.zone_xy, P)
+        far = (d > float(np.median([n["b"] for n in nd]))) & np.isfinite(self.zone_band)
+        if kmax is not None:
+            far &= self.zone_band <= kmax
+        return nd, self.zone_xy[far]
+
+    def frontier_stations(self, C, k, t, kmax=None):
+        """Z8a: from every station that is the nearest station of an empty (far) cell, a new tier-0 candidate at
+        fraction t of the XY way to that station's own nearest far cell, on the zone ground + cam_height. A new
+        station within ring_m of a visible node of ring <= k - 2 is refused (the order law (c)); then the candidate tests of
+        ``candidates`` (valid, node_ok, geodesic field) and the spacing rule Y2 with Z1a. New stations join C with
+        band k. -> station indices (empty when none is reachable), or None when no zone cell is far"""
+        nd, cells = self.far_cells(kmax)
+        if not len(cells):
+            return None
+        S = self.S
+        P = np.array([np.asarray(n["pos"], np.float64) for n in nd])
+        src = np.unique(_nearest(cells, P[:, :2])[1])
+        d, j = _nearest(P[src, :2], cells)
+        Q = np.c_[P[src, :2] + t * (cells[j] - P[src, :2]), np.zeros(len(src))]
+        Q[:, 2] = self.g.walk_at(Q) + S["cam_height"]
+        T = np.zeros(len(Q), np.int64)
+        ok = np.isfinite(Q[:, 2])
+        ok[ok] = self.valid(Q[ok]) & self.node_ok(Q[ok], T[ok])
+        geo = np.full(len(Q), np.nan)
+        if ok.any():
+            geo[ok] = self.field.at(Q[ok])
+        ok &= np.isfinite(geo)
+        low = np.array([np.asarray(n["pos"], np.float64) for n in nd if int(n["ring"]) <= k - 2]).reshape(-1, 3)
+        out = []
+        for q in np.flatnonzero(ok):
+            key = tuple(np.round(Q[q], 3))
+            if key in self.z8_keys:                   # tried before: retried with the grown known unless dead
+                s = self.z8_keys[key]
+                if not self.dead_st[s] and not self.real_st[s] and s not in out:
+                    out.append(s)
+                continue
+            if len(low):
+                cl = np.flatnonzero(np.linalg.norm(low - Q[q], axis=1) < self.band_w)
+                if len(cl) and los_free(self.g0, np.repeat(Q[q][None], len(cl), 0), low[cl]).any():
+                    self.z8_info["refused_order_c"] += 1
+                    continue
+            fov = float(S["fov_deg"])
+            hag = float(Q[q, 2] - self.g.walk_at(Q[q][None])[0])
+            new = {"pos": Q[q][None], "tier": np.zeros(1, np.int64), "geo": geo[q:q + 1], "band": np.array([k]),
+                   "b": np.atleast_1d(self.spacing_b(Q[q][None], None, fov)).astype(np.float64),
+                   "fov": np.array([fov]), "hag": np.array([hag]),
+                   "D": np.atleast_1d(self.station_depth(Q[q][None], np.array([hag]))).astype(np.float64)}
+            s = len(C["pos"])
+            for key_c in C:
+                C[key_c] = np.concatenate([C[key_c], new[key_c].astype(C[key_c].dtype)])
+            self.real_st, self.dead_st = np.r_[self.real_st, False], np.r_[self.dead_st, False]
+            self.z8_keys[key] = s
+            self.z8_src[s] = [np.round(np.asarray(nd[src[q]]["pos"], np.float64), 3).tolist(), t, round(float(d[q]), 3)]
+            if not self.spacing_ok(C, s, self.real_st):
+                self.dead_st[s] = True
+                self.z8_info["refused_spacing"] += 1
+                continue
+            out.append(s)
+        return np.array(out, np.int64)
+
+    def frontier(self, C, k, info, kmax=None):
+        """S20 Z8 / Z8a at the end of band k: while zone cells farther than b remain, step from their nearest
+        stations at 1/2, then 1/4 of the distance to each station's nearest far cell and grow rounds on the new
+        stations (known window, Z1a, Z4, Z5, Y2 as every round). Repeats while it adds views. -> views added"""
+        if not self.z8 or "pos" not in C or not len(C["pos"]):
+            return 0
+        total = 0
+        while self.n_gen < mp.MAX_GROWN:
+            got = 0
+            for t in Z8_STEPS:
+                new = self.frontier_stations(C, k, t, kmax)
+                if new is None:
+                    return total
+                if not len(new):
+                    continue
+                self.z8_info["stations_tried"] += int(len(new))
+                r0 = dict(self.emit_refused, **self.share_refused)
+                vst, vy, vp, vf = self.band_views(C, new)
+                if vst:
+                    B = self.make_B(C, vst, vy, vp, vf)
+                    while self.n_gen < mp.MAX_GROWN:
+                        chosen = self.grow_round(C, B, k, len(info["rounds"]) + 1, info)
+                        for e in chosen:
+                            e["frontier"] = list(self.z8_src.get(int(e["node"]["ci"]), []))
+                        got += len(chosen)
+                        if not chosen:
+                            break
+                r1 = dict(self.emit_refused, **self.share_refused)
+                self.z8_info["steps"].append([int(k), t, int(len(new)), got, len(vst),
+                                              np.round(C["pos"][new[0], :2], 1).tolist(),
+                                              {x: r1[x] - r0[x] for x in r1 if r1[x] > r0[x]}])
+                if got:
+                    break
+            if not got:
+                break
+            total += got
+        self.z8_info["views"] += total
+        return total
 
     def peek_live(self, C, k):
         """S20 Z3: how many candidate views of band k could join the open request now (coarse known >= KNOWN_LO or
@@ -1340,6 +1487,8 @@ class ViewerMould(mp.MouldPlanner):
                     round_sizes=list(self.round_sizes), look_back=dict(self.look_info), fov_deg=self.S.get("fov_deg"),
                     share_refused=dict(self.share_refused), z_refused=dict(self.z_refused),
                     emit_refused=dict(self.emit_refused), export=dict(getattr(self, "export_info", {})),
+                    frontier=dict(self.z8_info, on=self.z8, steps=self.z8_info["steps"][-80:],
+                                  steps_total=len(self.z8_info["steps"])),
                     requests={"size_min": self.req_min, "size_max": self.req_max, "sizes_grown": list(self.round_sizes),
                               "one_hop_grown": len(self.req_info["one_hop"]),
                               "one_hop_known_overlap": self.req_info["one_hop"][:60],

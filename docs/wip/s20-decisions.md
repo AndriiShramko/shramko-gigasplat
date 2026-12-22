@@ -87,6 +87,9 @@
   - Z4 sky and Z5 walls apply to them as to every view.
 - **Kept:** Z1a, Z4, Z5 and Z6. Z8 frontier fallback next, then Z7 and Z9. The target is unchanged: mexica coverage ≥ 0.75 at need ×1 with all kept rules on.
 
+## Amendment after S20d (lead, 22.12.2026)
+- **Z8a.** Z8 steps are fractions of the distance from the nearest station to its nearest empty cell, as S20d proposed. They are not fractions of b. The spacing rule and the heap rule Z1a still apply to every fallback station.
+
 ## Status
 - Stage S20a (planner worker, 22.12.2026): Z6, Z2, Z1, Z4, Z5 in code, each with a test and a negative control against
   28d3755; check runs on mexica uncapped and kitchen2 plan A at 24; the S17-S20 suite.
@@ -355,6 +358,22 @@
     155.9 s**, 0 failed (log `work/s20/s20d/suite.log`). Run before Z8; Z8 changes need the suite again.
   - Left for the next worker: step 4 (Z8, with a test, a negative control and both scenes re-run, empty share
     before / after), then the suite once more, Z7, Z9 (kitchen2 R9 fails at 24).
+
+- Stage S20e (planner worker, 22.12.2026): Z8a, kitchen2 R9, Z7, Z9, suite, from efe3c4b.
+  - [x] 1a **Z8a in code** (setting `frontier_fallback`, default true; tree_plan). `ViewerMould.frontier(C, k, info,
+    kmax)` at the end of every band k (`grow_bands`), and once more after the bands over every far cell: far cells =
+    zone cells (`zone_xy`, saved in `place_trunk`) farther than b (median own b of the stations with a view, as
+    `s19_y7pics`) from every such station, during the bands only cells of geodesic band <= k (cells the wave has
+    passed; without this limit band 1 chased cells that later bands fill anyway and spent the budget on 0.9 m steps).
+    Each station that is the nearest station of a far cell steps toward its own nearest far cell at 1/2, then 1/4 of
+    that distance (`Z8_STEPS`), tier 0 on the zone ground; `valid`, `node_ok`, finite field, Y2 + Z1a
+    (`spacing_ok`), and the order law (c) as a station rule (refused within ring_m of a visible node of ring <= k - 2;
+    the fallback station takes ring k). Rounds as usual (known window, Z4, Z5). Repeats while a step adds views. View
+    field `frontier` [source position, fraction, distance]; `viewer.frontier` (steps with refusal counts,
+    stations_tried, views, refused_order_c, refused_spacing). Test
+    `tests/test_kitchen2_s20e.py::test_z8a_fallback_stations_step_a_fraction_of_the_way_to_the_nearest_empty_cell`
+    (kitchen2 A at 25): 1 passed, **NEG OK** against efe3c4b.
+  - [ ] 1b runs mexica uncapped / kitchen2 A at 24, before / after, pictures: in progress.
 
 ## Cost notes
 - S20d planner worker (about 42 calls): most turns went to understanding S20c's request code well enough to put it
