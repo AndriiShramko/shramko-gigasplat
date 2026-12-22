@@ -56,7 +56,10 @@ CREDITS_PER_VIEW = 40
 VARIANTS = {
     "A": {},
     "B": {"fov_deg": 120.0, "trunk_widen": True},
-    "C": {"fov_deg": 144.0, "tiers_up": 0, "tiers_down": 0, "round_views_max": 1, "round_anchors": 1},
+    # C: the maintainer's chain, one target per request (T1f lead decision: Z12 would otherwise merge its one-view
+    # generations into requests of <= 12 at export)
+    "C": {"fov_deg": 144.0, "tiers_up": 0, "tiers_down": 0, "round_views_max": 1, "round_anchors": 1,
+          "request_size_max": 1},
 }
 LEVEL = {"C"}
 ALL = ["A", "B", "C", "D", "D-wide", "E"]
