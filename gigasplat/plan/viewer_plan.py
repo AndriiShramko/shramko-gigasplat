@@ -297,7 +297,14 @@ class ViewerMould(mp.MouldPlanner):
         self.nodes_of, self.round_sizes, self.look_info = {}, [], {}
         on = lambda k: bool(S.get(k, True))           # S20 Z10: each S20 rule can be switched off (default on)
         self.z1, self.z2, self.z4, self.z5 = on("z1_heaps"), on("z2_photo"), on("z4_sky"), on("z5_walls")
-        self.trunk_extra = not self.z2                # S20 Z2: no generated view at the photo's station
+        # S20 Z2b (replaces Z2): up to z2b_photo_views level views turned >= FOV / 2 at the photo station
+        # (``trunk_pick_ok``); 0 = S20a's Z2 (the photo alone)
+        self.z2b = int(S.get("z2b_photo_views", 3) or 0) if self.z2 else 0
+        self.trunk_extra = not self.z2 or self.z2b > 0
+        # S20 Z12: "generation" counts known per generation (S19c); "request" is S20c's request-level known
+        self.req_mode = str(S.get("anchor_mode") or "generation").strip().lower() == "request"
+        if not self.req_mode:                         # Z3's request_size_min, Z11's one hop and empty space are
+            S["one_hop"] = S["station_empty"] = False  # request-mode rules (R4 reads one_hop from the tree)
         self.share_refused = {"sky": 0, "near": 0, "depth": 0}   # S20 Z4 / Z5
         self.z_refused = {"z1_tier": 0, "z1_three": 0, "z2_photo": 0}
         # S20b Z10: why try_emit refused a candidate on its full cast (sky / wall, gain under the floor, known under
@@ -309,7 +316,7 @@ class ViewerMould(mp.MouldPlanner):
         # a view under KNOWN_LO qualifies by one hop (overlap >= KNOWN_LO with a same-request view whose own known is
         # in the window); every new station stands in space the photo and earlier requests show as empty.
         self.req_max = int(S.get("request_size_max") or self.round_max)
-        self.req_min = min(int(S.get("request_size_min") or REQ_MIN), self.req_max)
+        self.req_min = min(int(S.get("request_size_min") or REQ_MIN), self.req_max) if self.req_mode else 1
         self.one_hop, self.st_empty = on("one_hop"), on("station_empty")
         self.req = None                               # the open request: {"g", "views", "anchors" (hu4 arrays)}
         self.free_views, self._free_n = [], 0         # committed views' rays: origin, unit dirs, free depth, tol
@@ -371,6 +378,15 @@ class ViewerMould(mp.MouldPlanner):
             self.z_refused["z1_three"] += 1
             return False
         return True
+
+    def trunk_pick_ok(self, st, yaw, pitch, fov, kind):
+        """S20 Z2b: with Z2 on, the photo station holds at most z2b_photo_views generated views, each a wide view
+        at pitch 0, turned >= FOV / 2 in yaw from the photo and from each other (Z4 / Z5 apply in the trunk loop)."""
+        if not self.z2:
+            return True
+        extra = sum(1 for e in st["views"] if not e.get("photo"))
+        return (kind == "wide" and abs(float(pitch)) < 1e-3 and extra < self.z2b
+                and self.yaw_ok(st, st["heading"] + float(yaw), fov))
 
     def spacing_ok(self, C, s, real, gen=None):
         return self.spacing_at(C["pos"][s], float(C["b"][s]), int(C["band"][s]), gen, tier=int(C["tier"][s]))
@@ -485,12 +501,13 @@ class ViewerMould(mp.MouldPlanner):
             return 0.0
         return max(float(np.isin(c[h], a).mean()) for a in R["anchors"])
 
-    def shown_empty(self, P):
+    def shown_empty(self, P, free=None):
         """Z11: P (n, 3) stands in space a committed view shows empty: inside its frustum (within one ray spacing of
-        a ray) and >= EMPTY_MARGIN_M before that ray's hit (rays without a hit: VIEW_TMAX)."""
+        a ray) and >= EMPTY_MARGIN_M before that ray's hit (rays without a hit: VIEW_TMAX). ``free``: these views'
+        rays instead of the committed ones (Z12's export column)."""
         P = np.atleast_2d(np.asarray(P, np.float64))
         ok = np.zeros(len(P), bool)
-        for o, D, T, cos_tol in self.free_views:
+        for o, D, T, cos_tol in (self.free_views if free is None else free):
             m = np.flatnonzero(~ok)
             if not len(m):
                 break
@@ -517,7 +534,10 @@ class ViewerMould(mp.MouldPlanner):
         return np.array([bool(self.real_st[s]) or bool(self._eok.get(int(s))) for s in sts], bool)
 
     def grow_steps(self, st, pitch, hfov, D_photo):
-        """Z3: the trunk steps open the first request; it closes here only when it is already full enough."""
+        """Z3: the trunk steps open the first request; it closes here only when it is already full enough (Z12
+        generation mode: the trunk steps as in S19c)."""
+        if not self.req_mode:
+            return super().grow_steps(st, pitch, hfov, D_photo)
         self._defer = True
         try:
             super().grow_steps(st, pitch, hfov, D_photo)
@@ -1150,7 +1170,7 @@ class ViewerMould(mp.MouldPlanner):
                     e.update(anchor=False, round_pick=len(chosen) + 1)
                     chosen.append(e)
                     part.append(e)
-                    if len(self.req["views"]) >= self.req_max:   # S20 Z3: a full request closes, the rest
+                    if self.req_mode and len(self.req["views"]) >= self.req_max:   # S20 Z3: a full request closes, the rest
                         self.number_band(part)                      # opens the next one
                         part = []
                         self.req_close()
@@ -1169,6 +1189,77 @@ class ViewerMould(mp.MouldPlanner):
             for e in vs:
                 e["request"] = 1
             G["requests"] = [[f"{e['node']['id']}-{e['dir']}" for e in vs]]
+        self.export_requests(kgen)
+
+    # ---------------------------------------------------------------- S20 Z12 requests at export, Z2b
+    def form_requests(self, kgen):
+        """Z12: the requests sent to Atlas, formed at export. Generation mode: consecutive generations merged in
+        generation order into requests of <= req_max views (a generation that does not fit starts the next request;
+        one larger than req_max is split). Z2b: a request holding photo-station views takes views of the next
+        generation until it also holds >= 2 other positions. Request mode: one request per generation (S20c). The
+        photo (order 1) is the input of every request, not a target. -> lists of views."""
+        t0 = self.nodes[0] if self.nodes else None
+        gens = {}
+        for e in kgen:
+            if not e["photo"]:
+                gens.setdefault(int(e["gen"]), []).append(e)
+        if self.req_mode:
+            return list(gens.values())
+
+        def z2b_short(q):
+            return any(e["node"] is t0 for e in q) and len({id(e["node"]) for e in q if e["node"] is not t0}) < 2
+
+        reqs, cur, cap = [], [], max(1, self.req_max)
+        for vs in gens.values():
+            vs = list(vs)
+            while vs:
+                room = cap - len(cur)
+                if len(vs) <= room:
+                    cur, vs = cur + vs, []
+                elif cur and not z2b_short(cur):
+                    reqs.append(cur)
+                    cur = []
+                else:                                 # over the cap, or Z2b still short: split this generation
+                    cur, vs = cur + vs[:room], vs[room:]
+                    reqs.append(cur)
+                    cur = []
+        if cur:
+            reqs.append(cur)
+        return reqs
+
+    def export_requests(self, kgen):
+        """Z12: number the export requests (view ``req``, 1..), and report per view whether its station was shown
+        empty by the photo and the views of earlier requests (``shown_empty`` on their rays; the photo station and a
+        station that an earlier request already used count as shown). Reported only, not a gate. Z2b: whether each
+        request with photo-station views holds >= 2 other positions."""
+        reqs = self.form_requests(kgen)
+        t0 = self.nodes[0] if self.nodes else None
+        free = [(np.asarray(e["o"], np.float64), e["_fd"], e["_ft"],
+                 math.cos(math.radians(float(e["fov"]) / tp.RAYS_W))) for e in kgen if e["photo"] and "_fd" in e]
+        used, out, n_not, z2b = set(), [], 0, []
+        for q, vs in enumerate(reqs, 1):
+            P = np.array([np.asarray(e["node"]["pos"], np.float64) for e in vs])
+            se = self.shown_empty(P, free) if free else np.zeros(len(vs), bool)
+            for e, s in zip(vs, se):
+                ok = bool(s) or e["node"] is t0 or id(e["node"]) in used
+                e["req"], e["station_shown_empty"] = q, ok
+                n_not += int(not ok)
+            used |= {id(e["node"]) for e in vs}
+            free += [(np.asarray(e["o"], np.float64), e["_fd"], e["_ft"],
+                      math.cos(math.radians(float(e["fov"]) / tp.RAYS_W))) for e in vs if "_fd" in e]
+            at0 = [e for e in vs if e["node"] is t0]
+            others = len({id(e["node"]) for e in vs if e["node"] is not t0})
+            if at0:
+                z2b.append({"request": q, "photo_station_views": len(at0), "other_positions": others,
+                            "ok": others >= 2})
+            out.append({"request": q, "gens": sorted({int(e["gen"]) for e in vs}),
+                        "views": [f"{e['node']['id']}-{e['dir']}" for e in vs]})
+        nv = sum(len(vs) for vs in reqs)
+        self.requests_out = out
+        self.export_info = {"anchor_mode": "request" if self.req_mode else "generation", "requests": len(out),
+                            "views_per_request": [len(q["views"]) for q in out], "size_max": self.req_max,
+                            "not_shown_empty_views": n_not,
+                            "not_shown_empty_share": round(n_not / nv, 4) if nv else 0.0, "z2b": z2b}
 
     # ---------------------------------------------------------------- Y1 one FOV per station
     def band_views(self, C, sts):
@@ -1240,7 +1331,7 @@ class ViewerMould(mp.MouldPlanner):
                     full_cast_cache_hits=self.full_cache_hits, full_casts=self.n_marched,
                     round_sizes=list(self.round_sizes), look_back=dict(self.look_info), fov_deg=self.S.get("fov_deg"),
                     share_refused=dict(self.share_refused), z_refused=dict(self.z_refused),
-                    emit_refused=dict(self.emit_refused),
+                    emit_refused=dict(self.emit_refused), export=dict(getattr(self, "export_info", {})),
                     requests={"size_min": self.req_min, "size_max": self.req_max, "sizes_grown": list(self.round_sizes),
                               "one_hop_grown": len(self.req_info["one_hop"]),
                               "one_hop_known_overlap": self.req_info["one_hop"][:60],

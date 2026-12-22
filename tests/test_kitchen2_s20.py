@@ -34,7 +34,7 @@ def photo_pose():
 @pytest.fixture(scope="module")
 def plan_a():
     grid = tp.load_grid(str(GRID))
-    tree = tp.plan(grid, {"max_views": 25}, photo_pose())
+    tree = tp.plan(grid, {"max_views": 25, "z2b_photo_views": 0}, photo_pose())   # S20d: Z2 as in S20a (Z2b: s20d)
     kept = sorted((v for v in tree["views"] if v["order"]), key=lambda v: v["order"])
     nodes = {n["id"]: n for n in tree["nodes"]}
     return grid, tree, kept, nodes

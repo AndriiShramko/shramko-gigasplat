@@ -17,7 +17,8 @@ from gigasplat.plan import viewer_plan as vp
 
 EYE = DECK_Z + 1.6
 PHOTO = {"position": [4.0, 10.0, EYE], "heading": 0.0, "pitch": 0.0, "hfov": 81.0}
-BASE = {"growth": "mould", "objective": "viewer", "tiers_up": 1, "prune": False, "max_views": 0}
+BASE = {"growth": "mould", "objective": "viewer", "tiers_up": 1, "prune": False, "max_views": 0,
+        "z2b_photo_views": 0}                                  # S20d: these tests pin S20a's Z2 (Z2b: s20d)
 
 
 @pytest.fixture(scope="module")

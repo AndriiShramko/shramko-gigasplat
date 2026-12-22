@@ -898,7 +898,11 @@ def settings_defaults() -> dict:
             "z1_heaps": True, "z2_photo": True, "z4_sky": True, "z5_walls": True,
             # S20 Z3 / Z11: requests of request_size_min..request_size_max views (only the last smaller); one hop
             # inside a request; every new station in space the photo and earlier requests show as empty
-            "request_size_min": 6, "request_size_max": 12, "one_hop": True, "station_empty": True}
+            "request_size_min": 6, "request_size_max": 12, "one_hop": True, "station_empty": True,
+            # S20 Z12: known share per generation ("generation", as S19c; requests are merged from consecutive
+            # generations at export) or per request ("request", S20c's Z3 / Z11, where request_size_min, one_hop and
+            # station_empty apply); Z2b: up to z2b_photo_views turned level views at the photo station (0 = Z2)
+            "anchor_mode": "generation", "z2b_photo_views": 3}
 
 
 MIN_GAIN_SHARE, MIN_GAIN_FLOOR = 0.001, 50   # auto min_gain_cells = max(50, 0.1 % of the reachable cells)
@@ -945,7 +949,7 @@ def normalize_settings(settings=None) -> dict:
     S["min_gain_cells"] = None if mg in (None, 0, "0", "auto", "") else int(float(mg))
     for k in ("max_depth", "max_nodes", "max_views", "render_w", "render_h", "min_new_cells", "tiers_up", "tiers_down",
               "trunk_narrow", "node_views_min", "node_views_max", "prune_min_cells", "round_views_max", "round_anchors",
-              "request_size_min", "request_size_max"):
+              "request_size_min", "request_size_max", "z2b_photo_views"):
         S[k] = int(S[k])
     for k in ("prune", "ring_shrink", "trunk_widen", "z1_heaps", "z2_photo", "z4_sky", "z5_walls", "one_hop",
               "station_empty"):
@@ -1933,7 +1937,7 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
                       "yaw_deg": round(float(v["yaw"]), 4), "pitch_deg": round(float(v["pitch"]), 4),
                       "covers": round(v["covers"], 4), "new_cells": int(v["new_cells"]), "res": v.get("res"),
                       "grown_order": v.get("grown"), "round": v.get("round"),
-                      **{k: v[k] for k in ("anchor", "round_pick", "second_look", "look_back", "one_hop", "hop_overlap", "sky_share", "near_share",
+                      **{k: v[k] for k in ("anchor", "round_pick", "second_look", "look_back", "one_hop", "hop_overlap", "req", "station_shown_empty", "sky_share", "near_share",
                                                    "depth_median_m") if k in v},
                       **({"gen": v.get("gen"), "request": v.get("request"), "gen_k": v.get("gen_k")}
                          if method == "mould" else {}),
@@ -1986,6 +1990,8 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
         tree["wave"] = P.info()
         if method == "mould":
             tree["generations"] = P.generations       # S17c E4: [{gen, band, round, views, requests: [[view ids]]}]
+            if getattr(P, "requests_out", None) is not None:
+                tree["requests"] = P.requests_out     # S20 Z12: the requests at export [{request, gens, views}]
         t1 = time.perf_counter()
         rep = check_order(tree, grid, field=P.field)
         tree["order_check"] = rep

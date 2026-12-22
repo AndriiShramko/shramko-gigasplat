@@ -280,6 +280,29 @@
   - Left for the next worker: the N18 cause (xfail test); R4 on mexica; the lead's call on the ring-order exemption
     above or on Z3's early close; then Z8, the suite, Z7, Z9.
 
+- Stage S20d (planner worker, 22.12.2026): Z12, Z2b, runs, Z8, suite, from 9a8f1c9.
+  - [x] 1 **Z12** setting `anchor_mode` ("generation" default, "request" = S20c; tree_plan settings). Generation mode
+    (`ViewerMould.req_mode` false): request_size_min 1 (every round closes its own generation), `one_hop` and
+    `station_empty` forced off in S (R4 reads them from the tree), trunk steps as S19c (`grow_steps` skips the
+    deferred request), look-back not split. Export: `form_requests` merges consecutive generations in order into
+    requests of <= request_size_max (12) views (a generation that does not fit starts a new request; one over 12 is
+    split); `export_requests` writes view `req` and `station_shown_empty` (photo + earlier requests' rays,
+    `shown_empty(P, free)`; the photo station and a station an earlier request used count as shown), tree
+    `requests` [{request, gens, views}], `viewer.export` {requests, views_per_request, not_shown_empty_share, z2b};
+    `tree_requirements` counts requests from tree `requests` when present. Test
+    `tests/test_kitchen2_s20d.py::test_z12_known_per_generation_requests_merged_at_export` (kitchen2 A at 25: requests
+    hold every kept view once in order, <= 12, merged whenever the next generation fits, 2-3 requests, no hop view,
+    R4 passes, the column matches the flags): passed, **NEG OK** against 9a8f1c9 (old: requests not merged, (2 + 4)
+    <= 12). kitchen2 A at 25: 3 requests [8, 8, 8], coverage 0.5009, not shown empty 0.4583.
+  - [x] 2 **Z2b** (setting `z2b_photo_views` 3; 0 = S20a's Z2): `MouldPlanner.trunk_pick_ok` hook in the trunk loop;
+    `ViewerMould.trunk_pick_ok`: wide view, pitch 0, `yaw_ok` (>= FOV / 2 from the photo and the others), at most 3;
+    Z4 / Z5 through `view_ok` as before; `form_requests` keeps filling a request with photo-station views from the next
+    generation until it holds >= 2 other positions, `viewer.export.z2b` reports it. Test
+    `test_kitchen2_s20d.py::test_z2b_up_to_three_level_turned_views_at_the_photo_station`: passed, **NEG OK** (old: 0
+    views at the photo station). kitchen2: W324P0, W36P0 (gen 2), W72P0 (gen 3), request 1 holds 5 other positions.
+    Older tests pinned: `test_kitchen2_s20.py` and the bridge `BASE` use `z2b_photo_views 0`; `test_kitchen2_s20c.py`
+    uses `anchor_mode request` (kitchen2 tests: 7 passed, 1 xfailed). Steps 1 and 2 share one commit (one code change).
+
 ## Cost notes
 - S20c planner worker (about 50 calls): most turns went to finding that the empty-space rule starves the first
   request (3 runs and band dumps) and to a test that disagreed with the planner on one station; measuring the photo's

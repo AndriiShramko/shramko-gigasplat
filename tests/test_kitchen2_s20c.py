@@ -22,7 +22,7 @@ pytestmark = pytest.mark.skipif(not (GRID.exists() and PHOTO.exists()), reason="
 @pytest.fixture(scope="module")
 def plan_c():
     grid = tp.load_grid(str(GRID))
-    tree = tp.plan(grid, {"max_views": 25}, photo_pose())
+    tree = tp.plan(grid, {"max_views": 25, "anchor_mode": "request", "z2b_photo_views": 0}, photo_pose())   # S20d: S20c
     kept = sorted((v for v in tree["views"] if v["order"]), key=lambda v: v["order"])
     nodes = {n["id"]: n for n in tree["nodes"]}
     return grid, tree, kept, nodes

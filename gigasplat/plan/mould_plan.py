@@ -352,6 +352,10 @@ class MouldPlanner(tp._Planner):
         """Per-view refusal on the view's own full cast (the viewer planner: S20 Z4 sky, Z5 walls)."""
         return np.ones(len(np.atleast_1d(idx)), bool)
 
+    def trunk_pick_ok(self, st, yaw, pitch, fov, kind):
+        """S20 Z2b (viewer planner): may the trunk add this extra view at the photo station? (yaw relative)"""
+        return True
+
     def fill_hop(self, e, taken):
         """S20 Z11 (viewer planner): a view under the gate may still fill by one hop from a taken view."""
         return False
@@ -635,6 +639,7 @@ class MouldPlanner(tp._Planner):
             kf, hits = self.known_frac(A, idx)
             gn = self.gains(A, idx)
             ok = self.admit(kf, gn, need) & self.view_ok(A, idx)
+            ok &= np.array([self.trunk_pick_ok(st, *lay[i]) for i in idx], bool)
             sc = self.score(gn, kf)
             wide = ok & (kind[idx] == "wide")
             if wide.any():

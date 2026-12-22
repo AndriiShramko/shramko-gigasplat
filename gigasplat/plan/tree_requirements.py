@@ -504,6 +504,8 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
          "viewer_curve": None if vr is None else vr["curve"]}    # S19c: coverage after k views (Y8 sweep: at 65 / 120)
     gens = tree.get("generations") or []
     rs = [len(r) for g in gens for r in g["requests"]]
+    if tree.get("requests") is not None:                # S20 Z12: the requests formed at export
+        rs = [len(q["views"]) for q in tree["requests"]]
     M.update(generations=len(gens), requests=len(rs),
              request_size={"min": min(rs), "median": float(np.median(rs)), "max": max(rs),
                            "singletons": sum(1 for x in rs if x == 1)} if rs else None)
