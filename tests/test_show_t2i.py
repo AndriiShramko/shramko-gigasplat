@@ -99,7 +99,7 @@ def test_window_file_has_part_1(tmp_path):
     M = np.asarray(bad["cameras"][name]["c2w"])
     M[:3, :3] = R @ M[:3, :3]
     bad["cameras"][name]["c2w"] = M.tolist()
-    assert [p[:23] for p in r3.problems(bad)] == [f"camera {name}"]
+    assert [p.split(":")[0] for p in r3.problems(bad)] == [f"camera {name}"]
     bad = copy.deepcopy(d)                                  # a line in the wrong colour, or to the wrong frame
     bad["lines"][0]["kind"] = "grey" if bad["lines"][0]["kind"] != "grey" else "orange"
     bad["lines"][1]["end"] = bad["lines"][1]["start"]
