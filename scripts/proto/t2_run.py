@@ -226,7 +226,7 @@ def pics(d, outdir):
     H = sorted(his["views"], key=lambda v: v["order"])
     Hc = np.array([np.asarray(v["c2w"])[:3, 3] for v in H])
     Hf = np.array([-np.asarray(v["c2w"])[:3, 2] for v in H])
-    V = [v for v in t["views"] if v.get("order") and not v.get("photo")]
+    V = [v for v in t["views"] if (v.get("order") or 0) > 1]          # order 1 = the photo (his 000)
     req = {}
     for q, r in enumerate(t["requests"], 1):
         for vid in r["views"]:
@@ -238,9 +238,11 @@ def pics(d, outdir):
     cmap = plt.get_cmap("tab10")
     w9 = t.get("w9") or {}
     ex = t["viewer"].get("export") or {}
+    m10 = t.get("w10_measure") or {}
     head = (f"«тест 2»: план по его пешей прогулке · новых кадров {len(V)} · запросов {nq} · "
-            f"все направления (W9) среднее {w9.get('mean')} / мин {w9.get('min')} · кадров в слиянии "
-            f"{(ex.get('fusion') or {}).get('frames')}")
+            f"охват известного в коридоре 15 м {m10.get('known_coverage')} · охват неизвестных направлений "
+            f"{m10.get('shell_coverage')}\nвсе направления (W9) среднее {w9.get('mean')} / мин {w9.get('min')} · "
+            f"кадров в слиянии {(ex.get('fusion') or {}).get('frames')} (фото + его 11 + новые)")
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     lo = np.r_[Hc, Vc].min(0) - 12
@@ -261,7 +263,7 @@ def pics(d, outdir):
         ax.plot(Hc[:, a], Hc[:, b], "-", color="#ff7f00", lw=1.0, zorder=4)
         ax.quiver(Hc[:, a], Hc[:, b], Hf[:, a], Hf[:, b], color="#ff7f00", angles="xy", scale_units="xy",
                   scale=1 / 1.5, width=0.002, zorder=4)
-        ax.scatter(Hc[:, a], Hc[:, b], s=10, color="#ff7f00", zorder=5, label="его 11 кадров (000 = фото)")
+        ax.scatter(Hc[:, a], Hc[:, b], s=10, color="#ff7f00", zorder=5, label="его 11 кадров (000 = фото), стрелка = куда смотрит")
         for i, c in enumerate(Hc):
             ax.annotate(f"{i:03d}", (c[a], c[b]), fontsize=7, color="#b35900", xytext=(3, 3),
                         textcoords="offset points", zorder=6)

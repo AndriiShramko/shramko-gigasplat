@@ -293,7 +293,7 @@ def w10_measure(g, known, tree, lines, his_pos, corridor=CORRIDOR_M, max_targets
     views = [dict(v, w=vc.ATLAS_W, h=vc.ATLAS_H) for v in vc.view_list(tree)]
     v0 = min((v for v in tree["views"] if v.get("order")), key=lambda v: v["order"])
     trunk = next(np.asarray(n["position"], np.float64) for n in tree["nodes"] if n["id"] == v0["node"])
-    Z, _ = vc.viewer_zone(g, trunk)
+    Z, zst = vc.viewer_zone(g, trunk)
     vps, tier = vc.zone_viewpoints(g, Z, tiers_up=vc.EVAL_TIERS, cam_height=vc.EYE_M)
     tg = vc.Targets(g, vps, tier)
     tg.need = tg.need * vc.NEED_FACTOR
@@ -303,6 +303,8 @@ def w10_measure(g, known, tree, lines, his_pos, corridor=CORRIDOR_M, max_targets
     if len(inside) > max_targets:
         inside = np.sort(np.random.default_rng(0).choice(inside, max_targets, replace=False))
     rep, cov, pair = vc.evaluate(g, tg, views, inside)
+    rep.update(zone_m2=zst["area_m2"], viewpoints=int(len(tg.vps)), targets_all=int(len(tg)),
+               sampled=int(len(inside)), tiers_up=vc.EVAL_TIERS, need_factor=vc.NEED_FACTOR, corridor_m=corridor)
     W = tg.weight
     sh = Shell(g, known, lines)
     scov = sh.covered(views)

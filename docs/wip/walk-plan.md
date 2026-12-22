@@ -352,8 +352,24 @@ seen-occupied voxels of grid_known.npz; mexica and every scene without the setti
   against 644ad49 (`work/t2/n1e/neg_w10.log`, 4 failed); walk tests n1e + plan + n1c + n1d 25 passed
   (`work/t2/n1e/tests2.log`). Note: the N1d planner already looks back on the cone (3 of 12 views): the deck behind a
   station was seen by his first frame, so "back views only with W10" is tested as shell coverage rising.
-- [ ] 1b diagnosis of 0.105 (`t2_run.py diag`), mexica drone 64 unchanged (old vs new code) - running
-  (`work/t2/n1e/run.sh`).
+- [x] 1b **Diagnosis of 0.105** (`t2_run.py diag work/t2/sweep/foot_c32` -> `work/t2/n1e/diag.json`): the measure
+  reproduces 0.1053 on 1,417,057 targets (100k sampled) from a 6,723 m2 zone (zone check off); target xy distance to
+  his line p10 / 50 / 90 = 9.6 / 43.8 / 114.0 m. Split (weight share of all / coverage within the group):
+
+  | targets | sampled | weight share | covered (share of all) | coverage within |
+  |---|---|---|---|---|
+  | seen-occupied, in the 15 m corridor | 6,616 | 0.073 | 0.027 | 0.362 |
+  | seen-occupied, outside | 19,081 | 0.197 | 0.022 | 0.114 |
+  | unknown voxel, in the corridor | 9,705 | 0.092 | 0.027 | 0.293 |
+  | unknown voxel, outside | 64,598 | 0.639 | 0.030 | 0.046 |
+
+  So 0.835 of the target weight lies outside the corridor and 0.731 sits on unknown voxels (the walls of unseen
+  space); the known corridor is 7 % of the weight. Grid faces from his cameras: y- -2.0 m (his path starts outside
+  the depth grid), x- 80.7, x+ 16.8, y+ 120.9, z+ 23.4 m. N1d views already spread over headings -135..180 deg.
+  **Mexica drone 64 unchanged**: `walk_run.py plan drone --cap 65` with 644ad49's walk_plan.py + tree_plan.py
+  (swapped by neg_control, `work/t2/n1e/mex_old`) and with the new code (`mex_new`): all 121 view entries (id, order,
+  c2w to 1e-6) and the requests identical; coverage 0.8565, 65 views, pair 0.7061, 2 requests, cross 0.397, copy 0,
+  fusion 129 in both. (The neg_control line in `mex_old.log` says "NEG BAD" only because the run exits 0.)
 - [ ] 2 t2 sweep with W10 (`work/t2/n1e/sweep/<variant>_c<cap>`, done markers `<dir>.done`).
 - [ ] 3 export + pictures.
 
