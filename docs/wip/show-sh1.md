@@ -458,3 +458,24 @@ cause + fix + NEG, rebuild only the t2 window. Python `C:\dev\gigasplat-wt\blend
 
 ## Cost notes (SH-T2d)
 - Most turns: framing the sphere shots (two passes). Cheaper: the shots script now takes k / lens / shift per sphere.
+
+## SH-T2e
+
+Paid request 1 (28 views, verdicts) and the paid draft splat (`pilot-run/work/pilot/t2_p1/draft/real/draft.spz`,
+524,288 splats, SH0, gzip spz) in the t2 window (pid 23108). Read only; World Labs never called.
+
+### Status
+- [x] 4a Code + test. `scripts/proto/t2_draft.py` (numpy, no bpy): `rub_to_window` = frame_fix @ ply_to_tree_frame
+  (the pilot's `rub_to_plan`; det 1; his web_t2 cameras.json turned by it = tree_his within 2e-5), `load_draft`,
+  `request_views` (frames.json + verdict.json), `his_cameras`, `ewa_render` (numpy EWA: 3D covariance -> 2D by the
+  Jacobian + 0.3 px low-pass, depth-sorted front-to-back alpha blending per pixel, alpha <= 0.99, < 1/255 dropped,
+  row bands by pair count), `ncc_000` (render from his 000 + `t2_world_check.overlay`). From his 000 at 320 x 180:
+  gradient NCC 0.647 at shift 0 px (0 px), covered 1.0 (SH-T2d's point cloud: 0.21); the same draft turned 4 deg
+  about the vertical through 000: 0.104. Colours right with blending (the pilot oracle's odd colours were the nearest
+  disc, not the decode). `tests/test_show_t2e.py` 3 passed (overlay NCC >= 0.45 and the 4 deg slip < 0.6 x; cameras;
+  EWA front-to-back). NEG OK against c3c4a96 (t2_draft.py absent: collection error); the in-test 4 deg contrast is
+  the meaningful negative. Logs `work/show/t2/t2e_test.log`, `t2e_neg.log`.
+- [ ] 1 Window collections «запрос 1 · виды» (verdict colours, background images off) and «черновой сплав».
+- [ ] 2 Renders `work/show/t2/draft_vs_views.jpg`, `draft_discs.jpg`.
+- [ ] 3 Window shots `t2d_top.png`, `t2d_start.png`, `t2d_red.png`.
+- [ ] 4b Push; `git ls-files work | wc -l` = 0.
