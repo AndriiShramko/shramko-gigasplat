@@ -5,6 +5,7 @@ breaks both rules."""
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -206,3 +207,65 @@ def test_later_operations_get_the_judges_the_first_one_made(tmp_path):
     b = run(**{x.replace("-", "_"): "unchecked"})
     assert b["bought"][-1]["unchecked"] == [x] and x not in b["bought"][-1]["failed"]
     assert all(x not in o["context"] and all(j[0] != x for v in o["judges"].values() for j in v) for o in b["operations"])
+
+
+# ---------------------------------------------------------------------------------------- N3: t2_plan_next.py
+def _view(i, x=0.0, yaw=0.0, **kw):
+    import t2_plan_l as pl
+    return dict(id=i, c2w=pl.pose(np.array([x, 0.0, 1.0]), yaw, 0.0).tolist(), fov_h_deg=90.0, **kw)
+
+
+def test_a_direction_that_failed_twice_is_dropped():
+    import t2_plan_next as pn
+    planned = [(_view("K1", 0), 4), (_view("K2", 50), 4), (_view("K3", 100), 4), (_view("K4", 102, 5), 5), (_view("K5", 102, 90), 5)]
+    a, b = _view("K1", 0), _view("B1", 20, stands_for="K1")            # bought again 20 m on, for the same direction
+    left = lambda bought: {v["id"]: g for v, g in pn.directions(planned, bought)[0]}
+    once = left([(a, "failed", 4)])
+    assert once["K1"] == "failed 4" and once["K2"] == "held 4"
+    twice, drop = pn.directions(planned, [(a, "failed", 4), (b, "failed", 5)])
+    assert "K1" not in {v["id"] for v, _ in twice} and "K1" in drop
+    assert left([(a, "failed", 4), (b, "unchecked", 5)])["K1"] == "unchecked"          # an unchecked view is no failure
+    # two others failed next to K3 the same way: K3 and K4 (never bought) go, K5 looks elsewhere and stays
+    near = [(_view("C1", 101), "failed", 4), (_view("C2", 99, 10), "failed", 5)]
+    x = left(near)
+    assert not {"K3", "K4"} & set(x) and x["K5"] == "held 5" and "K3" in left(near[:1])
+
+
+def test_exit_3_when_nothing_is_worth_a_view(tmp_path, monkeypatch, capsys):
+    import t2_plan_next as pn
+    v = _view("K1")
+    opt = dict(v, item="K1", group="held 4", moved_m=0.0, turned=[0, 0], judges=[("his-001", 0.4, 10.0, 0.5)], best=("his-001", 0.4, 10.0, 0.5),
+               frees=[], shares=[0, 0, 5], gain_now=0.0, arc_m=1.0)
+    worth, made = [0.0], []
+
+    class G:
+        fit = staticmethod(lambda M: (lambda ids: 0.0, lambda i, ids: worth[0]))
+        full = staticmethod(lambda M: None)
+    monkeypatch.setattr(pn.ts, "bought_now", lambda state=None: [("d", "t")])
+    monkeypatch.setattr(pn.ts, "request_of", lambda d: (3, "x"))
+    monkeypatch.setattr(pn.ts, "load", lambda pairs, cache=None: None)
+    monkeypatch.setattr(pn, "pool", lambda pairs: ([(v, "held 4")], {}))
+    monkeypatch.setattr(pn, "world", lambda s: SimpleNamespace(hits=[], S={"min_gain_weight": 0.001}))
+    monkeypatch.setattr(pn, "evaluate", lambda *a: ([dict(id="K1", group="held 4", gain_now=worth[0])], [opt], [None], G, {}))
+    monkeypatch.setattr(pn.pl, "assemble", lambda out, *a, **k: made.append(a[1]) or (_ for _ in ()).throw(KeyboardInterrupt))
+    with pytest.raises(SystemExit) as e:
+        pn.main(["--out", str(tmp_path / "p")])
+    assert e.value.code == 3 and "0.0000" in capsys.readouterr().out and not made and not (tmp_path / "p").exists()
+    worth[0] = 0.01                                                     # the same direction, worth a view: a batch is written
+    with pytest.raises(KeyboardInterrupt):
+        pn.main(["--out", str(tmp_path / "p")])
+    assert made == [[(0, 0.01)]]
+
+
+def test_a_changed_batch_does_not_hit_the_cache(tmp_path):
+    import t2_state as ts
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "a.exr").write_bytes(b"depth"), (real / "a.png").write_bytes(b"conf")
+    a = dict(id="K1", c2w=np.eye(4).tolist(), fov=90.0, depth="a.exr", confidence="a.png")
+    k = ts.folder_key("base", [a], tmp_path)
+    assert k == ts.folder_key("base", [dict(a)], tmp_path)                                    # nothing changed: a hit
+    assert len({k, ts.folder_key("other", [a], tmp_path), ts.folder_key("base", [], tmp_path),    # an earlier batch, the verdict,
+                ts.folder_key("base", [dict(a, fov=80.0)], tmp_path)}) == 4                       # the camera
+    (real / "a.exr").write_bytes(b"depth2")
+    assert ts.folder_key("base", [a], tmp_path) != k                                          # the depth itself

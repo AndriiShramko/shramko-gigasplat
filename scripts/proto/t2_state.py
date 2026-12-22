@@ -8,8 +8,10 @@ change is not computed again and one that did change, or stands behind a changed
 """
 import hashlib
 import json
+import os
 import sys
 import time
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -78,11 +80,26 @@ def folder_key(before, acc, d):
 def _put(cache, key, g, touched, rep):
     cache.mkdir(parents=True, exist_ok=True)
     i = np.unique(np.concatenate(touched)) if touched else np.zeros(0, np.int64)
-    tmp = cache / f"tmp_{key}.npz"
+    tmp = cache / f"tmp_{key}_{os.getpid()}.npz"              # the loop and its rehearsals use the same cache at the same time
     np.savez(tmp, i=i.astype(np.uint32), dist=g.dist[i], known=g.known_occ[i], rep=json.dumps(rep))
-    tmp.replace(cache / f"grid_{key}.npz")
-    for p in sorted(cache.glob("grid_*.npz"), key=lambda p: p.stat().st_mtime)[:-KEEP]:
-        p.unlink()
+    try:
+        tmp.replace(cache / f"grid_{key}.npz")
+        for p in sorted(cache.glob("grid_*.npz"), key=lambda p: p.stat().st_mtime)[:-KEEP]:
+            p.unlink(missing_ok=True)
+    except OSError:                                           # somebody reads or removes it right now: the same content, or later
+        tmp.unlink(missing_ok=True)
+
+
+def _get(f, g):
+    """Puts a kept folder into the grid -> its report, or None (not there, removed meanwhile, unreadable: compute it)."""
+    try:
+        with np.load(f) as z:
+            i, dist, known, rep = z["i"], z["dist"], z["known"], json.loads(str(z["rep"]))
+        f.touch()
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+        return None
+    g.dist[i], g.known_occ[i] = dist, known
+    return rep
 
 
 def load(pairs, frames=True, cache=CACHE, say=print):
@@ -100,13 +117,9 @@ def load(pairs, frames=True, cache=CACHE, say=print):
         bad = wb.refused_views(d, views, compared=True)
         key = folder_key(key, a, d)
         f = Path(cache) / f"grid_{key}.npz"
-        hits.append(f.exists())
-        if hits[-1]:
-            z = np.load(f)
-            i = z["i"]
-            g.dist[i], g.known_occ[i], r = z["dist"], z["known"], json.loads(str(z["rep"]))
-            f.touch()
-        else:
+        r = _get(f, g)
+        hits.append(r is not None)
+        if r is None:
             touched = []
             r = wb.add_depth(g, g.known_occ, a, wb.file_loader(Path(d) / "real"), touched=touched)
             _put(Path(cache), key, g, touched, r)
