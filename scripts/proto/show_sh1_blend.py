@@ -268,12 +268,14 @@ def build(args):
     if args.get("his"):  # SH-T2: his cameras, one colour, numbers 000-010, the path line through their centres
         h = args["his"]
         items = [(f["name"], f["c2w"], f["fov_h"], f["w"], f["h"]) for f in h["frames"]]
-        coll = plain_frusta(h["label"], items, d, yaw, h["rgb"])
         pts = [tuple(np.asarray(f["c2w"], float)[:3, 3].tolist()) for f in h["frames"]]
-        gb.lines(f"{h['label']} линия", list(zip(pts[:-1], pts[1:])), 0.05 * d,
+        step = np.linalg.norm(np.diff(np.asarray(pts), axis=0), axis=1)
+        dh = float(np.clip(0.25 * np.median(step), d, 3.0)) if len(step) else d  # his steps ~4.6 m: own size, readable
+        coll = plain_frusta(h["label"], items, dh, yaw, h["rgb"])
+        gb.lines(f"{h['label']} линия", list(zip(pts[:-1], pts[1:])), 0.03 * dh,
                  gb.colour_mat(f"{h['label']} линия цвет", h["rgb"]), coll)
-        coll[PLAN_KEY] = json.dumps(dict(views=len(items), generations=0, plain=True))
-        out["plans"][h["label"]] = dict(views=len(items), plain=True)
+        coll[PLAN_KEY] = json.dumps(dict(views=len(items), generations=0, plain=True, frustum_m=round(dh, 3)))
+        out["plans"][h["label"]] = dict(views=len(items), plain=True, frustum_m=round(dh, 3))
     if args.get("photo"):
         ph = args["photo"]
         coll = plain_frusta(ph["label"], [("фото", ph["c2w"], ph["fov_h"], 16, 9)], 2.0 * d, yaw, (1.0, 1.0, 1.0))

@@ -216,6 +216,10 @@ e2ad9b4, read-only). Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\py
   run on the old code and a pinned rerun, ~2 min each) and to learning by build that the planner cuts a copy-dropped
   view's node and that `shot(..., area=True)` writes blank PNGs. Cheaper: the suites run by the stage that changed
   the defaults (S22), and the bridge's `shot` area caveat and the panel's colour re-apply on open noted here.
+- SH-T2 worker (22.12.2026, ~33 calls): most went to reading the builder pair (show_sh1 / show_sh1_blend, ~740 lines)
+  and the panel's colour path to find where «запрос» had to go, then one rebuild + window reopen because his path
+  cameras were drawn at the plan's tiny frustum size. Cheaper: an agent-map entry for the show builder (scenes(),
+  build args, plain_frusta, colour modes) and a frustum-size rule per layer known up front.
 
 ## S22b
 
@@ -290,4 +294,24 @@ views in 2 requests + the photo) in a third window «t2». Python: `C:\dev\gigas
   S22b windows were built before and still show orange). Tests `tests/test_show_t2.py` (4) + show s22b / sh1 /
   validate: 15 passed; sh3, tree_nav, tree_generations, growth_tree_show: 75 passed. NEG OK against 3a6e77f
   (tree_nav + show_sh1 swapped: collection error; tree_nav alone: 3 failed, 1 passed). Logs `work/show/t2/*.log`.
-- [ ] 3 Build under memguard, window `--work work/studio_show_t2`, shots top / side / start.
+- [x] 3 Built: `show_sh1.py rebuild t2` under memguard 3 GB (exit 0, peak 1.37 GB, 5 s; `work/show/t2/rebuild_t2.log`,
+  `build.json`, `check.json`): 300 000 depth points; «План прогулки (plan) · кадров с фото: 60 · запрос 1 из 2 синие ·
+  запрос 2 из 2 зелёные · фото белое» 60 cameras, 18 generations, 2 requests, slider 60/60, colour mode «request»
+  (request colours in meta: blue, green, white photo); «walk · отброшены проверкой копий: 5» grey (copy drops whose
+  node was cut, as S22b); «Путь Андрея: 11 кадров» 11 orange frusta with their own size (0.25 × median step, his steps
+  ~4.6 m; the plan's frustum was too small to see them) + path line; «Фото Андрея (кадр 000)» shown. Window: **pid
+  24120** «t2 [...\work\show\t2.blend] - Blender 5.3.1» (launcher 12980, Start-Process hidden, blender-panel venv,
+  `python -X utf8 -m gigasplat studio --work work/studio_show_t2 --blend work/show/t2.blend`); the first window (pid
+  6784) was mine, closed normally before the rebuild with larger path cameras. pids 11000 and 8640 were not running
+  when SH-T2 started (Get-Process listed no blender.exe); nothing else touched. Panel: «Цвет: запрос» selected on
+  open, eye icons all on (scene, plan, grey drops, his path, photo; nothing else in the file). Shots
+  (`python -X utf8 -m gigasplat blender exec scripts/proto/show_t2_shots.py --work work/studio_show_t2`, window left
+  in the top view):
+  - `work/show/t2/t2_top.png`: the plan's numbers run along his orange path from the bottom right (photo) to the top
+    left, blue (request 1) over the first half, green (request 2) over the second.
+  - `work/show/t2/t2_side.png` (from his photo along the path): his 000 / 001 frusta fill the foreground, the plan's
+    blue and green numbers stand on the path ahead in front of the point wall.
+  - `work/show/t2/t2_start.png`: orange 000-003 along the path start, the plan's first blue numbers (2·1, 3·1, 4·x)
+    beside his 002-003, green further on; his numbers are flat for the top view and read edge-on here.
+  - Reload from another plan folder: `python -X utf8 scripts/proto/show_sh1.py rebuild t2 --plan
+    C:\dev\gigasplat-wt\walk-plan\work\t2\plan_f`, then close pid 24120 and relaunch with the studio command above.
