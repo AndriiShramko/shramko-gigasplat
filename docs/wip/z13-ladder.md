@@ -71,6 +71,13 @@ The owner's idea (22.12.2026, kept verbatim in the vault brief): grow step by st
    get one ring, 1 + the highest ring of the wave, so order (b) holds by construction; (c) still applies.
 4. Find out why the kitchen2 corridor fails; out of the zone by a general rule if no viewer can stand there (Z13c),
    else fix the one wrong check with a test.
+5. Clarification (lead, S21c): order rule (c) is waived too for a rung view that faces at least one goal cell no
+   earlier view saw (decision 3 is about the whole order law). Bug fixed in S21c: the "faces" test used only the goal's
+   deep cells (>= 0.8 of the largest distance to a station); it now takes every far cell of the goal.
+6. Clarification (lead, S21c): the chain's first rung may start from any station within 2 b_eff of the path start.
+   Built as `chain_first`: among the tier-0 stations with a view within 2 b_eff of `chain_start`'s station (and a
+   finite path), the view whose yaw (+ |pitch|) is closest to the path direction at its own station (toward the path
+   point one rung step ahead) is the first parent; ties by path length. Within 1/2 FOV the first rung faces the path.
 
 ### Z13c (worker, from decision 4, 22.12.2026): the viewer zone is what a station can reach
 - **What the corridor is** (`work/s21/probe_corr.py`, `corr_width.py`, picture `work/s21/corr/corridor_slices.png`):
@@ -96,6 +103,11 @@ The owner's idea (22.12.2026, kept verbatim in the vault brief): grow step by st
   - [x] 1 Z13c test `tests/test_zone_reach_s21.py` (kitchen2 A cap 24, chains off, 24 s): passes; **NEG OK against
     2607429** (Z7a zone 218.81 m2 there, 186.32 now; 1444 cells / 32.49 m2 dropped: 1332 the passage and the north
     room x -10..-1, y 2..14, 112 a pocket at x 8..12, y -24..-21).
+  - [x] 2 Z13b clarifications 5 and 6 in code (`chain_first`, `_path_at`, faces over all goal cells, rung yaws
+    wrapped to 0..360). L test `test_chains_s21.py` passes, no xfail (12 s); **NEG OK against 5122f5a** and against
+    8e7de1e (both: no station in the far half of arm B). L chain: first parent (9.72, 1.92) yaw 315 (off 83.8 deg, 2
+    stations within 2 b_eff = 2.36 m), 12 rungs (12 moves, 5 turned) round the corner to (17.68, 15.8), every one
+    facing unseen goal cells; stop "goal not reachable", left 89.0 of 131.2 m2. Probe `work/s21/probe_l4.py`.
 - Stage S21b (planner worker, 22.12.2026), from 2607429. **Not finished** (call budget).
   - [x] 1 Corridor: Z13c above; code `viewer_plan.zone_reach` (commit 1fd1c5a). kitchen2 A 25: 1444 zone cells
     (32.5 m2) dropped. Test for Z13c: **not written**.

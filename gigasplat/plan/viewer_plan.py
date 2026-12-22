@@ -180,6 +180,18 @@ def label8(M):
     return lab
 
 
+def _path_at(path, s):
+    """S21c: the point at arc length s along a polyline (n, 2); its end beyond the last point."""
+    path = np.asarray(path, np.float64)
+    if len(path) < 2:
+        return path[0]
+    seg = np.linalg.norm(np.diff(path, axis=0), axis=1)
+    arc = np.r_[0.0, np.cumsum(seg)]
+    k = int(np.clip(np.searchsorted(arc, s) - 1, 0, len(seg) - 1))
+    t = np.clip((s - arc[k]) / max(seg[k], 1e-9), 0.0, 1.0)
+    return path[k] + t * (path[k + 1] - path[k])
+
+
 def _wrap(a):
     return (float(a) + 180.0) % 360.0 - 180.0
 
@@ -1440,11 +1452,17 @@ class ViewerMould(mp.MouldPlanner):
             rec["stop"] = "no station reaches the goal"
             return 0
         node, par, D = G["start"][0], None, G["D"]
+        fst = self.chain_first(G, D, b_eff)            # S21c (lead): the first parent within 2 b_eff of the start
+        if fst is not None:
+            node, par = fst[1], fst[2]
+            rec["first"] = {"path_start": np.round(np.asarray(G["start"][0]["pos"], np.float64)[:2], 2).tolist(),
+                            "yaw": round(float(par["yaw"]), 1), "off_deg": round(fst[0][0], 1),
+                            "stations": fst[3]}
         rec["start"] = np.round(np.asarray(node["pos"], np.float64), 2).tolist()
         fr = self.chain_free()
         fov = float(S["fov_deg"])
         for i in range(1, int(S.get("chain_rungs_max") or 24) + 1):
-            left, _, lc = self.goal_left(G)
+            left, gc, lc = self.goal_left(G)
             if left <= b_eff ** 2 or G["deep_m"] <= 1.5 * b_eff:   # covered (what is left are strips)
                 rec["stop"] = "covered"
                 break
@@ -1464,7 +1482,7 @@ class ViewerMould(mp.MouldPlanner):
                     break
             cells = descend(D, c, fr["E"])
             path = np.r_[pos[None, :2], self.chain_xy(cells[1:])]
-            unseen = lc[~self.cells_seen(lc)]             # Z13b: behind a wall per goal cell (as Z8b)
+            unseen = gc[~self.cells_seen(gc)]             # Z13b: per goal cell, all of them (S21c: not the deep ones only)
             seg =np.linalg.norm(np.diff(path, axis=0), axis=1)
             arc = np.r_[0.0, np.cumsum(seg)]
 
@@ -1497,7 +1515,7 @@ class ViewerMould(mp.MouldPlanner):
                 dy = _wrap(math.degrees(math.atan2(ahead[1] - q[1], ahead[0] - q[0])) - y0)
                 turned = [] if abs(dy) < 1.0 else [y0 + math.copysign(min(abs(dy), x), dy) for x in (half, 0.5 * half)]
                 yaws = turned + [y0] if abs(dy) > 0.5 * half else [y0] + turned[::-1]
-                cands += [(q, y) for k, y in enumerate(yaws) if all(abs(_wrap(y - z)) > 0.5 for z in yaws[:k])]
+                cands += [(q, y % 360.0) for k, y in enumerate(yaws) if all(abs(_wrap(y - z)) > 0.5 for z in yaws[:k])]
             e = None
             for v in cands:
                 e = self.try_rung(C, node, par, v, unseen, cid, i, rec)
@@ -1517,6 +1535,37 @@ class ViewerMould(mp.MouldPlanner):
         rec["left_m2"] = round(self.goal_left(G)[0], 1)
         rec["deep_m"] = round(G.get("deep_m", 0.0), 2)
         return rec["rungs"]
+
+    def chain_first(self, G, D, b_eff):
+        """S21c (lead decision on Z13b): the chain's first rung may start from any tier-0 station with a view within
+        2 b_eff of the path start (``chain_start``: the station nearest the goal along the free-space path). Each view
+        is scored by how far its yaw (plus its pitch) is from the path direction at its own station (toward the path
+        point one rung step ahead); the closest wins (a view within 1/2 FOV of it lets the first rung face the path,
+        as the new station may turn <= FOV / 2), ties by path length. -> ((off deg, path m), node, view, n stations)
+        or None"""
+        fr = self.chain_free()
+        p0 = np.asarray(G["start"][0]["pos"], np.float64)
+        best, k = None, 0
+        for n in self.nodes:
+            if not n["views"] or int(n.get("tier", 0)) != 0:
+                continue
+            pos = np.asarray(n["pos"], np.float64)
+            if math.hypot(*(pos[:2] - p0[:2])) > 2.0 * b_eff:
+                continue
+            c = tuple(self.chain_cell(pos[:2])[0])
+            if not np.isfinite(D[c]):
+                continue
+            k += 1
+            path = np.r_[pos[None, :2], self.chain_xy(descend(D, c, fr["E"])[1:])]
+            for e in n["views"]:
+                a = _path_at(path, self.chain_step_m(n, e))
+                if np.hypot(*(a - pos[:2])) < 1e-6:
+                    continue
+                ay = math.degrees(math.atan2(a[1] - pos[1], a[0] - pos[0]))
+                key = (abs(_wrap(ay - float(e["yaw"]))) + abs(float(e["pitch"])), float(D[c]))
+                if best is None or key < best[0]:
+                    best = (key, n, e)
+        return None if best is None else best + (k,)
 
     def faces(self, q, yaw, U, fov):
         """S21 Z13b: a view at q with this yaw faces at least one of the cells U (XY): inside its half FOV and within

@@ -69,12 +69,10 @@ def l_tree(l_grid):
         vp.ViewerMould.band_views = orig
 
 
-@pytest.mark.xfail(strict=True, reason="S21b: Z13b in code gives 2 rungs on the L (moves, turned 30 deg each), then "
-                   "the gain floor (the start station's only view faces west, back along arm A) and Y2 spacing stop "
-                   "the chain; see Status of z13-ladder.md")
 def test_z13a_chain_goes_round_the_corner_where_a_straight_step_hits_the_wall(l_grid, l_tree):
     """Z13a with Z13b: every rung is a move to a new station <= 1/3 depth (the new station may turn <= FOV / 2;
-    rungs are out of the 0.85 upper bound; behind a wall per goal cell)."""
+    rungs are out of the 0.85 upper bound; out of the order law when facing any goal cell no earlier view saw). S21c:
+    the first parent is the view closest to the path direction among stations within 2 b_eff of the path start."""
     t = l_tree
     nodes = {n["id"]: n for n in t["nodes"]}
     seen = {v["node"] for v in t["views"]}
