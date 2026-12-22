@@ -383,3 +383,32 @@ along the path). Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python
 
 ## Cost notes (SH-T2c)
 - Most turns: framing the start shot (sphere radius is 1 m, the 4.6 m filter caught path views). Print distances first.
+
+## SH-T3w
+
+Maintainer, 22.12.2026, on the reloaded t2 window (pid 6024): «камеру ты теперь повернула… но мир, который был
+сгенерирован по этой камере, он также повернутый, не на своем месте». Brief: inventory, measured alignment per object,
+cause + fix + NEG, rebuild only the t2 window. Python `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8`.
+
+### Status
+- [x] 1 Inventory: `scripts/proto/t2_world_probe.py` (background Blender on a COPY of t2.blend, never saves; objects,
+  sizes, places, world-space dump of meshes > 20k verts). The only world geometry is «Сцена точки» (900,000 verts =
+  300,000 triangles, identity matrix); no ground, grid, splat or t2_light object in the file; the rest are cameras,
+  frusta, labels, branches. His cameras «Путь Андрея» from web_t2 `tree_his.json` (new), «Фото Андрея» from plan_g
+  `photo_pose` (= his new 000, 0.0 deg). `work/show/t2/points.npz` sha256 a1fbb177… = `web_t2/old_pose/points.npz`,
+  not the current `web_t2/points.npz` (e00fb963…); the mesh's triangle centres equal old_pose points.npz within 1.5e-5.
+- [x] 2 Measured (`scripts/proto/t2_world_check.py`, numpy; frames labelled exactly: points.npz = splat_like
+  P_all[keep], keep re-drawn after path_report's 600 fixed RANSAC draws on rng(0), checked equal; splat_like's
+  footprint names each point's camera, S = 4): yaw that takes frame 000's points onto 001-002's (0.25 m voxels):
+  window «Сцена точки» 36.2 deg (overlap 0.01 at 0 -> 0.25), old_pose points.npz / splat_like 36.2, old t2_light
+  clouds 36.75; current web_t2 points.npz -0.05, splat_like -0.25, t2_light -0.1 (overlap 0.30-0.36 at 0). Grid:
+  000's new-pose points in seen-occupied cells of the current grid 1.00 (old pose 0.027). Cameras 000->001 heading:
+  window -1.2 deg, tree_his -1.2 (old 35.0), plan_g photo = his 000 (0.0 deg), plan_g frame_fix = current (0.0).
+- [x] 3a Cause `scripts/proto/show_sh1.py` build(): `if not (out / "points.npz").is_file(): shutil.copy2(...)` (was
+  line 324) kept the first build's cloud. Fix `sync_points` (copy when the bytes differ), build.json `points_source`
+  (path, sha256). Test `tests/test_show_t2_world.py` (2 passed); NEG OK against a2b3cda (second build keeps the old
+  cloud, line 47). Not mine, failing on a2b3cda too: `test_show_t2.py::test_t2_his_layer_and_scene` and
+  `test_show_t2b.py::test_photo_label_only_on_the_photo` pin the first plan `walk-plan/work/t2/plan`, whose photo
+  pose predates the pose fix (35 deg off the current his 000).
+- [ ] 3b Rebuild t2 (old copy in `work/show/t2/old_world/`), close pid 6024, relaunch, shots t2w_start / t2w_from000.
+- [ ] 4 Mexica check (report only).

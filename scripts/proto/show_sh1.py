@@ -14,6 +14,8 @@ slider and the 12 keys, B, C, D, D-wide and E hidden with all views shown. Every
 in the export (t2_requests.json, by frame id); D-wide's context-only skeleton frames are «опора»."""
 from __future__ import annotations
 
+import filecmp
+import hashlib
 import json
 import os
 import pathlib
@@ -304,6 +306,17 @@ def plain_cams(path):
     return out
 
 
+def sync_points(src, dst) -> bool:
+    """T3-world: the scene's points.npz is a copy of its source (web-import work/web_t2/points.npz). Refresh it whenever
+    the bytes differ: the old 'copy only when missing' kept the cloud of the first build, so after the frame-000 pose
+    fix the window still drew the old cloud (frame 000's world turned 36 deg against his cameras). True = copied."""
+    src, dst = pathlib.Path(src), pathlib.Path(dst)
+    if dst.is_file() and filecmp.cmp(src, dst, shallow=False):
+        return False
+    shutil.copy2(src, dst)
+    return True
+
+
 def build(name):
     from gigasplat.blender.run import run_script
 
@@ -321,8 +334,7 @@ def build(name):
         d = out / p["short"]
         d.mkdir(exist_ok=True)
         if sc.get("points"):  # SH-T2: depth points already in the plan's frame
-            if not (out / "points.npz").is_file():
-                shutil.copy2(sc["points"], out / "points.npz")
+            sync_points(sc["points"], out / "points.npz")
         else:
             Rt = gts.ply_frame(tree) @ gts.ply_to_tree_frame()
             points_npz(sc["ply"], Rt, out / "points.npz")
@@ -352,6 +364,7 @@ def build(name):
                 dome=bool(sc.get("dome")), visible=[])
     if sc.get("points"):  # SH-T2: no splat, the depth points as the builder's triangles
         args["points_npz"] = str(out / "points.npz")
+        src_sha = hashlib.sha256(pathlib.Path(sc["points"]).read_bytes()).hexdigest()
     if sc.get("his"):  # SH-T2: his cameras in the plan's frame, one colour, numbers 000-010, path line; shown
         h = sc["his"]
         args["his"] = dict(label=h["label"], rgb=list(h["rgb"]), frames=his_frames(h["path"]))
@@ -363,6 +376,8 @@ def build(name):
         args["visible"].append(lab)
     r = run_script(HERE / "show_sh1_blend.py", args, out / "blender_logs", timeout_s=900, tag=f"show_{name}")
     r["up_gate"] = gates
+    if sc.get("points"):  # T3-world: which source cloud the window draws
+        r["points_source"] = dict(path=str(sc["points"]), sha256=src_sha)
     (out / "build.json").write_text(json.dumps(r, indent=1, default=str), encoding="utf-8")
     return r
 
