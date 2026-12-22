@@ -31,10 +31,12 @@ generated world. Code, numbers, method and our own diagrams are here.
 nothing about it.
 
 **What we tried.** We counted for every view how many neighbours it had really been compared with. A pair is compared only when
-the two views overlap enough and are turned by at most 60 degrees against each other.
+each of the two views sees at least 20 % of the other.
 
 **Result.** 13 of the 61 accepted views had no compared pair at all: 6, 3 and 4 in the three batches. Such a view fell through as
-"pass" or "warn". The view that started this is turned by 72 degrees against the walk frame, so its bad score was ignored.
+"pass" or "warn". The view that started this sees 43 % of what
+the walk frame sees less than 4 % of, so the pair was skipped together with its bad score. (A first version of this entry
+blamed the angle between the views. That was wrong: 28 pairs turned by more than 60 degrees had been compared.)
 
 | Batch | Views | Compared | Fail | Not compared |
 |---|---|---|---|---|
@@ -42,9 +44,17 @@ the two views overlap enough and are turned by at most 60 degrees against each o
 | Request 2 | 28 | 25 | 6 | 3 |
 | Request 3, part 1 of 3 | 21 | 17 | 9 | 4 |
 
-**What follows.** "Accepted" in the entries below means "not failed", and for these 13 views it means "not known". A view that was
-compared with nothing gets its own state and goes neither into later context nor into the reconstruction. We are testing which
-checks still work at large turns. The planner has to give every new view a neighbour that can judge it.
+**What we changed.** A view that was compared with nothing now has its own state, "unchecked". It goes neither into later
+context nor into the reconstruction. Pairs where only one side sees enough of the other are used too, but only to fail a view and never
+to accept it: a test on space that must be empty, and a test on surfaces standing in front. Their limits come from a new
+calibration with planted defects at turns from 0 to 180 degrees. Clean pairs are failed wrongly in at most 4.3 % of cases per range of
+turns, and pushed surfaces are caught in 71 to 100 %. Colour is not used there, because its false alarms grow with the turn.
+
+With the new rules the three batches read: 48 accepted, 17 failed, 12 unchecked. The view that started this now fails.
+
+**What follows.** "Accepted" in the entries below means "not failed" under the old rule. The planner has to give every new view a
+neighbour that can judge it: each must see at least 25 % of the other in the prediction. Our last plan broke this for 63 of 93
+views.
 
 ### Why views fail: not colour, not depth, but frames the model could not see
 
