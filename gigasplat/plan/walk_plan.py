@@ -373,6 +373,11 @@ class WalkMould(ViewerMould):
             out.append(([his[j] for j in top] + list(cx))[:cmax])
         return reqs, out
 
+    def fusion_extra(self):
+        """N1c W5: his web frames go into the fusion as fusion-only frames (``his-NNN``), never as context in the
+        default mode (N1: as context they make copies)."""
+        return [f"his-{int(f['id']):03d}" for f in (self.S.get("walk_frames") or [])]
+
     def make_generations(self, kgen):
         super().make_generations(kgen)
         his = self.his_views()

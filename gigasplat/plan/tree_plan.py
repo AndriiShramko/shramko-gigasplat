@@ -2038,6 +2038,8 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
             tree["generations"] = P.generations       # S17c E4: [{gen, band, round, views, requests: [[view ids]]}]
             if getattr(P, "requests_out", None) is not None:
                 tree["requests"] = P.requests_out     # S20 Z12: the requests at export [{request, gens, views}]
+            if getattr(P, "fusion_out", None) is not None:
+                tree["fusion"] = P.fusion_out         # N1c W5: every frame of the fusion, fusion-only frames apart
         t1 = time.perf_counter()
         rep = check_order(tree, grid, field=P.field)
         tree["order_check"] = rep

@@ -89,6 +89,7 @@ GPX_FLOOR = 2.0 * math.tan(math.radians(20.0)) / vc.ATLAS_W   # a station keeps 
 PAIR_OBS = 4                          # camera directions kept per target for the pair test
 PAIR_R = 2                            # S19 Y6 amendment (lane Q finding 5): a pair gains only as the target's 2nd view
 PRUNE_PAIR_CAP = 8
+FUSION_MAX = 512                        # N1c W5: posed frames of one refined recon (api.models PosedRGBDAsset list)
 _A8 = np.radians(np.arange(0, 360, 45))
 R1_PROBES = np.r_[[[0.0, 0.0, 0.0], [0.0, 0.0, -tp.OFFSET]],     # S19c: where a station's view origins can be
                   np.c_[tp.OFFSET * np.cos(_A8), tp.OFFSET * np.sin(_A8), np.full(8, -tp.OFFSET)]]
@@ -2394,6 +2395,10 @@ class ViewerMould(mp.MouldPlanner):
         return kgen
 
     # ---------------------------------------------------------------- S20 Z12 requests at export, Z2b
+    def fusion_extra(self):
+        """N1c W5: ids of frames that exist already and go into the fusion only (none here; walk plans: his frames)."""
+        return []
+
     def form_requests(self, kgen):
         """Z12: the requests sent to Atlas, formed at export. Generation mode: consecutive generations merged in
         generation order into requests of <= req_max views (a generation that does not fit starts the next request;
@@ -2474,12 +2479,22 @@ class ViewerMould(mp.MouldPlanner):
                 out[-1]["context"] = ["photo"] + [f"{c['node']['id']}-{c['dir']}" for c in self._ctx[q - 1]]
         nv = sum(len(vs) for vs in reqs)
         self.requests_out = out
+        # N1c W5: the refined fusion gets every frame there is: the photo, fusion-only frames (``fusion_extra``: frames
+        # that exist already and are never context) and every new view; one recon takes <= FUSION_MAX posed frames
+        ex = list(self.fusion_extra())
+        self.fusion_out = {"frames": ["photo"] + ex + [v for q in out for v in q["views"]], "fusion_only": ex,
+                           "max": FUSION_MAX}
+        nf = len(self.fusion_out["frames"])
+        if nf > FUSION_MAX:
+            raise ValueError(f"fusion export: {nf} frames > {FUSION_MAX} (api.models posedFrames max_length)")
         self.export_info = {"anchor_mode": "request" if self.req_mode else "generation", "requests": len(out),
                             "views_per_request": [len(q["views"]) for q in out], "size_max": self.req_max,
                             "not_shown_empty_views": n_not,
                             "not_shown_empty_share": round(n_not / nv, 4) if nv else 0.0, "z2b": z2b,
                             "check_gate_requests": int(sum(q["check_gate"] for q in out)),
                             "chain_requests": int(sum(bool(q["chain"]) for q in out))}
+        self.export_info["fusion"] = {"frames": nf, "fusion_only": len(ex), "new_views": nv, "max": FUSION_MAX,
+                                      "ok": nf <= FUSION_MAX}
         if self.packing and not self.req_mode:            # S22 Z14 1 / 3
             ci = self.copy_info or {}
             ph = [e for e in kgen if e["photo"] and "hu4" in e]

@@ -204,7 +204,13 @@ Lead decisions:
   sides (plain cut spread >= 24 m, patches <= 6 m, all later patches share cells and are bordered by context);
   cross pair share; the bridge walk plan at 4 targets per request (3 valid requests). NEG OK against 00a99b8 (3 failed,
   `work/walk/neg_n1c_w4.log`).
-- [ ] 3 W5 export: his frames as fusion-only frames, the 512 check.
+- [x] 3 W5 export: `ViewerMould.export_requests` writes `fusion_out` (tree `fusion`: `frames` = photo + fusion-only
+  frames + every new view, `fusion_only`, `max`) and `viewer.export.fusion` (frames, fusion_only, new_views, max, ok);
+  over `FUSION_MAX` 512 (api.models posedFrames max_length) the export raises. Hook `fusion_extra()`: none in the
+  viewer plan, his web frames `his-NNN` in `WalkMould` (never context in the default "poses" mode). Test
+  `test_his_frames_go_into_the_fusion_never_into_context` (bridge: 23 his frames, check raises at max - 1): NEG OK
+  against d691584 (`work/walk/neg_n1c_w5.log`); `test_walk_n1c.py` 7 passed (`work/walk/n1c_tests_w5.log`).
+  `walk_run.py plan ... --out DIR` and `walk_run.py sweep work/walk/sweep` (table.md, rows.json, elbow per variant).
 - [ ] 4 Sweep on mexica (drone, foot): rows per cap, the elbow pick; W7 vs plain cut at 64 and 96.
 
 ## Cost notes

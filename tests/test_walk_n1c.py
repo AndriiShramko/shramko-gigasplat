@@ -4,6 +4,7 @@ import math
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from test_walk_plan import _plan, bridge  # noqa: F401  (the bridge fixture)
 
 from gigasplat.plan import cap_sweep as cs
@@ -113,3 +114,17 @@ def test_walk_plan_over_the_request_limit_goes_out_in_valid_patches(bridge):
     assert all(len(q["views"]) <= 4 and len(q["context"]) <= 11 and q["context"][0] == "photo" for q in t["requests"])
     assert len({v for q in t["requests"] for v in q["views"]}) == n
     assert isinstance(ex["cross_pair_share"], float) and len(ex["per_request"]) == len(t["requests"])
+
+
+# ---------------------------------------------------------------- W5: his frames into the fusion only
+def test_his_frames_go_into_the_fusion_never_into_context(bridge, monkeypatch):
+    t = _plan(bridge, "foot")
+    fu, his = t["fusion"], [f"his-{i:03d}" for i in range(1, 24)]
+    views = [v for q in t["requests"] for v in q["views"]]
+    assert fu["fusion_only"] == his and fu["frames"] == ["photo"] + his + views and fu["max"] == 512
+    assert t["viewer"]["export"]["fusion"] == {"frames": 1 + 23 + len(views), "fusion_only": 23,
+                                               "new_views": len(views), "max": 512, "ok": True}
+    assert not any(c.startswith("his") for q in t["requests"] for c in q["context"])
+    monkeypatch.setattr(vp, "FUSION_MAX", 1 + 23 + len(views) - 1)
+    with pytest.raises(ValueError, match="fusion export"):
+        _plan(bridge, "foot")

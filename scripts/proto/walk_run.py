@@ -82,12 +82,12 @@ def frame():
     print(json.dumps(rep, ensure_ascii=False))
 
 
-def plan(variant, cap, extra):
+def plan(variant, cap, extra, out=None):
     t0 = time.perf_counter()
     grid, his, pose = s18.mexica()
     fr = wp.load_atlas_walk(WEB, grid.meta.get("frame_fix", his["frame_fix"]))
     S = {"max_views": cap, **wp.walk_settings(fr, variant=variant), **extra}
-    out = OUT / (variant + ("_" + "_".join(f"{k}{v}" for k, v in extra.items()) if extra else ""))
+    out = Path(out) if out else OUT / (variant + ("_" + "_".join(f"{k}{v}" for k, v in extra.items()) if extra else ""))
     out.mkdir(parents=True, exist_ok=True)
     tree = tp.plan(grid, S, pose)
     tree["photo_pose"] = {k: (np.asarray(v).round(6).tolist() if isinstance(v, np.ndarray) else v)
@@ -213,14 +213,65 @@ def pics(dirs):
         print("wrote", d / "show" / "walk_map.png", mp_.size)
 
 
-if __name__ == "__main__":
+def main():
     cmd = sys.argv[1]
     if cmd == "frame":
         frame()
     elif cmd == "plan":
         args = sys.argv[3:]
         cap = int(args[args.index("--cap") + 1]) if "--cap" in args else 33
+        out = args[args.index("--out") + 1] if "--out" in args else None
         sets = args[args.index("--set") + 1:] if "--set" in args else []
-        plan(sys.argv[2], cap, {k: s18._val(v) for k, v in (x.split("=", 1) for x in sets)})
+        plan(sys.argv[2], cap, {k: s18._val(v) for k, v in (x.split("=", 1) for x in sets)}, out)
     elif cmd == "pics":
         pics(sys.argv[2:])
+    elif cmd == "sweep":
+        sweep_table(Path(sys.argv[2]))
+
+
+# ---------------------------------------------------------------- N1c W4: the cap sweep table
+def _row(d):
+    s = json.loads((d / "summary.json").read_text(encoding="utf-8"))
+    t = json.loads((d / "tree.json").read_text(encoding="utf-8"))
+    y = d / "y7pics.json"
+    y = json.loads(y.read_text(encoding="utf-8")) if y.exists() and y.stat().st_size else {}
+    ex = t["viewer"].get("export") or {}
+    pr = ex.get("per_request") or []
+    co = ex.get("copy") or {}
+    return {"coverage": s["coverage"], "empty": y.get("zone_share_farther_than_b"), "views": s["views"],
+            "targets": s["views"] - 1, "requests": ex.get("requests"), "cross": ex.get("cross_pair_share"),
+            "sky": (s.get("R13") or {}).get("sky_max"), "copy": ex.get("copy_flagged"), "dropped": co.get("dropped"),
+            "pair": s["pair_share"], "R9": (s.get("rows") or {}).get("R9"), "fusion": (ex.get("fusion") or {}).get("frames"),
+            "spread": [r["spread_m"] for r in pr], "shared": [r["shared_share"] for r in pr[1:]],
+            "bordered": [f"{r['views_bordered']}/{r['targets']}" for r in pr[1:]], "cut": ex.get("cut"),
+            "plan_s": s.get("plan_s")}
+
+
+def sweep_table(root):
+    """work/walk/sweep/<variant>_c<cap>[_plain] -> one markdown row per run and the elbow pick per variant."""
+    from gigasplat.plan import cap_sweep as cs
+
+    rows = {d.name: _row(d) for d in sorted(root.iterdir()) if (d / "summary.json").exists()}
+    f = lambda x, n=4: "-" if x is None else (f"{x:.{n}f}" if isinstance(x, float) else str(x))
+    lines = ["| run | coverage x1 | empty share | views (targets) | requests | cross-request pairs | sky max | "
+             "copy flags (dropped) | R9 pair share | fusion frames | spread m per request | shared share (req 2..) | "
+             "views bordered (req 2..) |", "|" + "---|" * 13]
+    for k, r in rows.items():
+        lines.append(f"| {k} | {f(r['coverage'])} | {f(r['empty'], 3)} | {r['views']} ({r['targets']}) | {r['requests']} | "
+                     f"{f(r['cross'])} | {f(r['sky'])} | {r['copy']} ({r['dropped']}) | {f(r['pair'])} "
+                     f"{'pass' if r['R9'] else 'fail'} | {r['fusion']} | {r['spread']} | {r['shared']} | {r['bordered']} |")
+    picks = {}
+    for v in sorted({k.split("_c")[0] for k in rows}):
+        cov = {int(k.split("_c")[1]): r["coverage"] for k, r in rows.items() if k.startswith(v + "_c") and
+               not k.endswith("_plain")}
+        if cov:
+            picks[v] = cs.elbow_cap(cov)
+            lines.append(f"\nelbow {v}: cap {picks[v][0]} ({picks[v][1]})")
+    txt = "\n".join(lines)
+    (root / "table.md").write_text(txt + "\n", encoding="utf-8")
+    (root / "rows.json").write_text(json.dumps({"rows": rows, "picks": picks}, indent=1), encoding="utf-8")
+    print(txt)
+
+
+if __name__ == "__main__":
+    main()
