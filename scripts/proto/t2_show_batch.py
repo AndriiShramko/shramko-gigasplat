@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -434,11 +435,15 @@ def main(argv=None) -> int:
     ap.add_argument("--prefix", default="", help="put before top.png, start.png and list.json")
     ap.add_argument("--work", type=Path, default=WORK)
     ap.add_argument("--blend", type=Path, default=BLEND)
+    ap.add_argument("--state", type=Path, default=Path(os.environ.get("GIGASPLAT_T2_LOOP_STATE") or STATE),
+                    help='the list of bought batches ({"bought": [folder, ...]}); default: the loop\'s state.json')
     a = ap.parse_args(argv)
     t0 = time.monotonic()
     lap = {}
     try:
-        s = spec(a.plan, a.bought)
+        if a.state != STATE and not a.state.is_file():
+            raise BadInput(f"no {a.state}")
+        s = spec(a.plan, a.bought, bought_folders(a.state))
         OUT.mkdir(parents=True, exist_ok=True)
         a.shots.mkdir(parents=True, exist_ok=True)
         s["points_per_view"] = points(s, OUT / "points.npz")
