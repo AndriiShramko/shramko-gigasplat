@@ -831,6 +831,36 @@ Brief N1k2 (22.12.2026): steps 2-4 of N1k plus row D. Scripts and logs `work/t2/
   C 0.47 / 0.33 at st 22-23); (2) ANCHOR as defined cannot separate rows on t2 (median 0 everywhere), a lead decision
   whether to use the mean or seen hits beyond the tube; (3) full suite and browser checks (lead).
 
+## N1l
+
+Brief N1l (22.12.2026): «тест 2» — outside-in by default, the end sphere (W21), the final plan_i. Scripts and logs
+`work/t2/n1l/` (not in git).
+
+Lead decisions:
+- **Row C is the path-scene default** (overrules the N1k2 pick): the N1k2 rule had an ANCHOR gate that is 0 in every
+  row (it cannot separate anything) and NMV missed by 0.005. C (outside-in sphere + path pull-back 2 m) beats A in
+  objective (+0.024), W9 min (0.33 vs 0.21), NMV >= 2 (+0.045), R9, cross pairs, copy flags (11 vs 16) and credits.
+  `walk_photo_sphere_mode: outside`, `walk_pullback_m: 2` in `WALK_DEFAULTS` and `tree_plan.VIEWER_DEFAULTS`; both
+  are read in path scenes only, so non-path scenes are unchanged (mexica identical).
+- **W21 end sphere**: the last station of his path gets the same outside-in sphere as the photo (the viewer stops
+  there and looks around), selected by W9 gain at the last station until >= 0.9, exempt from the second-look rule and
+  the gain floor like the W15 sphere, keeping the copy check and the 0.5 m distance to his frames; it goes into the
+  last request with his nearest frames as context.
+- **A metric equal in every row is not a gate**: before using a metric in a pick rule, report its spread.
+
+### Status
+- [x] 1 Defaults to C. `test_n1k2_pick_defaults_are_row_a` -> `test_n1l_path_defaults_are_row_c` (both dicts hold C; a
+  path plan without the settings runs the outside sphere and the pull-back; the bridge walk plan, non-path, is
+  identical with and without row A settings and has no w15 / w10). Tests that check row A or B mechanics pin them:
+  `test_walk_n1h._plan` (inside, pull-back 0), `test_row_d_relaxed_second_look_passes_new_directions` (pull-back 0:
+  with 2 m the synthetic path refuses no second look). Walk tests n1e-n1k + walk_plan 35 passed
+  (`work/t2/n1l/tests1.log`, `tests2.log`, `tests3.log`); NEG OK against 591ac02 (`neg_defaults.log`). Mexica drone
+  64 (`walk_run.py plan drone --cap 65`, 58 s, peak 2.75 GB) identical to `work/t2/n1k/mex_new` (121 views,
+  requests identical; `work/t2/n1l/same.py`).
+- [ ] 2 W21 end sphere + test, NEG.
+- [ ] 3 t2 foot3 cap 160, `walk_path_views` 3: C, C+W21, C+W21+D; table + W9 at the last station; pick.
+- [ ] 4 Export the pick to `work/t2/plan_i/` + show/top, side, sphere_top, end_top; commit, push.
+
 ## Cost notes
 - 2026-12-22, N1k2 (~35 calls, all 4 steps): most turns went to waiting on 7 t2 runs (250-280 s each, the harness
   moves waits over 180 s to the background, so every pair cost 2-3 wait calls) and to one lost launch (t2_run takes

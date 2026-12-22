@@ -5,8 +5,10 @@ import math
 
 import numpy as np
 import pytest
+import test_walk_plan as twp
 from test_walk_n1e import LINE, PHOTO, _frames
 from test_walk_n1f import holed  # noqa: F401 (fixture)
+from test_walk_plan import bridge  # noqa: F401 (fixture)
 
 from gigasplat.plan import tree_plan as tp
 from gigasplat.plan import walk_plan as wp
@@ -132,8 +134,9 @@ def test_row_d_new_dir_share_counts_near_frusta_only():
 
 
 def test_row_d_relaxed_second_look_passes_new_directions(holed):  # noqa: F811
-    _, pair = _plan(holed, walk_photo_sphere_mode="outside")
-    g, tree = _plan(holed, walk_photo_sphere_mode="outside", walk_second_look="w9")
+    # N1l: pinned to row B (pull-back 0): with the default pull-back 2 m the synthetic path refuses no second look
+    _, pair = _plan(holed, walk_photo_sphere_mode="outside", walk_pullback_m=0.0)
+    g, tree = _plan(holed, walk_photo_sphere_mode="outside", walk_pullback_m=0.0, walk_second_look="w9")
     w10p, w10 = pair["viewer"]["walk"]["w10"], tree["viewer"]["walk"]["w10"]
     sw = w10["second_w9"]
     assert "second_w9" not in w10p
@@ -147,11 +150,20 @@ def test_row_d_relaxed_second_look_passes_new_directions(holed):  # noqa: F811
         _plan(holed, walk_second_look="cells")
 
 
-def test_n1k2_pick_defaults_are_row_a():
-    """N1k2 step 3: A (inside-out sphere, no pull-back, Y3 pair second look) stays the default in both places."""
-    win = {"walk_photo_sphere_mode": "inside", "walk_pullback_m": 0.0, "walk_second_look": "pair"}
+def test_n1l_path_defaults_are_row_c(holed, bridge):  # noqa: F811
+    """N1l (lead): row C (outside-in sphere + path pull-back 2 m) is the path-scene default in both places and is
+    what a path plan without these settings does; a non-path walk plan does not read them (unchanged)."""
+    win = {"walk_photo_sphere_mode": "outside", "walk_pullback_m": 2.0, "walk_second_look": "pair"}
     for D in (wp.WALK_DEFAULTS, tp.VIEWER_DEFAULTS):
         assert {k: D[k] for k in win} == win
+    _, tree = _plan(holed)
+    w = tree["viewer"]["walk"]
+    assert w["w15"]["mode"] == "outside" and w["w10"]["pullback"]["tested"] > 0, (w["w15"], w["w10"].get("pullback"))
+    a = twp._plan(bridge, "foot")
+    b = twp._plan(bridge, "foot", walk_photo_sphere_mode="inside", walk_pullback_m=0.0)
+    key = lambda t: [(v["node"], v["dir"], v.get("order"), np.round(v["c2w"], 6).tolist()) for v in t["views"]]  # noqa: E731
+    assert key(a) == key(b) and a["requests"] == b["requests"]
+    assert "w15" not in a["viewer"]["walk"] and "w10" not in a["viewer"]["walk"]
 
 
 def test_row_c_pullback_keeps_path_views_in_the_tube(holed):  # noqa: F811

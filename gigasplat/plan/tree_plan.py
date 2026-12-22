@@ -970,7 +970,9 @@ VIEWER_DEFAULTS = {"fov_schedule": "photo:1,144:*", "trunk_fill_fov": 144.0, "no
                    # N1d walk_height (was not registered: normalize_settings dropped it); N1e W10 walk_scene
                    "walk_height": "ground", "walk_scene": None, "walk_path_views": 1,
                    "walk_photo_sphere": True, "walk_sphere_w9": 0.9,   # N1h W15
-                   "walk_photo_sphere_mode": "inside", "walk_pullback_m": 0.0,   # N1k W18, row C
+                   # N1k W18, row C; N1l: C (outside-in sphere + path pull-back 2 m) is the path-scene default (both
+                   # are read in path scenes only: non-path plans are unchanged)
+                   "walk_photo_sphere_mode": "outside", "walk_pullback_m": 2.0,
                    "walk_second_look": "pair"}                                   # N1k row D
 STATION_ALIASES = (("views_per_station_min", "node_views_min"), ("views_per_station_max", "node_views_max"))
 

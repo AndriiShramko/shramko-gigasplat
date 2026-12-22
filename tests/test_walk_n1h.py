@@ -18,7 +18,9 @@ def _plan(holed, sphere):  # noqa: F811
     g = copy.copy(holed)
     g.dist, g.walk = g.dist.copy(), np.array(g.walk, copy=True)
     S = {"growth": "mould", "objective": "viewer", "max_views": CAP_S, **wp.walk_settings(_frames(), variant="foot"),
-         "walk_height": "his", "zone_reach": False, "walk_scene": "path", "walk_photo_sphere": sphere}
+         "walk_height": "his", "zone_reach": False, "walk_scene": "path", "walk_photo_sphere": sphere,
+         # N1l: row C is the default now; these tests pin W15's inside-out sphere (row A)
+         "walk_photo_sphere_mode": "inside", "walk_pullback_m": 0.0}
     return g, tp.plan(g, S, dict(PHOTO))
 
 

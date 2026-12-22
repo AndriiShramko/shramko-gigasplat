@@ -73,8 +73,9 @@ WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk
                    # N1h W15: the photo view sphere in a path scene, until W9 at station 0 reaches walk_sphere_w9
                    "walk_photo_sphere": True, "walk_sphere_w9": 0.9,
                    # N1k W18: "inside" (W15: cameras 0.55-1 m out along the view) or "outside" (cameras behind the
-                   # photo, looking through it); row C: path views pulled back along their view up to this (m)
-                   "walk_photo_sphere_mode": "inside", "walk_pullback_m": 0.0,
+                   # photo, looking through it); row C: path views pulled back along their view up to this (m).
+                   # N1l (lead): row C is the default; both are read in path scenes only (non-path plans unchanged)
+                   "walk_photo_sphere_mode": "outside", "walk_pullback_m": 2.0,
                    # N1k row D: "pair" (Y3: a second look needs a near-pair gain) or "w9" (it also passes when it adds
                    # >= SECOND_W9_SHARE of the W9 direction set at its own camera)
                    "walk_second_look": "pair"}
