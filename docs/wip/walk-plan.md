@@ -150,6 +150,51 @@ Lead decisions:
      (`python -X utf8 -m gigasplat studio --work work/studio_show_mexica_v2 --blend work/show/mexica_v2.blend`),
      `gigasplat blender exec work/show/s22b/shots.py --work ...` style shots top and side; leave pid 8640.
 
+## N1c
+
+Brief N1c (22.12.2026): the plan beyond 32 views, the foot variant fills its cap, his frames into the fusion. His next
+scene («тест 2») is a foot walk: one straight line of 11 frames, ~46 m, camera 1-5.5 m over the ground. The refined
+fusion costs the same 5000 credits for 2-512 frames. N1b step 3 (mexica window) stays deferred.
+
+Lead decisions:
+- **W4 The number of new views is not fixed at 32.** 32 is one request's limit (targets with depth). Bigger plans go
+  in several requests packed by Z14 (request 1 up to 32 targets; each later request: photo + the 10 most-overlapping
+  planned views as context, up to 32 targets). The cap is chosen per scene by a local sweep over 32, 64, 96, 128: the
+  smallest cap after which the next +32 views add less than 0.02 coverage. Every row also reports the share of view
+  pairs that sit in different requests (cross-request pairs): views of different requests agree less (T2c).
+- **W5 The fusion gets every frame that already exists:** his web frames go into the export as fusion-only frames
+  (never as context: N1 showed they make copies), plus all new views. Export check: fusion frames <= 512.
+- **W6 The foot variant fills its cap when there is coverage to gain** (N1b foot used 23 of 32 targets, R9 failed).
+- **W7 Blocks cut the mould way** (maintainer: blocks far apart generate different objects that cannot be joined; cut
+  so blocks share as many details as possible), built in W4 instead of the plain cut every 32 of the wave order.
+  Plain cut defects: a wave shell of 32 can lie on opposite sides of the scene (10 context frames cannot border it
+  all), and no deliberate overlap with the previous block. Rules: (a) every request is a compact patch of the growth
+  front (along his walk: a path segment), next to what earlier requests generated, so its 10 context frames are the
+  earlier views on its border and border the whole patch; (b) overlap band: each later patch takes targets whose views
+  see cells earlier requests already saw (share of a request's hit cells already seen, aim ~0.3, reported); (c) the
+  requests follow the wave from the photo, a patch never starts away from generated space; (d) the copy check stays
+  (T2b), an overlap target must not sit within the copy distance / angle of its context frames. Report per request:
+  patch spread (max distance between its cameras), shared-cell share with earlier requests, context frames bordering
+  it; compare W7 to the plain cut on mexica at caps 64 and 96 (cross-request pair share, coverage, copy flags).
+
+### Status
+- [x] 1 W6 cause: **a defect in the V4 pruning** (`viewer_plan.prune_viewer`, shared by every viewer plan), not the
+  gain floor, spacing or reach. Foot N1b on mexica: 64 candidate stations (2 x 32 / node_views_max 1), growth emitted
+  38 views (refused: 4 sky, 1 Z1, 0 for gain or known), then pruning dropped 14 at an estimated cost < 0.002 each, but
+  the real loss was 0.1002 (covered 0.6821 -> 0.6725, paired 0.447 -> 0.3564) against the bound 14 x 0.002 = 0.028.
+  The pair cost (`crit`) reads each target's pair edges with `searchsorted` on the edge target ids; the edges are built
+  per number of covering views (m = 2, 3, ... 8), so the ids were sorted only within each m and targets lost their
+  edges: views holding the only good pair of many targets cost 0 and were pruned. Fix: sort the edges by target
+  (3 lines). Foot after the fix: pruned 5 (loss 0.0022 + 0.0035 <= 5 x 0.002), **33 views (32 targets), coverage x1
+  0.5982 -> 0.6063, pair share 0.3015 -> 0.3662, R9 pass**, sky max 0.1983, copy dropped 0, 1 request
+  (`work/walk/foot`, N1b kept in `work/walk/n1b_foot`, `n1b_drone`). Tests `tests/test_walk_n1c.py` (2: a 3-view
+  target set whose only pair must stay; random views, loss <= steps x floor): NEG OK against 03b7020
+  (`work/walk/neg_n1c_w6.log`); `test_walk_plan.py` + `test_walk_n1c.py` 12 passed (`work/walk/n1c_tests_w6.log`).
+  Every viewer plan prunes fewer views now (S22b and other lanes' numbers change once this is merged; not rerun).
+- [ ] 2 W4 + W7 in code: cap sweep and elbow rule, W7 patch packing for caps above 32, cross-request pair share.
+- [ ] 3 W5 export: his frames as fusion-only frames, the 512 check.
+- [ ] 4 Sweep on mexica (drone, foot): rows per cap, the elbow pick; W7 vs plain cut at 64 and 96.
+
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
   rerun-after-crash cycles on the drone (extra keys in C, unreachable 48 m tier). Cheaper: a walk-style fixture with

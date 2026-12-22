@@ -334,6 +334,8 @@ def prune_viewer(tcs, cams, tpos, W, min_w, fixed=None, hits=None, nhit=None, mi
             eb.append(V[r, ib[c]])
             es.append(k[r].astype(np.int64))
     ea, eb, es = (np.concatenate(x) if x else np.zeros(0, np.int64) for x in (ea, eb, es))
+    o = np.argsort(es, kind="stable")                 # N1c W6: built per m, so es is sorted only within each m;
+    ea, eb, es = ea[o], eb[o], es[o]                  # searchsorted below needs it sorted (else pairs cost 0)
     e0 = np.searchsorted(es, np.arange(len(ut)))
     e1 = np.searchsorted(es, np.arange(len(ut)), "right")
 
