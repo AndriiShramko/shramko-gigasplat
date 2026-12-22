@@ -285,7 +285,7 @@ Lead decisions:
   0.41-0.42 -> 0.55-0.57 (each patch now spans all heights of a long segment, so the eye-to-eye pairs between
   neighbouring segments cross; cause not verified) and copies 7 / 3 -> 9 / 8. Shared share 0.13-0.21 < 0.25: the
   overlap targets (new views onto the border cells) are NOT built (budget; see open).
-- [ ] 2 t2 scene for the planner: `scripts/proto/t2_run.py` reads web_t2 in place (grid_t2.npz: unknown stored as
+- [x] 2 t2 scene for the planner: `scripts/proto/t2_run.py` reads web_t2 in place (grid_t2.npz: unknown stored as
   blocked, so stations stand only in seen-free space; tree_his.json; cameras.json). `t2_run.py check`
   (`work/t2/check.json`): his 11 cameras via `load_atlas_walk` = tree_his to 2.3e-5 m, one line of 11, grid
   828 x 1040 x 206 loads at 0.68 GB. Height mode `walk_height: his` (walk_plan): tier 0 at his camera height along
@@ -298,8 +298,28 @@ Lead decisions:
   existed, only `fib_dirs` is reused). Tests `test_w8_...`, `test_w9_...` (4 passed in test_walk_n1d): NEG OK
   against 6bd5bd2 (`work/walk/n1d/neg_w89.log`). His own 11 frames: W9 mean 0.078, min 0.073 (24 stations; he looks
   one way, heading 125.8 deg).
-- [ ] 4 t2 sweep (foot, foot + 3 m; caps 32-128), elbow, credits.
-- [ ] 5 t2 plan export + top / side pictures; push.
+  t2 runner fixes found on the way: (a) `Grid.open_share` now marches in chunks of `OPEN_CHUNK` 16384 points (t2's
+  zone = 181k points x 64 rays went over 3 GB; result identical); (b) t2 plans run with `zone_reach: False`: Z13c
+  `chain_free` (valid + node_ok on every zone cell) took > 8 min (4 of 5 stack dumps there,
+  `work/t2/stack_foot_c32.txt`), with it off the planner part takes ~50 s, peak 1.39 GB; why t2's zone is so slow
+  is not verified; (c) his photo camera has no surface under it in grid_t2, so `tree_measure` of his 11 raises "no
+  occupied voxel under the trunk": the R-ref falls back to 11 views and `his11_coverage` holds the error.
+- [ ] 4 t2 sweep: RUNNING in the background when N1d stopped (`sh work/t2/sweep.sh`, launched after 39dfc36; two
+  streams foot / foot3; W8 rows in `work/t2/sweep/<variant>_c<cap>`, without W8 (`walk_context=poses`) in
+  `work/t2/sweep_poses/`; per-run logs `<dir>.log`, stream logs `work/t2/stream_foot*.log`; tables
+  `work/t2/sweep/table.md`, `work/t2/sweep_poses/table.md` (columns: coverage, W9 mean / min, targets, requests,
+  cross pairs, overlap share, copy flags (dropped), copy vs his, R9, fusion frames; `rows.json` has `w9_worst`);
+  marker `work/t2/sweep.done`). The first run of the fixed runner was NOT yet confirmed to finish. Left: check the
+  logs (rerun `sh work/t2/sweep.sh`, it skips finished runs), read both tables, the elbow per variant (printed under
+  the table), credits for the picked row = new views x 40 + 5000 (range if views per request vary), copy flags
+  with W8 (sweep) vs without (sweep_poses) at the picked cap, W9 worst 3 stations from rows.json.
+- [ ] 5 Left: `t2_run.py export work/t2/sweep/<picked>` (venv) -> `work/t2/plan/` (tree.json, requests.json,
+  fusion.json); pictures with system python (matplotlib): `python -X utf8 scripts/proto/t2_run.py pics
+  work/t2/plan work/t2/plan/show` -> top.png, side.png (his 11 orange numbered, views coloured by request, Russian
+  labels; never run yet, may need a fix); look at each; status; `git ls-files work | wc -l` = 0; push walk-plan.
+- Open after N1d: (1) W7b overlap targets (new views onto border cells until share 0.25) NOT built: mexica shared
+  stays 0.13-0.21; (2) W7b raised cross-request pairs on mexica drone (0.42 -> 0.57 at 96); (3) t2 zone reach off;
+  (4) full suite, browser, other lanes' numbers after the open_share chunk (identical result, not rerun) - lead.
 
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
@@ -315,3 +335,7 @@ Lead decisions:
   longer waits to the background) and to reading viewer_plan export / prune code. Cheaper: a sweep script that ends
   with the table and one blocking wait the harness allows, and an agent-map line for pack_requests / pack_patches /
   prune_viewer edges (the W6 bug was found from the summary's prune numbers: loss above steps x floor).
+- 2026-12-22, N1d (~30 calls, stopped in step 4): most turns went to making the first t2 plan run at all (out of
+  memory in open_share, > 8 min in Z13c chain_free, his tree without nodes, no surface under his photo), each found
+  only by a 1-8 min run; the harness moves waits over 180 s to the background. Cheaper: a 10 s smoke run of a new
+  scene on a cropped grid (or a stack-dump wrapper like `work/t2/stackdump.py` from the start) before any sweep.
