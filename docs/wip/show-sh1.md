@@ -87,6 +87,32 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   - Open items, not SH1: His 65 frame; test-bed plans write unwrapped yaws of skipped views (wrapped only in the
     show copy).
 
+## SH2: S20d main plan, His 65 frame, window swap (worker 3, 22.12.2026)
+
+### Status
+
+- [x] 1 His 65 frame. Source: `C:\dev\gigasplat-wt\web-import\work\web\cameras.json` (World Labs NOVA walk of 20.12:
+  frame 000 = his posed photo, 001-064 generated; Atlas «rub» axes, y up). Splats: `mexica-splats-1 (2).ply` is the
+  PLY export of the same world (growth-planner `docs/wip/s17-calibration.md` G2: its z-buffer equals his refined SPZ
+  under identity). The show already uses identity Atlas -> raw PLY, then Rp = frame_fix @ ply_to_tree_frame().
+  Proof (`scripts/proto/show_sh2_his65.py`, `work/show/sh2/his65.json`): his frame 000 under Rp lands on the S20d
+  plan's own photo_pose (0.0000 m, 0.04°, hfov 81.315 both); our splats rendered through his cameras correlate with
+  his frames 0.286 (mean of 8 frames) as built, against 0.113 at eye height over the surface below, 0.048 / 0.012 at
+  export scale 0.5 / 2 and 0.056 / 0.031 at 5 / 10 m lower; `his65_reproj.png` shows the same tower and bridges in
+  frames 027 and 055 as built and not at eye height. Heights over the surface right below: His 65 p10/p50/p90
+  3.0 / 12.1 / 48.4 m (53 with a surface within 2 m; 7 of 65 within 1.5 m of eye height); S20d stations 2.0 / 2.8 /
+  33.7 m. `his65_side.png` (look at `his65_side_view.png`): right side up, decks as orange bands, his cameras 1-11
+  2-6 m over the deck, from 13 on climbing to ~20-45 m over the chasms. `his65_top.png`: red dots with heights over
+  the splats, many over the void between the decks. **Pass condition not met; His 65 stays hidden.** Why: the only
+  transform the evidence supports is the one already in use (photo pose equal to 0 mm, reprojection best by 2.5x over
+  every alternative), and under it his cameras are where his web walk put them: he flew the World Labs camera through
+  the air between the decks, 7.5-46.5 m high in the tree frame. Moving them down to eye height would be a guess that
+  the pictures contradict (frame 027 and 055 lose the match), so no transform can bring them to eye height and stay
+  true to his frames.
+- [ ] 2 S20d (57 views) the main plan, S19 hidden.
+- [ ] 3 Build work/show/mexica_v2.blend, check, look.
+- [ ] 4 Swap the window.
+
 ## Cost notes
 
 - SH1 worker 1 (22.12.2026): 46 calls; most went to reading the 477-line lane status and four builder / panel files
