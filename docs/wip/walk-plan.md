@@ -1034,6 +1034,8 @@ and the end sphere go first).
   stopped by the lead's change. Cheaper: keep `emit_by_geo4` and the tiers' arc reach in every walk report (now in),
   and launch long sweeps only after the lead confirms the inputs are frozen.
 - 2026-12-22, N1h (~35 calls, steps 1-2 done, step 3 skipped by the lead): most turns went to reading the trunk / zone / spacing / prune / pack chain to place the sphere (5 files), and to one 3-min test run that showed the old cap-13 path fixtures starving under the sphere. Cheaper: an agent-map line for path-scene hooks (place_trunk -> zone_source, path_ground, photo_sphere, exact_gate / prune fixed) and a fixture cap that leaves room for the trunk's own views.
+- 2026-12-22, P3-R (one worker for both lanes, walk-plan part ~5 calls): most of it was reading `t2_plan_k.py` whole to
+  reuse `Table` / `load_frames`. Cheaper: the agent map line now names the rebuild command and `fixed_context`.
 
 ## N1n
 - [x] 1 Picture titles (`t2_run.sphere_title` / `end_title`): the count is the views drawn (17, was the planner's 19 before the
@@ -1159,6 +1161,18 @@ every target, plan_k (`work/t2/plan_k/`, not in git). Scripts and logs `work/t2/
   `test_sphere_direction_of_a_bought_view`); context and export tests fail there at import (the module is new).
   Neighbours n1h, n1k, n1l, n1m, n1o + n1p: 23 passed.
 
+- [x] 7 P3-R (brief P3-R, BASE 2028266): `scripts/proto/t2_ops_context.py --plan DIR --request n [--ops DIR] [--out F]`
+  builds the contexts of the operations not sent yet again from every verdict so far (requests 1, 2 and the checked
+  operations `p<n>_o<k>` of the lane or of a rehearsal): the same rule (`walk_context.fixed_context`: the two best
+  frames per target, a probe keeps a frame of the request it probes, <= 11, the photo first), targets unchanged, their
+  real depth in the grid. 11 frames too few: it names the targets, the frames left out and the shortfall, no split. The
+  file `context_r<n>_after_o<k>[..].json` goes next to the plan (an existing file is never overwritten) with the plan's
+  and every verdict's hash, old / new context, added / removed. With nothing checked it gives plan_k's three contexts
+  back frame by frame (0 of 33 changed); 25 s, peak 1.27 GB. `tests/test_t2_ops_context.py` 6 passed (made-up check of
+  the big operation: a view that stood in a context fails -> it is in none, nor is the holdout; overflow, a frame too
+  close to another target, refusals); walk_context 9 and plan_k 7 pass; NEG OK against 2028266 (6 of 6 fail there: the
+  module is new, `work/t2/p3r/neg_base.log`). Used by the runner `t2_pn.py --operation k --context-file F` (pilot-run).
+
 ### Open
 - Operations of one request do not see each other; request 3's neighbours share 28 % and 19 % of the smaller one's unseen
   space (a crude measure). Sending the middle operation (21 views) first and giving its accepted frames to the free slots
@@ -1166,7 +1180,6 @@ every target, plan_k (`work/t2/plan_k/`, not in git). Scripts and logs `work/t2/
 - `K22-Y90P30` has a context frame that looks the same way from close by (`N20-Y90P30`, the T2b copy rule); 10 targets have
   a context frame that sees >= 0.5 of them (request 2 was sent with the same kinds and had 0 copies).
 - Requests 4-5 are provisional: their contexts name views not bought yet; build again when request 3 is checked.
-- The runner `t2_pn.py` (pilot-run) reads `views` and the union `context`, not `operations`: it needs that before a send.
-  Its `plan_request` and `map_view` accept request 3 (31 views, no refused context frame); nothing was built or sent.
+- The runner sends one operation at a time (`t2_pn.py --operation k`, pilot-run P3-R); nothing was sent yet.
 - Depth of the bought views is used as delivered (request 2's scale against the photo 0.83-1.11), not rescaled.
 - Full suite and browser checks not run (lead).

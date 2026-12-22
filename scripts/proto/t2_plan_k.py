@@ -108,8 +108,9 @@ def failed(run, out):
 
 
 # ---------------------------------------------------------------------------------------------- contexts
-def load_frames(c):
-    """The accepted frames with real depth: photo, his 001-010, the bought views; and which request each is of."""
+def load_frames(c, bought=None):
+    """The accepted frames with real depth: photo, his 001-010, the bought views; and which request each is of (its
+    place in ``bought``, default t2_run.BOUGHT)."""
     from PIL import Image
 
     from gigasplat.geometry.exr import read_depth
@@ -125,7 +126,7 @@ def load_frames(c):
         out.append(wc.real_frame("photo" if n == "000" else f"his-{n}", f["c2w"], f["fov"],
                                  read_depth(d / f"{n}-depth.exr"), conf(d / f"{n}-confidence.png")))
         src.append(0)
-    for q, (d, _) in enumerate(t2_run.BOUGHT, 1):
+    for q, (d, _) in enumerate(bought or t2_run.BOUGHT, 1):
         rec = {r["view"]: r for r in json.loads((d / "real" / "frames.json").read_text(encoding="utf-8"))["frames"]}
         for b in [b for b in c.acc if b["request"] == q]:
             r = rec[b["id"]]
@@ -135,9 +136,9 @@ def load_frames(c):
     return out, src
 
 
-def verdicts():
+def verdicts(bought=None):
     v = {}
-    for d, _ in t2_run.BOUGHT:
+    for d, _ in bought or t2_run.BOUGHT:
         for x in json.loads((d / "verdict.json").read_text(encoding="utf-8"))["views"]:
             v[x["view"]] = x["verdict"]
     return v

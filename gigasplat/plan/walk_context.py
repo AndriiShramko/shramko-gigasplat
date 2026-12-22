@@ -217,10 +217,11 @@ def _sets(g):
     return [] if g is None else g if isinstance(g, list) else [g]
 
 
-def hit_context(rows, good, OV, cmax, first=(), prefer=None, usable=None):
+def hit_context(rows, good, OV, cmax, first=(), prefer=None, usable=None, partial=False):
     """A context for the targets ``rows``: ``first`` (always in: the photo), then the frames that satisfy the most
     unsatisfied needs (ties: ``prefer`` weight, then the summed overlap). ``good``: per target a frame set, None, or a
-    list of sets (``deep_needs``). -> frame list, or None when ``cmax`` frames do not satisfy every need."""
+    list of sets (``deep_needs``). -> frame list, or None when ``cmax`` frames do not satisfy every need (``partial``:
+    the frames taken until then)."""
     ctx = list(first)
     nf = OV.shape[1]
     pref = np.zeros(nf) if prefer is None else np.asarray(prefer, float)
@@ -228,14 +229,14 @@ def hit_context(rows, good, OV, cmax, first=(), prefer=None, usable=None):
     left = [(i, g) for i in rows for g in _sets(good[i]) if not np.isin(g, ctx).any()]
     while left:
         if len(ctx) >= cmax:
-            return None
+            return ctx if partial else None
         n = np.zeros(nf)
         for _, g in left:
             n[g] += 1
         n[ctx] = 0
         n[~use] = 0
         if n.max() <= 0:
-            return None
+            return ctx if partial else None
         s = OV[[i for i, _ in left]].sum(0)
         j = max(range(nf), key=lambda j: (n[j], pref[j], s[j]))
         ctx.append(j)
@@ -275,6 +276,42 @@ def fill_context(rows, ctx, OV, MK, cmax, usable=None):
         for i in rows:
             U[i] |= MK[i][j]
     return ctx
+
+
+def fixed_context(OV, MK, allowed, good=None, cmax=CTX_MAX, first=(0,), prefer=None, deep=2):
+    """The context of one operation whose targets (the rows of ``OV``) are fixed: the rule of ``split_operations`` +
+    ``fill_context`` without the split (P3-R: an operation planned again after a larger one of its request was checked).
+    When ``cmax`` frames do not satisfy it: first the best frame of every target, then the second best ones while there
+    are slots. ``good``: per target the rule's set (default ``good_frames``).
+    -> (context, frames taken for the rule, {row: what it misses} (``need_misses``; empty = satisfied))."""
+    rows = list(range(len(OV)))
+    use = np.asarray(allowed)[rows].all(0)
+    good = good_frames(OV, allowed=allowed)[0] if good is None else good
+    needs = deep_needs(OV, deep, allowed, good)
+    ctx = hit_context(rows, needs, OV, cmax, first, prefer, use)
+    if ctx is None:
+        ctx = hit_context(rows, good, OV, cmax, first, prefer, use, partial=True)
+        ctx = hit_context(rows, needs, OV, cmax, ctx, prefer, use, partial=True)
+    n = len(ctx)
+    ctx = fill_context(rows, ctx, OV, MK, cmax, use)
+    return ctx, n, need_misses(OV, ctx, allowed, needs, use)
+
+
+def need_misses(OV, ctx, allowed, needs, usable=None):
+    """Which targets a context leaves without a frame they need, and by how much: per row {"best": overlap of its best
+    allowed frame, "got": the best one in ``ctx``, "short": best - got, "rule": no frame within COVER_TOL of the best is
+    in ``ctx``, "frames": [(frame, its overlap, it may not stand here: too close to another target's camera)]}."""
+    out = {}
+    use = np.ones(OV.shape[1], bool) if usable is None else usable
+    A = np.where(np.asarray(allowed), OV, -1.0)
+    for i, g in enumerate(needs):
+        gone = [s for s in _sets(g) if not np.isin(s, ctx).any()]
+        if gone:
+            best, got = float(A[i].max()), float(OV[i, list(ctx)].max())
+            js = dict.fromkeys(int(s[np.argmax(A[i, s])]) for s in gone)
+            out[i] = {"best": best, "got": got, "short": max(0.0, best - got), "rule": got < best - COVER_TOL - 1e-9,
+                      "frames": [(j, float(OV[i, j]), not bool(use[j])) for j in js]}
+    return out
 
 
 def split_operations(points, good, OV, cmax=CTX_MAX, first=(), prefer=None, new_cells=None, usable=None, kmax=6,

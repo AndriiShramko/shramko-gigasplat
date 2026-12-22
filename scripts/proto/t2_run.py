@@ -105,12 +105,13 @@ def load_bought(grid, his, p1=P1, plan_tree=PLAN_I / "tree.json"):
     return [{"id": a["id"], "c2w": a["c2w"], "fov": a["fov"]} for a in acc], rep
 
 
-def load_bought_n(grid, his, n=len(BOUGHT)):
+def load_bought_n(grid, his, n=None, bought=None):
     """N1p: the first ``n`` bought requests: accepted views (their real depth goes into ``grid`` in place, in order)
-    and the poses that are bought but not known (failed, holdout). -> (walk_bought, walk_refused, report)."""
+    and the poses that are bought but not known (failed, holdout). ``bought``: other (folder, tree.json) pairs than
+    BOUGHT (P3-R: with the checked operations of a request). -> (walk_bought, walk_refused, report)."""
     from gigasplat.plan import walk_bought as wb
     acc, ref, rep = [], [], {"requests": [], "accepted": [], "failed": [], "holdout": []}
-    for q, (d, tree) in enumerate(BOUGHT[:n], 1):
+    for q, (d, tree) in enumerate((bought or BOUGHT)[:n], 1):
         a, r = load_bought(grid, his, d, tree)
         x = wb.refused_views(d, json.loads(Path(tree).read_text(encoding="utf-8"))["views"])
         acc += [dict(b, request=q) for b in a]
