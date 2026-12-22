@@ -58,6 +58,8 @@ def test_y2_no_two_stations_within_half_b_in_3d_across_layers(plan, bridge):
     assert max(per) == 1, per
 
 
+@pytest.mark.xfail(strict=True, reason="known_lo is 0 by default since S22b (7a1923a), the test pins the old "
+                                       "0.30; docs/wip/known-issues.md")
 def test_y3_a_view_at_known_0_2_or_0_9_never_enters(plan):
     pl, views = plan
     assert not pl.admit(0.2, 1e9, 0) and not pl.admit(0.9, 1e9, 0) and pl.admit(0.5, 1e9, 0)

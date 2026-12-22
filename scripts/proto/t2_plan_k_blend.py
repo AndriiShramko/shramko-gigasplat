@@ -18,7 +18,12 @@ import numpy as np
 from mathutils import Matrix
 
 ROOT = Path(r"C:\dev\gigasplat-wt\growth-tree-360-blend")
-for _p in (str(ROOT), str(ROOT / "scripts" / "proto")):
+if "__file__" in globals():
+    CODE = Path(__file__).resolve().parents[2]            # the tree this script stands in; ROOT is the data
+else:                                                     # `gigasplat blender exec`: the Studio's own tree
+    import gigasplat
+    CODE = Path(gigasplat.__file__).resolve().parents[1]
+for _p in (str(CODE), str(CODE / "scripts" / "proto")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 import importlib  # noqa: E402

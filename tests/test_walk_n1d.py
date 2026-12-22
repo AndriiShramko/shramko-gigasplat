@@ -68,6 +68,7 @@ def test_w8_his_nearest_frames_first_and_our_bordering_views_keep_slots():
     me = object.__new__(wp.WalkMould)
     me.S = {"request_cut": "patch", "request_targets_max": 4, "request_context_max": 4}
     me.ctx_mode = "frames"
+    me.path = False                                                     # N1o: pack asks for bought views on a path only
     me._his = [{"photo": False, "o": [float(x), 0.5, 1.6], "hu4": np.arange(x - 5, x + 6), "dir": f"{i:03d}",
                 "node": {"id": "his"}} for i, x in enumerate(range(-18, 19, 4))]
     reqs, ctx = me.pack([photo] + vs)

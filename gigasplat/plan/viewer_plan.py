@@ -113,6 +113,7 @@ def _nearest(A, B, chunk=4096):
     """For each point of A (N x 2) its nearest point of B (M x 2): (distance, index); chunked numpy (no scipy in the
     planner's venv)."""
     A, B = np.asarray(A, np.float64), np.asarray(B, np.float64)
+    chunk = max(1, min(chunk, 4_000_000 // max(1, len(B))))       # <= ~100 MB a chunk (4096 x 17722 took 1.1 GB)
     d, j = np.empty(len(A)), np.empty(len(A), np.int64)
     for i in range(0, len(A), chunk):
         D = ((A[i:i + chunk, None, :] - B[None]) ** 2).sum(2)

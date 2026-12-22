@@ -17,8 +17,13 @@ import numpy as np
 from mathutils import Euler, Vector
 
 ROOT = Path(r"C:\dev\gigasplat-wt\growth-tree-360-blend")
-if str(ROOT / "scripts" / "proto") not in sys.path:
-    sys.path.insert(0, str(ROOT / "scripts" / "proto"))
+if "__file__" in globals():
+    CODE = Path(__file__).resolve().parents[2]            # the tree this script stands in; ROOT is the data
+else:                                                     # `gigasplat blender exec`: the Studio's own tree
+    import gigasplat
+    CODE = Path(gigasplat.__file__).resolve().parents[1]
+if str(CODE / "scripts" / "proto") not in sys.path:
+    sys.path.insert(0, str(CODE / "scripts" / "proto"))
 import t2_window as tw  # noqa: E402
 
 importlib.reload(tw)
