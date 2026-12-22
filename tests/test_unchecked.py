@@ -134,7 +134,7 @@ def test_full_pairs_keep_their_verdicts(views):
 
 def test_a_far_photo_does_not_judge_a_tied_view(views, tmp_path, monkeypatch):
     """Three real views agreed with 5 to 8 neighbours within 4 % and failed on the photo's reading of 0.78 from metres away."""
-    monkeypatch.setattr(rr.g, "depth_scale", lambda f, photo: {"scale": 1.28})
+    monkeypatch.setattr(rr.g, "depth_scale", lambda f, photo: {"shared": 0.2, "scale": 1.28, "median_ratio": 1.28, "p95_abs_log": 0.3})
     near = floor_view("s/near", (0.3, 4, 0.2), 4, -45)
     _, by = report([near], [views["photo"], views["wide"]], views["photo"], tmp_path / "tied")
     assert by["near"]["detectors"]["scale"] == "n/a" and by["near"]["use_for_fusion"], by["near"]
