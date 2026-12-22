@@ -53,12 +53,35 @@ def stats(tree, rep):
             "views_for_0.5": vw.get("views_for_0.5"), "views_for_0.6": vw.get("views_for_0.6"),
             "coverage_at_detail": vw.get("coverage_at_detail"), "vppd15_share_of_covered": vw.get("vppd15_share_of_covered"),
             "vppd24_share_of_covered": vw.get("vppd24_share_of_covered"),
+            "vppd15_share_of_covered_floor30": vw.get("vppd15_share_of_covered_floor30"),
+            "coverage_at_detail_floor30": vw.get("coverage_at_detail_floor30"), "gsd_floor_mm": vw.get("gsd_floor_mm"),
+            "R13": next((r["value"] for r in rep["rows"] if r["R"] == "R13"), None) if rep else None,
+            "R14": next((r["value"] for r in rep["rows"] if r["R"] == "R14"), None) if rep else None,
             "round_sizes": (tree.get("viewer") or {}).get("round_sizes"),
             "look_back": (tree.get("viewer") or {}).get("look_back"), "fov_deg": (tree.get("viewer") or {}).get("fov_deg"),
             "plan_s": (tree.get("summary") or {}).get("plan_s"), "check_s": rep.get("check_s") if rep else None,
             "stop": str(tree.get("stop_reason"))[:160], "prune": (tree.get("wave") or {}).get("prune"),
             "viewer_plan": {k: v for k, v in (tree.get("viewer") or {}).items() if k != "zone"},
             "rows": {r["R"]: r["pass"] for r in rep["rows"]} if rep else None}
+
+
+TESTBED = Path("C:/dev/gigasplat-wt/test-bed/work/t_bed")    # S20: lane T's kitchen2 (read-only)
+
+
+def kitchen2():
+    """S20: test-bed's kitchen2 grid and photo camera (as its t_plans.photo_pose; raw PLY frame, z up)."""
+    import math
+    from gigasplat.api.convert import xyzw_to_matrix
+    fr = json.loads((TESTBED / "photo" / "cameras.json").read_text(encoding="utf-8"))["frames"][0]
+    e, k = fr["camera"]["extrinsics"], fr["camera"]["intrinsics"]
+    c2w = np.eye(4)
+    c2w[:3, :3] = xyzw_to_matrix(e["quaternion"])
+    c2w[:3, 3] = e["position"]
+    f = -c2w[:3, 2]
+    pose = {"c2w": c2w, "position": c2w[:3, 3], "heading": tp.heading_of(f),
+            "pitch": math.degrees(math.asin(float(np.clip(f[2], -1, 1)))),
+            "hfov": math.degrees(2 * math.atan(k["width"] / 2 / k["fx"]))}
+    return tp.load_grid(str(TESTBED / "grid_kitchen2_l1.npz")), pose
 
 
 def mexica():
@@ -82,7 +105,7 @@ def mexica():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("scene", choices=("mexica", "splats1", "his"))
+    ap.add_argument("scene", choices=("mexica", "splats1", "his", "kitchen2"))
     ap.add_argument("--out", required=True)
     ap.add_argument("--set", nargs="*", default=[], help="settings key=value (JSON values)")
     ap.add_argument("--check-only", action="store_true", help="check <out>/tree.json without planning")
@@ -95,6 +118,8 @@ def main():
     if a.scene in ("mexica", "his"):
         grid, his, pose = mexica()
         ref = HIS_REF
+    elif a.scene == "kitchen2":
+        grid, pose = kitchen2()
     else:
         import growth_tree_s16 as gs
         grid = gs.load_plan_grid(None)

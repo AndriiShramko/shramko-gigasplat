@@ -58,7 +58,12 @@ def main():
         "zone_share_farther_than_b": round(float(far.mean()), 3),
         "zone_m2_farther_than_b": round(float(far.sum() * g.vox ** 2), 1),
         "max_empty_dist_b": round(float(dist.max() / b), 2), "max_empty_at_xy": np.round(worst, 1).tolist(),
-        "r3_open_pairs": bad, "visible_pairs_lt_r": int(vis.sum())}))
+        "r3_open_pairs": bad, "visible_pairs_lt_r": int(vis.sum()),
+        # S20 Z2: views at the photo's station, and views at stations within 0.5 b of it in XY
+        "photo_station_views": sum(1 for v in t["views"] if v["order"] and v["node"] == trunk["id"]),
+        "views_within_half_b_of_photo": sum(1 for v in t["views"] if v["order"] and np.linalg.norm(
+            np.asarray(next(n["position"] for n in nodes if n["id"] == v["node"]))[:2]
+            - np.asarray(trunk["position"])[:2]) < 0.5 * b)}))
 
 
 if __name__ == "__main__":
