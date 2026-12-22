@@ -513,3 +513,28 @@ Paid request 1 (28 views, verdicts) and the paid draft splat (`pilot-run/work/pi
   until a light viewport background and a start-framed top) and finding the frame chain (`gigasplat.io` named in
   the brief does not exist; it is `geometry.spz` + `api.convert` + pilot `walk_plan.rub_to_plan`). Cheaper: a brief
   naming real module paths, and shot scripts that set a light background for dark scenes from the start.
+
+## SH-T2f
+
+plan_j P_full (`walk-plan/work/t2/plan_j/P_full`: requests 2-5 = 28 / 25 / 26 / 26 views, probes 3 / 0 / 3 / 0,
+holdout 1 / 0 / 2 / 0) in the t2 window (pid 23108). World Labs never called.
+
+### Status
+- [x] 1 Window. `scripts/proto/t2_plan_j.py` (no bpy: `spec`, `context_target`, `problems`, `quote`, `caption`) +
+  `scripts/proto/t2_plan_j_blend.py` (`python -X utf8 -m gigasplat blender exec scripts/proto/t2_plan_j_blend.py
+  --work work/studio_show_t2`; re-runnable, drops its own collection first; before: `work/show/t2/old_world/
+  t2_before_t2f.blend`): «план j · запросы 2–5» with «план j · запрос 2 · 28 видов (ярко-оранжевые)» (bold,
+  red-orange 1.0/0.27/0: his path is orange 1.0/0.55/0.1), «· запрос 3 · 25 видов (сиреневые)», «· запрос 4 · 26
+  видов (коричневые)», «· запрос 5 · 26 видов (серо-синие)»; frusta 0.952 m (plan_i's depth), numbers «r·kk»,
+  probes a cyan rectangle round the frustum base (1.18 x), holdout a white one (1.4 x); cameras carry gs_view_name,
+  gs_request, gs_probe, gs_holdout. «план j · контекст запроса 2 (11, розовые)»: pink frusta (1 m, bold) + «К2 …»
+  labels on the photo, his 003 and 004 and the bought views 1·20, 21, 22, 24, 25, 26, 27, 28. plan_i's «#NNN id»
+  collections of requests 2-4 (29 + 22 + 27 = 78) hidden by the eye icon, kept, tagged gs_hidden_by; request 1 (28)
+  and the photo untouched. plan_j tree poses of the 27 bought views = the window's request-1 cameras (max 0.0 m).
+  Saved by the window (`work/show/t2/t2f_blend.log`, dump `work/show/t2/plan_j/window.json`).
+- [x] 3 `tests/test_show_t2f.py` 3 passed (spec counts and quote 320; background Blender build on the pre-T2f copy:
+  `problems` empty, 27 bought matched, in-test mutation of one camera and one plan_i collection caught; dump of the
+  saved window t2.blend: `problems` empty). NEG OK against 8211c3e (both new files absent: collection error); the
+  in-test mutation is the meaningful negative. Logs `work/show/t2/t2f_test.log`, `t2f_neg.log`.
+- [ ] 2 Window shots t2j_top / t2j_req2 / t2j_start with the Russian caption strip.
+- [ ] 4 Push; `git ls-files work | wc -l` = 0.
