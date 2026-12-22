@@ -22,7 +22,11 @@ import bpy
 import numpy as np
 from mathutils import kdtree
 
-ROOT = pathlib.Path(sys.argv[sys.argv.index("--") + 1]).resolve()
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import wi_out  # noqa: E402
+
+ROOT = wi_out.out_dir().resolve()
+TAG = wi_out.tag(ROOT)  # "web" for work/web; scene, collection, camera and .blend names
 plan = json.loads((ROOT / "display_plan.json").read_text(encoding="utf-8"))
 EXT = "bl_ext.user_default.worldlabs_atlas"
 t0 = time.time()

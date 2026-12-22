@@ -30,7 +30,10 @@ import sys
 
 import numpy as np
 
-W = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "work/web")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import wi_out  # noqa: E402
+
+W = wi_out.out_dir()
 A = W / "analysis_np"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from gigasplat import memguard  # noqa: E402

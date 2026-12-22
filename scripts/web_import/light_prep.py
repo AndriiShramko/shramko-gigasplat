@@ -24,7 +24,10 @@ from gigasplat import memguard  # noqa: E402
 from gigasplat.geometry.exr import read_depth  # noqa: E402
 from gigasplat.geometry.spz import read_spz, write_spz  # noqa: E402
 
-W = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "work/web")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import wi_out  # noqa: E402
+
+W = wi_out.out_dir()
 PER_FRAME, SPLATS, CONF, S = 22_000, 500_000, 0.3, 4
 API_TO_BLENDER = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)
 

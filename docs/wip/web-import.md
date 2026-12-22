@@ -87,6 +87,20 @@ blender-panel venv was used).
   Get Extensions > Atlas > Uninstall, or with Blender closed delete that folder. Its frame store for this walk is
   `work/web/atlas_store_light` (and `atlas_store` of the heavy import), inside gitignored work/.
 
+## T3 intake
+
+Maintainer, 22.12.2026: new World Labs account (key `WLT_API_KEY_3`, run with `WLT_KEY_VAR=WLT_API_KEY_3`), test
+scene «тест 2» with images along a path, into `work/web_t2/` for the camera planner. Free reads only.
+
+- [x] 1. Output folder setting: `scripts/web_import/wi_out.py` (`--out DIR`, env `WEB_IMPORT_OUT`, the old positional
+      argument, default `work/web` unchanged; name tag `t2` for `work/web_t2`, env `WEB_IMPORT_TAG`), used by
+      fetch_ops, download, light_prep, analyze, sheets, blender_build_light. Test `tests/test_web_import_out.py`
+      (4 passed; NEG OK against 9ae9425: old download.py ignores --out and the env).
+- [ ] 2. List the account, find the scene, download into `work/web_t2/`, sha256 manifest.
+- [ ] 3. Path numbers (heights, steps, FOV, turns, length, frame 000 vs photo, up axis).
+- [ ] 4. `work/web_t2/t2_light.blend` (background Blender, memguard), planner input, `work/web_t2/README.txt`.
+- [ ] 5. Top and side pictures with his cameras.
+
 ## Cost notes
 - 2026-12-21, web import: most turns went to the coverage model (splat-centre grid full of floaters, frames only
   roughly consistent: 6 diagnostic runs) and to the freeze recovery. Cheaper: measure self-consistency (own depth vs
