@@ -352,6 +352,10 @@ class MouldPlanner(tp._Planner):
         """Per-view refusal on the view's own full cast (the viewer planner: S20 Z4 sky, Z5 walls)."""
         return np.ones(len(np.atleast_1d(idx)), bool)
 
+    def fill_hop(self, e, taken):
+        """S20 Z11 (viewer planner): a view under the gate may still fill by one hop from a taken view."""
+        return False
+
     def commit_known(self):
         """The cells of the views generated so far become 'known' for the gate of later views."""
         self.known_prev |= self.known
@@ -1005,7 +1009,7 @@ class MouldPlanner(tp._Planner):
                 e = kgen[j]
                 hu, hcnt, nhit, ksky = self.fill_hits(e)
                 kf = ksky if nhit < sky else float(hcnt[known[hu]].sum()) / max(1, nhit)
-                if e["photo"] or kf >= self.known_lo - 1e-9:
+                if e["photo"] or kf >= self.known_lo - 1e-9 or self.fill_hop(e, [kgen[t] for t in take]):
                     take.append(j)
             take = set(take)
             e0 = kgen[n_keep]

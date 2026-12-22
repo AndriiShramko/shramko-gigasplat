@@ -204,8 +204,68 @@
   - Left for the next worker: step 3 (fix with a test and a negative control, mexica uncapped and kitchen2 A at 24
     re-run, target mexica coverage >= 0.75 with all rules on), Z3, Z8, Z7, Z9. kitchen2 was not re-run with Z1a.
     `work/s20/runs_z10.sh <spec>` runs a named plan under memguard and writes y7pics.json and show/ (specs inside).
+- Stage S20c (planner worker, 22.12.2026): Z3 + Z11 from 8a79dd2.
+  - [x] 1 **Z3 + Z11 in code** (settings `request_size_min` 6, `request_size_max` 12, `one_hop`, `station_empty`, all
+    on; tree_plan). `viewer_plan.py`: an open request (`req_open` / `req_add` / `req_close`); rounds fill it and known
+    (coarse and R4's) is committed only when it closes, at >= 6 views; the trunk steps open the first request
+    (`grow_steps`, `_defer`); look-back joins the open request and splits at 12; the last request closes after it.
+    **One hop**: `try_emit(hop_ok)` takes a view under 0.30 when its R4 cast overlaps >= 0.30 with one window view of
+    the open request (anchors are window views only, never hop views); `grow_round` runs a hop pass after the direct
+    passes; pruning (`exact_gate_pass`, `gate_fn`), the budget fill (`fill_hop`) and **R4** (tree_requirements, when
+    the tree's settings have `one_hop`; older trees: off; reports `one_hop_views`) use the same rule. **Empty space**:
+    committed views keep ray directions and march depths; `shown_empty`: within one ray spacing of a ray and >= 0.5 m
+    before its hit; judged per station, again after each request closes; in `grow_round`, `peek_live`, `look_back`;
+    not on the trunk steps (stepped inside the photo frustum with a free line from the trunk).
+    - **Z3 as written stalls the wave**. Strict (no early close): kitchen2 A **4 views, coverage 0.0686**; mexica
+      **4 views, 0.1918**. The photo's free space holds stations for 3 views (kitchen2: 2 steps + 1 in band 3), the
+      request never reaches 6, known never grows, and bands 4..12 (mexica 4..5) add nothing. So an open request under
+      6 closes early (`stall_closed`) when its band added nothing or no view of the next band can join it
+      (`peek_live`, coarse); the band then goes on. With `station_empty=false` kitchen2 meets Z3: grown requests
+      [11, 12, 6, 7, 7, 5], coverage 0.4984, so the empty-space rule is what starves the first requests.
+    - **Ring order**: (b) holds in both runs below (`plan` raises `OrderError` otherwise). Z11 itself works inside it
+      (hop views kept: mexica 3, kitchen2 2). What the ring order blocks is the empty-space rule: a band's station
+      that only a later request shows empty can never be used once a higher ring started (mexica: 430 of 589 judged
+      stations shown empty by the end, kitchen2 51 of 105; how many of them were shown only after their band closed
+      is **not measured**). Smallest change proposed (not made): in `check_order` (b), exempt a view whose station
+      was not shown empty while its ring was open (flag it at emit, as `look_back` views are exempt), so a band is
+      re-entered only for stations that the last request opened.
+    - Tests `tests/test_kitchen2_s20c.py` (kitchen2 A at 25): `test_z11_one_hop_views_pass_r4` **NEG OK**;
+      `test_z3_requests_are_generations_of_at_most_12` NEG OK only through the missing `request_size_max` setting
+      (behaviour **NEG BAD**: old rounds were already one generation of <= 12); `test_z11_every_station_shown_empty...`
+      (exact frustum 16:9 + march from each earlier view) is **xfail**: N18 (gen 5, ring 6) stands 26.5 deg above the
+      photo's axis and 29.5 deg above N2-Y111P0's (vertical half FOV 22.2 deg), yet the planner's nearest-ray test
+      passed it. Cause not found; next: log which free view clears N18 in `shown_empty`.
+  - [x] 2 **Runs** (all rules on, memguard 3 GB, no refusal; `work/s20/runs_s20c.sh mex|k2`, numbers by
+    `work/s20/s20c/show.py`; outputs `work/s20/s20c/{mex,k2}`):
+
+    | | mexica uncapped | kitchen2 A at 24 (max_views 25) |
+    |---|---|---|
+    | views / requests (with the photo) | 22 / 8 | 23 / 7 |
+    | kept views per request | 1, 1, 3, 6, 5, 2, 1, 3 | 1, 2, 4, 8, 3, 3, 2 |
+    | grown request sizes; early closes | 1, 6, 7, 7, 3, 1, 3; 3 | 2, 5, 10, 6, 3, 2, 2; 4 |
+    | one-hop views kept [known, overlap] | N10-Y180P0 [0.287, 0.982], N11-Y225P-45 [0.001, 0.512], N21-Y90P-45 [0.132, 0.771] | N7-Y45P-45 [0.013, 0.356], N12-Y90P-45 [0.019, 0.581] |
+    | coverage x1, pair | **0.5053**, 0.2695 | 0.4350, 0.1927 |
+    | rows failing | R2 R4 R5 R6 R9 | R2 R5 R6 R9 |
+    | heaps (own b) / by median b | 0 / 7 | 0 / 0 |
+    | empty (zone farther than b) | 0.242 (369 m2), worst 4.64 b at (-18.2, 72.2) | 0.494 (108 m2), worst 9.08 b at (-8.9, 13.8) |
+    | plan / total time | 34.6 s / 57.4 s | 3.5 s / 6.5 s |
+
+    - mexica `work/s20/s20c/mex/show/s18_top.png`: 22 stations in the centre and the east loop (y -20 to 37), no pile
+      at the photo, but the north-west arm (y 40-72) and the south arm (y < -22) are still empty.
+    - kitchen2 `work/s20/s20c/k2/show/s18_top.png`: 23 stations over the south yard (x -4 to 9.4, y -22 to -8) and one
+      at (-2.3, -2.2); the north strip (y > -2) is empty; no pile at the photo.
+    - **Target missed**: mexica 0.5053 against 0.75, short by 0.245 (S20b all on: 0.5821, 38 views). Why: known grows
+      only per request and the first requests are small (1, then 6 at a stall), 159 of 589 stations are never shown
+      empty, the wave stops at "bands 6..7 added no view" and pruning keeps 22 of 28 grown. R4 fails on mexica: not
+      looked at (a hop view whose anchor was pruned, or the median known, are the suspects).
+  - [ ] 3 Z8 frontier fallback: not started. [ ] 4 S17-S20 suite: not run in S20c.
+  - Left for the next worker: the N18 cause (xfail test); R4 on mexica; the lead's call on the ring-order exemption
+    above or on Z3's early close; then Z8, the suite, Z7, Z9.
 
 ## Cost notes
+- S20c planner worker (about 50 calls): most turns went to finding that the empty-space rule starves the first
+  request (3 runs and band dumps) and to a test that disagreed with the planner on one station; measuring the photo's
+  shown-empty stations per band before writing the request code would have shown the conflict in one run.
 - S20b planner worker (about 46 calls): most turns went to the split itself (6 runs plus the instrumented re-runs)
   and to a background run that started while I was editing viewer_plan.py (had to park the edits); a run script with
   named specs from the start and never editing planner code while a run is in flight would have saved 3-4 turns. The

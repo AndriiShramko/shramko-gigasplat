@@ -895,7 +895,10 @@ def settings_defaults() -> dict:
             "gsd_floor_mm": 0.0,
             # S20 Z10: switches of the S20 rules in the viewer planner (Z1 heaps, Z2 photo station, Z4 sky, Z5 walls),
             # for the regression split; all on by default
-            "z1_heaps": True, "z2_photo": True, "z4_sky": True, "z5_walls": True}
+            "z1_heaps": True, "z2_photo": True, "z4_sky": True, "z5_walls": True,
+            # S20 Z3 / Z11: requests of request_size_min..request_size_max views (only the last smaller); one hop
+            # inside a request; every new station in space the photo and earlier requests show as empty
+            "request_size_min": 6, "request_size_max": 12, "one_hop": True, "station_empty": True}
 
 
 MIN_GAIN_SHARE, MIN_GAIN_FLOOR = 0.001, 50   # auto min_gain_cells = max(50, 0.1 % of the reachable cells)
@@ -941,9 +944,11 @@ def normalize_settings(settings=None) -> dict:
     mg = S["min_gain_cells"]
     S["min_gain_cells"] = None if mg in (None, 0, "0", "auto", "") else int(float(mg))
     for k in ("max_depth", "max_nodes", "max_views", "render_w", "render_h", "min_new_cells", "tiers_up", "tiers_down",
-              "trunk_narrow", "node_views_min", "node_views_max", "prune_min_cells", "round_views_max", "round_anchors"):
+              "trunk_narrow", "node_views_min", "node_views_max", "prune_min_cells", "round_views_max", "round_anchors",
+              "request_size_min", "request_size_max"):
         S[k] = int(S[k])
-    for k in ("prune", "ring_shrink", "trunk_widen", "z1_heaps", "z2_photo", "z4_sky", "z5_walls"):
+    for k in ("prune", "ring_shrink", "trunk_widen", "z1_heaps", "z2_photo", "z4_sky", "z5_walls", "one_hop",
+              "station_empty"):
         if k == "prune" and str(S[k]).strip().lower() == "aggressive":
             S[k] = "aggressive"           # S17d F3: the mould prunes views under prune_min_cells too (lossy)
             continue
@@ -1928,7 +1933,7 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
                       "yaw_deg": round(float(v["yaw"]), 4), "pitch_deg": round(float(v["pitch"]), 4),
                       "covers": round(v["covers"], 4), "new_cells": int(v["new_cells"]), "res": v.get("res"),
                       "grown_order": v.get("grown"), "round": v.get("round"),
-                      **{k: v[k] for k in ("anchor", "round_pick", "second_look", "look_back", "sky_share", "near_share",
+                      **{k: v[k] for k in ("anchor", "round_pick", "second_look", "look_back", "one_hop", "hop_overlap", "sky_share", "near_share",
                                                    "depth_median_m") if k in v},
                       **({"gen": v.get("gen"), "request": v.get("request"), "gen_k": v.get("gen_k")}
                          if method == "mould" else {}),

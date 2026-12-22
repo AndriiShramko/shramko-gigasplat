@@ -97,7 +97,9 @@ _LO, _HI = math.cos(math.radians(vc.PAIR_DEG[1])), math.cos(math.radians(vc.PAIR
 _CH = 500_000
 KNOWN_LO, KNOWN_HI, KNOWN_PREF = tr.KNOWN_LO, tr.KNOWN_HI, 0.5    # S19 Y3 (P3)
 FOV_RANGE, FOV_FALLBACK = (60.0, 110.0), 80.0                    # S19 Y1 (P1)
-LOOK_SECTORS = 8                                                 # S19 Y5: the outermost clusters, 45 deg sectors (ours)
+REQ_MIN = 6                                                      # S20 Z3: a request holds 6-12 views
+EMPTY_MARGIN_M = 0.5                                             # S20 Z11: a station stands >= 0.5 m before a hit
+LOOK_SECTORS = 8                                                # S19 Y5: the outermost clusters, 45 deg sectors (ours)
 LOOK_REACH_B = 2.0                                               # S19 Y5: a look-back station within 2 b of the far end
 
 
@@ -302,6 +304,18 @@ class ViewerMould(mp.MouldPlanner):
         # KNOWN_LO, a second look above KNOWN_HI without a near pair)
         self.emit_refused = {"shares": 0, "gain": 0, "known_lo": 0, "second": 0}
         self._xy = None                               # S20 Z1: XY disk counts of the stations so far
+        # S20 Z3 / Z11: the round is the request. A request holds request_size_min..request_size_max views (only the
+        # last may be smaller); known counts the photo and earlier requests only (committed when a request closes);
+        # a view under KNOWN_LO qualifies by one hop (overlap >= KNOWN_LO with a same-request view whose own known is
+        # in the window); every new station stands in space the photo and earlier requests show as empty.
+        self.req_max = int(S.get("request_size_max") or self.round_max)
+        self.req_min = min(int(S.get("request_size_min") or REQ_MIN), self.req_max)
+        self.one_hop, self.st_empty = on("one_hop"), on("station_empty")
+        self.req = None                               # the open request: {"g", "views", "anchors" (hu4 arrays)}
+        self.free_views, self._free_n = [], 0         # committed views' rays: origin, unit dirs, free depth, tol
+        self._eok, self._ever = {}, {}                # station -> shown empty; the free-view count it was judged at
+        self._defer = False
+        self.req_info = {"one_hop": [], "empty_refused": 0, "hop_refused": 0}
 
     # ---------------------------------------------------------------- S20 Z4 / Z5 sky and walls
     def view_ok(self, A, idx):
@@ -431,8 +445,92 @@ class ViewerMould(mp.MouldPlanner):
         return self.r4_known(A["c4"][np.atleast_1d(idx)], self.known4_prev), hf
 
     def commit_known(self):
+        if self._defer:                               # S20 Z3: the trunk steps may stay an open request
+            return
         super().commit_known()
         self.known4_prev |= self.known4
+        for nd in self.nodes:                         # S20 Z11: the committed views' free space
+            for e in nd["views"]:
+                if "_fd" in e and not e.get("_free"):
+                    e["_free"] = True
+                    self.free_views.append((np.asarray(e["o"], np.float64), e["_fd"], e["_ft"],
+                                            math.cos(math.radians(float(e["fov"]) / tp.RAYS_W))))
+
+    # ---------------------------------------------------------------- S20 Z3 / Z11 requests, one hop, empty space
+    def req_open(self):
+        if self.req is None:
+            self.req = {"g": self.gen_cnt + 1, "views": [], "anchors": []}
+        return self.req
+
+    def req_close(self):
+        """Close the open request: it becomes one generation and its frames become known."""
+        R, self.req = self.req, None
+        if R is not None and R["views"]:
+            self.gen_cnt = R["g"]
+            self.round_sizes.append(len(R["views"]))
+            self.commit_known()
+
+    def req_add(self, e):
+        R = self.req_open()
+        R["views"].append(e)
+        if not e.get("one_hop") and KNOWN_LO - 1e-12 <= float(e["overlap_frac"]) <= KNOWN_HI + 1e-12:
+            R["anchors"].append(np.asarray(e["hu4"], np.int64))
+
+    def hop_overlap(self, c):
+        """Z11: the largest share of the hitting rays ``c`` (R4 cells) whose cell a window view of the open request
+        hit (0 without such a view or with too few hits)."""
+        R = self.req
+        h = c >= 0
+        if R is None or not R["anchors"] or h.sum() < tr.SKY_HITS * h.size:
+            return 0.0
+        return max(float(np.isin(c[h], a).mean()) for a in R["anchors"])
+
+    def shown_empty(self, P):
+        """Z11: P (n, 3) stands in space a committed view shows empty: inside its frustum (within one ray spacing of
+        a ray) and >= EMPTY_MARGIN_M before that ray's hit (rays without a hit: VIEW_TMAX)."""
+        P = np.atleast_2d(np.asarray(P, np.float64))
+        ok = np.zeros(len(P), bool)
+        for o, D, T, cos_tol in self.free_views:
+            m = np.flatnonzero(~ok)
+            if not len(m):
+                break
+            d = P[m] - o
+            r = np.linalg.norm(d, axis=1)
+            u = d / np.maximum(r, 1e-9)[:, None]
+            dots = u @ D.T
+            j = np.argmax(dots, axis=1)
+            ok[m] = (dots[np.arange(len(m)), j] >= cos_tol) & (r <= T[j] - EMPTY_MARGIN_M)
+        return ok
+
+    def empty_ok(self, C, sts):
+        """Z11 per station index of C: real stations pass; a new one passes once it is shown empty (re-judged when
+        a request closes)."""
+        sts = np.atleast_1d(np.asarray(sts, np.int64))
+        if not self.st_empty or not len(sts):
+            return np.ones(len(sts), bool)
+        ver = len(self.free_views)
+        todo = [int(s) for s in np.unique(sts) if not self.real_st[s] and not self._eok.get(int(s))
+                and self._ever.get(int(s)) != ver]
+        if todo:
+            for s, v in zip(todo, self.shown_empty(C["pos"][todo])):
+                self._eok[s], self._ever[s] = bool(v), ver
+        return np.array([bool(self.real_st[s]) or bool(self._eok.get(int(s))) for s in sts], bool)
+
+    def grow_steps(self, st, pitch, hfov, D_photo):
+        """Z3: the trunk steps open the first request; it closes here only when it is already full enough."""
+        self._defer = True
+        try:
+            super().grow_steps(st, pitch, hfov, D_photo)
+        finally:
+            self._defer = False
+        vs = [e for nd in self.nodes if nd.get("step_from_trunk") for e in nd["views"]]
+        if not vs:
+            return
+        self.gen_cnt = int(vs[0]["g0"]) - 1
+        for e in vs:
+            self.req_add(e)
+        if len(self.req["views"]) >= self.req_min:
+            self.req_close()
 
     def fill_hits(self, e):
         return e["hu4"], e["hcnt4"], e["nhit4"], 0.0
@@ -496,12 +594,41 @@ class ViewerMould(mp.MouldPlanner):
             pend.append(e["hu4"])
         return out
 
+    def exact_gate_pass(self, gen, kept):
+        """S20 Z11 as R4 judges it: a kept view passes when it is the photo, its known is >= KNOWN_LO, or it overlaps
+        >= KNOWN_LO with a kept view of its own generation whose known is in the window (one hop)."""
+        kn = self.exact_gate_known(gen, kept)
+        by = {}
+        for j in kn:
+            by.setdefault(gen[j]["g0"], []).append(j)
+        out = {}
+        for js in by.values():
+            anc = [j for j in js if KNOWN_LO - 1e-12 <= kn[j] <= KNOWN_HI + 1e-12]
+            for j in js:
+                e = gen[j]
+                if e["photo"] or kn[j] >= KNOWN_LO - 1e-12:
+                    out[j] = True
+                elif not self.one_hop or e["nhit4"] < tr.SKY_HITS * tp.RAYS_W * tp.RAYS_H:
+                    out[j] = False
+                else:
+                    out[j] = any(float(e["hcnt4"][np.isin(e["hu4"], gen[a]["hu4"])].sum()) / e["nhit4"]
+                                 >= KNOWN_LO - 1e-12 for a in anc if a != j)
+        return out
+
+    def fill_hop(self, e, taken):
+        """S20 Z11 in the budget fill: overlap >= KNOWN_LO with a taken window view of the same generation."""
+        if not self.one_hop or e["nhit4"] < tr.SKY_HITS * tp.RAYS_W * tp.RAYS_H:
+            return False
+        return any(not a.get("one_hop") and KNOWN_LO - 1e-12 <= float(a["overlap_frac"]) <= KNOWN_HI + 1e-12
+                   and float(e["hcnt4"][np.isin(e["hu4"], a["hu4"])].sum()) / e["nhit4"] >= KNOWN_LO - 1e-12
+                   for a in taken)
+
     def exact_gate(self, gen, kept):
         """W1 / Y3 / Y4 in the final order: drop the first non-photo view under KNOWN_LO against the earlier
         generations, recount, repeat (pruning only lowers known, so KNOWN_HI cannot be crossed here)."""
         while True:
-            kn = self.exact_gate_known(gen, kept)
-            drop = next((j for j in np.flatnonzero(kept) if not gen[j]["photo"] and kn[j] < KNOWN_LO - 1e-12), None)
+            ok = self.exact_gate_pass(gen, kept)
+            drop = next((j for j in np.flatnonzero(kept) if not ok[j]), None)
             if drop is None:
                 return kept
             kept[drop] = False
@@ -698,7 +825,11 @@ class ViewerMould(mp.MouldPlanner):
         c = A["c4"][i]
         e["hu4"], e["hcnt4"] = np.unique(c[c >= 0], return_counts=True)
         e["nhit4"] = int((c >= 0).sum())
-        if "sky" in A:                                # S20 Z4 / Z5, written to tree.json
+        if "u" in A and "t" in A:                     # S20 Z11: this view's free space once its request closes
+            e["_fd"] = (-np.asarray(A["u"][i], np.float64))
+            e["_ft"] = np.minimum(np.nan_to_num(np.asarray(A["t"][i], np.float64), nan=0.0, posinf=VIEW_TMAX),
+                                  VIEW_TMAX)               # the ray's own march depth (no hit: its tmax)
+        if "sky" in A:                               # S20 Z4 / Z5, written to tree.json
             e.update(sky_share=round(float(A["sky"][i]), 4), near_share=round(float(A["near"][i]), 4),
                      depth_median_m=round(float(A["dmed"][i]), 3) if np.isfinite(A["dmed"][i]) else None)
         return e
@@ -730,25 +861,26 @@ class ViewerMould(mp.MouldPlanner):
             if self.n_gen >= mp.MAX_GROWN:
                 stop = f"view safety cap {mp.MAX_GROWN}: after band {k - 1}"
                 break
-            sts = np.flatnonzero((C["band"] == k) & ~self.dead_st)
-            vst, vy, vp, vf = self.band_views(C, sts)
-            info = {"band": k, "stations": int(len(sts)), "views_cand": len(vst), "gate_ok": 0, "chosen": 0,
-                    "spacing_killed": 0, "rounds": []}
+            sts, B = self.band_B(C, k)
+            info = {"band": k, "stations": int(len(sts)), "views_cand": len(B["st"]) if B else 0, "gate_ok": 0,
+                    "chosen": 0, "spacing_killed": 0, "rounds": [], "stall_closed": 0}
             n_band = 0
-            if vst:
-                Rs = [mp._rot(y, p) for y, p in zip(vy, vp)]
-                B = {"st": np.array(vst), "y": vy, "p": vp, "f": vf, "R": Rs,
-                     "O": [C["pos"][s] + tp.OFFSET * (-R[:, 2]) for s, R in zip(vst, Rs)],
-                     "used": np.zeros(len(vst), bool), "closed": np.zeros(nst, bool)}
-                B["A"] = self.cast_rays(B["O"], Rs, vf, mp.LO_W, mp.LO_H)
-                self.n_lo += len(vst)
+            if B is not None:
                 for r in range(1, mp.MAX_ROUNDS + 1):
                     if self.n_gen >= mp.MAX_GROWN:
                         break
                     chosen = self.grow_round(C, B, k, r, info)
                     n_band += len(chosen)
-                    if not chosen:
-                        break
+                    if chosen:
+                        continue
+                    # S20 Z3: an open request under request_size_min closes here, so this band goes on with its frames
+                    # known, when this band added nothing to it or no view of the next band can join it (coarse
+                    # known or one hop, shown-empty station); otherwise it is carried into the next band
+                    if self.req and self.req["views"] and (n_band == 0 or k == top or self.peek_live(C, k + 1) == 0):
+                        self.req_close()
+                        info["stall_closed"] += 1
+                        continue
+                    break
                 info["gate_ok"] = info["rounds"][0][0] if info["rounds"] else 0
             info["chosen"] = n_band
             self.bands.append(info)
@@ -758,9 +890,49 @@ class ViewerMould(mp.MouldPlanner):
                         f"[{KNOWN_LO}, {KNOWN_HI}])")
                 break
         n = self.look_back(C)
+        self.req_close()                              # S20 Z3: the last request may be smaller
         return f"{stop}; look-back round: {n} views"
 
-    def try_emit(self, C, s, O, R, y, p, f, band, r, g_r, look_back=False):
+    def band_B(self, C, k):
+        """The candidate views of band k with their coarse casts (built once; S20 Z3 may build it early to peek)."""
+        cache = self.__dict__.setdefault("_band_B", {})
+        if k in cache:
+            return cache.pop(k)
+        sts = np.flatnonzero((C["band"] == k) & ~self.dead_st)
+        vst, vy, vp, vf = self.band_views(C, sts)
+        if not vst:
+            return sts, None
+        Rs = [mp._rot(y, p) for y, p in zip(vy, vp)]
+        B = {"st": np.array(vst), "y": vy, "p": vp, "f": vf, "R": Rs,
+             "O": [C["pos"][s] + tp.OFFSET * (-R[:, 2]) for s, R in zip(vst, Rs)],
+             "used": np.zeros(len(vst), bool), "closed": np.zeros(len(C["pos"]), bool)}
+        B["A"] = self.cast_rays(B["O"], Rs, vf, mp.LO_W, mp.LO_H)
+        self.n_lo += len(vst)
+        return sts, B
+
+    def peek_live(self, C, k):
+        """S20 Z3: how many candidate views of band k could join the open request now (coarse known >= KNOWN_LO or
+        coarse overlap >= KNOWN_LO with its window views; gain floor; a live, shown-empty station)."""
+        sts, B = self.band_B(C, k)
+        self._band_B[k] = (sts, B)
+        if B is None:
+            return 0
+        vst, A = B["st"], B["A"]
+        allv = np.arange(len(vst))
+        kf, _ = self.known_frac(A, allv)
+        ok = (self.gains(A, allv) >= self.S["min_new_cells"]) & ~self.dead_st[vst]
+        if self.one_hop and self.req and self.req["anchors"]:
+            U = np.unique(np.concatenate(self.req["anchors"]))
+            h = A["c"] >= 0
+            ov = (np.isin(A["c"], U) & h).sum(1) / np.maximum(h.sum(1), 1)
+            ok &= (kf >= KNOWN_LO) | (ov >= KNOWN_LO)
+        else:
+            ok &= kf >= KNOWN_LO
+        if ok.any() and self.st_empty:
+            ok[ok] = self.empty_ok(C, vst[ok])
+        return int(ok.sum())
+
+    def try_emit(self, C, s, O, R, y, p, f, band, r, g_r, look_back=False, hop_ok=False):
         """The exact test of one candidate view (full cast): gain floor and the Y3 window (second look above it);
         makes the station real and emits the view. -> the view or None."""
         need = self.S["min_new_cells"]
@@ -783,7 +955,13 @@ class ViewerMould(mp.MouldPlanner):
         kfi, hits = self.known_frac(F, [0])
         k = float(kfi[0])
         gf = float(self.gains(F, [0])[0])
-        if gf < need or k < KNOWN_LO - 1e-12:
+        hop = None
+        if gf >= need and k < KNOWN_LO - 1e-12 and hop_ok and self.one_hop:   # S20 Z11: one hop in the request
+            hop = self.hop_overlap(F["c4"][0])
+            if hop < KNOWN_LO - 1e-12:
+                self.req_info["hop_refused"] += 1
+                return None
+        elif gf < need or k < KNOWN_LO - 1e-12:
             self.emit_refused["gain" if gf < need else "known_lo"] += 1
             return None
         second = k > KNOWN_HI + 1e-12
@@ -795,7 +973,11 @@ class ViewerMould(mp.MouldPlanner):
             self.nodes_of[s] = self.new_node(C["pos"][s], y, f, C["hag"][s], C["tier"][s], band, C["geo"][s],
                                              C["b"][s], ci=s, g0=g_r)
         e = self.emit(self.nodes_of[s], y, p, f, F, 0, gf, k, float(hits[0]), self.n_gen)
-        e.update(round=r, g0=g_r, second_look=bool(second), look_back=bool(look_back))
+        e.update(round=r, g0=g_r, second_look=bool(second), look_back=bool(look_back), one_hop=hop is not None)
+        if hop is not None:
+            e["hop_overlap"] = round(hop, 4)
+            self.req_info["one_hop"].append([round(k, 4), round(hop, 4)])
+        self.req_add(e)
         return e
 
     def grow_round(self, C, B, band, r, info):
@@ -804,7 +986,8 @@ class ViewerMould(mp.MouldPlanner):
         need = S["min_new_cells"]
         vst, A, used, closed = B["st"], B["A"], B["used"], B["closed"]
         real, dead = self.real_st, self.dead_st
-        g_r = self.gen_cnt + 1
+        Q = self.req_open()                           # S20 Z3: the round fills the open request
+        g_r = Q["g"]
         allv = np.arange(len(vst))
         for s in np.unique(vst[~used & ~dead[vst] & ~closed[vst]]):
             if not real[s] and not self.spacing_ok(C, int(s), real, g_r):
@@ -812,14 +995,20 @@ class ViewerMould(mp.MouldPlanner):
                 info["spacing_killed"] += 1
         kf, _ = self.known_frac(A, allv)              # coarse: pre-filter and rank; try_emit decides on the full cast
         gn = self.gains(A, allv)
-        live = (kf >= KNOWN_LO) & ~used & ~dead[vst] & ~closed[vst] & (gn >= need)
+        open_ = ~used & ~dead[vst] & ~closed[vst] & (gn >= need)
+        if self.st_empty and open_.any():             # S20 Z11: new stations only where shown empty
+            emp = np.ones(len(vst), bool)
+            emp[open_] = self.empty_ok(C, vst[open_])
+            self.req_info["empty_refused"] += int(len(np.unique(vst[open_ & ~emp])))
+            open_ &= emp
+        live = (kf >= KNOWN_LO) & open_
         n_live = int(live.sum())
         pref = prefer(kf)
         chosen = []
-        cap = int(S["round_views_max"])
+        cap = min(int(S["round_views_max"]), self.req_max) - len(Q["views"])
         n_anchor = min(cap, int(S["round_anchors"]))
 
-        def take(i, anchor):
+        def take(i, anchor, hop=False):
             live[i] = False
             s = int(vst[i])
             nd = self.nodes_of.get(s)
@@ -832,7 +1021,7 @@ class ViewerMould(mp.MouldPlanner):
                     return False
             elif not self.yaw_ok(nd, B["y"][i], B["f"][i]):
                 return False
-            e = self.try_emit(C, s, B["O"][i], B["R"][i], B["y"][i], B["p"][i], B["f"][i], band, r, g_r)
+            e = self.try_emit(C, s, B["O"][i], B["R"][i], B["y"][i], B["p"][i], B["f"][i], band, r, g_r, hop_ok=hop)
             if e is None:
                 return False
             e.update(anchor=bool(anchor), round_pick=len(chosen) + 1)
@@ -876,14 +1065,30 @@ class ViewerMould(mp.MouldPlanner):
                 heapq.heappush(heap, (-key, i))
                 continue
             take(i, False)
+        n_hop = 0
+        if self.one_hop and Q["anchors"] and len(chosen) < cap:
+            # S20 Z11: views under KNOWN_LO that overlap a window view of this request (coarse: its union; exact:
+            # one view, in try_emit); one hop only, the anchors are never hop views
+            U = np.unique(np.concatenate(Q["anchors"]))
+            c = A["c"]
+            h = c >= 0
+            ov = (np.isin(c, U) & h).sum(1) / np.maximum(h.sum(1), 1)
+            hl = (kf < KNOWN_LO) & (ov >= KNOWN_LO) & open_ & ~used
+            heap = [(-float(gn[i] * prefer(ov[i])), int(i)) for i in np.flatnonzero(hl)]
+            heapq.heapify(heap)
+            live[:] = False
+            live[hl] = True
+            while heap and len(chosen) < cap:
+                _, i = heapq.heappop(heap)
+                if not live[i] or float(self.gains(A, [i])[0]) < need:
+                    continue
+                n_hop += int(take(i, False, hop=True))
         self.number_band(chosen)
-        if chosen:
-            self.gen_cnt = g_r
-            self.round_sizes.append(len(chosen))
-        self.commit_known()
         for e in chosen:
             closed[e["node"]["ci"]] = True
-        info["rounds"].append([n_live, len(chosen)])
+        if len(Q["views"]) >= self.req_min:          # S20 Z3: a full enough request closes; else it stays open
+            self.req_close()
+        info["rounds"].append([n_live, len(chosen), n_hop])
         return chosen
 
     def look_back(self, C):
@@ -895,7 +1100,8 @@ class ViewerMould(mp.MouldPlanner):
         self.look_info = {"far_ends": 0, "candidates": 0, "views": 0}
         if not band_nodes or not len(C["pos"]):
             return 0
-        g_r = self.gen_cnt + 1
+        g_r = self.req_open()["g"]                    # S20 Z3: the look-back views join the open request
+        part = []
         ends = {}
         for n in band_nodes:
             az = math.degrees(math.atan2(n["pos"][1] - t[1], n["pos"][0] - t[0])) % 360.0
@@ -910,6 +1116,8 @@ class ViewerMould(mp.MouldPlanner):
             cand = np.flatnonzero((d <= LOOK_REACH_B * n["b"]) & (C["geo"] >= n["geo"] - n["b"]) & ~self.dead_st
                                   & ~self.real_st)
             cand = [int(s) for s in cand if self.spacing_ok(C, int(s), self.real_st, g_r)]
+            if cand and self.st_empty:                # S20 Z11: new stations only where shown empty
+                cand = [s for s, ok in zip(cand, self.empty_ok(C, cand)) if ok]
             if self.vmax > 1 and len(n["views"]) < self.vmax:
                 cand.append(int(n["ci"]))
             if not cand:
@@ -941,13 +1149,15 @@ class ViewerMould(mp.MouldPlanner):
                 if e is not None:
                     e.update(anchor=False, round_pick=len(chosen) + 1)
                     chosen.append(e)
+                    part.append(e)
+                    if len(self.req["views"]) >= self.req_max:   # S20 Z3: a full request closes, the rest
+                        self.number_band(part)                      # opens the next one
+                        part = []
+                        self.req_close()
+                        g_r = self.req_open()["g"]
                     break
                 self.look_info["refused_exact"] = self.look_info.get("refused_exact", 0) + 1
-        self.number_band(chosen)
-        if chosen:
-            self.gen_cnt = g_r
-            self.round_sizes.append(len(chosen))
-            self.commit_known()
+        self.number_band(part)
         self.look_info["views"] = len(chosen)
         return len(chosen)
 
@@ -988,11 +1198,11 @@ class ViewerMould(mp.MouldPlanner):
         # S19b: the in-order cell model of the old gate counted views of the same generation as known, so pruning kept
         # views that Y4's per-generation known (R4) then dropped in a cascade (splats-1: 449 -> 10 views, coverage
         # 0.92 -> 0.20). The gate is now the exact per-generation known of the kept set.
-        base = self.exact_gate_known(gen, np.ones(len(gen), bool))
+        base = self.exact_gate_pass(gen, np.ones(len(gen), bool))
 
-        def gate_fn(k):                                # no kept view newly falls under KNOWN_LO
-            kn = self.exact_gate_known(gen, k)
-            return all(gen[j]["photo"] or kn[j] >= KNOWN_LO - 1e-12 or base[j] < KNOWN_LO - 1e-12 for j in kn)
+        def gate_fn(k):                                # no kept view newly fails the gate (S20 Z11: or one hop)
+            ok = self.exact_gate_pass(gen, k)
+            return all(ok[j] or not base[j] for j in ok)
 
         kept, info = prune_viewer([e["tc"] for e in gen], [e["o"] for e in gen], self.tpos, self.tW,
                                   S["prune_min_weight"], fixed=[j for j, e in enumerate(gen) if e["photo"]],
@@ -1031,5 +1241,14 @@ class ViewerMould(mp.MouldPlanner):
                     round_sizes=list(self.round_sizes), look_back=dict(self.look_info), fov_deg=self.S.get("fov_deg"),
                     share_refused=dict(self.share_refused), z_refused=dict(self.z_refused),
                     emit_refused=dict(self.emit_refused),
+                    requests={"size_min": self.req_min, "size_max": self.req_max, "sizes_grown": list(self.round_sizes),
+                              "one_hop_grown": len(self.req_info["one_hop"]),
+                              "one_hop_known_overlap": self.req_info["one_hop"][:60],
+                              "hop_refused": self.req_info["hop_refused"],
+                              "empty_refused_station_rounds": self.req_info["empty_refused"],
+                              "free_views": len(self.free_views),
+                              "empty_stations_judged": len(self._eok),
+                              "empty_stations_shown": int(sum(self._eok.values())),
+                              "stall_closed": int(sum(b.get("stall_closed", 0) for b in self.bands))},
                     measure="planning approximation (station cube visibility, target sample); R5 / R8 / R9 use "
                             "viewer_cover.tree_measure")
