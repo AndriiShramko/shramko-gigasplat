@@ -34,6 +34,10 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
 - `t2_p1.py` lends the helpers: `sent_line`, `spent`, `download`, `write_cameras`, `mock_factory`, `t2_splats`.
 - Verdicts: `t2_p1.verdict_file` (verdict_v2.json before verdict.json), `after_files`, `view_lists` (failed / unchecked); batches
   of several plans: `t2_pn.batch_of`, `batches`, `bought_requests`; rates per pair and the prediction: `t2_pairs.py`.
+- `t2_loop.py` (batches back to back, contract of 22.12.2026): `Loop.cycles` -> `adopt` / `plan` (`choose`: the rules on directions) ->
+  `show` -> `operate` (`context`, `rehearse` for the first one, `build`, `send`, `check`; `sent` reads the journal) -> `finish` ->
+  `streak`; one command = `step`; money = `approval`, `spent`; stops = `Stop` / `EXIT`. `t2_loop_context.py` = walk-plan's context command
+  with the loop's batches, `t2_loop_standins.py` = made-up plan and show; mock root: `t2_pn.use_mock_root`. Tests: `tests/test_pilot_t2_loop.py`.
 - The contexts of the operations left: walk-plan `scripts/proto/t2_ops_context.py`. Tests: `tests/test_pilot_t2_pn.py`, `test_pilot_t2_batch.py`.
 
 ## Runs and pictures

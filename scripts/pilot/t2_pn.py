@@ -49,6 +49,8 @@ Stages (worktree root, venv python, under ``python -m gigasplat.memguard --limit
             accepted view of every earlier bought request as --earlier, p<n>/verdict.json (failed, unchecked and holdout
             views go neither to context nor to fusion); the failure rate per pair, by the place of the partner, next to
             the plan's prediction.json (``t2_pairs.py``)
+The loop (``t2_loop.py``) sends with --no-after (the check is a step of its own) and rehearses with --mock-root DIR: the same
+commands on a copy of work/pilot (marked by a file ``MOCK``) with the mock transport and a dummy key.
 """
 from __future__ import annotations
 
@@ -77,6 +79,7 @@ CAP_FACTOR = 1.25                         # the journal books quote x 1.25: the 
 jload, jdump = p1.jload, p1.jdump
 
 
+MOCK_MARK = "MOCK"                         # the file that marks a copy of work/pilot as a mock root
 SAME_M, SAME_DEG = 0.05, 3.0               # two cameras this close are one direction, whatever their ids
 
 
@@ -621,6 +624,22 @@ def real_client(d):
     return p1.real_client(d)
 
 
+def use_mock_root(root):
+    """Everything from here on works in ``root`` instead of work/pilot, and every client is the mock one (dummy key). Only a
+    folder that the rehearsal of the loop marked as its own is taken: a mock answer never gets into a paid journal."""
+    global PILOT
+    root = pathlib.Path(root).resolve()
+    if norm(root) == norm(PILOT) or not (root / MOCK_MARK).is_file():
+        raise SystemExit(f"refused: {root} is not the mock root of a rehearsal (no {MOCK_MARK} file in it)")
+    PILOT = root
+
+    def make(d):
+        from gigasplat.api.mock import MockAtlas
+
+        return p1.mock_factory(MockAtlas(splats=p1.t2_splats()))(d)
+    return make
+
+
 def run_paid(client, d, budget, backend="atlas", profile=PROFILE, retry_failed=False):
     """Upload (free), one atlasGenerate through the journal d/journal.jsonl and the budget guard, wait."""
     from gigasplat.api.assets import LocalAsset
@@ -774,6 +793,8 @@ def stage_after(d, make_client=None):
     print("\n".join(tp.rate_lines(rates)))
     v["prediction"], lines = batch_rates(d, plan, o, rates)
     jdump(vfile, v)
+    if (d / "verdict_v2.json").exists():                    # the loop's copy (or this file itself): never older than the check
+        jdump(d / "verdict_v2.json", v)
     print("\n".join(lines))
     left = o["order"][o["order"].index(o["op"]) + 1:] if o["op"] else []
     if left:
@@ -894,8 +915,11 @@ def main(argv=None):
     ap.add_argument("--chain", action="store_true",
                     help="rehearse an operation after the rehearsed (not the lane's) earlier ones")
     ap.add_argument("--budget", type=float, help="send / rehearse: cap (default the worst case of the quote)")
+    ap.add_argument("--no-after", action="store_true", help="send: leave the check to a call of its own (the loop)")
+    ap.add_argument("--mock-root", help="build / send / after in this copy of work/pilot on the mock transport (rehearsals)")
     a = ap.parse_args(argv)
     n, op = a.request, a.operation
+    client = use_mock_root(a.mock_root) if a.mock_root else real_client
     if n < 2:
         raise SystemExit("request 1 runs with scripts/pilot/t2_p1.py")
     if a.stage in ("build", "rehearse") and not a.plan:
@@ -916,10 +940,10 @@ def main(argv=None):
         stage_rehearse(a.plan, n, a.budget, op, a.context_file, a.chain)
     elif a.stage == "send":
         cap = a.budget if a.budget is not None else jload(d / "quote.json")["cap"]
-        if paid_stage(d, a.paid_send, cap, real_client, a.retry_failed) == "sent":
-            stage_after(d)
+        if paid_stage(d, a.paid_send, cap, client, a.retry_failed) == "sent" and not a.no_after:
+            stage_after(d, client)
     elif a.stage == "after":
-        stage_after(d)
+        stage_after(d, client)
 
 
 if __name__ == "__main__":

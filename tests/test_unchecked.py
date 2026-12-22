@@ -130,3 +130,16 @@ def test_full_pairs_keep_their_verdicts(views):
         off = g.run([views["wide"], x], pics=0, log=lambda *a: None, geometry=False)["pairs"][0]
         assert on["checked"] and on["verdicts"] == off["verdicts"] and "geometry" not in on
     assert on["verdict"] == "fail", on["scores"]
+
+
+def test_a_far_photo_does_not_judge_a_tied_view(views, tmp_path, monkeypatch):
+    """Three real views agreed with 5 to 8 neighbours within 4 % and failed on the photo's reading of 0.78 from metres away."""
+    monkeypatch.setattr(rr.g, "depth_scale", lambda f, photo: {"shared": 0.2, "scale": 1.28, "median_ratio": 1.28, "p95_abs_log": 0.3})
+    near = floor_view("s/near", (0.3, 4, 0.2), 4, -45)
+    _, by = report([near], [views["photo"], views["wide"]], views["photo"], tmp_path / "tied")
+    assert by["near"]["detectors"]["scale"] == "n/a" and by["near"]["use_for_fusion"], by["near"]
+    other = floor_view("s/other", (0.5, 4, 0.1), 2, -45)                       # agree only with each other: still judged
+    _, by = report([near, other], [views["photo"]], views["photo"], tmp_path / "group")
+    assert by["near"]["detectors"]["scale"] == by["other"]["detectors"]["scale"] == "fail", by
+    _, by = report([near], [views["wide"]], views["wide"], tmp_path / "close")  # the photo sees the view well: judged
+    assert by["near"]["detectors"]["scale"] == "fail", by["near"]
