@@ -211,7 +211,43 @@ Lead decisions:
   `test_his_frames_go_into_the_fusion_never_into_context` (bridge: 23 his frames, check raises at max - 1): NEG OK
   against d691584 (`work/walk/neg_n1c_w5.log`); `test_walk_n1c.py` 7 passed (`work/walk/n1c_tests_w5.log`).
   `walk_run.py plan ... --out DIR` and `walk_run.py sweep work/walk/sweep` (table.md, rows.json, elbow per variant).
-- [ ] 4 Sweep on mexica (drone, foot): rows per cap, the elbow pick; W7 vs plain cut at 64 and 96.
+- [x] 4 Sweep on mexica (`work/walk/n1c_sweep.sh`: tests 17 passed (`test_walk_plan` + `test_walk_n1c`), 12 plans
+  under memguard 3 GB (peak 2.75 GB, 41-63 s each), empty share by `s19_y7pics.py`, table by
+  `walk_run.py sweep work/walk/sweep` -> `work/walk/sweep/table.md`, `rows.json`). Cap = new views (max_views cap + 1):
+
+  | run | coverage x1 | empty share | views (targets) | requests | cross-request pairs | sky max | copy flags (dropped) | R9 pair share | fusion frames | spread m per request | shared share (req 2..) |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | drone 32 | 0.7249 | 0.243 | 32 (31) | 1 | 0 | 0.2392 | 1 (1) | 0.4738 pass | 96 | 67.3 | - |
+  | **drone 64 (elbow)** | **0.8565** | 0.221 | 65 (64) | 2 | 0.3303 | 0.2500 | 0 | 0.7061 pass | 129 | 52.0, 69.5 | 0.18 |
+  | drone 96 | 0.8663 | 0.212 | 72 (71) | 3 | 0.4214 | 0.2199 | 7 (7) | 0.7317 pass | 136 | 30.4, 70.7, 57.8 | 0.162, 0.0 |
+  | drone 128 | 0.8770 | 0.221 | 84 (83) | 3 | 0.4062 | 0.2469 | 3 (3) | 0.7638 pass | 148 | 31.2, 62.1, 71.7 | 0.12, 0.0 |
+  | drone 64 plain cut | 0.8554 | 0.221 | 63 (62) | 2 | 0.3922 | 0.2500 | 2 (2) | 0.6978 pass | 127 | 58.6, 80.4 | 0.095 |
+  | drone 96 plain cut | 0.8721 | 0.206 | 76 (75) | 3 | 0.4931 | 0.2199 | 3 (3) | 0.7515 pass | 140 | 58.1, 69.8, 70.7 | 0.143, 0.247 |
+  | foot 32 | 0.6063 | 0.244 | 33 (32) | 1 | 0 | 0.1983 | 0 | 0.3662 pass | 97 | 75.2 | - |
+  | foot 64 | 0.7149 | 0.238 | 54 (53) | 2 | 0.4134 | 0.2485 | 2 (2) | 0.4691 pass | 118 | 36.2, 77.9 | 0.102 |
+  | **foot 96 (elbow)** | **0.7500** | 0.230 | 64 (63) | 2 | 0.3834 | 0.2485 | 7 (7) | 0.5478 pass | 128 | 40.6, 78.6 | 0.093 |
+  | foot 128 | 0.7518 | 0.219 | 70 (69) | 3 | 0.5467 | 0.2392 | 7 (7) | 0.5344 pass | 134 | 25.0, 52.7, 53.9 | 0.157, 0.142 |
+  | foot 64 plain cut | 0.7165 | 0.237 | 55 (54) | 2 | 0.3384 | 0.2485 | 1 (1) | 0.4715 pass | 119 | 47.5, 77.9 | 0.101 |
+  | foot 96 plain cut | 0.7602 | 0.230 | 69 (68) | 3 | 0.4540 | 0.2485 | 2 (2) | 0.5669 pass | 133 | 40.6, 54.3, 52.9 | 0.079, 0.154 |
+
+  - Elbow: drone **64** (+32 after 64 adds 0.0098), foot **96** (64 -> 96 adds 0.0351, 96 -> 128 adds 0.0018).
+    Above ~70 targets the caps are not filled: growth stops ("bands added no view"); drone 96 / 128 plan 71 / 83,
+    foot 96 / 128 plan 63 / 69 targets.
+  - Drone 32 after the W6 prune fix: coverage 0.7812 (N1b) -> 0.7249, pair 0.5021 -> 0.4738: pruning keeps paired
+    views now, so the budget cut (whole generations in order) keeps earlier, denser views (88 emitted, 28 pruned,
+    cut at 32). Foot 32 gains (0.5982 -> 0.6063, R9 pass).
+  - W7 vs plain: drone 64 better on every count (cross 0.330 vs 0.392, coverage 0.8565 vs 0.8554, copies 0 vs 2,
+    shared 0.18 vs 0.095); drone 96 cross 0.421 vs 0.493 but coverage 0.8663 vs 0.8721 and copies 7 vs 3; foot 64
+    cross 0.413 vs 0.338 (worse), foot 96 cross 0.383 vs 0.454 with 2 vs 3 requests, coverage 0.7500 vs 0.7602, copies
+    7 vs 2. Shared share stays 0.09-0.18, not the aimed 0.3.
+  - **W7 defect found:** drone 96 and 128, request 3 = all 23 / 27 views of the +48 m tier, shared share 0.0, context
+    photo only, 0 views bordered: the +48 m views see no hit cell the eye / +12 m views saw (valley floor), so the
+    nearest-camera growth leaves them for last as one detached block, the case W7 is meant to prevent.
+- Open after N1c: (1) W7: grow a patch over the tier stack of its path segment (the +48 m views over a segment join
+  that segment's patch) and force every patch to hold views that see generated cells; the overlap band does not
+  reach 0.3; copies rise with W7 at 96 (7 vs 2-3), why not verified; (2) the elbow's caps above ~70 are not filled
+  on mexica (growth stops), so 96 / 128 rows are capped by the stations, not the cap; (3) the prune fix changes every
+  viewer plan (S22b default not rerun); (4) N1b step 3 (window) deferred; full suite and browser checks (lead).
 
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
@@ -223,3 +259,7 @@ Lead decisions:
   out-weigh the floor in the ground-plane fit) and to reading the field / zone / validate chain. Cheaper: a ready
   "two areas the photo field cannot join" fixture in tests, and an agent-map line: candidate filters are walk map
   (validate) -> node_ok -> geo field, and the walk map is filled across gaps (WALK_FILL_M).
+- 2026-12-22, N1c (~55 calls): most turns went to waiting on the 12-run sweep in 3-minute polls (the Bash tool moves
+  longer waits to the background) and to reading viewer_plan export / prune code. Cheaper: a sweep script that ends
+  with the table and one blocking wait the harness allows, and an agent-map line for pack_requests / pack_patches /
+  prune_viewer edges (the W6 bug was found from the summary's prune numbers: loss above steps x floor).
