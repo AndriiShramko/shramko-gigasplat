@@ -64,6 +64,7 @@ CONTEXT_MAX = 11                          # plan_i: the photo + up to 10 frames 
 SEED = 52                                 # his walk used 42..51, one per step; the next one (growth rounds did the same)
 REQ_ID, DRAFT_ID = "t2-p1-request1", "t2-p1-draft"
 LOCAL = "local:"
+MASK_ONES = "_mask_ones.png"              # an all-255 mask: keep every pixel (Atlas: masks on every frame or none)
 PY = r"C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe"
 DISC_FRAC = 0.06                          # disc radius as a share of the image width (77 px at 1280)
 COLOURS = {"red": (255, 0, 0), "blue": (0, 0, 255)}
@@ -665,9 +666,13 @@ def check_draft_body(body, mask_frames=1):
         bad.append(f"{len(fr)} frames not in 2..{DRAFT_MAX}")
     if body.get("refine") is not False:
         bad.append("refine must be false (draft)")
-    masks = [i for i, f in enumerate(fr) if f.get("maskAsset")]
+    with_mask = [i for i, f in enumerate(fr) if f.get("maskAsset")]
+    if with_mask and len(with_mask) != len(fr):
+        # Atlas 422 (22.12.2026): "maskAsset must be present on every posedFrame or on none"
+        bad.append(f"mask on {len(with_mask)} of {len(fr)} frames: Atlas wants a mask on every frame or on none")
+    masks = [i for i in with_mask if not fr[i]["maskAsset"]["assetId"].endswith(MASK_ONES)]
     if len(masks) != mask_frames:
-        bad.append(f"masks on {len(masks)} frames, want {mask_frames}")
+        bad.append(f"cutting masks on {len(masks)} frames, want {mask_frames}")
     for i in masks:
         if "planted_blue" not in fr[i]["imageAsset"]["assetId"]:
             bad.append(f"mask on frame {i}, which is not the planted blue view")
@@ -720,6 +725,10 @@ def stage_draft_build(p1d=P1, d=DRAFT):
              "depth": {"depthAsset": asset(r["depth"]), "confidenceAsset": asset(r["confidence"])}}
         if col == "blue":
             e["maskAsset"] = asset(planted["blue"]["mask"])
+        else:  # Atlas wants a mask on every frame or on none: the rest keep everything (all 255)
+            ones = d / "frames" / f"{pathlib.Path(r['image']).stem}{MASK_ONES}"
+            Image.new("L", Image.open(r["image"]).size, 255).save(ones)
+            e["maskAsset"] = asset(ones)
         body_frames.append(e)
     body = {"posedFrames": body_frames, "refine": False}
     bad = check_draft_body(body)

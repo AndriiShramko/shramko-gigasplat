@@ -141,12 +141,15 @@ def test_draft_frame_limit():
     assert len(out) == 32 and sum(r["kind"] == "view" for r in out) == 31 and out[31]["kind"] == "photo"
     few = m.select_frames(views[:5], photo, his)
     assert len(few) == 16 and [r["id"] for r in few[6:9]] == ["his10", "his9", "his8"]
-    fr = {"imageAsset": {"assetId": "local:C:/a/x.jpg"}, "camera": {}, "depth": {"depthAsset": {"assetId": "local:C:/a/x.exr"}}}
+    fr0 = {"imageAsset": {"assetId": "local:C:/a/x.jpg"}, "camera": {}, "depth": {"depthAsset": {"assetId": "local:C:/a/x.exr"}}}
+    fr = dict(fr0, maskAsset={"assetId": "local:C:/a/x" + m.MASK_ONES})
     planted = dict(fr, imageAsset={"assetId": "local:C:/a/v_planted_blue.jpg"}, maskAsset={"assetId": "local:C:/a/m.png"})
     body = {"posedFrames": [planted] + [fr] * 32, "refine": False}
     assert any("33 frames" in x for x in m.check_draft_body(body))
     body["posedFrames"] = body["posedFrames"][:32]
     assert m.check_draft_body(body) == []
+    partial = {"posedFrames": [planted] + [fr0] * 5, "refine": False}  # the body Atlas refused with 422 on 22.12
+    assert any("every frame or on none" in x for x in m.check_draft_body(partial))
     body["posedFrames"][1] = dict(fr, maskAsset={"assetId": "local:C:/a/m.png"})
     assert any("not the planted blue view" in x for x in m.check_draft_body(body, mask_frames=2))
 
@@ -165,9 +168,15 @@ def test_draft_body_mask_only_where_planted(tmp_path):
     planted = m.stage_draft_build(p1f, d)
     body = m.jload(d / "request.json")
     assert m.check_draft_body(body) == [] and len(body["posedFrames"]) == 11 and body["refine"] is False
-    masks = [f for f in body["posedFrames"] if f.get("maskAsset")]
+    assert all(f.get("maskAsset") for f in body["posedFrames"])
+    masks = [f for f in body["posedFrames"] if not f["maskAsset"]["assetId"].endswith(m.MASK_ONES)]
     assert len(masks) == 1
     assert masks[0]["imageAsset"]["assetId"] == m.asset(planted["blue"]["image"])["assetId"]
+    for f in body["posedFrames"]:
+        if f["maskAsset"]["assetId"].endswith(m.MASK_ONES):
+            ones = np.asarray(Image.open(f["maskAsset"]["assetId"][len(m.LOCAL):]))
+            img = Image.open(f["imageAsset"]["assetId"][len(m.LOCAL):])
+            assert ones.shape == (img.size[1], img.size[0]) and (ones == 255).all()
     assert planted["red"]["view"] != planted["blue"]["view"] and not planted["red"]["mask"]
     b = planted["blue"]
     mask = np.asarray(Image.open(b["mask"]))
