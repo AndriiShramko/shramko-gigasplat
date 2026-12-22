@@ -21,25 +21,53 @@ FREE_GAP_VOX = 2.0       # the last voxels before the surface stay as they were 
 CHUNK = 2000             # rays per carving chunk
 
 
+def verdict_parts(verdict):
+    """N1p: a verdict file -> (accepted, failed, holdout) view ids. Reads the checks' ``report/verdict.json``
+    ("frames") and the runner's ``p<n>/verdict.json`` ("views": the same verdicts with the probe / holdout flags).
+    Failed: verdict "fail", or not usable in context or fusion; holdout: passed, kept out of context and fusion."""
+    ok, bad, hold = [], [], []
+    for f in verdict.get("views") or verdict["frames"]:
+        vid = f.get("view") or Path(f["frame"]).name.split("_", 1)[1]
+        if f.get("verdict") == "fail":
+            bad.append(vid)
+        elif f.get("holdout"):
+            hold.append(vid)
+        else:
+            (ok if f.get("use_for_context", True) and f.get("use_for_fusion", True) else bad).append(vid)
+    return ok, bad, hold
+
+
 def verdict_split(verdict):
     """verdict.json (scripts/qa/request_report.py) -> (accepted view ids, failed view ids). A frame is accepted when
-    its verdict is not "fail" and it may go into both context and fusion."""
-    ok, bad = [], []
-    for f in verdict["frames"]:
-        vid = Path(f["frame"]).name.split("_", 1)[1]
-        good = f.get("verdict") != "fail" and f.get("use_for_context", True) and f.get("use_for_fusion", True)
-        (ok if good else bad).append(vid)
-    return ok, bad
+    its verdict is not "fail" and it may go into both context and fusion (a holdout may not: ``verdict_parts``)."""
+    ok, bad, hold = verdict_parts(verdict)
+    return ok, bad + hold
+
+
+def read_verdict(p_dir):
+    """The runner's verdict (with holdout flags) of a bought request folder, else the checks' own."""
+    p = Path(p_dir)
+    f = p / "verdict.json"
+    return json.loads((f if f.exists() else p / "report" / "verdict.json").read_text(encoding="utf-8"))
+
+
+def refused_views(p_dir, tree_views):
+    """N1p: the bought views that are not known (setting ``walk_refused``): [{"id", "c2w", "fov", "why": "failed" /
+    "holdout"}]. Their poses are never planned again; they are in no context, no fusion and not in the grid."""
+    _, bad, hold = verdict_parts(read_verdict(p_dir))
+    by_id = {v["id"]: v for v in tree_views}
+    return [{"id": x, "c2w": np.asarray(by_id[x]["c2w"], np.float64).round(7).tolist(),
+             "fov": float(by_id[x]["fov_h_deg"]), "why": w} for w, xs in (("failed", bad), ("holdout", hold)) for x in xs]
 
 
 def accepted_views(p1_dir, tree_views, frame_fix=None):
     """The accepted views of a bought request: [{"id", "c2w" (planner frame, the camera the request was made from),
     "fov", "frame" (file stem in real/), "pos_err_m" (frames.json camera vs the planned one, when frame_fix is
-    given)}], and the failed ids. ``tree_views``: the planned tree's views (id -> c2w, fov_h_deg)."""
+    given)}], and the failed ids (a holdout is in neither). ``tree_views``: the planned tree's views (id -> c2w,
+    fov_h_deg)."""
     p1 = Path(p1_dir)
-    verdict = json.loads((p1 / "report" / "verdict.json").read_text(encoding="utf-8"))
     frames = json.loads((p1 / "real" / "frames.json").read_text(encoding="utf-8"))["frames"]
-    ok, bad = verdict_split(verdict)
+    ok, bad, _ = verdict_parts(read_verdict(p1))
     by_id = {v["id"]: v for v in tree_views}
     M = None
     if frame_fix is not None:

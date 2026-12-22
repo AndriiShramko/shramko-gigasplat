@@ -64,6 +64,9 @@ BUDGET_W9_SLACK = 0.03      # N1m: the budget trim may lower W9 at the last stat
 SAMPLE_M = 0.5              # line sampling step (m)
 CLIP = 3.0                  # station radius within [s0 / CLIP, s0 * CLIP]
 WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk_bought": None,   # N1o
+                 # N1p: bought views that are not known (failed, holdout: [{id, c2w, fov, why}]), never planned again;
+                 # the letter of new node ids (default N), so a re-plan never reuses the id of a bought view
+                 "walk_refused": None, "walk_node_prefix": None,
                  "walk_tiers_m": [3.0, 12.0, 48.0],
                  "walk_station_factor": 2.0, "walk_weight_power": 1.0, "walk_weight_r": 0.0,
                  "walk_context": "poses", "walk_ring": True, "walk_reach": "walk",
@@ -89,6 +92,8 @@ WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk
                    # N1m: tie-break of the trim among views of equal objective loss: "pair" (the weight it holds as a
                    # second view first, then its own W9 directions) or "w9" (W9 first)
                    "walk_budget_tie": "pair"}
+REFUSED_SAME_DEG = 22.5     # N1p: a camera within HIS_MIN_M of a failed / holdout one and this close in axis is its pose
+SPHERE_SAME_DEG = 12.5      # N1p: half the sphere's pitch step: the same sphere direction, whatever the radius
 SECOND_W9_SHARE = 0.05      # row D: the new W9 direction share that lets a second look pass
 
 
@@ -842,6 +847,8 @@ class WalkMould(ViewerMould):
 
     # ---- N1h W15: the photo view sphere, the trunk's first generation after the photo
     def grow_trunk_mould(self, st, photo):
+        if self.S.get("walk_node_prefix"):            # N1p: the photo station too (its sphere views are new ids)
+            st["id"] = f"{self.S['walk_node_prefix']}{st['id'][1:]}"
         super().grow_trunk_mould(st, photo)
         if self.path and self.S.get("walk_photo_sphere", True):
             self.photo_sphere(st)
@@ -866,7 +873,7 @@ class WalkMould(ViewerMould):
         mode = str(S.get("walk_photo_sphere_mode") or "inside").strip().lower()
         if mode not in ("inside", "outside"):
             raise ValueError(f"walk_photo_sphere_mode {mode!r}: inside or outside")
-        rep = {"mode": mode, "candidates": len(lay), "blocked": 0, "his_min": 0, "copy": 0, "view_ok": 0,
+        rep = {"mode": mode, "candidates": len(lay), "blocked": 0, "his_min": 0, "bought": 0, "copy": 0, "view_ok": 0,
                "target_w9": target}
         ph = st["views"][0]
         frames = [ph] + (self.his_views() if self.ctx_mode == "frames" else [])
@@ -883,6 +890,9 @@ class WalkMould(ViewerMould):
                     continue
                 if self.his_dist(q[None])[0] < HIS_MIN_M:
                     why = "his_min"
+                    continue
+                if self.sphere_bought(p0, -R[:, 2]) or self.refused_pose(q[None], -R[None, :, 2])[0]:     # N1p
+                    why = "bought"
                     continue
                 o = q
                 break
@@ -1010,7 +1020,8 @@ class WalkMould(ViewerMould):
         frames = [self.nodes[0]["views"][0]] + near_his
         rep = {"mode": "outside", "station": np.round(pe, 2).tolist(), "back_from_end_m": end_m,
                "clearance_m": round(float(self.g.clearance(pe[None])[0]), 2), "heading_deg": round(float(h0), 1),
-               "candidates": len(lay), "blocked": 0, "his_min": 0, "copy": 0, "view_ok": 0, "target_w9": target,
+               "candidates": len(lay), "blocked": 0, "his_min": 0, "bought": 0, "copy": 0, "view_ok": 0,
+               "target_w9": target,
                "copy_frames_his": [h["dir"] for h in near_his]}
         D = w9_dirs()
         cov = np.zeros(len(D), bool)
@@ -1115,6 +1126,9 @@ class WalkMould(ViewerMould):
             hm = self.his_dist(Q) < HIS_MIN_M
             why[ok & hm] = "his_min"
             ok &= ~hm
+            bp = self.sphere_bought(p0, d) | self.refused_pose(Q, np.repeat(d[None], len(Q), 0))      # N1p
+            why[ok & bp] = "bought"
+            ok &= ~bp
             for j in np.flatnonzero(ok):
                 cand.append((k, R, Q[j], float(SPHERE_OUT_R_M[j])))
             if not ok.any():
@@ -1214,6 +1228,38 @@ class WalkMould(ViewerMould):
             H = np.r_[H, np.asarray(self.photo_position, np.float64).reshape(1, 3)]
         P = np.atleast_2d(np.asarray(P, np.float64))
         return np.linalg.norm(P[:, None, :] - H[None], axis=2).min(1)
+
+    def refused_pose(self, O, F):
+        """N1p: cameras (origins ``O``, unit view axes ``F``) that repeat a failed or holdout bought pose
+        (``walk_refused``): within HIS_MIN_M of it and REFUSED_SAME_DEG of its axis. The accepted bought cameras are
+        kept off by ``his_dist`` in every direction."""
+        O, F = np.atleast_2d(np.asarray(O, np.float64)), np.atleast_2d(np.asarray(F, np.float64))
+        bad = np.zeros(len(O), bool)
+        for r in self.S.get("walk_refused") or []:
+            M = np.asarray(r["c2w"], np.float64)
+            bad |= ((np.linalg.norm(O - M[:3, 3], axis=1) < HIS_MIN_M) &
+                    (F @ -M[:3, 2] >= math.cos(math.radians(REFUSED_SAME_DEG)) - 1e-12))
+        return bad
+
+    def sphere_bought(self, p0, d):
+        """N1p: does an accepted bought view already hold the direction ``d`` of a sphere around ``p0``: its axis within
+        SPHERE_SAME_DEG of ``d`` and its line through ``p0`` (HIS_MIN_M) from at most the largest sphere radius? Such a
+        direction at another radius was the view «тест 2» bought twice (N0-S0P-90)."""
+        rmax = max(SPHERE_OUT_R_M) + HIS_MIN_M
+        for b in self.S.get("walk_bought") or []:
+            M = np.asarray(b["c2w"], np.float64)
+            f, v = -M[:3, 2], np.asarray(p0, np.float64) - M[:3, 3]
+            if float(f @ d) >= math.cos(math.radians(SPHERE_SAME_DEG)) and float(np.linalg.norm(v)) <= rmax and \
+                    float(np.linalg.norm(v - (v @ f) * f)) <= HIS_MIN_M:
+                return True
+        return False
+
+    def new_node(self, *a, **k):
+        nd = super().new_node(*a, **k)
+        pre = self.S.get("walk_node_prefix")
+        if pre:
+            nd["id"] = f"{pre}{nd['id'][1:]}"
+        return nd
 
     def trunk_pick_ok(self, st, yaw, pitch, fov, kind):
         """W10: the photo station is his frame 000; a view there is a pure rotation of a context frame (Atlas 422)."""
@@ -1320,6 +1366,12 @@ class WalkMould(ViewerMould):
             near = self.his_dist(np.asarray(A["o"], np.float64).reshape(-1, 3)[idx]) < HIS_MIN_M
             self.w10["his_min_refused"] = self.w10.get("his_min_refused", 0) + int((near & ok).sum())
             ok = ok & ~near
+            if self.S.get("walk_refused") and "u" in A:       # N1p: a failed or holdout pose is not planned again
+                F = -np.asarray(A["u"], np.float64)[idx].mean(1)
+                F /= np.maximum(np.linalg.norm(F, axis=1, keepdims=True), 1e-12)
+                rp = self.refused_pose(np.asarray(A["o"], np.float64).reshape(-1, 3)[idx], F)
+                self.w10["bought_pose_refused"] = self.w10.get("bought_pose_refused", 0) + int((rp & ok).sum())
+                ok = ok & ~rp
         return ok
 
     def cast_rays(self, O, R, FOV, w, h):
@@ -1757,6 +1809,13 @@ class WalkMould(ViewerMould):
 
     def _make_generations(self, kgen):
         super().make_generations(kgen)
+        if self.S.get("walk_bought") or self.S.get("walk_refused"):      # N1p: must stay empty (tests)
+            new = [e for e in kgen if e.get("order") and not e["photo"]]
+            O = np.array([np.asarray(e["o"], np.float64) for e in new]).reshape(-1, 3)
+            F = np.array([-np.asarray(e["R"], np.float64)[:, 2] for e in new]).reshape(-1, 3)
+            bad = (self.his_dist(O) < HIS_MIN_M) | self.refused_pose(O, F) if len(new) else []
+            self.walk_info.setdefault("bought", {})["replanned"] = [
+                f"{e['node']['id']}-{e['dir']}" for e, b in zip(new, bad) if b]
         his = self.his_views()
         if not his:
             return

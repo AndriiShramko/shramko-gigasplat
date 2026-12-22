@@ -89,6 +89,8 @@ VARIANTS = {"foot": {"walk_variant": "foot"},
 
 PLAN_I = OUT / "plan_i"
 P1 = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p1/p1")      # N1o: the bought request 1 (read only)
+P2 = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p2/p2")      # N1p: the bought request 2 (read only)
+BOUGHT = ((P1, PLAN_I / "tree.json"), (P2, OUT / "plan_j" / "P_full" / "tree.json"))   # with the tree each was made of
 
 
 def load_bought(grid, his, p1=P1, plan_tree=PLAN_I / "tree.json"):
@@ -103,7 +105,24 @@ def load_bought(grid, his, p1=P1, plan_tree=PLAN_I / "tree.json"):
     return [{"id": a["id"], "c2w": a["c2w"], "fov": a["fov"]} for a in acc], rep
 
 
-def plan(variant, cap, extra, out, bought=False):
+def load_bought_n(grid, his, n=len(BOUGHT)):
+    """N1p: the first ``n`` bought requests: accepted views (their real depth goes into ``grid`` in place, in order)
+    and the poses that are bought but not known (failed, holdout). -> (walk_bought, walk_refused, report)."""
+    from gigasplat.plan import walk_bought as wb
+    acc, ref, rep = [], [], {"requests": [], "accepted": [], "failed": [], "holdout": []}
+    for q, (d, tree) in enumerate(BOUGHT[:n], 1):
+        a, r = load_bought(grid, his, d, tree)
+        x = wb.refused_views(d, json.loads(Path(tree).read_text(encoding="utf-8"))["views"])
+        acc += [dict(b, request=q) for b in a]
+        ref += [dict(b, request=q) for b in x]
+        rep["requests"].append({k: v for k, v in r.items() if k not in ("accepted", "failed")})
+        rep["accepted"] += r["accepted"]
+        rep["failed"] += [b["id"] for b in x if b["why"] == "failed"]
+        rep["holdout"] += [b["id"] for b in x if b["why"] == "holdout"]
+    return acc, ref, rep
+
+
+def plan(variant, cap, extra, out, bought=0):
     from gigasplat.plan import tree_plan as tp
     from gigasplat.plan import tree_requirements as tr
     from gigasplat.plan import viewer_cover as vc
@@ -118,7 +137,7 @@ def plan(variant, cap, extra, out, bought=False):
          "walk_scene": "path", **VARIANTS[variant], **extra}          # N1e W10: «тест 2» has no splat
     brep = None
     if bought:                                        # N1o: request 1 bought; its accepted views and depth are known
-        S["walk_bought"], brep = load_bought(grid, his)
+        S["walk_bought"], S["walk_refused"], brep = load_bought_n(grid, his, int(bought))
         print(json.dumps({"bought": {k: v for k, v in brep.items() if k != "accepted"}}), flush=True)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -455,9 +474,11 @@ def main():
         cap = int(a[a.index("--cap") + 1]) if "--cap" in a else 32
         out = a[a.index("--out") + 1] if "--out" in a else OUT / f"{sys.argv[2]}_c{cap}"
         sets = a[a.index("--set") + 1:] if "--set" in a else []
-        bought = "--bought" in a                      # N1o: before --set (everything after --set is k=v)
-        if bought:
-            a.remove("--bought")
+        bought = 0                                    # N1o: before --set (everything after --set is k=v)
+        if "--bought" in a:                           # N1p: --bought [N]: the first N bought requests (default all)
+            i = a.index("--bought")
+            bought = int(a.pop(i + 1)) if i + 1 < len(a) and a[i + 1].isdigit() else len(BOUGHT)
+            a.pop(i)
             sets = a[a.index("--set") + 1:] if "--set" in a else []
         plan(sys.argv[2], cap, {k: s18._val(v) for k, v in (x.split("=", 1) for x in sets)}, out, bought)
     elif cmd == "sweep":

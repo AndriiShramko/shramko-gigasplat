@@ -1107,3 +1107,20 @@ plan without the budget trim) and **P_dense** (a denser plan, capped by min(310,
   plan_i's requests 2-4 fail `check_plan` (failed view in request 2's context, no probes).
 - Not done: the planner fix for the W15 poles and the failed pose (see 2); P_dense's prefix curves after the drop;
   a P_dense on smaller overlap gaps (only the prune floors were lowered); no full suite or browser check (lead).
+
+## N1p
+Brief N1p (22.12.2026): requests 3+ of «тест 2» with the bought request 2 (6 of 28 views failed), context that covers
+every target, plan_k (`work/t2/plan_k/`, not in git). Scripts and logs `work/t2/n1p/`. BASE f465f45.
+
+### Status
+- [x] 1 Known grid: `t2_run.load_bought_n` (requests 1 and 2, each with the tree it was made of): 48 accepted views with
+  real depth in the grid (request 2: 21 views, 219 322 rays, 61 106 new seen-occupied voxels, 1 806 445 carved), 7
+  failed + the holdout `N13-Y90P30` as `walk_refused` (not known). `walk_bought.verdict_parts` reads both verdict files.
+- [x] 3 Planner fix (`walk_plan.py`): `refused_pose` (camera within HIS_MIN_M and 22.5 deg of a failed / holdout pose) in
+  `view_ok` and the spheres, `sphere_bought` (a sphere direction an accepted view holds at another radius: the pole
+  bought twice), new node ids with a letter (`walk_node_prefix`), `walk.bought.replanned` lists leaks (must be empty).
+  `tests/test_walk_n1p.py`.
+- [ ] 2 Context rule per operation (`gigasplat/plan/walk_context.py`)
+- [ ] 4 Re-plan (`t2_run.py plan foot3 --cap 160 --bought 2 ... walk_node_prefix=K`), next request, failed directions
+- [ ] 5 `work/t2/plan_k/` + table + pictures (`t2_plan_k.py`)
+- [ ] 6 Tests on the export, NEG, push
