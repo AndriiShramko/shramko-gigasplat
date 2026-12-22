@@ -112,6 +112,24 @@ The owner's idea (22.12.2026, kept verbatim in the vault brief): grow step by st
    `chain_prune_whole` (default true). The budget cut (`max_views`) still runs after pruning (chains count against
    the cap, Z13b 1).
 
+### Z13e (lead, 22.12.2026): chains paused by the paid test T2a/T2b (test-bed 12e7fc7)
+Evidence (test-bed `docs/wip/test-bed.md`, T2b): on kitchen2, the same 24 views sent as 3 growing requests (A) or as
+one request with only the photo as context (E) came out equally accurate (median invented 0.47 against 0.41; within
+10 %: 0.27 against 0.29). The one-view chain (C, the owner's old method) was the worst from its first step (0.65) and
+copied context views in 3 of 12 steps. About half of every view farther than 3 m from the photo is invented whatever
+the plan. So growing step by step through separate requests bought no accuracy in the one test we paid for, and the
+ladder's premise (a far camera needs rungs to keep the structure) is not supported.
+1. **Chains and rungs are off by default** (`goal_chains` and the ring climb). The code and its tests stay; they are
+   turned on only if a later paid result shows rungs help.
+2. **The goal ring, when on, places its views directly** (no climb), as targets of the request that carries the
+   most context. It is a viewer-zone setting for a flying viewer, as Z13 4 says.
+3. **Request packing waits for T2c** (test-bed), which checks whether E's higher cross-view consistency (far 0.69
+   against 0.25) survives a fair per-request depth scale. If it does, export packs the plan into as few requests as the
+   API allows (32 targets with depth, 11 context).
+4. **The copy check from T2b goes into the export check:** a view whose one context frame shows half of it, or that
+   shares a context frame's heading within 5 degrees at a short distance, is flagged before any paid send.
+
+
 ## Status
 - Stage S21d (planner worker, 22.12.2026), from 6a123d3.
   - [x] 1 Z13d in code (`viewer_plan.cells_seen` near_m, `prune_chains`, `goal_view`). Tests `tests/test_z13d_s21.py`:
