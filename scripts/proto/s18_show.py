@@ -49,6 +49,10 @@ def main():
     p0 = np.array(trunk["position"])
     src = ((t.get("viewer") or {}).get("zone") or {}).get("trunk") or trunk["position"]
     Z, zst = vc.viewer_zone(g, src)
+    drop = (((t.get("viewer") or {}).get("zone") or {}).get("z13c") or {}).get("drop_ij") or []
+    if drop:                                                # S21 Z13c: the planner's unreachable zone cells
+        Z[tuple(np.asarray(drop).T)] = np.nan
+        zst["area_m2"] = round(float(np.isfinite(Z).sum()) * g.vox ** 2, 1)
     gw = copy.copy(g)
     gw.walk = np.where(np.isfinite(Z), Z, g.walk).astype(g.walk.dtype)
     show = out / "show"

@@ -69,10 +69,12 @@ def l_tree(l_grid):
         vp.ViewerMould.band_views = orig
 
 
-@pytest.mark.xfail(strict=True, reason="S21: the first rung is refused by existing rules (Status of z13-ladder.md): a "
-                   "forward move <= 1/3 depth has known > 0.85 and no near-pair gain (second look), and the start "
-                   "station is full (node_views_max), so no turn; needs the lead's call")
+@pytest.mark.xfail(strict=True, reason="S21b: Z13b in code gives 2 rungs on the L (moves, turned 30 deg each), then "
+                   "the gain floor (the start station's only view faces west, back along arm A) and Y2 spacing stop "
+                   "the chain; see Status of z13-ladder.md")
 def test_z13a_chain_goes_round_the_corner_where_a_straight_step_hits_the_wall(l_grid, l_tree):
+    """Z13a with Z13b: every rung is a move to a new station <= 1/3 depth (the new station may turn <= FOV / 2;
+    rungs are out of the 0.85 upper bound; behind a wall per goal cell)."""
     t = l_tree
     nodes = {n["id"]: n for n in t["nodes"]}
     seen = {v["node"] for v in t["views"]}
@@ -89,19 +91,22 @@ def test_z13a_chain_goes_round_the_corner_where_a_straight_step_hits_the_wall(l_
         by_chain.setdefault(v["chain"], []).append(v)
     views = {f"{v['node']}-{v['dir']}": v for v in t["views"]}
     turned = moved = 0
+    vmax = t["settings"]["node_views_max"]
     for cid, vs in by_chain.items():
+        rn = [v["node"] for v in vs]
+        assert len(set(rn)) == len(rn), "a rung added a view to an earlier rung's station"
+        for v in vs:
+            assert sum(w["node"] == v["node"] for w in t["views"]) <= vmax, "a rung station holds too many views"
         for a, b in zip(vs, vs[1:]):
             pa, pb = np.asarray(nodes[a["node"]]["position"]), np.asarray(nodes[b["node"]]["position"])
             d = float(np.linalg.norm(pb - pa))
             dyaw = abs((yaw(b) - yaw(a) + 180.0) % 360.0 - 180.0)
-            assert not (d > 1e-6 and dyaw > 1e-6), "a rung moved and turned"
-            if d > 1e-6:
-                moved += 1
-                assert d <= a["depth_median_m"] / 3.0 + 1e-3
-                assert los_free(l_grid, pa[None], pb[None]).all(), "a rung step crosses a wall"
-            else:
-                turned += 1
-                assert dyaw <= 0.5 * min(a["fov_h_deg"], b["fov_h_deg"]) + 1e-3
+            assert d > 1e-6, "a rung did not move to a new station"
+            moved += 1
+            assert d <= a["depth_median_m"] / 3.0 + 1e-3
+            assert los_free(l_grid, pa[None], pb[None]).all(), "a rung step crosses a wall"
+            turned += dyaw > 1e-6
+            assert dyaw <= 0.5 * min(a["fov_h_deg"], b["fov_h_deg"]) + 1e-3
             assert inside_l(pb[:2])
     assert moved >= 1 and turned >= 1
     req = t["requests"]

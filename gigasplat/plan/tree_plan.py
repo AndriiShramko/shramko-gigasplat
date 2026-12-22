@@ -915,7 +915,7 @@ def settings_defaults() -> dict:
             # S21 Z13a: after the wave, chains of one-view generations (rungs) along the shortest free-space path from
             # the nearest station to each empty-zone cluster larger than b_eff^2; a rung moves <= 1/3 of the parent's
             # median depth or turns <= 1/2 FOV; chain_rungs_max rungs per chain
-            "chains": True, "chain_rungs_max": 24,
+            "chains": True, "chain_rungs_max": 24, "zone_reach": True,
             # S21 Z13a: an optional viewer-zone ring of goal_ring_n stations goal_ring_h m over the scene centre's
             # ground, looking inward and down (off for a walking viewer)
             "goal_ring": False, "goal_ring_h": 12.0, "goal_ring_n": 6}
@@ -968,7 +968,7 @@ def normalize_settings(settings=None) -> dict:
               "request_size_min", "request_size_max", "z2b_photo_views", "chain_rungs_max", "goal_ring_n"):
         S[k] = int(S[k])
     for k in ("prune", "ring_shrink", "trunk_widen", "z1_heaps", "z2_photo", "z4_sky", "z5_walls", "one_hop",
-              "station_empty", "frontier_fallback", "z8b_behind_wall", "z7a_b_eff", "chains", "goal_ring"):
+              "station_empty", "frontier_fallback", "z8b_behind_wall", "z7a_b_eff", "chains", "goal_ring", "zone_reach"):
         if k == "prune" and str(S[k]).strip().lower() == "aggressive":
             S[k] = "aggressive"           # S17d F3: the mould prunes views under prune_min_cells too (lossy)
             continue

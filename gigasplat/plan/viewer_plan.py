@@ -781,6 +781,11 @@ class ViewerMould(mp.MouldPlanner):
         ii, jj = np.nonzero(fin)                      # S20 Z8: the zone cells, as s19_y7pics counts the empty share
         self.zone_xy = np.c_[g.origin[0] + (ii + 0.5) * g.vox, g.origin[1] + (jj + 0.5) * g.vox]
         self.zone_ij = (ii, jj)                       # S21 Z13a: the chains' free-space grid
+        zst["z13c"] = self.zone_reach(src)            # S21 Z13c: only what a station can reach from the source
+        if zst["z13c"].get("dropped"):                # also out of the targets' viewpoints (setup_targets)
+            Z = Z.copy()
+            Z[tuple(np.asarray(zst["z13c"]["drop_ij"]).T)] = np.nan
+        ii, jj = self.zone_ij
         cap = int(self.S.get("max_views") or 0) - 1   # S20 Z7a: the generated views under a cap (the photo is not)
         area = float(len(ii)) * g.vox ** 2
         if self.z7a and cap > 0:
@@ -1189,13 +1194,13 @@ class ViewerMould(mp.MouldPlanner):
         out[m] = seen
         return out
 
-    def order_station_ok(self, p, r_new, nd):
+    def order_station_ok(self, p, r_new, nd, b_rule=True):
         """S20 Z8b, a fallback station whose target an earlier view sees: the order law as a station rule. (b) no
         higher ring than ``r_new`` started (out of the look-back and behind-wall nodes; a higher one would also put
         its rounds out of order); (c) no visible node within ring_m (the band width) more than one ring away."""
         live = [n for n in nd if not n.get("behind_wall")]
         top = max((int(n["ring"]) for n in live), default=0)
-        if r_new != top:
+        if b_rule and r_new != top:                   # S21 Z13b: rungs hold (b) by their ring (chains)
             self.z8_info["refused_order_b"] += 1
             return False
         P = np.array([np.asarray(n["pos"], np.float64) for n in live]).reshape(-1, 3)
@@ -1266,6 +1271,7 @@ class ViewerMould(mp.MouldPlanner):
         Q[:, 2] = g.walk_at(Q) + self.S["cam_height"]
         ok = np.isfinite(Q[:, 2])
         ok[ok] = self.valid(Q[ok]) & self.node_ok(Q[ok], np.zeros(int(ok.sum()), np.int64))
+        ok0 = ok.copy()
         I, J = ci[ok] - i0, cj[ok] - j0
         F[I, J] = True
         rep = np.full(F.shape + (2,), np.nan)         # a cell's point: its free zone cell nearest the cell centre
@@ -1285,8 +1291,39 @@ class ViewerMould(mp.MouldPlanner):
             if len(I2):
                 ok[a, b][I2, J2] = los_free(self.g0, rep3[a, b][I2, J2], rep3[a1, b1][I2, J2])
             E[(di, dj)] = ok
-        self._cfree = {"F": F, "x0": x0, "y0": y0, "h": h, "f": f, "rep": rep, "E": E}
+        self._cfree = {"F": F, "x0": x0, "y0": y0, "h": h, "f": f, "rep": rep, "E": E, "ok": ok0}
         return self._cfree
+
+    def zone_reach(self, src):
+        """S21 Z13c: the viewer zone keeps only what a camera station can reach from the source. The stations' free
+        space (``chain_free``: zone cells where a tier-0 station at cam_height passes ``valid`` + ``node_ok``,
+        0.5 m cells joined by a free line of sight) is split into parts connected to the source's cell and the rest;
+        every zone cell goes with its nearest free cell; cells whose nearest free cell is not connected are dropped
+        (kitchen2: a passage narrower than the station envelope, open only at clearance 0.3 m with the enclosed check
+        off, and the room behind it). -> report (kept in ``viewer.zone.z13c``; ``drop_ij`` for s19_y7pics)"""
+        if not self.S.get("zone_reach", True):
+            return {"on": False}
+        fr = self.chain_free()
+        F, ok = fr["F"], fr["ok"]
+        if not ok.any():
+            return {"on": True, "dropped": 0, "why": "no free cell"}
+        fxy = self.zone_xy[ok]
+        c = self.chain_cell(np.asarray(src, np.float64)[:2])[0]
+        if not F[c[0], c[1]]:
+            c = self.chain_cell(fxy[int(_nearest(np.asarray(src, np.float64)[None, :2], fxy)[1][0])])[0]
+        M = np.zeros(F.shape, bool)
+        M[c[0], c[1]] = True
+        D = geodist(F, M, fr["h"], fr["E"])
+        fc = self.chain_cell(fxy)
+        reach = np.isfinite(D[fc[:, 0], fc[:, 1]])
+        keep = reach[_nearest(self.zone_xy, fxy)[1]]
+        ii, jj = self.zone_ij
+        rep = {"on": True, "cells": int(len(keep)), "dropped": int((~keep).sum()),
+               "dropped_m2": round(float((~keep).sum()) * self.g.vox ** 2, 2),
+               "drop_ij": np.c_[ii[~keep], jj[~keep]].tolist()}
+        if (~keep).any():
+            self.zone_xy, self.zone_ij = self.zone_xy[keep], (ii[keep], jj[keep])
+        return rep
 
     def chain_cell(self, XY):
         """Z13a: coarse cell indices (n, 2) of XY points, clipped to the grid."""
@@ -1357,6 +1394,9 @@ class ViewerMould(mp.MouldPlanner):
         info = self.chain_info
         goals, b_eff = self.chain_goals()
         info.update(b_eff_m=round(b_eff, 3), goals=len(goals))
+        self.chain_ring = 1 + max((int(n["ring"]) for n in self.nodes if n["views"] and not n.get("behind_wall")),
+                                  default=0)
+        info["ring"] = self.chain_ring
         fr = self.chain_free()
         for G in goals:
             M = np.zeros(fr["F"].shape, bool)
@@ -1424,8 +1464,8 @@ class ViewerMould(mp.MouldPlanner):
                     break
             cells = descend(D, c, fr["E"])
             path = np.r_[pos[None, :2], self.chain_xy(cells[1:])]
-            wall = float((~self.cells_seen(lc)).mean()) >= 0.5   # Z8b: the goal's far cells mostly unseen
-            seg = np.linalg.norm(np.diff(path, axis=0), axis=1)
+            unseen = lc[~self.cells_seen(lc)]             # Z13b: behind a wall per goal cell (as Z8b)
+            seg =np.linalg.norm(np.diff(path, axis=0), axis=1)
             arc = np.r_[0.0, np.cumsum(seg)]
 
             def at(s):
@@ -1439,37 +1479,38 @@ class ViewerMould(mp.MouldPlanner):
                 ay0 = math.degrees(math.atan2(*(at(arc[-1] if arc[-1] < 1.0 else 1.0) - pos[:2])[::-1]))
                 par = min(node["views"], key=lambda e: abs(_wrap(ay0 - e["yaw"])) + abs(float(e["pitch"])))
             step = self.chain_step_m(node, par)
-            aim = at(min(step, arc[-1])) if arc[-1] > 1e-6 else lc.mean(0)
-            dy = _wrap(math.degrees(math.atan2(aim[1] - pos[1], aim[0] - pos[0])) - float(par["yaw"]))
             half = 0.5 * min(fov, float(par["fov"]))
-            turns = [] if abs(dy) < 1.0 else sorted({round(float(par["yaw"]) + math.copysign(min(abs(dy), x), dy), 3)
-                                                      for x in (half, 0.5 * half)}, key=lambda y: -abs(_wrap(y - par["yaw"])))
-            moves = []
-            for fct in (1.0, 0.8, 0.6):
+            y0 = float(par["yaw"])
+            cands = []                                    # Z13b: always a move to a new station (<= 1/3 depth);
+            for fct in (1.0, 0.8, 0.6):                   # the new station may turn toward the path (<= FOV / 2)
                 s = min(fct * step, arc[-1])
                 if s < 0.25 * step:
                     continue
                 n_in = int(np.searchsorted(arc, s))
                 pre = np.r_[path[1:max(n_in, 1)], at(s)[None]]
                 P3 = np.c_[pre, self.g.walk_at(np.c_[pre, np.zeros(len(pre))]) + S["cam_height"]]
-                if np.isfinite(P3[:, 2]).all() and self.shown_empty(P3).all():
-                    moves.append(at(s))
-                else:
+                if not (np.isfinite(P3[:, 2]).all() and self.shown_empty(P3).all()):
                     rec["refused"]["not_shown_empty"] = rec["refused"].get("not_shown_empty", 0) + 1
-            cands = ([("turn", y) for y in turns] + [("move", q) for q in moves]) if abs(dy) > 0.5 * half \
-                else ([("move", q) for q in moves] + [("turn", y) for y in turns])
+                    continue
+                q = at(s)
+                ahead = at(min(s + step, arc[-1])) if arc[-1] - s > 0.25 * step else lc.mean(0)
+                dy = _wrap(math.degrees(math.atan2(ahead[1] - q[1], ahead[0] - q[0])) - y0)
+                turned = [] if abs(dy) < 1.0 else [y0 + math.copysign(min(abs(dy), x), dy) for x in (half, 0.5 * half)]
+                yaws = turned + [y0] if abs(dy) > 0.5 * half else [y0] + turned[::-1]
+                cands += [(q, y) for k, y in enumerate(yaws) if all(abs(_wrap(y - z)) > 0.5 for z in yaws[:k])]
             e = None
-            for kind, v in cands:
-                e = self.try_rung(C, node, par, kind, v, wall, cid, i, rec)
+            for v in cands:
+                e = self.try_rung(C, node, par, v, unseen, cid, i, rec)
                 if e is not None:
                     break
             if e is None:
                 rec["stop"] = "no rung passed"
                 break
-            rec[kind + "s"] += 1
+            rec["moves"] += 1
+            rec["turns"] += int(abs(_wrap(float(e["yaw"]) - y0)) > 0.5)
             rec["rungs"] += 1
-            rec["path"].append([kind, np.round(np.asarray(e["node"]["pos"], np.float64), 2).tolist(),
-                                round(float(e["yaw"]), 1), bool(wall)])
+            rec["path"].append(["move", np.round(np.asarray(e["node"]["pos"], np.float64), 2).tolist(),
+                                round(float(e["yaw"]), 1), bool(e.get("behind_wall"))])
             node, par = e["node"], e
         else:
             rec["stop"] = "rung cap"
@@ -1477,11 +1518,24 @@ class ViewerMould(mp.MouldPlanner):
         rec["deep_m"] = round(G.get("deep_m", 0.0), 2)
         return rec["rungs"]
 
-    def try_rung(self, C, node, par, kind, v, wall, cid, i, rec):
-        """Z13a: one rung candidate (a turn at the parent's station or a move to the XY ``v``) through the tests every
-        view takes (try_emit: Z4, Z5, gain floor, known window, second look; a new station: valid, node_ok, field,
-        Y2 + Z1a spacing). Facing an unseen goal cell it is ``behind_wall`` (Z8b: out of the order law (b) / (c));
-        otherwise the order law holds as a station rule. Success closes its own generation. -> the view or None"""
+    def faces(self, q, yaw, U, fov):
+        """S21 Z13b: a view at q with this yaw faces at least one of the cells U (XY): inside its half FOV and within
+        max_dist. No line-of-sight test: as in Z8b the cell is the view's target, and a rung on the way round a wall
+        does not see its target yet."""
+        if not len(U):
+            return False
+        d = U - np.asarray(q, np.float64)[:2]
+        r = np.hypot(d[:, 0], d[:, 1])
+        a = (np.degrees(np.arctan2(d[:, 1], d[:, 0])) - yaw + 180.0) % 360.0 - 180.0
+        return bool(((np.abs(a) <= 0.5 * fov) & (r <= float(self.S["max_dist"]))).any())
+
+    def try_rung(self, C, node, par, v, unseen, cid, i, rec):
+        """Z13a / Z13b: one rung candidate, a move to a new station at the XY ``v[0]`` with the yaw ``v[1]`` (a rung
+        never adds a view to an existing station), through the tests every view takes (try_emit: Z4, Z5, gain floor,
+        known >= 0.30; the 0.85 upper bound and the second look do not apply to rungs; a new station: valid, node_ok,
+        field, Y2 + Z1a spacing). Facing at least one goal cell no earlier view saw (``unseen``) it is
+        ``behind_wall`` (Z8b: out of the order law (b) / (c)); otherwise the order law holds as a station rule.
+        Success closes its own generation. -> the view or None"""
         S, ref = self.S, rec["refused"]
 
         def no(k):
@@ -1490,51 +1544,37 @@ class ViewerMould(mp.MouldPlanner):
 
         fov, pitch = float(S["fov_deg"]), float(par["pitch"])
         live = [n for n in self.nodes if n["views"]]
-        if kind == "turn":
-            s, yaw = node.get("ci"), float(v)
-            if s is None:
-                return no("turn_at_photo")
-            if len(node["views"]) >= self.vmax:
-                return no("station_full")
-            if not self.yaw_ok(node, yaw, fov):
-                return no("yaw")
-            top = max((int(n["ring"]) for n in live if not n.get("behind_wall")), default=0)
-            if not wall and int(node["ring"]) != top:
-                return no("order_b")
-            pos, band = np.asarray(node["pos"], np.float64), int(C["band"][s])
-        else:
-            yaw = float(par["yaw"])
-            q = np.array([v[0], v[1], 0.0])
-            q[2] = self.g.walk_at(q[None])[0] + S["cam_height"]
-            if not np.isfinite(q[2]) or not (self.valid(q[None]) & self.node_ok(q[None], np.zeros(1, np.int64)))[0]:
-                return no("invalid")
-            geo = float(self.field.at(q[None])[0])
-            if not np.isfinite(geo):
-                return no("field")
-            r_new = int(node["ring"]) + 1
-            if not wall and not self.order_station_ok(q, r_new, live):
-                return no("order")
-            band = int(C["band"][node["ci"]]) if node.get("ci") is not None else 1
-            s = self.chain_station(C, q, band, geo)
-            self.z8_ring[s], self.z8_wall[s] = r_new, wall
-            if not self.spacing_ok(C, s, self.real_st):
-                self.dead_st[s] = True
-                return no("spacing")
-            pos = q
+        yaw = float(v[1])
+        q = np.array([v[0][0], v[0][1], 0.0])
+        q[2] = self.g.walk_at(q[None])[0] + S["cam_height"]
+        if not np.isfinite(q[2]) or not (self.valid(q[None]) & self.node_ok(q[None], np.zeros(1, np.int64)))[0]:
+            return no("invalid")
+        geo = float(self.field.at(q[None])[0])
+        if not np.isfinite(geo):
+            return no("field")
+        r_new = self.chain_ring                        # Z13b: one outer ring after the wave, so (b) holds
+        wall = self.faces(q, yaw, unseen, fov)
+        if not wall and not self.order_station_ok(q, r_new, live, b_rule=False):
+            return no("order")
+        band = int(C["band"][node["ci"]]) if node.get("ci") is not None else 1
+        s = self.chain_station(C, q, band, geo)
+        self.z8_ring[s], self.z8_wall[s] = r_new, wall
+        if not self.spacing_ok(C, s, self.real_st):
+            self.dead_st[s] = True
+            return no("spacing")
         R = mp._rot(yaw, pitch)
-        O = pos + tp.OFFSET * (-R[:, 2])
+        O = q + tp.OFFSET * (-R[:, 2])
         g_r = self.req_open()["g"]
         r0 = dict(self.emit_refused, **self.share_refused)
-        e = self.try_emit(C, s, O, R, yaw, pitch, fov, band, 1, g_r)
+        e = self.try_emit(C, s, O, R, yaw, pitch, fov, band, 1, g_r, rung=True)
         if e is None:
             r1 = dict(self.emit_refused, **self.share_refused)
             for k in r1:
                 if r1[k] > r0[k]:
                     no(k)
-            if kind == "move":
-                self.dead_st[s] = True
+            self.dead_st[s] = True
             return None
-        e.update(anchor=False, round_pick=1, chain=cid, rung=i, rung_kind=kind)
+        e.update(anchor=False, round_pick=1, chain=cid, rung=i, rung_kind="move")
         if wall:
             e["behind_wall"] = True
         self.number_band([e])
@@ -1577,7 +1617,7 @@ class ViewerMould(mp.MouldPlanner):
             ok[ok] = self.empty_ok(C, vst[ok])
         return int(ok.sum())
 
-    def try_emit(self, C, s, O, R, y, p, f, band, r, g_r, look_back=False, hop_ok=False):
+    def try_emit(self, C, s, O, R, y, p, f, band, r, g_r, look_back=False, hop_ok=False, rung=False):
         """The exact test of one candidate view (full cast): gain floor and the Y3 window (second look above it);
         makes the station real and emits the view. -> the view or None."""
         need = self.S["min_new_cells"]
@@ -1609,7 +1649,7 @@ class ViewerMould(mp.MouldPlanner):
         elif gf < need or k < KNOWN_LO - 1e-12:
             self.emit_refused["gain" if gf < need else "known_lo"] += 1
             return None
-        second = k > KNOWN_HI + 1e-12
+        second = k > KNOWN_HI + 1e-12 and not rung        # S21 Z13b: a rung's job is to be anchored
         if second and self.near_pair_gain(F) < need:
             self.emit_refused["second"] += 1
             return None
