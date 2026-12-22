@@ -54,6 +54,21 @@
   - A rule that costs more than 0.05 of coverage gets a look at why. Either it refuses views that the method wants, or the wave then stops instead of going around the refusal.
   - Fix the cause, not the rule's threshold.
 
+## Amendment after S20b (lead, 22.12.2026)
+- **S20b found the cause.** Z2 refuses only views the method does not want. The loss comes from what happens next: with the photo alone, the first band has 33 usable candidates instead of 155. 1943 later candidates fail known ≥ 0.30 on the full cast, and since each band is visited only once, the wave stops.
+- **World Labs' own guide** (docs.atlas.worldlabs.ai, "Build a scene", step 3; copy in the lead's scratchpad wl/build-a-scene.md):
+  - send 6–12 target cameras in one request;
+  - "Generate the views in one request. Atlas then decides the unseen parts of the scene once, for all of them.";
+  - "From a single image, a camera can turn about half the field of view, or move about a third of the typical depth, and still show mostly what the image showed. Beyond that, Atlas invents what the view shows. These views are where that happens";
+  - give each camera its own position (a request whose cameras all share one position cannot return depth);
+  - keep every camera in space the posed images show as empty.
+- **Z11 Anchoring per request**, built together with Z3. A view in a request qualifies when either:
+  - its known share against the photo and earlier requests is in [0.30, 0.85]; or
+  - it overlaps ≥ 0.30 with a view of the same request that qualifies by that first test. This is one hop inside the request, never a chain of hops.
+
+  Its own station must still be in space that the photo and earlier requests show as empty. All other rules stay on. A one-hop view's known share is reported as its own column. Target: mexica coverage ≥ 0.75 at need ×1 with Z1a, Z2, Z4 and Z5 on.
+- **Z3 stays.** Requests hold 6–12 views, and only the last may be smaller.
+
 ## Status
 - Stage S20a (planner worker, 22.12.2026): Z6, Z2, Z1, Z4, Z5 in code, each with a test and a negative control against
   28d3755; check runs on mexica uncapped and kitchen2 plan A at 24; the S17-S20 suite.
