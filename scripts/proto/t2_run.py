@@ -98,9 +98,12 @@ def plan(variant, cap, extra, out):
     (out / "tree.json").write_text(json.dumps(tree, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
     hm = dict(his, nodes=[{"id": v["id"], "position": np.asarray(v["c2w"])[:3, 3].tolist()} for v in his["views"]],
               views=[dict(v, node=v["id"]) for v in his["views"]])     # his 11 as a tree for tree_measure
-    hr = vc.tree_measure(grid, hm)[0]
-    k = np.flatnonzero(np.asarray(hr["curve"]) >= tr.VIEWER_R5)
-    ref = {"views_for_0.5": hr["views_for_0.5"] or 11, "views_for_R5": int(k[0]) + 1 if len(k) else 11}
+    try:
+        hr = vc.tree_measure(grid, hm)[0]
+        k = np.flatnonzero(np.asarray(hr["curve"]) >= tr.VIEWER_R5)
+        ref = {"views_for_0.5": hr["views_for_0.5"] or 11, "views_for_R5": int(k[0]) + 1 if len(k) else 11}
+    except ValueError as e:                            # his photo camera has no surface under it in grid_t2
+        hr, ref = {"error": str(e)}, {"views_for_0.5": 11, "views_for_R5": 11}
     rep = tr.check_requirements(tree, grid, ref=ref)
     (out / "req.json").write_text(json.dumps(rep, indent=1, default=float), encoding="utf-8")
     st = s18.stats(tree, rep)
