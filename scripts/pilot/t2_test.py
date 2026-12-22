@@ -555,7 +555,7 @@ def table(plan, M):
           "контексте запроса 2, и мы его не убираем.",
           "", "В Б не вошли: " + "; ".join(
               f"{x['judge']} для {x['target']} ({pct(x['overlap'])} общего вида: "
-              f"{'камера стоит слишком близко к другой камере теста, сервис такое не принимает' if 'm from' in x['why'] else 'не хватило места'})"
+              f"{'его камера стоит слишком близко к другой камере теста, сервис может отказать' if 'm from' in x['why'] else 'не хватило места'})"
               for x in plan["b_left_out"]) + ".", "", "## Кто не вошёл в тест", ""]
     L += [f"- {k} (судей {len(checked(M, k))}): {OUT_RU[k]}." for k in M["views"] if k not in [t["view"] for t in plan["targets"]]]
     s = plan["power"]["scenarios"]

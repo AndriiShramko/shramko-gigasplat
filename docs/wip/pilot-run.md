@@ -96,7 +96,31 @@ Operation numbers are 1-based as plan_k lists them; request 3 goes out in the or
 Brief P4-R (22.12.2026), base 5a81e64. Reads the bought requests 1-3; nothing is sent from here.
 - [x] P4-1 `t2_test.py` build / mock / rehearse / send / after on t2_pn.py's paid path (`plan["step"]`, `plan["command"]` are new
   there); `t2_rule_cost.py` (what the rule would cost); `tests/test_pilot_t2_test.py`.
-- [ ] P4-2 mock rehearsal, negative controls, numbers here.
+- [x] P4-2 Built, rehearsed, tested. Six targets, the same cameras, prompt, parameters and new seed 55 in both arms (request 2: N4-Y270P0,
+  N1-Y315P0, N7-Y0P-45; request 3 operation 2: K27-Y0P0, K45-Y270P-45, K47-Y270P-45). 57 accepted frames judge (70 less the 13 that never had
+  a checked pair; the reports give the same 13 as the coordinator's list).
+  A = the old contexts of the two requests cut to 11: the 3 frames both had, then those that see most of one of their own targets (a dropped
+  frame sees <= 10 % of any own target). No frame a target failed against is in A. N11-Y90P-45 is the only one of the 13 in the old contexts; kept.
+  B = the photo + his judges first (none of his frames judges these six; the photo sees most of each target any of his frames sees), then the
+  frames a target failed against, then by overlap: 15 of 17 judge pairs inside. Outside: N3-Y135P-45 for N7-Y0P-45 (0.22, no slot),
+  N7-Y135P-45 for K45-Y270P-45 (0.27, its camera is 0.39 m from the target N7-Y0P-45; the planner keeps 0.5 m because of Atlas 422).
+  Left out: the 10 other failed views, reasons in `table.md`. Quote 100 + 100, cap 250.
+- [x] P4-3 The measure, fixed in `plan.json` before any send: failed targets in A less failed targets in B, unchanged thresholds, judged only by
+  frames that form a checked pair in BOTH arms (a target without one is left out, it is no pass: found on the mock, where 5 of 6 targets
+  had no checked pair and read as "luck"). net >= 3: B better; <= 2 of 6 fail in both: luck; >= 4 of 6 in both, |net| <= 1: not the context.
+  Power (40,000 runs, 2 s): P0d's effect shows as "B better" in 18-19 % of tests, the missing frame as the only cause in 92 %; false alarm 2-5 %.
+- [x] P4-4 Mock rehearsal PASSED (`rehearse.log`): 2 POSTs, one per arm; the same command again 0; cut after A: B only; cap 249 refused; no flag
+  held. Tests: 11 new, 33 passed with the two older runner files (`tests.log`); the old failed views read 6 of 6 failed against the named
+  frames. NEG OK against six mutants and against t2_pn.py at 5a81e64 (`neg_mutants.log`).
+
+If B wins, the planner's rule (nothing of it is built): every accepted frame that had a checked pair of its own and shares >= 0.2 of the view,
+both ways, with a target stands in that target's context, his frames first, then by overlap, the photo always in; no context camera within
+0.5 m of a target; targets whose frames do not fit into 10 + the photo go into another operation (+40 credits each); a target with more than 10
+such frames takes the 10 best. Cost (`t2_rule_cost.py`, `rule_cost.json`): held operations 1 and 3 of request 3: 2 operations, 180 credits, as now;
+the 9 failed directions: 4 operations, 250 credits (3 and 180 without the three that are in this test). K22-Y90P30 (13 frames) and K20-Y135P30
+(11) do not fit even alone. The held ones are predicted: on the 9 failed views the prediction found 30 of 47 frames, so an operation more
+(+40) is possible in each part.
+
 
 ## For the lead (the paid steps; from `C:\dev\gigasplat-wt\pilot-run`, request 1 is built in work/pilot/t2_p1/p1)
 1. `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 --
@@ -127,7 +151,15 @@ Brief P4-R (22.12.2026), base 5a81e64. Reads the bought requests 1-3; nothing is
    When `after` stops half way: `G scripts/pilot/t2_pn.py after --request 3 --operation k` (free GETs). `requests.json` must
    not change between a and d (the files carry its hash).
 
+5. The paired test (P4-R), only after the maintainer's yes; it is built, both arms together cost 200, cap 250. In PowerShell:
+   `cd C:\dev\gigasplat-wt\pilot-run; $V = "C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe"`
+   `& $V -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- $V -X utf8 scripts/pilot/t2_test.py send --paid-send --budget 250`
+   A, then B, then `after` by itself (`result.md`, `result.json`). Cut half way: the same command again (a sent arm is never posted twice).
+   A new verdict of requests 1-3 makes it refuse: `... t2_test.py build` first (free).
+
 ## Not verified (no real POST from this lane)
+- P4-R: a real answer; whether Atlas really refuses a context camera 0.39 m away (0.53 m was accepted); the power model holds the overlaps of the
+  old rolls: a new roll with other depth can push a pair of 0.20-0.22 (7 of the 17) under the 0.2 limit, then it is not judged.
 - P3-R: a real answer for an operation; `t2_pn.py mock --operation k` was not run on the lane (nothing is built there; the
   rehearsal and the tests ran the paid path); the runner does not refuse a context file that names rule misses, it prints
   them (the lead decides); request 4 needs request 3's operation folders added to walk-plan's `t2_run.BOUGHT`.
@@ -154,3 +186,6 @@ Brief P4-R (22.12.2026), base 5a81e64. Reads the bought requests 1-3; nothing is
 - 2026-12-22, P3-R (~17 calls, all 5 steps, both lanes): most of the context went to reading `t2_pn.py`, `t2_plan_k.py` and
   `walk_context.py` whole; the chain rehearsal in one script (77 s) and one edit script per file kept the calls low.
   Cheaper: the agent map now has the paid path; a rebuild that reads only the operations left would not need them.
+- 2026-12-22, P4-R (~20 calls): most of the context went to reading the check code, the runner and walk-plan's context code whole, and to two
+  rebuilds of the contexts (a distance rule tested on overlapping pairs only; the late rule about unchecked views). Cheaper: a measured table of
+  every failed view against every accepted frame kept by the check itself, and one stray `cat` less (it hung a command).
