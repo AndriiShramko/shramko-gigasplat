@@ -30,7 +30,9 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
 - `t2_test.py` (paired test of the context, two arms A / B): `measure` (failed views x accepted frames) -> `arm_a` / `arm_b` -> `stage_build`;
   `gate` -> `stage_send` (t2_pn's `paid_stage` per arm); `judge_arm` -> `compare` -> `decide`. `t2_rule_cost.py`: operations under its rule.
 - `t2_p1.py` lends the helpers: `sent_line`, `spent`, `download`, `write_cameras`, `mock_factory`, `t2_splats`.
-- The contexts of the operations left: walk-plan `scripts/proto/t2_ops_context.py`. Tests: `tests/test_pilot_t2_pn.py`.
+- Verdicts: `t2_p1.verdict_file` (verdict_v2.json before verdict.json), `after_files`, `view_lists` (failed / unchecked); batches
+  of several plans: `t2_pn.batch_of`, `batches`, `bought_requests`; rates per pair and the prediction: `t2_pairs.py`.
+- The contexts of the operations left: walk-plan `scripts/proto/t2_ops_context.py`. Tests: `tests/test_pilot_t2_pn.py`, `test_pilot_t2_batch.py`.
 
 ## Runs and pictures
 - Plan + rows: `scripts/proto/s18_run.py mexica|kitchen2|splats1 --out work/... --set key=value` (venv python, under
