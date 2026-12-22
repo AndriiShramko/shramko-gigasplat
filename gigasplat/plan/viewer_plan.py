@@ -292,7 +292,9 @@ class ViewerMould(mp.MouldPlanner):
         self.round_max = int(S.get("round_views_max") or mp.REQ_MAX)
         self.real_st = self.dead_st = None
         self.nodes_of, self.round_sizes, self.look_info = {}, [], {}
-        self.trunk_extra = False                      # S20 Z2: no generated view at the photo's station
+        on = lambda k: bool(S.get(k, True))           # S20 Z10: each S20 rule can be switched off (default on)
+        self.z1, self.z2, self.z4, self.z5 = on("z1_heaps"), on("z2_photo"), on("z4_sky"), on("z5_walls")
+        self.trunk_extra = not self.z2                # S20 Z2: no generated view at the photo's station
         self.share_refused = {"sky": 0, "near": 0, "depth": 0}   # S20 Z4 / Z5
         self.z_refused = {"z1_tier": 0, "z1_three": 0, "z2_photo": 0}
         self._xy = None                               # S20 Z1: XY disk counts of the stations so far
@@ -302,13 +304,19 @@ class ViewerMould(mp.MouldPlanner):
         """Z4 / Z5 on the view's own full cast (the cast its gain and known come from): sky share <= tr.SKY_MAX,
         near share <= tr.NEAR_MAX, median hit depth >= tr.DEPTH_MIN_M. Coarse casts are not judged here."""
         idx = np.atleast_1d(np.asarray(idx, np.int64))
-        if "sky" not in A:
+        if "sky" not in A or not (self.z4 or self.z5):
             return np.ones(len(idx), bool)
         sky, near, med = A["sky"][idx], A["near"][idx], A["dmed"][idx]
-        ok = tr.shares_ok(sky, near, med)
-        self.share_refused["sky"] += int((sky > tr.SKY_MAX + 1e-12).sum())
-        self.share_refused["near"] += int((near > tr.NEAR_MAX + 1e-12).sum())
-        self.share_refused["depth"] += int((med < tr.DEPTH_MIN_M - 1e-12).sum())
+        ok = np.ones(len(idx), bool)
+        if self.z4:
+            bad = sky > tr.SKY_MAX + 1e-12
+            ok &= ~bad
+            self.share_refused["sky"] += int(bad.sum())
+        if self.z5:
+            bn, bd = near > tr.NEAR_MAX + 1e-12, med < tr.DEPTH_MIN_M - 1e-12
+            ok &= ~(bn | bd)
+            self.share_refused["near"] += int(bn.sum())
+            self.share_refused["depth"] += int(bd.sum())
         return ok
 
     # ---------------------------------------------------------------- S20 Z1 heaps, Z2 first request
@@ -334,12 +342,12 @@ class ViewerMould(mp.MouldPlanner):
         1) stands >= 0.5 b (the larger of its and the photo station's) from the photo station in XY."""
         X = self.xy_state()
         p = np.asarray(p, np.float64)
-        if gen is not None and int(gen) <= 2 and self.nodes:
+        if self.z2 and gen is not None and int(gen) <= 2 and self.nodes:
             t0 = self.nodes[0]
             if np.linalg.norm(p[:2] - np.asarray(t0["pos"], np.float64)[:2]) < 0.5 * max(b, float(t0.get("b") or 0)):
                 self.z_refused["z2_photo"] += 1
                 return False
-        if not X["n"]:
+        if not self.z1 or not X["n"]:
             return True
         inn = np.flatnonzero(np.linalg.norm(X["P"] - p[:2], axis=1) < 0.5 * np.maximum(X["b"], b))
         if not len(inn):

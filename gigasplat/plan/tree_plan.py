@@ -892,7 +892,10 @@ def settings_defaults() -> dict:
             "trunk_widen": False,
             # S20 Z6: the per-scene GSD floor in mm/px (0 = off; the 30 mm/px of S19 Y6 was a measured property of
             # the mexica world, not a planning law): needs and the vppd of the viewer measure are floored at it
-            "gsd_floor_mm": 0.0}
+            "gsd_floor_mm": 0.0,
+            # S20 Z10: switches of the S20 rules in the viewer planner (Z1 heaps, Z2 photo station, Z4 sky, Z5 walls),
+            # for the regression split; all on by default
+            "z1_heaps": True, "z2_photo": True, "z4_sky": True, "z5_walls": True}
 
 
 MIN_GAIN_SHARE, MIN_GAIN_FLOOR = 0.001, 50   # auto min_gain_cells = max(50, 0.1 % of the reachable cells)
@@ -940,7 +943,7 @@ def normalize_settings(settings=None) -> dict:
     for k in ("max_depth", "max_nodes", "max_views", "render_w", "render_h", "min_new_cells", "tiers_up", "tiers_down",
               "trunk_narrow", "node_views_min", "node_views_max", "prune_min_cells", "round_views_max", "round_anchors"):
         S[k] = int(S[k])
-    for k in ("prune", "ring_shrink", "trunk_widen"):
+    for k in ("prune", "ring_shrink", "trunk_widen", "z1_heaps", "z2_photo", "z4_sky", "z5_walls"):
         if k == "prune" and str(S[k]).strip().lower() == "aggressive":
             S[k] = "aggressive"           # S17d F3: the mould prunes views under prune_min_cells too (lossy)
             continue
