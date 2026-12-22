@@ -8,21 +8,31 @@ heavy runs under `-m gigasplat.memguard --limit-gb 3 --min-free-gb 2`.
 
 ## Status
 
-Open, in this order (a fresh worker starts here):
-- [ ] L1 (lead, research note 08) multi-view agreement, MVSNet reference: per frame, share of confident pixels whose
-      forward-backward reprojection error <= 1 px (full resolution; working px x 4) and relative depth <= 1 % in
-      >= 3 views (min(3, checked neighbours)). Reference only: report it at 1 px / 1 % and calibrate a loose setting
-      on t2 / mexica (frame-level, low is bad). Hook: check_direction already has ys, xs, ui, vi, z for the
-      co-visible pixels; lift ref's pixel with its depth, project back into src, accumulate per-frame count maps in
-      run(). Do NOT use MEt3R / DUSt3R (non-commercial licence).
-- [ ] 3b. Look at the 3 worst pairs per scene with the calibrated thresholds (pictures from request_report), one
-      phrase each: real defect or detector noise. Seen so far (pre-calibration pictures): t2 009 x 010 doubled
-      regions = sky haze at depth ~27 (009 nearer than 010) and a patch right of the giant mushroom stem at depth
-      12.9: generator drift, not clearly noise.
-- [ ] 5. NEG with a disabled detector (monkeypatch) per planted defect; doubled-surface case raised so free-space
-      fails; push.
+Open (for the lead; the lane's steps are done):
+- [ ] Separators from the review, not built: leave the far / sky layer out of free_space and doubled (t2 009 x 010),
+      an off-axis cap for wide frames (mexica 008 x 051, regions on the 144 deg border).
+- [ ] Provisional levels: scale |log s| warn 0.10 / fail 0.22 from t2 only; L1 warn 0.15 at 16px_10pct from two
+      scenes; the narrow pair thresholds from 17 checked pairs. Recalibrate when real requests exist.
+- [ ] Mexica's L2 against photo 000 means little until web-import fixes 000's 36.87 deg pose (4 scale fails there).
+- [ ] report.html not opened in a browser (checked: verdict.json, the pair PNGs, `Review:` blocks present).
 
 Done (P0b, 22.12):
+- [x] 3b. Worst-pair review, final thresholds (phrases also in `work/qa/review_notes_*.json`, shown in the HTML):
+      t2 007 x 009 new_object 0.65 % (fail 0.57 %): real but small, background trees right of the giant stem in
+      007 land where 009 shows haze ~6 x farther. t2 009 x 010 free_space 0.140 (fail 0.137): noise, sky haze 28 %
+      nearer in 009 (generated sky depth follows the camera); separator: far / sky layer out. t2 008 x 009 doubled
+      3.62 % (fail 3.55 %): real marginal drift, cap underside / stem 17-79 % nearer in 008, same colour. Mexica
+      000 x 059 / 011 / 038 (the 3 worst): real, the known 000 pose defect. Worst without 000: 040 x 056 free_space
+      0.238, real (canal water takes the reflected buildings' depth in 056); 008 x 051 doubled 7.4 %, mostly noise
+      of the 144 deg border (separator: off-axis cap).
+- [x] L1. `gen_checks.fb_agree` (MVSNet forward-backward: ref pixel -> src with ref depth, src bilinear depth back
+      -> ref; px in full-resolution pixels via Frame.px_scale) and per-frame `multiview` in run() (share of
+      confident pixels supported by >= 2 other frames, settings ref_1px_1pct, 4px_3pct, 8px_5pct, 16px_10pct).
+      Calibrated loose = 16px_10pct, warn < 0.15 (report only warns: new ground legitimately has no support).
+- [x] 5. NEG in the suite: `test_disabled_detector_misses_its_defect` (6 cases: each detector monkeypatched blind,
+      its planted case raises AssertionError). Doubled case raised to box 0.25..0.75 x 1.5: free_space 0.195 ->
+      fail with thresholds unchanged (0.3..0.7 read 0.1265 = warn), so clean pairs gain no fail. 14 passed; NEG OK
+      for the L1 / L2 tests against 07fa3dc.
 - [x] L2 + 4. `scripts/qa/request_report.py REQUEST [--earlier ..] [--photo ..] [--out ..] [--notes ..]` ->
       `report.html`, `verdict.json` (per frame pass / warn / fail, reasons, use_for_context / use_for_fusion, depth
       scale vs photo, L1 support), `gen_checks.json`, `pairs/*.png` (regions boxed). Blame rule: a failing pair
@@ -65,6 +75,24 @@ Reading: on t2 (68 deg) every detector separates its planted defect from the cle
 objects do not at this defect size: the generator's own noise floor is as high as the planted defect. t2 has only 17
 checked pairs: its p95 and p99 are 1-2 pairs, the narrow thresholds are provisional until more requests exist.
 
+## L1 / L2 (2026-12-22)
+
+| | t2 (11 frames) | mexica (001-064 + earlier 000) |
+|---|---|---|
+| frames pass / warn / fail | 2 / 7 / 2 (009, 010) | 14 / 33 / 17 |
+| checked pairs pass / warn / fail | 11 / 3 / 3 | 311 / 58 / 26 |
+| copy share (fail; warn or fail) | 0; 0 | 0; 0 |
+| L2 scale vs photo 000: measured, median, range | 10, 0.986, 0.833 .. 1.058 | 30 of 64, 0.993, 0.819 .. 1.554 |
+| L2 median p95 abs log ratio | 0.509 | 0.538 |
+| L1 median share ge2: ref 1px/1% / 4px 3% / 8px 5% / 16px 10% | 0.082 / 0.266 / 0.386 / 0.594 | 0.105 / 0.368 / 0.514 / 0.672 |
+| L1 min over frames at 16px_10pct | 0.259 | 0.212 |
+
+t2 005 turned 30 deg (added to the walk): L1 ge2 0.002 / 0.012 / 0.025 / 0.057. Scale plants (t2 005 vs 004, all
+depths x 1.5 / x 1.2 / x 0.7): s 1.339 / 1.132 / 0.781; the median shift under-reads large scales. Two estimators
+rejected on t2: a plain median over "not hidden" drifts low (004 0.87, 005 0.83) and the two-direction one reads
+010 as 1.98 because generated sky depth follows the camera. Mexica fails: 4 frames vs 000 (its pose; 011, 038, 059 only there), 4 scale
+fails vs 000, 001 fails 4 / 4 pairs (geometry, colour).
+
 ## Facts
 
 - Working resolution 320 px wide (t2 and mexica: 320 x 180); colour block mean, depth and confidence block centre;
@@ -84,3 +112,6 @@ checked pairs: its p95 and p99 are 1-2 pairs, the narrow thresholds are provisio
 - 2026-12-22, P0 worker: most turns went to the detector design against real data (fixed 20 % front threshold,
   occlusion counted as error, pooled thresholds across 68 / 144 deg scenes: 3 calibration runs). Cheaper: plant one
   defect and print per-direction stats on one clean pair of EACH scene before writing the calibration script.
+- 2026-12-22, P0b worker (~26 replies): most turns went to the L2 scale estimator (3 versions, each judged on the
+  t2 report and a planted whole-frame scale) and to frame verdicts (worst-over-pairs failed half of mexica: blame
+  rule). Cheaper: write the planted-scale probe first and try the estimators on it plus t2 004-010 in one script.
