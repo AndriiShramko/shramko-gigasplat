@@ -9,9 +9,9 @@ open splat formats (PLY, SPZ, streamed SOG, RAD).
 > **Status, 22 December 2026: early, with the first real runs done.**
 > The offline prototype works end to end on a mock. On one real test scene we generated 77 views through the World
 > Labs API in three small batches and checked every one: 61 were accepted, 16 failed. The share of failed views rose
-> with each batch (1 of 28, 6 of 28, 9 of 21), so we stopped sending and are looking for the cause. There is no
-> finished large world yet. Nothing on this page is a working feature unless the
-> [table below](#what-exists-today) says so.
+> with each batch (1 of 28, 6 of 28, 9 of 21), so we stopped sending. The first finding: new views contradict
+> earlier frames that were not in their request. There is no finished large world yet. Nothing on this page is a
+> working feature unless the [table below](#what-exists-today) says so.
 > Read next: [what we did and what we learnt](docs/journal.md) · [STATUS.md](STATUS.md) ·
 > [decisions](docs/decisions.md) · [architecture](docs/architecture.md)
 
@@ -88,7 +88,7 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | Checks of every generated view against its neighbours * | **run on real generations**, calibrated with planted defects |
 | Draft reconstruction with per-frame masks * | **run once** on real generations: 524,288 splats |
 | Local training (gsplat) on generated frames * | in progress, no quality result yet |
-| Cause of the rising failure rate | in progress, on data we already have |
+| Cause of the rising failure rate | first finding: earlier frames missing from the request; a paired test is being prepared ([journal](docs/journal.md)) |
 | Refined reconstruction, real chunks past about 2 million splats | next, never run on real data |
 | Web page with clicks on a splat viewer | later |
 | Local trainer backend for 200–500M splats (own or rented GPU) | later |

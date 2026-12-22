@@ -18,8 +18,9 @@ planned.
 | Request 3, part 1 of 3 | 21 | 12 | 9 | 250 |
 
 - **Stopped.** The share of failed views rose in every batch, so parts 2 and 3 of request 3 were not sent (D35).
-- **Running, free of credits.** (a) A diagnosis on the views we already have: the same surfaces compared across frames,
-  and whether a colour or depth correction rescues failed views. (b) Local training of the scene with gsplat, 1 million
+- **Running, free of credits.** (a) Preparing a paired test of the diagnosis: failed cameras again, once with the old
+  context and once with the earlier frames that judge them. The diagnosis cleared colour and depth drift: pairs fail 16 of 63
+  times when the earlier frame was not in the context and 7 of 104 when it was. (b) Local training of the scene with gsplat, 1 million
   splats on an 8 GB laptop GPU. No quality result yet.
 - **Not done.** Refined reconstruction, chunks past about 2 million splats, any measured 50-million-splat scene, any
   published world.
@@ -36,7 +37,7 @@ file in `docs/wip/` on its branch.
 | `web-import` | Web walk to Blender by free reads, camera and depth checks | done for two walks |
 | `growth-planner` | Growth in rounds, viewer coverage measure, packing into requests | done, base of `walk-plan` |
 | `walk-plan` | Plan along the walked path, context per target, rebuild of the context after a check | in use on "test 2" |
-| `pilot-checks` | Checks of generated views, calibration with planted defects, report page | in use; failure diagnosis running |
+| `pilot-checks` | Checks of generated views, calibration with planted defects, report page | in use; failure diagnosis done |
 | `pilot-run` | Runner for the batches: rehearsal on the mock, quote, cap, one send, check | in use; sending stopped |
 | `growth-tree-360-blend` | Plans, bought views and checks shown in Blender | in use |
 | `test-bed` | A scene with a scan as ground truth; joint request against chained requests | done; the variants left were not needed |
@@ -49,8 +50,8 @@ file in `docs/wip/` on its branch.
 
 In this order:
 
-- [ ] 1. Finish the free diagnosis of the failed views. Result: a cause, or a list of causes that are ruled out.
-- [ ] 2. Decide from it: send parts 2 and 3 of request 3 with a rebuilt context, or change the method first.
+- [ ] 1. Paired test: does the judging frame in the context fix the failure? Needs the maintainer's yes (D26).
+- [ ] 2. Decide from it: change the context rule of the planner, then send the rest of request 3.
 - [ ] 3. First quality numbers of the locally trained scene on views held out of the training.
 - [ ] 4. Finish the merge of the lanes into `main`, with the whole test suite.
 - [ ] 5. Put the rate card into the price data that `gigasplat estimate` reads (D14).
