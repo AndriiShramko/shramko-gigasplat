@@ -1,6 +1,6 @@
 """Render the t2 window's point world from his cameras (background Blender on a COPY of t2.blend, never saves).
 
-    blender -b <copy.blend> --python scripts/proto/t2_world_render.py -- <out_dir> 000 005
+    blender -b <copy.blend> --python scripts/proto/t2_world_render.py -- <out_dir> [--obj NAME] 000 005
 
 Only «Сцена точки» is rendered (Workbench, flat light, colour attribute, black background) through the camera
 «Путь Андрея: 11 кадров NNN камера» at 1280 x 720, into <out_dir>/render_NNN.png. The overlay with his image is
@@ -13,9 +13,12 @@ import bpy
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 out, frames = pathlib.Path(argv[0]), argv[1:]
+obj_name = "Сцена точки"
+if frames and frames[0] == "--obj":   # SH-T2e: another world object (-- <out_dir> --obj «Черновой сплав точки» 000)
+    obj_name, frames = frames[1], frames[2:]
 out.mkdir(parents=True, exist_ok=True)
 sc = bpy.context.scene
-pts = bpy.data.objects["Сцена точки"]
+pts = bpy.data.objects[obj_name]
 cams = {n: bpy.data.objects[f"Путь Андрея: 11 кадров {n} камера"] for n in frames}
 for ob in list(bpy.data.objects):   # labels / frusta still rendered with hide_render: drop them from this copy
     if ob is not pts and ob not in cams.values():

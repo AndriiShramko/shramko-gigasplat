@@ -475,7 +475,23 @@ Paid request 1 (28 views, verdicts) and the paid draft splat (`pilot-run/work/pi
   disc, not the decode). `tests/test_show_t2e.py` 3 passed (overlay NCC >= 0.45 and the 4 deg slip < 0.6 x; cameras;
   EWA front-to-back). NEG OK against c3c4a96 (t2_draft.py absent: collection error); the in-test 4 deg contrast is
   the meaningful negative. Logs `work/show/t2/t2e_test.log`, `t2e_neg.log`.
-- [ ] 1 Window collections «запрос 1 · виды» (verdict colours, background images off) and «черновой сплав».
-- [ ] 2 Renders `work/show/t2/draft_vs_views.jpg`, `draft_discs.jpg`.
+- [x] 1 Window (pid 23108, file saved; before: `work/show/t2/old_world/t2_before_t2e.blend`). `t2_draft.py prep` ->
+  `work/show/t2/draft/{draft_window.npz, views.json, prep.json}`; `python -X utf8 -m gigasplat blender exec
+  scripts/proto/t2_draft_blend.py --work work/studio_show_t2` (re-runnable: drops its own collections first):
+  «запрос 1 · виды» with «· пройдено (10)» green, «· предупреждение (17)» yellow, «· не прошёл (1)» red: 28 cameras
+  at the real poses (plain_frusta, 0.6 m, numbers 01-28; custom props gs_view_name / gs_verdict), each with its
+  generated jpg as Camera > Background Images (shown off); «черновой сплав»: «Черновой сплав точки», 265,678 splat
+  centres with opacity >= 0.15 (of 524,288) through the window's own importer `show_sh1_blend.npz_points` (builder
+  triangles, identity matrix like «Сцена точки»). Plan collections untouched. Window-side overlay from his 000
+  (`t2_world_render.py` now takes `--obj «Черновой сплав точки»`, background Blender on a copy, absolute out dir;
+  `t2_draft.py ncc`): gradient NCC 0.164 at shift 0 px, covered 0.388 (SH-T2d cloud 0.21 / 0.712: the 265k
+  triangles leave gaps); `work/show/t2/draft/t2e_ncc_blender_overlay.png`: shell, mushrooms and root arch line up,
+  no double; the red patch sits on the root arch.
+- [x] 2 `t2_draft.py renders` (memguard 3 GB, exit 0, peak 1.08 GB, 67 s; numpy EWA at 640 x 360):
+  `work/show/t2/draft_vs_views.jpg` 6 rows (his 000, his 003, views 01 pass, 20 warn, 25 warn, 27 pass): alpha > 0.5
+  on 100 % of every render; geometry and colours match each frame, a bit softer; the red disc of view 27 shows as
+  a red smear on the root arch from his 000 and 003 (a ghost of one unmasked view). `draft_discs.jpg`: red without
+  mask 99 % of the disc red in the draft (sent 99.8 %), blue under mask 0 % (the stone shows through). Numbers
+  `work/show/t2/draft/renders.json`; red patch centre (window frame) (-5.004, 10.349, 1.505).
 - [ ] 3 Window shots `t2d_top.png`, `t2d_start.png`, `t2d_red.png`.
 - [ ] 4b Push; `git ls-files work | wc -l` = 0.
