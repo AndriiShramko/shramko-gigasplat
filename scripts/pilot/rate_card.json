@@ -1,0 +1,10 @@
+{
+ "date": "2026-12-22",
+ "source": "https://atlas.worldlabs.ai/settings/credits/developer",
+ "note": "World Labs developer rate card in credits, read 22.12.2026. View generation (atlasGenerate) is charged per operation: the first output frame at the first rate, every further frame at the additional rate; RGBD = with returnDepth. Splats: posedImages2Splats draft (refine false) and refined (refine true). The API reports no charge on the operation: the runners quote by this card and book quote x 1.25 in the journal as the hard stop.",
+ "viewGeneration": {
+  "rgbd": {"firstFrame": 50, "additionalFrame": 10},
+  "rgb": {"firstFrame": 40, "additionalFrame": 8}
+ },
+ "splats": {"draft": 500, "refined": 5000}
+}

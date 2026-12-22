@@ -43,6 +43,21 @@ the worst case and the send cap is the worst case. Each paid request has its own
 - [x] 5 pilot-checks merged again (c7b1a1c, recalibrated thresholds); rehearse, draft-rehearse and the tests re-run
   with the same results; pushed `pilot-run`.
 
+## P2-R: requests 2-4 (`scripts/pilot/t2_pn.py --plan <dir> --request <n>`, outputs `work/pilot/t2_p<n>/`)
+Brief P2-R (22.12.2026), base 0820628. Prices from `scripts/pilot/rate_card.json` (World Labs developer rate card read
+22.12.2026, coordinator's update): RGBD 50 for the first target + 10 per further one (RGB 40 + 8), draft 500, refined
+5,000; quote = that, the journal books quote x 1.25 = the send cap. Lane spend line = rate-card cost of every succeeded
+operation in `work/pilot/t2_*/*/journal.jsonl` (now 820 = request 1 320 + draft 500), the booked caps apart as the worst
+case (1900); old journal lines are not rewritten. t2_p1.py stays as it is (its quote is still views x 40).
+- [x] P2-1 `t2_pn.py` build / mock / rehearse / send (only --paid-send, --retry-failed) / after: context ids -> photo,
+  his-NNN, bought views (latest earlier request that bought it: real/ files + the returned camera); refused at build
+  with the reason: failed check, holdout, not bought, bought but not downloaded / not checked, missing files; a target
+  already bought and passed is refused; probes / holdout per request (or flagged tree views) carried into plan.json and
+  verdict.json (holdout out of context and fusion); seed = next unused (53 for request 2); build refuses once sent.
+  plan_i request 2 build: refused, `N2-Y90P0: failed its check in request 1 (verdict fail: free_space ... doubled ...)`.
+- [ ] P2-2 rehearse request 2 on the mock (plan_i refusal, then a test plan copy with N2-Y90P0 replaced).
+- [ ] P2-3 tests `tests/test_pilot_t2_pn.py` + NEG for the failed-view refusal.
+
 ## For the lead (the paid steps; from `C:\dev\gigasplat-wt\pilot-run`, request 1 is built in work/pilot/t2_p1/p1)
 1. `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 --
    C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8 scripts/pilot/t2_p1.py send --paid-send --budget 1400`
