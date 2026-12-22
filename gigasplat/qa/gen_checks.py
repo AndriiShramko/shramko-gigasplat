@@ -286,24 +286,32 @@ def far_limit(f):
 
 def check_direction(src, ref, keep_maps=False):
     """src's confident pixels against ref. Returns stats, regions (in src's grid) and optionally full maps.
-    Tested: confident src pixels inside the cone (max_axis_deg) that land inside ref's cone in front of it;
-    free space / doubled / new objects test only those not deeper than far_limit(src)."""
+    overlap (pairs "checked") and the copy statistics (ncc_warp, motion: frame-level) use the whole co-visible part.
+    Pixel tests: co-visible src pixels inside the cone (max_axis_deg) of both frames; shares are of the confident
+    pixels inside src's cone (the whole frame on narrow frames). Free space / doubled / new objects test only those not
+    deeper than far_limit(src)."""
     ys, xs, X = _lift(src)
-    cone = in_cone(src, xs, ys)
-    ys, xs, X = ys[cone], xs[cone], X[cone]
     u, v, z = _project(X, ref)
     h, w = ref.depth.shape
+    hs, ws = src.depth.shape
     ui, vi = np.rint(u), np.rint(v)
-    ins = (z > 1e-6) & (ui >= 0) & (vi >= 0) & (ui < w) & (vi < h) & in_cone(ref, u, v)
+    ins = (z > 1e-6) & (ui >= 0) & (vi >= 0) & (ui < w) & (vi < h)
     ui, vi = np.where(ins, ui, 0).astype(int), np.where(ins, vi, 0).astype(int)
     ov = ins & ref.valid[vi, ui]
-    n_valid = len(xs)
+    n_all = len(xs)
     with np.errstate(divide="ignore", invalid="ignore"):
         rel_all = (z - ref.depth[vi, ui]) / ref.depth[vi, ui]
     hidden = ov & (rel_all > PIX["hidden_rel"])        # behind the other frame's surface: occluded there, not tested
     ov &= ~hidden
-    res = {"src": src.name, "ref": ref.name, "overlap": float(ov.sum() / max(n_valid, 1)),
-           "hidden": float(hidden.sum() / max(n_valid, 1))}
+    res = {"src": src.name, "ref": ref.name, "overlap": float(ov.sum() / max(n_all, 1)),
+           "hidden": float(hidden.sum() / max(n_all, 1))}
+    if ov.sum() >= 50:
+        res["ncc_warp"] = _ncc(src.grey[ys[ov], xs[ov]], _bilinear(ref.grey, u[ov], v[ov]))
+        res["motion"] = float(np.median(np.hypot(u[ov] - xs[ov], v[ov] - ys[ov]))) / ws
+    cone_src = in_cone(src, xs, ys)
+    n_valid = max(int(cone_src.sum()), 1)
+    ov &= cone_src & in_cone(ref, u, v)
+    res["tested"] = float(ov.sum() / max(n_all, 1))
     if ov.sum() < 50:
         return res, [], None
     ys, xs, u, v, z, rel = ys[ov], xs[ov], u[ov], v[ov], z[ov], rel_all[ov]
@@ -344,7 +352,6 @@ def check_direction(src, ref, keep_maps=False):
                                         round((rx.max() + 1) / ws, 3), round((ry.max() + 1) / hs, 3)],
                      "median_rel_depth": round(float(np.median(rel_map.ravel()[comp])), 3),
                      "median_colour_diff": round(float(np.median(col_map.ravel()[comp])), 3), "_idx": comp})
-    flow = np.hypot(u - xs, v - ys) / ws
     res.update({
         "n": int(mov.sum()),
         "depth_med_rel": float(np.median(np.abs(rel))),
@@ -355,8 +362,6 @@ def check_direction(src, ref, keep_maps=False):
         "far_skipped": float(1.0 - near.mean()),
         "doubled_share": float(sum(r["px"] for r in regs if r["kind"] == "doubled") / n_valid),
         "new_share": float(sum(r["px"] for r in regs if r["kind"] == "new_object") / n_valid),
-        "ncc_warp": _ncc(src.grey[ys, xs], gref[ys, xs]),
-        "motion": float(np.median(flow)),
         "front_thr": front_thr, "col_thr": col_thr,
     })
     maps = {"rel": rel_map, "col": col_map, "new": new_m, "dbl": dbl_m} if keep_maps else None
