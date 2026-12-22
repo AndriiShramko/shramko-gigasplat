@@ -60,7 +60,56 @@ The owner's idea (22.12.2026, kept verbatim in the vault brief): grow step by st
   the requests whose output must pass the check gate before it becomes context.
 - **Ring heights for mexica**: the owner's flight, p50 12 m (work/s19 or web-import cameras.json, read-only).
 
+### Z13b (lead, 22.12.2026): the four S21 questions
+1. Rung views are exempt from the 0.85 upper bound of the known-share window (a rung's job is to be anchored); the
+   0.30 lower bound stays; rungs count against the cap; chains ranked by needed coverage per paid view.
+2. A rung never adds views to a full station: it is always a move to a new station within 1/3 of the typical depth;
+   turning happens at the new station within its own `node_views_max` (never exceeded).
+3. Behind a wall is judged per target cell (as Z8b): a rung view is out of the order law when it faces at least one
+   goal cell no earlier view saw. Built as: the goal cell inside the view's half FOV and within max_dist, no line of
+   sight test (a rung on the way round a wall does not see its target yet). Implementation note (worker): all rungs
+   get one ring, 1 + the highest ring of the wave, so order (b) holds by construction; (c) still applies.
+4. Find out why the kitchen2 corridor fails; out of the zone by a general rule if no viewer can stand there (Z13c),
+   else fix the one wrong check with a test.
+
+### Z13c (worker, from decision 4, 22.12.2026): the viewer zone is what a station can reach
+- **What the corridor is** (`work/s21/probe_corr.py`, `corr_width.py`, picture `work/s21/corr/corridor_slices.png`):
+  an indoor passage at ground level (zone ground -0.2..0.4 m), x -4.4..-2.2, y -6..10, between a wall line at
+  x ~ -4.3 and the kitchen; free width at 1.6 m above the floor 1.2-2.9 m (5-6 m at y -3, 0..2), ceiling 2.1-2.9 m
+  above the floor (p5 2.1, p50 2.55-2.85 for y -2..9), an upper level 4-7 m up; the room north of it (y 10-14) is
+  where 220 cells pass. Of the 1530 cells of the probe box (x -8..-2.5, y -6..14), refusals per check (a cell can
+  fail several): clearance 0.5 m 859 (cheap field test 208), enclosed (open_share < 0.6 at 2 m reach) 1159, R1 probe
+  under the zone 56, height / outside / ground / inside-solid 0; first failure: clearance field 208, clearance exact
+  651, enclosed 395, R1 56, pass 220.
+- **No single check opens it** (`probe_corr2.py`, the chains' free-space grid from the 15 stations to the north room):
+  enclosed off 0 of 15 stations connected (cells y -4..0 still fail clearance), clearance 0.4 m alone 0, enclosed off
+  + clearance 0.4 m 0, enclosed off + clearance 0.3 m 14 of 15 (path 19.7 m). The passage has a pinch narrower than
+  2 x 0.4 m of free space at camera height; a station there would stand <= 0.3 m from a surface, which the
+  plan-level node gate (`NODE_CLEAR_MIN` 0.5) and Z5 reject. So it is not a place a camera station can stand.
+- **Rule** (any scene, setting `zone_reach`, default true): the viewer zone keeps a cell only when its nearest
+  station-free cell (tier-0 station at cam_height passing valid + node_ok, the chains' 0.5 m grid with line-of-sight
+  edges) is connected to the source's cell; the dropped cells leave the zone, the targets' viewpoints, the empty
+  share and the pictures (`viewer.zone.z13c.drop_ij`, read by s19_y7pics and s18_show).
+
 ## Status
+- Stage S21b (planner worker, 22.12.2026), from 2607429. **Not finished** (call budget).
+  - [x] 1 Corridor: Z13c above; code `viewer_plan.zone_reach` (commit 1fd1c5a). kitchen2 A 25: 1444 zone cells
+    (32.5 m2) dropped. Test for Z13c: **not written**.
+  - [~] 2 Z13b in code (1fd1c5a): `run_chain` candidates are moves only (1.0 / 0.8 / 0.6 of the step) with the parent
+    yaw or turned toward the path ahead by 1/4 or 1/2 FOV at the new station; `try_emit(rung=True)` skips the second
+    look; `faces` (per goal cell); `chain_ring`; `order_station_ok(b_rule=False)` for rungs. **L test still xfail**
+    (strict, reason updated): 2 rungs ((13.48, 2.38) yaw 150, (14.45, 2.38) yaw 135), then refused `gain` 4 and
+    `spacing` 6: the start station's only view faces west (180), so the chain turns 30 deg per rung while its views
+    look back along arm A and fall under the gain floor. NEG against 5122f5a not run (the test does not pass yet).
+    Options for the next worker: pick the chain's parent view among all nearby stations' views by path direction
+    (not only the start station's), or let a rung's view at the new station face the path directly when known >= 0.30.
+  - kitchen2 A 25 after (`work/s21/runs.sh k2`, outputs `work/s21/k2`): empty share 0.509 (before 0.545; zone 218.8
+    m2), worst 5.97 b at (-4.0, 2.5); summary `coverage` 0.479 (S21 table says 0.4872, maybe a different key: not
+    checked); views 25; R9 fail (value not read); goals 2 / rungs 0 (both `order` 9: (c), the goals' cells seen);
+    plan 24.6 s. Requests not read. mexica not re-run; top views not made.
+  - Left: Z13c test with NEG against 2607429; the L test (parent view choice above), NEG against 5122f5a; mexica
+    uncapped and kitchen2 re-runs with the full table; top views (mexica south arm, kitchen2 north area); step 3
+    plan-time profile (chain_free now runs in place_trunk for Z13c too); N18 xfail and the S17-S21 suite.
 - Stage S21 (planner worker, 22.12.2026), from 5122f5a. **Not finished**: step 1 is in code but adds no rung on
   either scene; steps 2 and 3 not started (call budget).
   - [~] 1 **Goals and chains** (commit 0e9d464; settings `chains` (default true), `chain_rungs_max` 24, `goal_ring`
@@ -122,4 +171,8 @@ The owner's idea (22.12.2026, kept verbatim in the vault brief): grow step by st
   cells straddling walls, goal strips next to every station, then the second-look and view-cap refusals); a probe on
   the synthetic L that prints every rung candidate with its refusal before any real-scene run would have shown the
   rule conflicts in one run, and checking `valid` on the kitchen2 corridor first would have shown it unreachable.
+- S21b planner worker (about 45 calls): the corridor took 8 (three probe runs: per-check counts, width, which check
+  opens it); the L chain took most of the rest (the order law (b) refused every rung of ring parent + 1, then the
+  start view faced away). A one-call L probe that logs every rung candidate with yaw, known, gain and refusal, run
+  before any edit, would have shown the start-view direction and ring problems together.
 - [ ] T3: the ladder test above, after T2 and the owner's yes.
