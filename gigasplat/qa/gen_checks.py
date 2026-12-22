@@ -286,10 +286,11 @@ def far_limit(f):
 
 def check_direction(src, ref, keep_maps=False):
     """src's confident pixels against ref. Returns stats, regions (in src's grid) and optionally full maps.
-    overlap (pairs "checked") and the copy statistics (ncc_warp, motion: frame-level) use the whole co-visible part.
-    Pixel tests: co-visible src pixels inside the cone (max_axis_deg) of both frames; shares are of the confident
-    pixels inside src's cone (the whole frame on narrow frames). Free space / doubled / new objects test only those not
-    deeper than far_limit(src)."""
+    The cone (max_axis_deg) is the frame: tested = co-visible src pixels inside the cone of both frames; overlap
+    (pairs "checked") and the shares are of src's confident pixels inside its cone (the whole frame on narrow frames).
+    The copy statistics (ncc_warp, motion: frame-level) use the whole co-visible part (overlap_all). Free space /
+    doubled / new objects test only pixels not deeper than far_limit(src). Sweeps 22.12: "checked" on the whole frame
+    kept pairs whose in-cone part barely overlaps (free space 0.4..1.0 on a few pixels, free-space detection lost)."""
     ys, xs, X = _lift(src)
     u, v, z = _project(X, ref)
     h, w = ref.depth.shape
@@ -303,7 +304,7 @@ def check_direction(src, ref, keep_maps=False):
         rel_all = (z - ref.depth[vi, ui]) / ref.depth[vi, ui]
     hidden = ov & (rel_all > PIX["hidden_rel"])        # behind the other frame's surface: occluded there, not tested
     ov &= ~hidden
-    res = {"src": src.name, "ref": ref.name, "overlap": float(ov.sum() / max(n_all, 1)),
+    res = {"src": src.name, "ref": ref.name, "overlap_all": float(ov.sum() / max(n_all, 1)),
            "hidden": float(hidden.sum() / max(n_all, 1))}
     if ov.sum() >= 50:
         res["ncc_warp"] = _ncc(src.grey[ys[ov], xs[ov]], _bilinear(ref.grey, u[ov], v[ov]))
@@ -311,7 +312,7 @@ def check_direction(src, ref, keep_maps=False):
     cone_src = in_cone(src, xs, ys)
     n_valid = max(int(cone_src.sum()), 1)
     ov &= cone_src & in_cone(ref, u, v)
-    res["tested"] = float(ov.sum() / n_valid)          # share of the in-cone confident pixels tested
+    res["overlap"] = float(ov.sum() / n_valid)         # co-visible share of the in-cone part: the cone is the frame
     if ov.sum() < 50:
         return res, [], None
     ys, xs, u, v, z, rel = ys[ov], xs[ov], u[ov], v[ov], z[ov], rel_all[ov]
@@ -376,12 +377,11 @@ def check_pair(a, b, keep_maps=False):
     """Both directions + copy statistics -> pair record (scores, regions) and maps (or None)."""
     ab, regs_a, maps_a = check_direction(a, b, keep_maps)
     ba, regs_b, maps_b = check_direction(b, a, keep_maps)
-    dirs = [d for d in (ab, ba) if d["overlap"] >= PIX["min_overlap"] and d["tested"] >= PIX["min_overlap"]
-            and "depth_med_rel" in d]
+    dirs = [d for d in (ab, ba) if d["overlap"] >= PIX["min_overlap"] and "depth_med_rel" in d]
     rec = {"a": a.name, "b": b.name, "overlap_ab": round(ab["overlap"], 3), "overlap_ba": round(ba["overlap"], 3),
            "rot_deg": round(rot_deg(a.R, b.R), 2), "dist": round(float(np.linalg.norm(a.p - b.p)), 3),
            "overlapping": bool(dirs),
-           "checked": len(dirs) == 2 and min(ab["overlap"], ba["overlap"]) >= PIX["verdict_overlap"]}
+           "checked": bool(dirs) and min(ab["overlap"], ba["overlap"]) >= PIX["verdict_overlap"]}
     sc = {}
     if dirs:
         for m in ("depth_med_rel", "depth_share10", "colour_l1", "freespace_share", "doubled_share", "new_share"):
