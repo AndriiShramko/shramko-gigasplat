@@ -34,8 +34,8 @@ nothing about it.
 each of the two views sees at least 20 % of the other.
 
 **Result.** 13 of the 61 accepted views had no compared pair at all: 6, 3 and 4 in the three batches. Such a view fell through as
-"pass" or "warn". The view that started this sees 43 % of what
-the walk frame sees less than 4 % of, so the pair was skipped together with its bad score. (A first version of this entry
+"pass" or "warn". The walk frame sees 43 % of the
+view that started this, but that view sees less than 4 % of the walk frame, so the pair was skipped together with its bad score. (A first version of this entry
 blamed the angle between the views. That was wrong: 28 pairs turned by more than 60 degrees had been compared.)
 
 | Batch | Views | Compared | Fail | Not compared |
