@@ -15,7 +15,7 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   plan has them (older plans unchanged). Builder meta carries `sky`, `near`, and `request` also without `gen`.
   Test `tests/test_show_sh1.py` (4, one on the real S20 mexica plan, every view): 4 passed; NEG OK against 05efb54
   (4 failed; tree_nav, growth_panel, growth_tree_blend swapped).
-- [~] 3 Builder written, not yet run to the end (worker 1 stopped at its call budget, clean commit).
+- [x] 3 Builder written (worker 1), run to the end and fixed (worker 2, SH1b).
   - `scripts/proto/show_sh1.py build|check mexica|kitchen2` (venv python from the worktree): copies each plan's
     tree.json to `work/show/<scene>/<S19|S20|A|B|C>/tree.json` (`points` = `../points.npz`, 300k splats in the tree
     frame), validates, runs the up gate, decimates the PLY with `scene_splats` (≤ 1.5 M), then background Blender
@@ -41,17 +41,51 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     writes both into `work/show/<scene>/build.json`. Look at side_slice.png before trusting this.
   - Last run failed on `scipy` missing (His 65 quaternions); replaced by a hand quaternion -> matrix (x y z w), not
     run yet.
-  - LEFT (next worker, in order): (a) `build mexica`, then `build kitchen2` (check the log tail; kitchen2's up gate
-    may refuse the same way, plan A/B/C trees carry `up_check` too); (b) His 65 frame not verified: the cameras are
-    put through the same `frame_fix @ M_CUR` as the splats (t_bed: raw PLY = Atlas world); confirm in the oblique
-    render that they stand inside the valley at eye height, else hide the collection and say so; (c) test + NEG for
-    the validator change, panel tests re-run.
-- [ ] 4 Proof: `show_sh1.py check mexica|kitchen2` prints points, cameras per collection, generations, three
-  captions, and renders `work/show/<scene>_top.png` (orthographic, clipped 3 m above the highest station) and
-  `_oblique.png` (50° pitch); look at both, one sentence each.
-- [ ] 5 Two GUI windows: `python -m gigasplat studio --blend work/show/<scene>.blend --work work/studio_show_<scene>`
-  (the C3 maintainer launch, own work dir, never work/maintainer); free RAM > 4 GB before the second; titles and
-  pids here.
+  - SH1b (worker 2): quaternion -> matrix checked on z+90, y-90, x+180 (max err 2e-16) and on the 65 real frames
+    (orthonormal, det 1): QUAT OK. `build mexica` OK; `build kitchen2` first refused plan A (skipped views with
+    yaw_deg 399 / 363 from test-bed): the show copy wraps |yaw| > 360 into -180..180 (planner files untouched), then
+    OK, builder up gate passed on all three kitchen2 plans. Validator test `tests/test_show_sh1_validate.py` (3: S19
+    same and skipped bands valid, inward refused, older tree keeps +1): 3 passed, NEG OK against 05efb54 (2 failed).
+    Panel tests + both SH1 files: 80 passed (`work/show/t_panel.log`; run with
+    `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe`: the system python has no OpenEXR / typer).
+  - His 65 NOT at eye height: in `work/show/mexica_plain.png` the white frusta hang over the chasms and paths;
+    height over the splats right under them p10/p50/p90 3.9 / 13.1 / 52.5 m (S19 stations 1.9 / 3.1 / 15.0 m).
+    The collection stays hidden (eye icon); its frame is not verified.
+  - mexica is a closed World Labs sphere: from the saved top view (111 m up) the window saw only the dome. The
+    .blend now carries a Geometry Nodes modifier «Срез купола выше 39.7 м» on «Сцена точки» (splats above 3 m over
+    the highest station hidden, as the top render's clip); its eye icon brings the dome back.
+- [x] 4 Proof (`work/show/<scene>/check.json`; check now renders the mexica oblique from inside the sphere at the
+  clip height with a 90° lens, and a His-65-alone oblique `_plain.png`; it reports camera heights per collection).
+  - mexica: 1 500 000 splats; «S19 plan, 59 views» 59 cameras, 19 generations, shown (active, slider 59/59);
+    «S20 newest (s20d/mex), 38 views» 38 cameras, 12 generations, hidden (growth-planner wrote s20d between the
+    builds; the first build had s20c, 22 views); «His 65» 65, hidden. Captions «1·1 · #1 · узел N0 · смотрит
+    вперёд · фото · запрос 1», «2·1 · #2 · узел N0 · W40P6 · известно 41 % · запрос 1», «3·1 · #3 · … 52 % ·
+    запрос 1».
+  - kitchen2: 1 500 000 splats; «Plan A, 25 views» 25 cameras, 12 generations, shown (active, 25/25); «Plan B» 24 / 9,
+    hidden; «Plan C» 19 / 19, hidden; «Photo (source camera)» 1, shown. Captions «1·1 · #1 … фото · запрос 1»,
+    «2·1 · #2 · W36P0 · известно 46 %», «2·2 · #3 · W0P30 · известно 37 %».
+  - `mexica_top.png`: right side up (paths and towers seen from above), frusta small (0.74 m) but visible in
+    generation colours, gen·k numbers too small to read at the whole-plan scale (readable in the window).
+  - `mexica_oblique.png`: right side up (skull buildings upright, path on the ground), frusta small but visible,
+    numbers not readable at this scale.
+  - `kitchen2_top.png`: right side up (terrace, table and greenhouse from above), frusta (0.49 m) clear, numbers
+    such as «10·1», «10·2», «12·4» readable.
+  - `kitchen2_oblique.png`: right side up (house wall and balcony upright), frusta well sized, the nearer numbers
+    readable.
+  - `mexica/S19/show/side_slice.png`: the valley floor lies right under the station dots and the walls rise on both
+    sides, so the ground is under the cameras (three dots at the left end sit slightly under the floor line); the
+    builder gate's red ground line cuts across the U: its plane fit is fooled by the sphere, not by a flip.
+- [x] 5 Two windows open (launched with the blender-panel venv python, own work dirs, watchdog on):
+  - pid 15896 «mexica [C:\dev\gigasplat-wt\growth-tree-360-blend\work\show\mexica.blend] - Blender 5.3.1»,
+    `--work work/studio_show_mexica`; opened in the top view (rotation identity), S19 plan visible, panel «Рост
+    деревом» open on the Gigasplat tab (bridge screenshot).
+  - pid 21092 «kitchen2 [C:\dev\gigasplat-wt\growth-tree-360-blend\work\show\kitchen2.blend] - Blender 5.3.1»,
+    `--work work/studio_show_kitchen2`; free RAM before it 5.75 GB. Plan A visible, panel open; read tilted ~40°
+    10 s after the start, the panel's `setup_window()` put it back to top (identity).
+  - After that both views turned without any command of mine (mexica ~96°, kitchen2 ~7°, then stable for 5 s):
+    someone at the screen; left as they are. Free RAM with both open 4.62 GB.
+  - Open items, not SH1: His 65 frame; test-bed plans write unwrapped yaws of skipped views (wrapped only in the
+    show copy).
 
 ## Cost notes
 
@@ -59,3 +93,7 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   to find the multi-plan entry points, then three failed build runs (validator depth rule, raw-splat up gate on a
   sphere world, scipy missing). Cheaper: an agent-map for the Blender builder (build_tree, set_slider, naming,
   drivers), and a 1 % dry run of the build that runs validate + up gate + imports before the full Blender run.
+- SH1b worker 2 (22.12.2026): ~45 calls; most went to failures found only by running: kitchen2 yaw > 360, a
+  mathutils @ numpy error in check, the oblique and then the window seeing only the World Labs dome (two rebuilds,
+  one window reopened), and finding a python with OpenEXR / typer. Cheaper: the lane's python path in the status
+  file, and a `dome` flag known up front for World Labs scenes (they are closed spheres; every outside view fails).
