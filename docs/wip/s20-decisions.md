@@ -335,8 +335,32 @@
     - kitchen2 top view `work/s20/s20d/k2/show/s18_top.png`: 22 stations over the south yard (x -4.3 to 5.5, y -18
       to -8), 4 views at the photo star; the north strip (y > -6) is empty.
     - Z9 on kitchen2: requests pass (3, each >= 6); R9 fails and the empty share is 0.575 (Z8 next).
+  - [ ] 4 **Z8 frontier fallback: not started** (stopped at the call budget). Findings for the next worker:
+    - Where: `ViewerMould.grow_bands` (viewer_plan.py ~881), when a band ends with `n_band == 0`, and after the last
+      band (k > top) while it still adds views. Far cells: columns of the planner's zone (`self.g.walk` finite; the
+      zone replaces walk on the planner's grid copy) whose XY distance to every station is > that station's own b.
+    - New stations must be appended to the candidate dict C (keys pos, tier, geo, band, b, fov, hag, D; b by
+      `spacing_b`, D by `station_depth`, geo by `self.field.at`) and to `self.real_st` / `self.dead_st`; give them
+      `band = k` (the current band). `tree_order.check_order` takes the ring from node `ring` when present, so (b)
+      holds. Build their B with a variant of `band_B(C, k)` restricted to the new station indices (band_B caches and
+      pops per band), then `grow_round` as usual (it applies the known window, Z1a, Z4, Z5 and Y2).
+    - Conflict to settle: the normal step is b (`POISSON_R` 1.0) and Y2 refuses any station within 0.5 x mean b in
+      3D (`NN_MIN`), so a 1/4 b step is always refused and 1/2 b sits on the edge. Proposed reading: 1/2 and 1/4 of
+      the distance from the nearest station to its nearest far cell (that distance is > b, so 1/2 passes Y2).
+    - Before numbers: mexica empty 0.156 (worst 2.92 b at (-19.4, -37.6), south arm), kitchen2 0.575 (worst 11.43 b
+      at (-8.9, 13.8), north strip); kitchen2's plan stops on "no station" with bands 10-14 empty.
+  - [x] 5 **S17-S20 suite** (gain_s19, kitchen2_s20, kitchen2_s20c, kitchen2_s20d, mould_s17, order_zone_s18,
+    planner_gate_s18c, prune_gate_s19c, r1_origin_s19c, r7_evenness_s18d, viewer_cover, viewer_plan_s18,
+    viewer_plan_s19, viewer_plan_s20; `-m "not blender"`), memguard 3 GB: **53 passed, 1 skipped, 2 xfailed in
+    155.9 s**, 0 failed (log `work/s20/s20d/suite.log`). Run before Z8; Z8 changes need the suite again.
+  - Left for the next worker: step 4 (Z8, with a test, a negative control and both scenes re-run, empty share
+    before / after), then the suite once more, Z7, Z9 (kitchen2 R9 fails at 24).
 
 ## Cost notes
+- S20d planner worker (about 42 calls): most turns went to understanding S20c's request code well enough to put it
+  behind `anchor_mode` (one 500-line diff read paid off) and to the Z2b miss on mexica (a trunk-only probe found the
+  40.0 vs 40.66 deg grid gap in one run). A trunk-only probe script kept in `scripts/proto` and a note in the agent
+  map that the trunk yaw grid is 360 / ny would have saved 2-3 turns; Z8 did not fit in the budget after that.
 - S20c planner worker (about 50 calls): most turns went to finding that the empty-space rule starves the first
   request (3 runs and band dumps) and to a test that disagreed with the planner on one station; measuring the photo's
   shown-empty stations per band before writing the request code would have shown the conflict in one run.
