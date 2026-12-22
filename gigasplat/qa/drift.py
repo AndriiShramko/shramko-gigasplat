@@ -13,7 +13,8 @@ view was made from. Both are estimated from the frames themselves (no network):
    depth in b changes by ``c * x`` with c = (z - z0) / z, z0 = the depth of a's camera centre in b.
 3. ``estimate(frames, fixed)``: the depth scales in a few rounds (re-projected with the scales found so far), then the
    colour gains on the corrected geometry.
-4. ``apply(frame, est)``: the corrected clone: rgb / gain per channel, depth / scale. Poses never change.
+4. ``tied(est)`` drops the corrections of views that share too few surfaces with the rest; ``apply(frame, est)``: the
+   corrected clone: rgb / gain per channel, depth / scale. Poses never change.
 
 ``estimate`` with every accepted view (already corrected) in ``fixed`` gives the correction of one new view.
 Not wired into any runner (study: scripts/qa/drift_study.py).
@@ -167,6 +168,21 @@ def solve(obs, names, fixed, key="lum", prior=None, start=None, weights=None):
     vals = {n: 0.0 for n in names}
     vals.update({n: float(x[i]) for n, i in idx.items()})
     return vals, sigma, count
+
+
+def tied(est, min_pairs=4, max_sd=0.1):
+    """The part of ``est`` that is safe to apply: a colour gain or a scale seen in fewer than ``min_pairs`` pair
+    observations, or with a bootstrap sd (``sd_log_gain`` / ``sd_log_scale``, when given) above ``max_sd``, becomes 1.
+    On t2 a view with few shared surfaces read a gain of 1.90 and "corrected" to nearly black."""
+    out = {}
+    for n, e in est.items():
+        e = dict(e)
+        if e.get("pairs_colour", 0) < min_pairs or e.get("sd_log_gain", 0.0) > max_sd:
+            e.update(gain=1.0, gain_rgb=[1.0, 1.0, 1.0])
+        if e.get("pairs", 0) < min_pairs or e.get("sd_log_scale", 0.0) > max_sd:
+            e["scale"] = 1.0
+        out[n] = e
+    return out
 
 
 def apply(frame, est):

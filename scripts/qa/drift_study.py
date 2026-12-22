@@ -1,6 +1,6 @@
 """Why do generations fail more with every request? Diagnosis on frames we already own (no network, CPU only).
 
-``python -X utf8 scripts/qa/drift_study.py --stage solve|cf|plants|mexica|tables|page [--out work/qa/drift]``
+``python -X utf8 scripts/qa/drift_study.py --stage solve|cf|tied|plants|mexica|tables|page [--out work/qa/drift]``
 
 Frames: his 11 web frames (``web/000`` = the photo .. ``web/010``) and the three bought requests (``p1/..``, ``p2/..``,
 ``p3/..``), read from the web-import and pilot-run worktrees (never written). Stages cache their numbers as JSON in
@@ -10,6 +10,7 @@ Frames: his 11 web frames (``web/000`` = the photo .. ``web/010``) and the three
           drift per generation step (target against its own context frames), planted control on three views;
 - cf:     the request checks re-run (request_report.build, thresholds unchanged) raw / colour / depth / both and with
           the corrections shuffled between the views; the failing pairs again with a correction estimated WITHOUT them;
+- tied:   the same with only the corrections of views that share enough surfaces with the rest;
 - plants: the P0c calibration plants (t2) and the same four defects planted on bought views, raw against corrected
           (the planted view's correction is estimated from the planted view itself);
 - mexica: the same for the wide scene's plant pairs;
@@ -281,6 +282,24 @@ def stage_cf(out):
                     row[var] = [k for k, q in vd.items() if q == "fail"] if rec["checked"] else ["not checked"]
                 lop.append(row)
     jsave(out / "cf.json", {"reproduces": was == now, "variants": res, "leave_pair_out": lop})
+
+
+def stage_tied(out):
+    """Three more variants for cf.json: only the corrections of well-tied views (drift.tied) are applied."""
+    fr, C = load_all(), jload(out / "cf.json")
+    est = drift.tied(jload(out / "solve.json")["est"])
+    print("views corrected: colour", sum(e["gain"] != 1 for e in est.values()), "depth", sum(e["scale"] != 1 for e in est.values()))
+    sets = request_sets(fr)
+    for name, (c, d) in {"colour_tied": (True, False), "depth_tied": (False, True), "both_tied": (True, True)}.items():
+        F = corrected(fr, est, c, d)
+        C["variants"][name] = {}
+        for tag, (mine, early) in sets.items():
+            v, pairs = judge([F[n] for n in mine], [F[n] for n in early], F[PHOTO], out / "cf" / name / tag)
+            C["variants"][name][tag] = {"views": v, "pairs": pairs}
+        r_ = C["variants"][name]
+        print(name, {t: sum(x["verdict"] == "fail" for x in r_[t]["views"].values()) for t in REQ},
+              {t: f"{sum(p['verdict'] == 'fail' for p in r_[t]['pairs'])}/{len(r_[t]['pairs'])}" for t in REQ})
+    jsave(out / "cf.json", C)
 
 
 # --- stage plants ---------------------------------------------------------------------------------------------------
@@ -611,9 +630,9 @@ def stage_tables(out):
     for p in O:
         if p["partner"] != "same request":
             x = p["a"] if p["a"].startswith(p["req"]) else p["b"]
-            c = vs.setdefault(x, [0, 0, 0, 0])
+            cell = vs.setdefault(x, [0, 0, 0, 0])
             i = 0 if p["partner"] == "in the context" else 2
-            c[i] += p["fail"]; c[i + 1] += 1
+            cell[i] += p["fail"]; cell[i + 1] += 1
     W, r = np.array(list(vs.values()), float), np.random.default_rng(RNG)
     s = W[r.integers(0, len(W), (4000, len(W)))].sum(axis=1)
     d_ = s[:, 2] / np.maximum(s[:, 3], 1) - s[:, 0] / np.maximum(s[:, 1], 1)
@@ -715,7 +734,7 @@ def fixes_picture(T, path, findings):
     """Rows «кадр как есть | после поправки цвета | кадр того же места»: views a correction rescues, then two it does
     not (the largest colour gain among them)."""
     pv, est = T["q3"]["per_view"], T["est"]
-    ok = [n for n, x in pv.items() if any(x[k] != "fail" for k in ("colour", "depth", "both"))]
+    ok = [n for n, x in pv.items() if any(x[k] != "fail" for k in x if k.split("_")[0] in ("colour", "depth", "both") and k != "both_blamed")]
     no = sorted((n for n in pv if n not in ok), key=lambda n: -abs(math.log(est[n]["gain"])))[:2]
     pick = findings.get("rows") or no
     rows = [(n, True) for n in ok[:4]] + [(n, False) for n in pick if n not in ok][:6 - min(len(ok), 4)]
@@ -820,7 +839,7 @@ def stage_page(out):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--stage", nargs="+", default=["solve", "cf", "plants", "tables", "page"])
+    ap.add_argument("--stage", nargs="+", default=["solve", "cf", "tied", "plants", "tables", "page"])
     ap.add_argument("--out", default="work/qa/drift")
     a = ap.parse_args(argv)
     out = ROOT / a.out

@@ -91,6 +91,21 @@ def test_apply_undoes_the_plant(walk):
     assert np.allclose(fixed.R, fr[i].R) and np.allclose(fixed.p, fr[i].p)
 
 
+@needs_t2
+def test_blind_estimator_and_idle_correction_are_noticed(walk, monkeypatch):
+    """Negative control: with a solver that always answers 0 and with an apply that changes nothing, the cases above fail."""
+    with monkeypatch.context() as m:
+        m.setattr(drift, "solve", lambda obs, names, fixed, *a, **k: ({n: 0.0 for n in names}, 0.05, {n: 9 for n in names}))
+        with pytest.raises(AssertionError):
+            test_planted_gain_is_recovered(walk, (1.25, 1.25, 1.25))
+        with pytest.raises(AssertionError):
+            test_planted_scale_is_recovered(walk, 1.12)
+    with monkeypatch.context() as m:
+        m.setattr(drift, "apply", lambda f, est: f.clone())
+        with pytest.raises(AssertionError):
+            test_apply_undoes_the_plant(walk)
+
+
 # --- synthetic scene with occlusions: the ABSOLUTE scale (common to all generated views) must be right too -------------
 POSTS = [(1.1 * i - 6.0 + 0.4 * (j % 2), -3.6 - 0.8 * j, 0.18) for i in range(12) for j in range(9)]
 
@@ -152,6 +167,14 @@ def test_solver_ignores_a_lying_pair_and_keeps_the_photo_fixed():
     x, _, count = drift.solve(obs, names, ["photo"], "lum")
     assert x["photo"] == 0.0 and count["v1"] == 10
     assert max(abs(x[n] - true[n]) for n in names) < 0.02, x
+
+
+def test_tied_keeps_only_well_seen_corrections():
+    e = {"gain": 1.9, "gain_rgb": [1.9] * 3, "scale": 1.1, "pairs": 20, "pairs_colour": 20, "sd_log_gain": 0.02, "sd_log_scale": 0.01}
+    got = drift.tied({"good": e, "few": dict(e, pairs_colour=3), "loose": dict(e, sd_log_gain=0.3, sd_log_scale=0.2)})
+    assert got["good"] == e
+    assert got["few"]["gain_rgb"] == [1.0] * 3 and got["few"]["scale"] == 1.1
+    assert got["loose"]["gain"] == 1.0 and got["loose"]["scale"] == 1.0 and e["gain"] == 1.9
 
 
 def test_apply_rejects_a_bad_correction():
