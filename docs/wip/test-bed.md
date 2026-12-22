@@ -73,6 +73,13 @@ The maintainer (22.12) wants paid runs to be the last step: placement is checked
 7. Verdict, written plainly.
 - **Script:** `scripts/proto/t2b_eval.py` (`gt` in .venv-gpu, `feat` in the blender-panel venv, `err` / `pred` / `pics` in the system Python); outputs in `work/t_bed/t2b/` (gitignored).
 
+## Stage T2c (free; checking T2b's two headline claims)
+The lead's review of T2b: both claims that will drive the planner are confounded. (1) "Atlas depth is not metric, its scale changes per view" took the scale over the whole mask, invented content included. (2) "One request keeps far views consistent, 0.69 against 0.25" compared requests whose scales differ (A request 1 about 1.9, requests 2–3 higher). No World Labs call; reuses T2b's scan renders and Atlas depth.
+1. Rule out our own reading: Atlas EXR channels and grid, z-depth or range, row order, units; the photo depth T2a sent as context (field, units, encoding) against the docs.
+2. One scale per request fitted on the pixels the photo saw; consistency inside a request, across A's requests and in E, near and far; the spread of the per-view seen scale inside each request.
+3. Verdict in three sentences.
+- **Script:** `scripts/proto/t2c_eval.py` (`read` in the blender-panel venv, `scale` in the system Python); outputs `work/t_bed/t2c/read.json`, `scale.json` and logs (gitignored).
+
 ## Rules
 - Heavy runs go under `python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2`, retrying while it prints "nothing was started". Lanes Q and S19 may be running heavy work at the same time.
 - Python: C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe (no scipy or matplotlib); the system Python has scipy and matplotlib.
@@ -366,7 +373,39 @@ Script: `scripts/proto/t_bed.py` (inv, look, grid, zone, photo, gt, sheet; syste
   - **Not settled:** a per-view predictor from planner features (held-out 0.48 one way, −0.14 the other); why the scale moves; whether a wider FOV alone changes invention. C's 144° is confounded with its chain.
   - **Unsent requests:** C 13–20 are not needed, since the chain is already the worst and does not drift further. B and D are not needed either: their plan rules are what the predictor shows does not move invention, and E already answers the joint-request question. **No unsent request needs paying for now.** If the maintainer wants the FOV question settled, it is only D-wide request 1: 12 targets at 120° in one joint request, bound 13 slots × 40 = 520. It needs his new yes.
 
+- [x] T2c-1 **our reading is right; nothing on our side explains the 2–2.6× at the photo pose** (`t2c_eval.py read`, 1 s, peak 0.62 GB, `work/t_bed/t2c/read.json`).
+  - Atlas depth EXR: one float32 channel `Y`, 720 × 1280, the returned intrinsics' grid (1280 × 720, fx 880.88, cx 640, cy 360).
+  - Row order is right: on A/N3, the log-ratio MAD against the scan is 0.013 as read and 0.28 with rows flipped; the other three views checked agree.
+  - It is z-depth, not range along the ray: read as range, the MAD rises to 0.051 on A/N3 and 0.049 on E/N2. Range / z is at most 1.30 on this grid, so it could never make 2.6×.
+  - The context depth sent: a single-channel float32 EXR (`Z`) with planar z in metres (median 6.36 m, p5–p95 2.2–12.6). It is identical to `photo_depth.npy` (max difference 0, the same 1463 NaN pixels). Photo.png and the sent intrinsics are both 1280 × 720 at fx 880.88. Cameras are in metres, and `A4` is a pure rotation. This matches the docs: depth-guided-generation.md says "single-channel EXR, planar depth in world units… the service normalizes the scene scale". atlas-generate.md says "the depth scale comes from the camera centers".
+  - **Not verified:** that Atlas read our channel named `Z`. It writes `Y` itself, and the docs ask only for one channel. Checking this would need a paid call.
+- [x] T2c-2 **one scale per request on the photo-seen pixels** (`scale`, 29 s, peak 1.13 GB, `work/t_bed/t2c/scale.json`; near = within 3 m of the photo, as in T2b-5; the raw "A all" row reproduces T2b's 0.71 / 0.25 and E 0.73 / 0.68).
+
+  | request | views (≥ 100 seen px) | one scale, seen px | one scale, whole mask | per-view seen scale min / median / max | max / min |
+  |---|---|---|---|---|---|
+  | A1 | 8 (7) | 2.54 | 1.92 | 1.62 / 2.49 / 3.34 | 2.1 |
+  | A2 | 6 (3) | 1.73 | 3.75 | 1.52 / 1.68 / 3.41 | 2.3 |
+  | A3 | 10 (4) | 11.9 | 3.55 | 2.05 / 7.80 / 13.1 | 6.4 |
+  | E1 | 24 (15) | 1.95 | 1.49 | 1.32 / 1.87 / 13.0 (p10–p90 1.34–4.08) | 9.8 |
+  | C1–C12 | 1 each (10 with seen px) | 1.28–4.13, median 2.00 | C1 1.53, C2 1.29 | – | – |
+
+  | consistency, median per view (near / far) | as returned | one scale per request (seen) | per-view scale (seen) | per-view scale (whole mask, T2b) |
+  |---|---|---|---|---|
+  | A, pairs inside a request | **0.68 / 0.40** | 0.19 / 0.02 | 0.29 / 0.17 | 0.53 / 0.17 |
+  | A, pairs across requests | **0.83 / 0.21** | 0.12 / 0.02 | 0.02 / 0.04 | 0.23 / 0.19 |
+  | E (one request) | **0.73 / 0.68** | 0.17 / 0.11 | 0.46 / 0.23 | 0.57 / 0.21 |
+  | C (one view per request) | 0.51 / 0.57 | 0.18 / 0.20 | 0.18 / 0.20 | 0.29 / 0.34 |
+
+  - On seen pixels, no request is close to scale 1, C included (C1 1.88, C2 1.44). A2 is the closest to 1 of A's requests, so the scale does not grow along A's chain.
+  - **Every rescaling lowers agreement**, in every class. The returned depths agree best as they are: they sit in one frame fixed by the metric cameras, which is the docs' "scale comes from the camera centers". So the gap to the scan is not a unit. Atlas's views show nearer surfaces than the scan, and their parallax at the true baselines agrees with that.
+- [x] T2c-3 **Verdict.**
+  - (1) Yes, one joint request still keeps views more consistent than three, and a per-request scale does not change that: rescaling only lowers A's agreement across requests (far 0.21 → 0.02). Even inside one A request, far views agree less (0.40) than in E (0.68), so the gap is not only the request boundary.
+  - (2) No, Atlas depth is not metric up to one scale per request. It is in the cameras' metres and agrees between views as returned, but even on what the photo saw it is short of the scan: per view 1.6–3.3× in A1, and 1.3–4.1× in E (p10–p90). That factor still varies 2.1× inside A1 and 9.8× inside E, so this is geometry Atlas changed, not a unit.
+  - (3) Fusion should not rescale, per request or per view. It should fuse Atlas depth as returned and, where the photo saw, keep the photo's depth and drop the Atlas surfaces that conflict with it.
+  - This corrects T2b-7 (1): "any fusion must rescale every view" is wrong. T2b-7 (2) holds.
+
 ## Cost notes
+- T2c worker (about 14 calls): most turns went to finding where things are (the memguard CLI, the layouts of features.json and frames.json, the docs' depth sections). The checks were one `read` run and one `scale` run. Cheaper next time: a brief that names the memguard command line and the JSON keys it relies on.
 - T2b worker (about 44 calls): most turns went to the surprise that Atlas depth is not metric. The first error run used one global scale and had to be redone per view, with consistency in two modes. The first `err` run also hit the 3 GB limit by holding all 60 views in memory. Cheaper next time: check the depth scale on one view before writing the metrics, and stream the views (only the Atlas depth stays in memory).
 - T2a worker (about 30 calls): most turns went to finding out that the brief's two measures cannot be met as written. No balance API exists (OpenAPI, billing.md), and the brief's key (`WLT_API_KEY`) is not the one rounds 1–2 used (`WLT_API_KEY_2`, profile maze2). The script itself was cheap: one Write on the existing client, one mock rehearsal. Cheaper next time: a brief that states the price measure to enforce when no balance read exists, and names the profile rather than the env var.
 - T1f worker (about 25 calls): the merge was clean and cheap. Most turns went to the new export check: it found B's lone widened request, which meant a code fix, a test with a negative control and a second remake (210 s, it went to the background). A further turn went to finding where the "empty share" is computed (`s19_y7pics.py`, not in `summary.json`). Cheaper next time: put the empty share into `variant_stats`, and add the check to the export before the remake runs, so that it needs one remake.
