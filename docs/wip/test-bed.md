@@ -157,6 +157,7 @@ Script: `scripts/proto/t_bed.py` (inv, look, grid, zone, photo, gt, sheet; syste
   | all | 35 | 54 | **2160** | | |
 
   **Not verified:** whether Atlas accepts generated frames as sources without depth, and what it charges for sources: the 40 credits per view count targets only. T2 still waits for the maintainer's yes in Blender.
+- [ ] T1d-1 **variants D, D-wide, E in `t_plans.py`** (code done; D planned once at 24: 29 s, peak 0.85 GB, coverage ×1 0.539). Next: `remake --budget 24` for all six, pictures, Status table.
 
 ## Cost notes
 - T1c worker (about 30 calls): most turns went to working out the planner's contract: how the photo is flagged, that a request is a generation (`generations[*].requests`, not the views' `request` field) and that level has no setting (pitch -45 is hard-coded in `grow_steps`). Cheaper next time: a brief that names the request unit and the settings per variant, or a planner `level` / `pitches` setting in S20 so the patch in `t_plans.level_only` can go.
