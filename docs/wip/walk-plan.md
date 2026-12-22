@@ -624,7 +624,19 @@ along the straight path, turn 000->001 1.2 deg, was 35): one check run, the 4-ro
   cameras.json, points.npz all match `manifest_sha256.json` and differ from `old_pose/` (`work/t2/n1i/sha_check.py`);
   grid 725 x 1040 x 207 raw, 798 x 1128 x 267 after W14's pad; photo heading 127.26 deg, his 000->001 turn -1.2 deg,
   000 looks -1.28 deg off the 000->001 step. No cached grid / points copy under `work/t2/` (no npz there).
-- [ ] 1 One t2 run foot3 cap 96, `walk_path_views` 3 (`work/t2/n1i/sweep/foot3v3_c96`, reused as a sweep row)
+- [x] 1 One t2 run foot3 cap 96, `walk_path_views` 3 (161 s, peak 1.61 GB; kept as `work/t2/n1i/pre_fix/foot3v3_c96`).
+  Checks: **order check passes** (R2 pass: W16 trunk at the photo, `w16.trunk_b_m` 0.1 against the cap's 4.81;
+  `rule_on_w11_map` would have moved it 2.51 m); **sphere 18 views** at FOV 68.0 / 41.6 deg (62 candidates: 3 too near
+  his frames, 1 copy of the photo, up and down refused by `view_ok`), all 18 first in request 1 (orders 2-19, request 1
+  = 18 sphere + 12 path, context photo + his 001-005); **W9 at stations 0-3 0.94 / 0.96 / 0.77 / 0.75** (sphere alone
+  at station 0: 0.911); W9 mean / min 0.533 / 0.000, worst 21-23 (the last 8 m of his 45.9 m path, y > 30, no views:
+  88 targets under the cap of 96, the path stations stop at y 29.5). Start 6 m: 6 stations at 3.5-5.8 m.
+  **Broke: up and down** were refused by Z5 (median depth < 1.0 m): the sphere cameras stand in the W10 tube (1.5 m),
+  whose wall is unknown space; every sphere view sees it at ~0.83 m (R14 flags 14 sphere views, depth 0.83).
+  Fix `WalkMould.sphere_pole_ok`: in a path scene up / down are judged by Z4 on all hits and Z5 on seen-occupied hits
+  only. Test `tests/test_walk_n1i.py` (the N1f holed start with an unknown roof 1 m over the photo: up refused before),
+  NEG OK against 9803bb2 (`work/t2/n1i/neg_n1i.log`); n1f-n1i 9 passed (`work/t2/n1i/tests_reg.log`). The t2 row
+  with the fix is the sweep's `foot3v3_c96`.
 - [ ] 2 Final sweep foot3 caps 96 / 128 x `walk_path_views` 1 / 3, pick
 - [ ] 3 Export to `work/t2/plan_g/`, top and side pictures; commit, push
 

@@ -751,7 +751,7 @@ class WalkMould(ViewerMould):
             if copy_flags(e, frames, k1, deg, lambda f: self.chain_step_m(f["node"], f)):
                 ok[i] = False
                 rep["copy"] += 1
-            elif abs(p) >= 90.0 - 1e-9 and not bool(np.atleast_1d(self.view_ok(A, [i]))[0]):
+            elif abs(p) >= 90.0 - 1e-9 and not self.sphere_pole_ok(A, i):
                 ok[i] = False
                 rep["view_ok"] += 1
         hh, hv = math.radians(fov) / 2, math.radians(fv) / 2
@@ -789,6 +789,33 @@ class WalkMould(ViewerMould):
                    camera_m=[round(float(np.linalg.norm(O[i] - p0)), 2) for i in pick], fov_deg=fov,
                    fov_v_deg=round(fv, 2))
         self.walk_info["w15"] = rep
+
+    def sphere_pole_ok(self, A, i):
+        """N1i: may the photo sphere take its up / down view ``i`` of cast ``A``? ``view_ok`` (Z4 sky, Z5 near and
+        median depth), with Z5 on seen-occupied hits only in a path scene: the sphere's cameras stand inside the W10
+        tube (TUBE_M), whose wall is unknown space, blocked for standing but not a wall in front of the camera. On
+        «тест 2» every up / down ray hit that wall about 0.8 m out (median depth under DEPTH_MIN_M), so both were
+        refused although nothing seen stands there. Z4 keeps every hit: unknown space is not open sky."""
+        if not (self.path and self.kocc is not None and "t" in A and "sky" in A):
+            return bool(np.atleast_1d(self.view_ok(A, [i]))[0])
+        g = self.g
+        hit = np.asarray(A["c"][i]) >= 0
+        t = np.asarray(A["t"][i], np.float64)
+        d = -np.asarray(A["u"][i], np.float64)
+        P = np.asarray(A["o"][i], np.float64)[None] + (t[hit] + 0.5 * float(g.vox))[:, None] * d[hit]
+        q = g.ijk(P)
+        inb = g.inb(q)
+        kn = np.zeros(len(P), bool)
+        kn[inb] = np.asarray(self.kocc)[g.flat(q[inb])]
+        seen = hit.copy()
+        seen[hit] = kn
+        _, near, med = tr.ray_shares(seen, t, d[:, 2])
+        ok = True
+        if self.z4:
+            ok &= float(A["sky"][i]) <= tr.SKY_MAX + 1e-12
+        if self.z5:
+            ok &= float(near[0]) <= tr.NEAR_MAX + 1e-12 and float(med[0]) >= tr.DEPTH_MIN_M - 1e-12
+        return bool(ok)
 
     def his_dist(self, P):
         """Distance of each point to the nearest of his frame positions (his line points without frames) and the
