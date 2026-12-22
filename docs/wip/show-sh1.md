@@ -343,8 +343,7 @@ along the path). Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python
   centre moved 0.15 x distance right of the sidebar; his numbers now ONLY screen-space (`gs_marks` with `p` = place,
   `v` = frame for the eye icon; the flat 3D numbers hidden in the view: a copy over them read as a smear; a
   view-hidden object's matrix_world reads identity after load, so all 11 first stacked at 000), font = 3D size on
-  screen clamped 16-30 px, marks close on screen stack upwards. Lead's urgent check (maintainer: «повернутая
-  фотография первого кадра или ещё одно фото?»): cameras within 3 m of the photo in the window:
+  screen clamped 16-30 px, marks close on screen stack upwards. Lead's urgent check (maintainer asks: a turned photo of the first frame, or one more photo?): cameras within 3 m of the photo in the window:
   «Фото Андрея (кадр 000) фото» and «Путь Андрея 000» at (-0.052, 0.062, 0.753), yaw 90.7 pitch 8.0, 0.0 deg apart
   (before and after: no frame defect); «Путь Андрея 001» 0.84 m, 34.9 deg (expected); «002» 2.56 m, 34.9 deg;
   plan view «#001 N0-F» at (0.073, 2.058, 1.624), 2.18 m ahead and 0.87 m up, 0.0 deg from the photo: the walk
@@ -386,8 +385,7 @@ along the path). Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python
 
 ## SH-T3w
 
-Maintainer, 22.12.2026, on the reloaded t2 window (pid 6024): «камеру ты теперь повернула… но мир, который был
-сгенерирован по этой камере, он также повернутый, не на своем месте». Brief: inventory, measured alignment per object,
+Maintainer, 22.12.2026, on the reloaded t2 window (pid 6024): reports that the camera is now turned right, but the world generated from it is still turned and out of place. Brief: inventory, measured alignment per object,
 cause + fix + NEG, rebuild only the t2 window. Python `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8`.
 
 ### Status

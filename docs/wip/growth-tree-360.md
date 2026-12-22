@@ -1,6 +1,6 @@
 # S15: full-sphere tree and per-level FOV in the Blender panel
 
-Lead brief, 2026-12-21. The maintainer's words are in the vault brief, sections «угол по уровням веток» and «полная сфера и угол каждой ветки». In short:
+Lead brief, 2026-12-21. The maintainer's words are in the vault brief, sections on the angle per branch level and on the full sphere. In short:
 - every node must cover the whole scene, 360° around the horizon plus up and down, not only front, right and left;
 - he must be able to set the field of view of every branch level in advance, for example 120° for all.
 

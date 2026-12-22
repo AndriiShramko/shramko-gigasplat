@@ -7,20 +7,17 @@ accepted as decision D27. Numbers in §1 and §3 come from the prototypes `scrip
 `splats-1.ply` (2 M splats, §3.1); the prototypes are for estimates only and are not the planner. No World Labs call
 was made.
 
-v2b why: the maintainer looked at the v2 cameras in Blender: «Ты сделал камеры, направил только на стены, на пол, а на
-потолок, на небо вообще ничего нету… Если на объекты ни на какие ничего не направлено, они не сняты, то там будет
-просто дырка. Зачем нам дырки?» Measured, he is right: from the viewing positions 19–58 % of the view sphere (mean per
+v2b why: the maintainer looked at the v2 cameras in Blender and objected that they pointed only at walls and floor, nothing at the
+ceiling or sky, so whatever no camera points at stays a hole. Measured, he is right: from the viewing positions 19–58 % of the view sphere (mean per
 scene, up to 63 % at one viewpoint: the sky on the synthetic scenes, what lies behind and around the source on
 splats-1) was covered by no planned view (§3.1). v2b makes "every direction a viewer can see is covered" a hard
 constraint (§2.12; after it 0 % on all four scenes), adds azimuth diversity along walls (§2.5), makes the L0 rig
 check its own rules (§2.8), decides how the draft world serves as proxy (§2.13) and turns the plan into a generation
 order from the source image (§2.14, D29).
 
-Why: the maintainer rejected the current camera plan: «Почему у камер только в одном направлении они смотрят?
-Почему ты не проанализировал и не используешь те методики, которые уже продуманы пользователем, как правильно
-сканировать местность…» ("Why do the cameras look in one direction only? Why did you not use the methods users have
-already worked out for scanning terrain and placing cameras for the best result with fewer photos?") and «Нужно
-использовать самые продуманные методики фотограмметрии с минимальным количеством картинок». Every rule and number
+Why: the maintainer rejected the current camera plan. He asked why the cameras look in one direction only and why the
+methods already worked out for scanning terrain were not analysed and used, to get the best result with the fewest
+photos; the best developed photogrammetry methods must be used. Every rule and number
 below rests on a published method (vendor capture guidance, peer-reviewed view planning, open-source code in use),
 linked in place or under Sources. Numbers that are our own choice say "ours" and name what calibrates them. The
 maintainer's own capture notes were treated as hypotheses and checked against those sources (§2.10); none of them is

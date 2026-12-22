@@ -1,7 +1,6 @@
 # S13d: round 1 results in Blender, round 2 ready to send. Brief from the lead, 2026-12-21
 
-Maintainer, verbatim: «Первое, какого хера ты не показываешь результаты в блендере? Второе, отправляй то, что ты там хотел
-отправлять, и снова показывай результат.»
+Maintainer's request (paraphrased): show the results in Blender; then send what was prepared and show the result again.
 
 From now on, every round's result is shown in the Blender Studio window as well as in pictures.
 

@@ -503,9 +503,7 @@ Lead decisions:
   to the photo and his frames.
 - **W12b** Views per station for path scenes: the final sweep runs `walk_path_views` 1 and 3; at the elbow cap pick
   the one with the higher W9 mean unless its objective is lower by more than 0.01.
-- **W15 (top priority, maintainer 22.12: «самое важное — это на референсном фото воссоздать всё то, что есть с
-  текущего момента, с первого кадра, чтобы пользователь на первом кадре мог посмотреть всё вокруг и потом дальше
-  двигаться по линии»)** The photo point gets a full view sphere first. Request 1 starts with a ring around the
+- **W15 (top priority, maintainer 22.12, paraphrased: most important is to recreate everything seen from the first frame, so the viewer can look all around there and then move on along the line)** The photo point gets a full view sphere first. Request 1 starts with a ring around the
   photo: views from camera positions 0.5-1.0 m from the photo position (Atlas 422 on a pure rotation of a context
   frame with depth), covering all azimuths and elevations -60..+60, plus one up and one down if the planner allows,
   so that W9 at path station 0 (the photo) is >= 0.9. They are placed before the path growth (not subject to the
@@ -673,8 +671,7 @@ the true elbow, R9 analysis, export to `work/t2/plan_h/`. Scripts `work/t2/n1j/`
 
 - **W17 (lead):** in a path scene every depth / wall rule (R14 and any other check that reads depth along a view)
   counts only seen-occupied hits, as N1i did for the sphere poles: the unknown tube wall is not a wall. The
-  maintainer's goal for this scene: «сгенерировать 3DG-сцену с хорошим качеством вдоль этого пути во всех
-  направлениях»; the path end matters as much as the middle.
+  maintainer's goal for this scene: a 3D Gaussian scene of good quality along this path, in all directions; the path end matters as much as the middle.
 
 ### Status
 - [x] 1 W17. `tree_requirements.view_shares` (R14): when the grid carries `known_occ` (path scene), near share and
@@ -715,7 +712,7 @@ the true elbow, R9 analysis, export to `work/t2/plan_h/`. Scripts `work/t2/n1j/`
 ## N1k
 
 Brief N1k (22.12.2026): «тест 2» — the maintainer asks why the first point's cameras are inside-out and not
-outside-in («как было бы правильно, чтобы получить максимально лучший результат с минимальным количеством камер»).
+outside-in (what would be right to get the best result with the fewest cameras).
 Scripts and logs `work/t2/n1k/` (not in git).
 
 Lead decisions:

@@ -1,6 +1,6 @@
 # Round 1 live on the maze walk (S13b): brief from the lead, 2026-12-21
 
-The maintainer approved one paid request, verbatim: «Отправляй». It covers exactly round 1 of the maze walk (walk 2, second
+The maintainer approved one paid request, with a short go-ahead. It covers exactly round 1 of the maze walk (walk 2, second
 account): the 4 cameras the normal preset planned, one `atlasGenerate` request with 4 targets plus the context frames the plan
 chose. Nothing else may cost credits: no splats run, no round 2 send, no paid retry without the lead.
 

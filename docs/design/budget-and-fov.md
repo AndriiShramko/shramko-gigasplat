@@ -7,24 +7,13 @@ synthetic Egypt scenes. The prototype gives estimates for this design and is not
 call was made. The web-app numbers in §1.2 come from the coordinator: free, read-only `GET /operations` and `:trace`
 calls on the maintainer's account on 2026-12-20.
 
-The maintainer's question (verbatim): «Как делать так, чтобы укладываться в заранее определенный лимит по деньгам или
-по кредитам на каждую сцену, чтобы он как-то пропорционально, получается, уменьшил качество сцены. Может делать шире
-угол камеры. Я видел, WordLabs может 120 градусов использовать. Может для каких-то более общих видов, более там, где
-меньше детализация нужна, использовать более широкий угол. А там, где нужна более лучшая детализация, более узкий
-угол. Или тот же широкий угол, но близко ставить камеры. … располагать минимальное количество нужных камер, чтобы
-максимально удешевлять процесс, при этом качество получать максимально возможное. Что говорит WordLabs про широкий
-угол? Сильно ли это будет хуже для генерации или это нормально? Можно ли миксовать разные углы? Чтобы для драфта,
-например, установил одну цену или расход, который хотел бы использовать, а для чистового установил другой бюджет,
-который готов расходовать.»
-
-In short, he asks:
+The maintainer's question, paraphrased. He asks:
 - How do we keep each scene within a credit limit set in advance, lowering quality in proportion?
 - Should wide angles go to general views and narrow angles to detail, or should wide cameras simply be placed close?
 - What does World Labs say about wide FOV, and can angles be mixed?
 - Can draft and final each have their own budget?
 
-His later constraint, relayed by the coordinator (verbatim): «Если на объекты ни на какие ничего не направлено, они не
-сняты, то там будет просто дырка. Зачем нам дырки?»
+His later constraint, relayed by the coordinator (paraphrased): whatever no camera points at is not captured and becomes a hole, and there must be no holes.
 
 This makes coverage a hard constraint. The budget trades only detail.
 

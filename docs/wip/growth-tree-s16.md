@@ -1,9 +1,9 @@
 # S16: cameras only in free space, tree over the whole scene, fast plan for a live panel
 
-Lead brief, 2026-12-21. The maintainer's words are in the vault brief, section «камеры под землёй, вся сцена, качество сцены». He says:
+Lead brief, 2026-12-21. The maintainer's words are in the vault brief, section on underground cameras, the whole scene and scene quality. He says:
 - the cameras are underground; cameras must never be inside walls, under the ground or inside objects;
 - he must be able to change the angles interactively, and the number and places of the cameras must follow, with the overlaps needed and as few cameras as possible;
-- "why only 2 levels": cover the whole scene and show how the cameras would be placed.
+- he asks why there are only two levels: cover the whole scene and show how the cameras would be placed.
 
 Base: growth-planner d5056ca (S15 A). A separate worker (Blender lane, branch growth-tree-360-blend) does the scene display and, later, the live panel on top of your API.
 
@@ -125,7 +125,7 @@ Decisions:
 
 ## Decisions S16d (lead, stage 5 restart): a wave from the trunk, height tiers. These replace G2.
 
-The maintainer rejected the S16b and S16c order. His words are in the vault brief, «рост волной от центра, ярусы вверх и вниз, клавиши». His examples:
+The maintainer rejected the S16b and S16c order. His words are in the vault brief, section on wave growth from the centre, height tiers and keys. His examples:
 - views 17–18 sit next to 94, 101 and 103;
 - 20 sits next to 40, 18 next to 39, and 113 next to 26–27.
 
@@ -171,7 +171,7 @@ Greedy "most new first" across the tree (S16b F2, S16c G2) is what made the orde
 
   `plan` fails loudly if (a)–(d) fail.
 - **Keep:** the up gate, ground and clearance rules, `ply` and the grid path in tree.json, plan time ≤ 5 s, memory added ≤ 0.8 GB, and the curve. Coverage and views for 0.5 / 0.8 / 0.9 are reported, but they come second to H1–H6.
-- **H7 Trunk views with mixed FOV** (maintainer: "16 photos at the first level is far too many; one image, maybe 2-3 narrow, all the others at this level already wide"). The trunk generates the photo view at the photo FOV, plus `trunk_narrow` − 1 further narrow views beside it (`trunk_narrow` 1–4, default 1 = the photo only); the rest of its sphere is `sphere_layout(trunk_fill_fov)` (default 120°) with its ring yawed to the photo direction, the usual skip rules measured against what the narrow views already know. Expected about 10 trunk views instead of 36, well under 16 generated. `fov_h_deg` is per view. Both settings in `settings_defaults()`. Tests (negative controls): default trunk generates ≤ 1 narrow view; `trunk_narrow=3` ≤ 3; every other trunk view has FOV `trunk_fill_fov`.
+- **H7 Trunk views with mixed FOV** (maintainer, paraphrased: the first level has far too many photos; one, maybe two or three narrow ones are enough there, and the rest of that level should be wide). The trunk generates the photo view at the photo FOV, plus `trunk_narrow` − 1 further narrow views beside it (`trunk_narrow` 1–4, default 1 = the photo only); the rest of its sphere is `sphere_layout(trunk_fill_fov)` (default 120°) with its ring yawed to the photo direction, the usual skip rules measured against what the narrow views already know. Expected about 10 trunk views instead of 36, well under 16 generated. `fov_h_deg` is per view. Both settings in `settings_defaults()`. Tests (negative controls): default trunk generates ≤ 1 narrow view; `trunk_narrow=3` ≤ 3; every other trunk view has FOV `trunk_fill_fov`.
 - **H8 Food-driven placement inside a ring** (slime mould: Nakagaki, Yamada and Tóth, Nature 407:470 (2000); Tero et al., Science 327:439 (2010); food = unseen surface). The candidate lattice points of ring k are scored by the unseen reachable surface they would see; nodes are placed greedily by food with the `node_gap` spacing. No node where the food is below `min_new_cells`, unless it is a relay: needed only so the wave can continue through a corridor to food beyond it; a relay gets one forward view. The order inside a ring stays the azimuth sweep of H3.
 - **H9 Views per node.** Settings `node_views_min` (default 1) and `node_views_max` (default 4); the trunk is governed by H7. Inside a node take views by the most new cells, up to the max. A non-relay node with fewer useful views than the min is not placed.
 - **H10 Retraction (pruning).** After the wave ends, walk the views in reverse order; drop a view if (i) its unique contribution (cells no other kept view sees) is below `prune_min_cells` (default 2 × `min_new_cells`) and (ii) dropping it keeps every later kept view's overlap with the earlier kept views ≥ `min_overlap`. Drop nodes left with no views; re-check that every kept node still stands in space seen by kept views. Re-number the kept views in the same wave order (H6 still passes). Dropped views stay in tree.json with `skip_reason: "pruned"`. Setting `prune` (default on). Report counts and coverage before and after pruning.
@@ -207,7 +207,7 @@ The plan is virtual: nothing is spent until the generation. So:
 
 ## Decisions S17 (lead, 2026-12-21): spreading AND photogrammetry. This supersedes the node model of S14–S16.
 
-The maintainer rejected work/maintainer/tree_s16w_b120. His words are in the vault brief, «равномерно по всей сцене и по принципам фотограмметрии». The lead measured the faults (scratchpad cluster_diag.py):
+The maintainer rejected work/maintainer/tree_s16w_b120. His words are in the vault brief, section on even coverage and photogrammetry principles. The lead measured the faults (scratchpad cluster_diag.py):
 - views 7 and 8 sit on N2 (ring 1, up tier) and 37 and 39 on N10 (ring 2), only 7.5 m apart;
 - 28 and 31 are N7 and N8 at the same XY, 2.5 m apart vertically: the up tier was a copy of the ground node;
 - 37 nodes carry 4 views each ("heaps");
@@ -215,7 +215,7 @@ The maintainer rejected work/maintainer/tree_s16w_b120. His words are in the vau
 - the highest node is 6 m above ground, and 93 of 120 views are horizontal;
 - coverage is 0.23.
 
-He said: «Кроме расползания по всей сцене, тебе нужно придерживаться принципов фотограмметрии.»
+His requirement (paraphrased): besides spreading over the whole scene, the plan must follow the principles of photogrammetry.
 
 The photogrammetry method already exists, with sources, in the vault note `01 - Projects/Shramko Gigasplat/research/05 — методики съёмки и планирование ракурсов.md` (sections «Метод v2», «Что откуда», «v2b»), and in code on branch view-planning-v2b (worktree C:\dev\gigasplat-wt\view-planning-v2b, `docs/design/view-planning-v2.md` §2.12–2.14 and §3.1, commit b59bd65). It covers:
 - pair-of-views scoring (Smith 2018: parallax 11.25°/45°);

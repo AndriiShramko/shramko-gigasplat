@@ -3,7 +3,7 @@
 Branch s17-calib (from growth-planner d9c0a7e). Lead brief, 2026-12-21.
 
 ## Why
-The maintainer wrote (21.12): «Я использовал гораздо меньшее количество фотографий, чтобы получить более лучшее качество». His World Labs web world has 65 Atlas frames and a refined 2M-splat world. It sits read-only in C:\dev\gigasplat-wt\web-import\work\web: `cameras.json` (frames with camera, imageAsset and depth), `frames/`, `splats/refined_2000000_7cc0f05a.spz`, `alignment.json` and `index.json` (operations with times).
+The maintainer noted (21.12) that he got better quality with far fewer photos. His World Labs web world has 65 Atlas frames and a refined 2M-splat world. It sits read-only in C:\dev\gigasplat-wt\web-import\work\web: `cameras.json` (frames with camera, imageAsset and depth), `frames/`, `splats/refined_2000000_7cc0f05a.spz`, `alignment.json` and `index.json` (operations with times).
 
 The planning scene is `C:\!AndriiShramko\work\!scans\!Worldlabs-worlds\v02\best\splats-1.ply` (1,974,610 splats). It is very likely the export of that same world. If it is, his 65 views are the calibration reference for every R check: a plan of ours must do at least as well as his set, with fewer views. Our thresholds (R5 ≥ 0.8, R8 ≥ 0.8, R9 ≥ 0.8) were set without such a reference.
 

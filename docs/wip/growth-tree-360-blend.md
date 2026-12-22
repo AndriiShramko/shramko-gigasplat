@@ -474,4 +474,4 @@ Plans without `gen` (older ones) fall back to the current behaviour.
 - [ ] Once growth-planner H8–H10 land: merge it, check that the fields are no longer greyed, and rebuild the maintainer copy on the real plan.
 
 - [ ] (lead, 2026-12-21) Keys are proven by real input, not only by operator calls: (a) a test window started with `--enable-event-simulate` and `window.event_simulate` for all 12 keys, plus a negative control; (b) the lead presses them in the maintainer window through computer use and keeps screenshots. ((a) done in C6
-  step 2; (b) open.) Maintainer: «Почему ты пишешь, что Blender не принимает команды от агента?»
+  step 2; (b) open.) Maintainer: asked why the notes say that Blender does not accept commands from the agent.

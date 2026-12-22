@@ -1,13 +1,11 @@
 # Lane: walk mode in Blender (S12)
 
-Maintainer's request (verbatim, Russian):
+Maintainer's request (paraphrased):
 
-> Я должен просто в блендере, так же, как в веб-интерфейсе. Открыл картинку, сгенерировалась первая глубина. Дальше
-> продвигаюсь по этой сцене. Сгенерировал следующую картинку. Продвинулся, сгенерировал следующую. И так углубляюсь до
-> бесконечности в эту сцену, пока WordLabs генерирует каждую следующую картинку.
-
-> Иду по тому пути, который я бы хотел, чтобы был максимально проработанный. И вот когда я прошел по этому пути, тебе
-> нужно будет дальше расставить остальные камеры так, чтобы максимально детализировать все вдоль этого пути.
+- Work in Blender as in the web app: open a picture, get the first depth, move forward in the scene, generate the next
+  picture, move again, and so go as deep into the scene as wanted while World Labs generates each next picture.
+- The path he walks is the one that must be the most detailed; the remaining cameras are then placed to give the most
+  detail along it.
 
 ## What it is
 
