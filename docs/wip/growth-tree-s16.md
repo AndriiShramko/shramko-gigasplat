@@ -1641,6 +1641,26 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
       curve 67 / 94, coverage x 1 0.5768), plan 167.3 -> **133.2 s**, memguard peak 1.75 GB (was 1.69).
     - **R5 at b120: 0.5768, does not reach 0.60** (R6 FAIL too: 0.6 never reached in 120; to 0.5 in 92).
     - `tree_requirements` now also writes `measures.viewer_curve` (coverage after k views) for the Y8 sweep.
+  - [x] 5 **Y7 verdict: not met on either scene; the rows and the time pass, the pictures do not** (picture numbers by
+    `s19_y7pics.py` on the final trees `work/s19/mexica_cache`, `work/s19/b120_cache`).
+    - mexica uncapped (59 views at 56 stations; the 65 cap does not bind, so cap = uncapped): R1-R4 pass (R3 21
+      visible pairs < r, gen gaps 0; R4 min 0.301, median 0.432), R7 pass (0 pairs < 0.5 b in 3D, X1 CV 0.306 <=
+      0.35), R9 pass (0.563). Reported, ours vs his 65 at need x 1: R5 0.8047 vs 0.3735; R6 0.5 / 0.6 in 21 / 30 vs
+      never in 65; R8 FAIL tops 0.676 (his tops not measured here). Time 39.2 s. Pictures: generation gaps in the open
+      0 (pass); **heaps FAIL**: 7 XY stacks of 3-4 stations within 0.5 b (layers on one spot; Y2's 3D 0.5 b rule
+      lets vertical stacks through); **empty FAIL**: 29 % of the zone (448 m2) farther than b (5.6 m) from any
+      station, worst 5.5 b at the north-east arm tip (30.7, 50.6), the south arm unvisited.
+    - splats-1 b120: R1-R4 pass (R3 6, gen gaps 0; R4 min 0.300, median 0.423), R7 pass (0, X1 CV 0.238), R9 pass
+      (0.375). Reported: **R5 FAIL 0.5768**, R6 FAIL (0.5 in 92, 0.6 never), R8 tops 0.441; his 65 has no splats-1
+      reference. Time 133.2 s (pass). Pictures: generation gaps 0 (pass); heaps: 1 stack of 3; **empty FAIL**: 84 % of
+      the zone (6458 m2) farther than b (2.47 m), worst 24.8 b at the south-west edge.
+    - splats-1 uncapped: the sweep's `s60` run (step 6) is its fresh run; before the R1 fix: rows pass, 177.6 s, 56 %
+      of the zone farther than b.
+    - **Why the empty check cannot pass on splats-1 as written:** with N stations the smallest possible worst gap in
+      a 7728 m2 zone is about sqrt(7728 / (2.6 N)): 4.98 m at N = 120 (2.0 b) and 3.82 m at N = 204 (1.2 b), so
+      empty disks wider than 2 b are forced by the budget; the rule needs a budget-scaled radius (lead decision). On
+      mexica (16 stations would cover the zone) it is a real planner gap: the bands stop when the gain floor and the
+      Y3 window refuse the far arms (stop "bands 9..10 added no view").
 
 ## Cost notes
 - S19b planner worker (about 45 calls): most turns went to reading the gain and measure code by slices (5 reads) and
