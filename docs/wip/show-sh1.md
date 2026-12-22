@@ -124,7 +124,15 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     but not legible), as in SH1b; readable in the window when zoomed.
   - `work/show/mexica_v2_oblique.png`: right side up (skull building upright, bridges over the chasms), frusta on the
     decks, foreground numbers readable («5·2 ↑3», «7·2», «8·2» in a crop).
-- [ ] 4 Swap the window.
+- [x] 4 Window swapped. New: pid 16692 «mexica_v2 [C:\dev\gigasplat-wt\growth-tree-360-blend\work\show\mexica_v2.blend]
+  - Blender 5.3.1», launched (Start-Process, hidden launcher python pid 12840) with the blender-panel venv:
+  `python -X utf8 -m gigasplat studio --work work/studio_show_mexica_v2 --blend work/show/mexica_v2.blend`. Bridge
+  (`work/show/sh2/probe_window.py`, `shot_window.py`): view rotation identity (top), sidebar on the Gigasplat tab,
+  «Рост деревом» open with «Шаг генерации 57», eye icons Сцена / S20d on, S19 / His 65 off; screenshot
+  `work/show/sh2/window_mexica_v2.png`: gen·k numbers («15·2 ↑2», «5·1 ↑1») readable on the decks. Old window pid
+  15896 closed with a normal close (no force) after that; kitchen2 pid 21092 untouched.
+- Open items: His 65 visible only on request (true poses, 12 m median over the decks); the top proof render cannot
+  show legible numbers at the whole-plan scale (the window can).
 
 ## Cost notes
 
@@ -136,3 +144,7 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   mathutils @ numpy error in check, the oblique and then the window seeing only the World Labs dome (two rebuilds,
   one window reopened), and finding a python with OpenEXR / typer. Cheaper: the lane's python path in the status
   file, and a `dome` flag known up front for World Labs scenes (they are closed spheres; every outside view fails).
+- SH2 worker 3 (22.12.2026): ~33 calls; most went to finding His 65's frame (web-import status, then growth-planner
+  s17-calibration.md already had the answer: PLY = his SPZ under identity) and to bridge usage (`exec` takes a file
+  path, `shot(path, None)` keeps the view). Cheaper: a «sources and frames» line per scene in agent-map (His 65 ->
+  cameras.json, identity, S17 G2) and the bridge's exec / shot signatures in the lane status.
