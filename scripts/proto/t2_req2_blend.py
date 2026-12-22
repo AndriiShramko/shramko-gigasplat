@@ -6,7 +6,8 @@
 #     0.6 m), numbers «2·01»-«2·28», each camera with its generated picture as background, off;
 #   «запрос 2 · точки»: «Запрос 2 точки», the real depth points of the accepted views (points_window.npz) drawn by the
 #     window's own importer; the face attribute gs_view = index into the object's gs_views (view names).
-# Hides (keeps) plan_j's planned request 2 by the eye icon. Saves the file unless SAVE=False; BUILD=False only dumps.
+# Hides (keeps) by the eye icon plan_j's planned request 2 and two older layers whose big labels cover the bought views:
+# plan_i (its request 1 is the bought request 1 again, planned) and its grey copy drops. Saves the file unless SAVE=False; BUILD=False only dumps.
 # Optional globals: POINTS_NPZ (another point file, the test's mutation). Writes the dump (t2_req2.problems input).
 import json
 import sys
@@ -30,6 +31,7 @@ OUT_JSON = Path(globals().get("OUT_JSON", str(r2.WINDOW_JSON)))
 POINTS_NPZ = str(globals().get("POINTS_NPZ", r2.NPZ))
 FRUSTUM_M = 0.6            # as «запрос 1 · виды» (t2_draft_blend.py)
 HIDE_TAG = "SH-T2g: запрос 2 куплен"
+STALE = ("План прогулки (plan_i)", "walk · отброшены")
 sc = bpy.context.scene
 vl = bpy.context.view_layer
 
@@ -47,6 +49,7 @@ def drop(name):
             for coll in (bpy.data.meshes, bpy.data.cameras, bpy.data.curves):
                 if data.name in coll and coll[data.name] == data:
                     coll.remove(data)
+                    break                 # ``data`` is gone: its name can no longer be read
     bpy.data.collections.remove(c)
 
 
@@ -60,6 +63,10 @@ def layer_colls(lc=None):
 def planned():
     """plan_j's planned request 2 (its layer collection)."""
     return next((lc for lc in layer_colls() if lc.collection.get("gs_request") == 2), None)
+
+
+def stale():
+    return [lc for lc in vl.layer_collection.children if lc.name.startswith(STALE)]
 
 
 def build():
@@ -93,9 +100,9 @@ def build():
     with np.load(POINTS_NPZ) as z:
         obj.data.attributes.new("gs_view", "INT", "FACE").data.foreach_set("value", z["V"].astype(np.int32))
     obj["gs_views"] = json.dumps([v["name"] for v in info["views"]])
-    lc = planned()
-    lc.hide_viewport = True
-    lc.collection["gs_hidden_by"] = HIDE_TAG
+    for lc in [planned()] + stale():
+        lc.hide_viewport = True
+        lc.collection["gs_hidden_by"] = HIDE_TAG
 
 
 def dump():
@@ -136,6 +143,7 @@ def dump():
     lc = planned()
     return dict(views=views, views_shown=shown[r2.VIEWS], points=n, points_shown=shown[r2.POINTS], points_per_view=per,
                 backgrounds=dict(right=right, shown=on), request_1=r1, sample=sample, file=bpy.data.filepath,
+                stale_hidden=[bool(lc.hide_viewport) for lc in stale()],
                 planned_request_2=None if lc is None else dict(
                     cameras=sum(o.type == "CAMERA" for o in lc.collection.objects), hidden=bool(lc.hide_viewport)))
 

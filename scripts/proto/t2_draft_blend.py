@@ -42,6 +42,7 @@ def drop(name):
             for coll in (bpy.data.meshes, bpy.data.cameras, bpy.data.curves):
                 if data.name in coll and coll[data.name] == data:
                     coll.remove(data)
+                    break                 # ``data`` is gone: its name can no longer be read
     bpy.data.collections.remove(c)
 
 

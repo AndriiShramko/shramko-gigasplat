@@ -195,6 +195,8 @@ def problems(dump: dict, ver: dict | None = None) -> list:
         bad.append(f"camera backgrounds {dump['backgrounds']}")
     if dump["planned_request_2"] != dict(cameras=28, hidden=True):
         bad.append(f"planned request 2: {dump['planned_request_2']}")
+    if dump["stale_hidden"] != [True, True]:
+        bad.append(f"plan_i and its copy drops (kept, hidden): {dump['stale_hidden']}")
     return bad
 
 
@@ -209,9 +211,10 @@ def caption_rows(kind: str, dump: dict) -> list:
               ("его путь 000–010", (1.0, 0.55, 0.1)), ("его фото", (1.0, 1.0, 1.0))]
     accepted = n2["pass"] + n2["warn"]
     total = f"{dump['points']:,}".replace(",", " ")
-    pts = (f"номера 01–28: запрос 1 ({sum(n1.values())} видов) · номера 2·01–2·28: запрос 2 ({sum(n2.values())} видов) · "
+    a, b = ("номера 01–28: запрос 1", "номера 2·01–2·28: запрос 2") if kind == "top" else ("запрос 1", "запрос 2")
+    pts = (f"{a} ({sum(n1.values())} видов) · {b} ({sum(n2.values())} видов) · "
            f"точки: глубина {accepted} принятых видов запроса 2, {total}")
-    return [title, legend, pts, SPENT]
+    return [title, legend, pts, f"в легенде: запрос 1 + запрос 2 · {SPENT}"]
 
 
 if __name__ == "__main__":

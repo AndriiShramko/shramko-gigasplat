@@ -30,14 +30,15 @@ def raw_verdicts():
     return {v["name"]: v["verdict"] for v in json.loads((r2.P2 / "verdict.json").read_text(encoding="utf-8"))["views"]}
 
 
-def blender_dump(blend, tmp_path, build, npz=r2.NPZ):
+def blender_dump(blend, tmp_path, build, npz=r2.NPZ, runs=1):
     out, work = tmp_path / "dump.json", tmp_path / "t2.blend"
     shutil.copy2(blend, work)
-    expr = (f"import runpy; runpy.run_path({str(SCRIPT)!r}, init_globals=dict(SAVE=False, BUILD={build}, "
-            f"OUT_JSON={str(out)!r}, POINTS_NPZ={str(npz)!r}))")
+    expr = (f"import runpy; [runpy.run_path({str(SCRIPT)!r}, init_globals=dict(SAVE=False, BUILD={build}, "
+            f"OUT_JSON={str(out)!r}, POINTS_NPZ={str(npz)!r})) for _ in range({runs})]")
+    out.unlink(missing_ok=True)
     r = subprocess.run([str(find_blender()), "-b", str(work), "--python-expr", expr], capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=400)
-    assert out.exists(), (r.stdout[-1500:], r.stderr[-1500:])
+    assert out.exists() and "Traceback" not in r.stdout + r.stderr, (r.stdout[-1500:], r.stderr[-1500:])
     return json.loads(out.read_text(encoding="utf-8"))
 
 
@@ -68,7 +69,7 @@ def check(d):
 
 @need
 def test_built_from_verdict(tmp_path):
-    check(blender_dump(BEFORE, tmp_path, True))
+    check(blender_dump(BEFORE, tmp_path, True, runs=2))       # the second run replaces the first copy
 
 
 @need

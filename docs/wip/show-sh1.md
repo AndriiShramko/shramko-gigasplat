@@ -576,6 +576,34 @@ t2.blend saved by it at 19:12): reopened with the studio command of SH-T2.
   shift -16 / +18 px (= 4 deg). Denser (1.5 M points) 0.244, shift (0, -1); passed views only 0.33; the draft splat
   from 004 0.761 (blended splats have no gaps). Sheet `work/show/t2/req2/diag/sheet.png`: shell, mushrooms, root arch
   lie on his picture.
-- [ ] 2 Window built and saved
-- [ ] 3 Shots t2k_top, t2k_start
-- [ ] 4 Window test, NEG, push
+- [x] 2 Window: **pid 16132** (studio command of SH-T2), built by `python -X utf8 -m gigasplat blender exec
+  scripts/proto/t2_req2_blend.py --work work/studio_show_t2`, saved. «запрос 2 · виды»: «· пройдено (8)» green,
+  «· предупреждение (14)» yellow, «· не прошёл (6)» red, 0.6 m like request 1, numbers «2·01»-«2·28» (request 1 keeps
+  01-28), each camera with its own picture as background, off; «запрос 2 · точки» 299,999 points, shown, face
+  attribute `gs_view` = source view. Hidden by the eye icon, kept, tagged `gs_hidden_by`: plan_j's planned request 2
+  (28 cameras) and, beyond the brief, the whole plan_i layer and its grey copy drops: their label discs «1·N» covered
+  the bought views (the panel's generation slider moves plan_i, so it shows nothing until that eye icon is back on).
+  Left shown: the draft, his points, plan_j 3-5 and the pink context frames of request 2 (they cover part of the
+  bought frusta at 000-004).
+  Fixed on the way: `drop()` of the three window builders (T2e, T2f, T2g) read a removed datablock on a second run
+  (ReferenceError, half-dropped collection); the T2g test now builds twice. T2e / T2f builders not re-run here.
+- [x] 3 Shots: `scripts/proto/show_t2g_shots.py` (run twice: the first run hides the sidebar, the second shoots, brings
+  it back and saves), then `t2_req2.py caption <raw> <top|start>`:
+  - `work/show/t2/t2k_top.png`: request 1 clustered at 000-002, request 2 from 001 to 005 on both sides of his path;
+    the trunk at 003-004 and the bank beside 000-002 stand where the draft has them (`t2k_top_draft_raw.png`, same
+    view); numbers readable from 003 on, overlapping in the cluster at 000-002.
+  - `work/show/t2/t2k_start.png`: 8 m behind and 8 m over the photo; both root arches, trunks and the far mushrooms
+    in points; the cameras form a column along the path (foreshortened), colours readable, numbers not.
+  - `work/show/t2/t2k_window_raw.png`: the window as it stands, all shown layers, dark background.
+- [x] 4 `tests/test_show_t2g.py` 3 passed (with T2e, T2f: 9 passed): cameras per verdict (by frame colour) =
+  verdict.json, points only from the 22 accepted views and lying on the depth map of the view they name (4,000
+  sampled), for a background build and for the saved t2.blend; a point file from all 28 views is refused. NEG OK
+  against 57c8710 (files absent: collection error) and against 3dbfa21 (the double build fails). Logs
+  `work/show/t2/t2g_{test,neg,neg2}.log`. Pushed; `git ls-files work | wc -l` = 0.
+- Not verified: a camera's background picture switched on by hand (attached and matched by name only); why pid 23108
+  closed.
+
+## Cost notes (SH-T2g)
+- Most turns: the shots (sidebar over the view, then stale label discs covering the bought views, then a re-run bug in
+  the copied `drop()`). Cheaper: one shared module with `drop`, `layer_colls` and `fit` for the t2 window scripts, and
+  a look at the window as it stands before writing the shot script.
