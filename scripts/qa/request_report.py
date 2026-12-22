@@ -8,8 +8,10 @@ Writes ``DIR/report.html``, ``DIR/verdict.json``, ``DIR/gen_checks.json`` and ``
 self-contained file (inline CSS, the pair pictures inlined as data URIs, no external URL): it opens from disk and can be
 sent alone.
 
-verdict.json, per frame: pass / warn / fail, the reasons and ``use_for_context`` / ``use_for_fusion`` (False when the
-frame fails: a failing frame must not go to context or fusion). A frame fails on the pair detectors when it is blamed
+verdict.json, per frame: pass / warn / unchecked / fail, the reasons and ``use_for_context`` / ``use_for_fusion`` (True
+only for pass and warn). ``unchecked``: the frame has no full pair (overlap >= 0.2 both ways) and no defect was found;
+it is not a failure, but nothing speaks for it either (a one-sided pair can only fail a frame, see gen_checks), so it
+goes neither into a context nor into the fusion and is counted apart. A frame fails on the pair detectors when it is blamed
 for a failing pair: always against an earlier (accepted) frame, inside the request when it fails with at least the
 share of its checked pairs its partner fails with; a frame only in pairs blamed on the partner gets warn. On top:
 
@@ -45,14 +47,15 @@ SCALE_TH = {"warn": 0.10, "fail": 0.22}
 # 30 deg 0.06)
 MV_LOOSE = "16px_10pct"
 MV_WARN = 0.15
-LEVELS = ("pass", "warn", "fail")
+LEVELS = ("pass", "warn", "unchecked", "fail")
+PAIR_LEVELS = ("pass", "warn", "fail")
 
 
 def _lvl(x):
     return g.RANK.get(x, -1)
 
 
-def frame_reasons(name, pairs, th, fail_rate):
+def frame_reasons(name, pairs, th, fail_rate, geo=None):
     """Per detector at warn / fail: the partner and the metric value of the frame's worst pair for it."""
     out = []
     mine = [p for p in pairs if name in (p["a"], p["b"])]
@@ -64,47 +67,58 @@ def frame_reasons(name, pairs, th, fail_rate):
         for p in mine:
             if p["verdicts"][det] != lv:
                 continue
-            for m in ms:
-                v = p["scores"].get(m)
-                if v is None or g.level(v, th[m]) != lv:
+            own = p.get("geometry") if det != "copy" else None       # a one-sided pair: its own scores and thresholds
+            for m in [g.GEO_DETECTORS.get(det)] if own else ms:
+                v = (own["scores"] if own else p["scores"]).get(m)
+                t = geo["metrics"].get(m) if own else th[m]
+                if v is None or t is None or g.level(v, t) != lv:
                     continue
-                t = th[m]
                 b = (1 - v) / max(1 - t["fail"], 1e-9) if t["bad"] == "low" else v / max(t["fail"], 1e-9)
                 if best is None or b > best[0]:
-                    best = (b, p, m, v)
+                    best = (b, p, m, v, t, own)
         if best is None:
             continue
-        _, p, m, v = best
+        _, p, m, v, t, own = best
         other = p["b"] if p["a"] == name else p["a"]
-        t = th[m]
         cmp_ = "<" if t["bad"] == "low" else ">"
         fr = fail_rate.get(other)
         tail = f"; {other} fails with {fr[0]}/{fr[1]} of its checked pairs" if fr and fr[1] else ""
+        tail += f"; one-sided pair, turn {p['rot_deg']:.0f} deg, geometry only" if own else ""
         out.append({"detector": det, "level": lv, "other": other, "metric": m, "value": v,
                     "text": f"{det} {lv} vs {other}: {m} {v} ({cmp_} {t[lv]}){tail}"})
     return out
 
 
-def build(frames, earlier, photo, out, pics=6, thresholds=None, notes=None, log=print):
-    res = g.run(frames, earlier, out, pics, thresholds, log=log)
-    th, pairs = res["thresholds"], res["pairs"]
-    fail_rate = {}
+def build(frames, earlier, photo, out, pics=6, thresholds=None, notes=None, log=print, geometry=True):
+    """``geometry`` False: full checks only (the pairs of the rule before P0e)."""
+    res = g.run(frames, earlier, out, pics, thresholds, log=log, geometry=geometry)
+    th, pairs, geo = res["thresholds"], res["pairs"], res["geometry"]
+    fail_rate, rate_all = {}, {}           # of the full checks; of the full and the geometry checks
     for p in pairs:
-        if p["checked"]:
-            for x in (p["a"], p["b"]):
-                k, n = fail_rate.get(x, (0, 0))
-                fail_rate[x] = (k + (p["verdict"] == "fail"), n + 1)
+        for x in (p["a"], p["b"]):
+            for d in [fail_rate] * p["checked"] + [rate_all] * (p["checked"] or "geometry" in p):
+                k, n = d.get(x, (0, 0))
+                d[x] = (k + (p["verdict"] == "fail"), n + 1)
     early = {e.name for e in earlier}
     rows = []
     for f, rf in zip(frames, res["frames"]):
-        reasons = frame_reasons(f.name, pairs, th, fail_rate)
+        reasons = frame_reasons(f.name, pairs, th, fail_rate, geo)
         # blame: a failing pair does not say which frame is wrong. Against an earlier (accepted) frame the request
         # frame is blamed; inside the request the frame that fails with the larger share of its checked pairs (both
-        # on a tie, and both for a failing pair outside the checked overlap: copies)
-        rate = lambda x: (lambda k_n: k_n[0] / k_n[1] if k_n[1] else 1.0)(fail_rate.get(x, (0, 0)))  # noqa: E731
+        # on a tie, and both for a copy outside the checked overlap). A failing geometry check goes by the shares over
+        # full and geometry checks together; the full checks keep their own shares (their verdicts stay as before P0e)
+        def rate(x, d):
+            k, n = d.get(x, (0, 0))
+            return k / n if n else 1.0
+
+        def blame(p):
+            o = p["b"] if p["a"] == f.name else p["a"]
+            if o in early or p["verdicts"]["copy"] == "fail" and not p["checked"]:
+                return True
+            d = fail_rate if p["checked"] else rate_all
+            return rate(f.name, d) >= rate(o, d)
         failing = [p for p in pairs if f.name in (p["a"], p["b"]) and p["verdict"] == "fail"]
-        blamed = [p for p in failing if not p["checked"] or (p["b"] if p["a"] == f.name else p["a"]) in early
-                  or rate(f.name) >= rate(p["b"] if p["a"] == f.name else p["a"])]
+        blamed = [p for p in failing if blame(p)]
         det_v = dict(rf["verdicts"])
         if failing and not blamed:
             det_v = {d: ("warn" if x == "fail" else x) for d, x in det_v.items()}
@@ -129,12 +143,16 @@ def build(frames, earlier, photo, out, pics=6, thresholds=None, notes=None, log=
                             "value": sup, "text": f"multiview warn: {sup} of the pixels supported by >= "
                             f"{g.MV_MIN_OTHERS} other frames at {MV_LOOSE} (< {MV_WARN})"})
         v = dict(det_v, scale=lv_scale, multiview=lv_mv)
-        verdict = g.worst(v.values())
-        verdict = "pass" if verdict == "n/a" else verdict
+        verdict = g.frame_verdict(v.values(), rf["checked_pairs"])
         reasons.sort(key=lambda r: -_lvl(r["level"]))
-        rows.append({"frame": f.name, "verdict": verdict, "use_for_context": verdict != "fail",
-                     "use_for_fusion": verdict != "fail", "reasons": [r["text"] for r in reasons],
-                     "detectors": v, "checked_pairs": rf["checked_pairs"], "overlapping_pairs": rf["overlapping_pairs"],
+        texts = [r["text"] for r in reasons]
+        if verdict == "unchecked":
+            texts.insert(0, f"unchecked: no pair with an overlap >= {g.PIX['verdict_overlap']} both ways"
+                         + (f" ({rf['geometry_pairs']} one-sided without a conflict)" if rf["geometry_pairs"] else ""))
+        ok = verdict in g.ACCEPTED
+        rows.append({"frame": f.name, "verdict": verdict, "use_for_context": ok, "use_for_fusion": ok, "reasons": texts,
+                     "detectors": v, "checked_pairs": rf["checked_pairs"], "geometry_pairs": rf["geometry_pairs"],
+                     "overlapping_pairs": rf["overlapping_pairs"],
                      "fails_in_checked_pairs": list(fail_rate.get(f.name, (0, 0))),
                      "failing_pairs": len(failing), "blamed_in": len(blamed),
                      "depth_scale_vs_photo": sc, "multiview": mv, "regions": rf["regions"]})
@@ -159,7 +177,9 @@ def build(frames, earlier, photo, out, pics=6, thresholds=None, notes=None, log=
                                             if r["multiview"].get(k)]) for k in g.MV_SETTINGS}},
         "pairs": res["n_pairs"], "overlapping_pairs": res["n_overlapping"],
         "checked_pairs": sum(p["checked"] for p in pairs),
-        "pair_verdict_counts": {k: sum(p["checked"] and p["verdict"] == k for p in pairs) for k in LEVELS},
+        "pair_verdict_counts": {k: sum(p["checked"] and p["verdict"] == k for p in pairs) for k in PAIR_LEVELS},
+        "geometry_pairs": sum("geometry" in p for p in pairs),
+        "geometry_verdict_counts": {k: sum("geometry" in p and p["verdict"] == k for p in pairs) for k in PAIR_LEVELS},
     }
     verdict = {"date": res["date"], "request": [f.name for f in frames], "summary": summary, "frames": rows,
                "thresholds": th}
@@ -171,7 +191,7 @@ def build(frames, earlier, photo, out, pics=6, thresholds=None, notes=None, log=
 
 
 def _c(level):
-    return {"pass": "#cfc", "warn": "#fe9", "fail": "#f99"}.get(level, "#eee")
+    return {"pass": "#cfc", "warn": "#fe9", "unchecked": "#bdf", "fail": "#f99"}.get(level, "#eee")
 
 
 def _img_src(out, rel):
@@ -199,10 +219,12 @@ def render(verdict, res, notes, out=None):
          f"<h1>Request check: {e(verdict['request'][0])} .. {e(verdict['request'][-1])}</h1>",
          f"<p>{s['frames']} frames under test, {s['earlier']} earlier, photo {e(s['photo'])}, profile {s['profile']}, "
          f"date {verdict['date']}. Frames: <b>pass {s['verdict_counts']['pass']}, warn {s['verdict_counts']['warn']}, "
-         f"fail {s['verdict_counts']['fail']}</b>. A failing frame must not go to context or fusion.</p>",
+         f"unchecked {s['verdict_counts']['unchecked']}, fail {s['verdict_counts']['fail']}</b>. Only pass and warn go "
+         f"to context or fusion; unchecked = no full pair to compare it with: not a failure, not accepted.</p>",
          f"<p>Pairs: {s['pairs']}, overlapping {s['overlapping_pairs']}, checked {s['checked_pairs']} "
          f"(pass {s['pair_verdict_counts']['pass']}, warn {s['pair_verdict_counts']['warn']}, "
-         f"fail {s['pair_verdict_counts']['fail']}).</p>",
+         f"fail {s['pair_verdict_counts']['fail']}); one-sided pairs, geometry only (they can fail a frame, not accept it) {s['geometry_pairs']} "
+         f"(fail {s['geometry_verdict_counts']['fail']}).</p>",
          f"<p><b>Depth scale vs the photo</b> (L2): measured on {ds['measured_frames']} frames, median s "
          f"{ds['median_scale']}, range {ds['min_scale']} .. {ds['max_scale']}, median p95 |log ratio| "
          f"{ds['median_p95_abs_log']}; |log s| warn {SCALE_TH['warn']} / fail {SCALE_TH['fail']}. "
@@ -219,7 +241,7 @@ def render(verdict, res, notes, out=None):
                  + f"<img src='{e(_img_src(out, p['picture']))}' alt='{e(p['picture'])}' title='{e(p['picture'])}'>")
     h.append("<h2>Frames</h2><table><tr><th>frame</th><th>verdict</th><th>context / fusion</th>"
              + "".join(f"<th>{d}</th>" for d in list(g.DETECTORS) + ["scale", "multiview"])
-             + "<th>s vs photo (shared, p95 |log|)</th><th>L1 ge2 ref / loose</th><th>checked pairs (fail)</th>"
+             + "<th>s vs photo (shared, p95 |log|)</th><th>L1 ge2 ref / loose</th><th>checked pairs (fail), one-sided</th>"
              "<th>reasons</th></tr>")
     for r in verdict["frames"]:
         sc = r["depth_scale_vs_photo"] or {}
@@ -229,18 +251,19 @@ def render(verdict, res, notes, out=None):
                  f"<td>{'yes' if r['use_for_context'] else 'NO'}</td>"
                  + "".join(f"<td style='background:{_c(v)}'>{v}</td>" for v in r["detectors"].values())
                  + f"<td>{sc.get('scale')} ({sc.get('shared')}, {sc.get('p95_abs_log')})</td><td>{l1}</td>"
-                 f"<td>{r['checked_pairs']} ({r['fails_in_checked_pairs'][0]})</td>"
+                 f"<td>{r['checked_pairs']} ({r['fails_in_checked_pairs'][0]}), {r['geometry_pairs']}</td>"
                  f"<td>{'<br>'.join(e(x) for x in r['reasons'])}</td></tr>")
     h.append("</table>")
-    bad = [p for p in res["pairs"] if p["checked"] and p["verdict"] != "pass"]
-    h.append(f"<h2>Pairs with warn / fail ({len(bad)} of {s['checked_pairs']} checked; first 80)</h2><table><tr>"
+    bad = [p for p in res["pairs"] if (p["checked"] or "geometry" in p) and p["verdict"] != "pass"]
+    h.append(f"<h2>Pairs with warn / fail ({len(bad)} of {s['checked_pairs']} checked and {s['geometry_pairs']} "
+             "one-sided; first 80)</h2><table><tr>"
              "<th>a</th><th>b</th><th>verdict</th>" + "".join(f"<th>{d}</th>" for d in g.DETECTORS)
              + "<th>scores</th><th>regions</th></tr>")
     for p in bad[:80]:
         h.append(f"<tr><td>{e(p['a'])}</td><td>{e(p['b'])}</td><td style='background:{_c(p['verdict'])}'>"
                  f"{p['verdict']}</td>" + "".join(f"<td style='background:{_c(v)}'>{v}</td>"
                                                   for v in p["verdicts"].values())
-                 + f"<td>{e(json.dumps(p['scores']))}</td><td>"
+                 + f"<td>{e(json.dumps(p.get('geometry', {}).get('scores', p['scores'])))}</td><td>"
                  + "<br>".join(f"{e(x['frame'])} {x['kind']} {x['share_of_frame']}" for x in p["regions"])
                  + "</td></tr>")
     h.append("</table>")

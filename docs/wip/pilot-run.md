@@ -92,6 +92,70 @@ Operation numbers are 1-based as plan_k lists them; request 3 goes out in the or
   the 8 old pass) and against six mutants of the gates (`neg_base.log`, `neg_mutants.log`). Plans without operations: the
   base runner and this one write the same request.json / plan.json / quote.json for plan_j's and plan_test's request 2.
 
+## P4-R: the paired test "does the judging frame in the context fix the failure?" (`t2_test.py`, outputs `work/pilot/t2_test1/`)
+Brief P4-R (22.12.2026), base 5a81e64. Reads the bought requests 1-3; nothing is sent from here.
+- [x] P4-1 `t2_test.py` build / mock / rehearse / send / after on t2_pn.py's paid path (`plan["step"]`, `plan["command"]` are new
+  there); `t2_rule_cost.py` (what the rule would cost); `tests/test_pilot_t2_test.py`.
+- [x] P4-2 Built, rehearsed, tested. Six targets, the same cameras, prompt, parameters and new seed 55 in both arms (request 2: N4-Y270P0,
+  N1-Y315P0, N7-Y0P-45; request 3 operation 2: K27-Y0P0, K45-Y270P-45, K47-Y270P-45). 57 accepted frames judge (70 less the 13 that never had
+  a checked pair; the reports give the same 13 as the coordinator's list).
+  A = the old contexts of the two requests cut to 11: the 3 frames both had, then those that see most of one of their own targets (a dropped
+  frame sees <= 10 % of any own target). No frame a target failed against is in A. N11-Y90P-45 is the only one of the 13 in the old contexts; kept.
+  B = the photo + his judges first (none of his frames judges these six; the photo sees most of each target any of his frames sees), then the
+  frames a target failed against, then by overlap: 15 of 17 judge pairs inside. Outside: N3-Y135P-45 for N7-Y0P-45 (0.22, no slot),
+  N7-Y135P-45 for K45-Y270P-45 (0.27, its camera is 0.39 m from the target N7-Y0P-45; the planner keeps 0.5 m because of Atlas 422).
+  Left out: the 10 other failed views, reasons in `table.md`. Quote 100 + 100, cap 250.
+- [x] P4-3 The measure, fixed in `plan.json` before any send: failed targets in A less failed targets in B, unchanged thresholds, judged only by
+  frames that form a checked pair in BOTH arms (a target without one is left out, it is no pass: found on the mock, where 5 of 6 targets
+  had no checked pair and read as "luck"). net >= 3: B better; <= 2 of 6 fail in both: luck; >= 4 of 6 in both, |net| <= 1: not the context.
+  Power (40,000 runs, 2 s): P0d's effect shows as "B better" in 18-19 % of tests, the missing frame as the only cause in 92 %; false alarm 2-5 %.
+- [x] P4-4 Mock rehearsal PASSED (`rehearse.log`): 2 POSTs, one per arm; the same command again 0; cut after A: B only; cap 249 refused; no flag
+  held. Tests: 11 new, 33 passed with the two older runner files (`tests.log`); the old failed views read 6 of 6 failed against the named
+  frames. NEG OK against six mutants and against t2_pn.py at 5a81e64 (`neg_mutants.log`).
+
+If B wins, the planner's rule (nothing of it is built): every accepted frame that had a checked pair of its own and shares >= 0.2 of the view,
+both ways, with a target stands in that target's context, his frames first, then by overlap, the photo always in; no context camera within
+0.5 m of a target; targets whose frames do not fit into 10 + the photo go into another operation (+40 credits each); a target with more than 10
+such frames takes the 10 best. Cost (`t2_rule_cost.py`, `rule_cost.json`): held operations 1 and 3 of request 3: 2 operations, 180 credits, as now;
+the 9 failed directions: 4 operations, 250 credits (3 and 180 without the three that are in this test). K22-Y90P30 (13 frames) and K20-Y135P30
+(11) do not fit even alone. The held ones are predicted: on the 9 failed views the prediction found 30 of 47 frames, so an operation more
+(+40) is possible in each part.
+
+
+## P5-R: the state "unchecked", the next batch (`t2_pn.py --request n --plan DIR`, `t2_pairs.py`)
+Brief P5-R (22.12.2026), base 3b7be36, `origin/pilot-checks` 0bc1794 merged (rule P0e). Mock only, nothing was sent.
+- [x] P5-1 Consumers of the verdict (`t2_p1.py`, `t2_pn.py`, `t2_test.py`): an `unchecked` view is in no context, in no
+  fusion, judges nothing, is not among `failed`, and has a line of its own in `after` and in every "existing result".
+  A target with the id OR the camera (0.05 m, 3 deg) of an unchecked view is refused unless the plan has `"rebuy": [ids]` in
+  the request or the operation; `rebuy` never buys an accepted view again; a failed direction is free to buy as before.
+- [x] P5-2 `after` on a request checked before P0e leaves `verdict.json` and `report/` as they are and writes `verdict_v2.json`
+  and `report_v2/`; contexts, fusions, hashes and the paired test read v2 when it is there. Done for the bought ones
+  (accepted counts the holdout that passed; it still goes nowhere):
+  | request | accepted | pass / warn | unchecked | fail |
+  |---|---|---|---|---|
+  | 1 | 21 | 8 / 13 | 6 | 1 |
+  | 2 | 19 | 8 / 11 | 3 | 6 |
+  | 3 operation 2 | 8 | 1 / 7 | 3 | 10 |
+  The hashes of the old verdicts, journals, bodies and cameras did not change (`work/pilot/p5r_before.sha1`).
+- [x] P5-3 `after` prints and keeps (`pairs` in the verdict) the failure rate per PAIR: partner in the context / not in the
+  context / same request; one-sided geometry vetoes and copies apart. Request 2: 2 of 42 / 8 of 37 / 0 of 30; request 3
+  operation 2: 4 of 34 / 8 of 26 / 4 of 26. With request 1 that is 7 of 100 inside and 16 of 63 outside (P0d had 7 of 104: four
+  pairs were with N11-Y90P-45, now unchecked). `prediction.json` of the plan is copied into the operation's folder at build
+  (fixed before the send); `after` prints its numbers and holds the failed pairs with earlier frames of the batch so far
+  against the first whole number under a key with "separat" (`{"separating_count": 9}`); another shape is printed, never an error.
+- [x] P5-4 A new plan of a partly sent request is a batch of its own: `--request 3 --plan .../plan_l` works in
+  `work/pilot/t2_p3_l/p3_o<k>`, request ids `t2-p3-request3-l-op<k>`, operations numbered from plan_l's list; plan_k's
+  operation 2 counts as bought and can be neither sent again nor rebuilt. With two batches every stage needs `--plan`.
+  Refused: a plan changed after the build, operations of one batch from two versions of requests.json, two plan folders of one name.
+  As `--request 4` (walk-plan's `t2_plan_l.py` says it goes out as 4) the same plan works in `t2_p4/p4_o<k>`.
+- [x] P5-5 Rehearsed with plan_k's operations 1 and 3 as a plan of their own (`t2_p3/plan_standin`, logs `t2_p3/p5r_rehearse_*.log`):
+  1 POST each, again refused, resume without POST, cap - 1 refused, no flag held: PASSED x 2, 10 and 12 s, peak 0.68 GB; also as
+  request 4. plan_k's old context of operation 1 is refused (N22-Y315P30 is unchecked): the stand-in went without it.
+- [x] P5-6 The key: `GIGASPLAT_KEY_ENV` names the variable that holds it; unset = the send refuses before a client is built.
+- Tests: `tests/test_pilot_t2_batch.py` 9 new, with t2_p1, t2_pn, t2_test and unchecked 49 passed; NEG OK against 3b7be36
+  (9 of 9 fail) and against 16 faults put in one at a time (`work/pilot/p5r_mutants.log`).
+- `t2_test1` was built again under the new verdicts (arm A lost N11-Y90P-45, which came back unchecked); still not sent.
+
 ## For the lead (the paid steps; from `C:\dev\gigasplat-wt\pilot-run`, request 1 is built in work/pilot/t2_p1/p1)
 1. `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 --
    C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8 scripts/pilot/t2_p1.py send --paid-send --budget 1400`
@@ -121,7 +185,28 @@ Operation numbers are 1-based as plan_k lists them; request 3 goes out in the or
    When `after` stops half way: `G scripts/pilot/t2_pn.py after --request 3 --operation k` (free GETs). `requests.json` must
    not change between a and d (the files carry its hash).
 
+5. The paired test (P4-R), only after the maintainer's yes; it is built, both arms together cost 200, cap 250. In PowerShell:
+   `cd C:\dev\gigasplat-wt\pilot-run; $V = "C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe"`
+   `& $V -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- $V -X utf8 scripts/pilot/t2_test.py send --paid-send --budget 250`
+   A, then B, then `after` by itself (`result.md`, `result.json`). Cut half way: the same command again (a sent arm is never posted twice).
+   A new verdict of requests 1-3 makes it refuse: `... t2_test.py build` first (free).
+
+6. The corrected batch (plan_l; P5-R). `$P` = its folder, `$N` = 3 (or 4, whatever its requests.json says), k in the order
+   build names. `GIGASPLAT_KEY_ENV` has to be set in that window to the name of the variable that holds the key.
+   `cd C:\dev\gigasplat-wt\pilot-run` and the function `G` of step 4
+   `G scripts/pilot/t2_pn.py rehearse --request $N --plan $P --operation k` (mock, free)
+   `G scripts/pilot/t2_pn.py build --request $N --plan $P --operation k` (prints the worst case = the cap)
+   `G scripts/pilot/t2_pn.py send --request $N --plan $P --operation k --paid-send --budget <that cap>`
+   From the second operation on rehearse and build also take `--context-file F`, made by walk-plan's `t2_ops_context.py --plan $P
+   --request $N --ops C:\dev\gigasplat-wt\pilot-run\work\pilot\t2_p3_l` (for request 4 `t2_p4`, the default). The file has to list
+   every bought folder, plan_k's `t2_p3\p3_o2` too, or the runner refuses it as older than that verdict.
+   A plan of one operation: the same without `--operation`. Step 4 (plan_k's operations 1 and 3) is replaced by this.
+
 ## Not verified (no real POST from this lane)
+- P5-R: plan_l was not there yet: the runner was tried on the stand-in and on made-up plans; the shape of its `prediction.json`
+  and the use of `rebuy` are this lane's proposal; walk-plan's `t2_ops_context.py` was not run on a batch folder.
+- P4-R: a real answer; whether Atlas really refuses a context camera 0.39 m away (0.53 m was accepted); the power model holds the overlaps of the
+  old rolls: a new roll with other depth can push a pair of 0.20-0.22 (7 of the 17) under the 0.2 limit, then it is not judged.
 - P3-R: a real answer for an operation; `t2_pn.py mock --operation k` was not run on the lane (nothing is built there; the
   rehearsal and the tests ran the paid path); the runner does not refuse a context file that names rule misses, it prints
   them (the lead decides); request 4 needs request 3's operation folders added to walk-plan's `t2_run.BOUGHT`.
@@ -148,3 +233,9 @@ Operation numbers are 1-based as plan_k lists them; request 3 goes out in the or
 - 2026-12-22, P3-R (~17 calls, all 5 steps, both lanes): most of the context went to reading `t2_pn.py`, `t2_plan_k.py` and
   `walk_context.py` whole; the chain rehearsal in one script (77 s) and one edit script per file kept the calls low.
   Cheaper: the agent map now has the paid path; a rebuild that reads only the operations left would not need them.
+- 2026-12-22, P4-R (~20 calls): most of the context went to reading the check code, the runner and walk-plan's context code whole, and to two
+  rebuilds of the contexts (a distance rule tested on overlapping pairs only; the late rule about unchecked views). Cheaper: a measured table of
+  every failed view against every accepted frame kept by the check itself, and one stray `cat` less (it hung a command).
+- 2026-12-22, P5-R (~19 calls): most of the context went to reading `t2_pn.py`, `t2_test.py` and their tests whole, and to a second
+  reading of outputs over the display limit; edits went as scripts of exact replacements, the faults as one script. Cheaper: the
+  prediction's format agreed with the planner's lane before both sides write it.

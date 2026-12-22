@@ -21,7 +21,8 @@ Stages (worktree root, venv python, under ``python -m gigasplat.memguard --limit
                  then ``after``
   after          download if the journal has the operation and the files are missing (free GETs), cameras.json,
                  scripts/qa/request_report.py with his frames 000-010 as earlier and the photo, p1/verdict.json (a failed
-                 view goes neither to context nor to fusion)
+                 or unchecked view goes neither to context nor to fusion); a verdict of an older rule stays, the new one
+                 is verdict_v2.json with report_v2/, and it is the one that counts from then on
   draft-build    draft/request.json: posedImages2Splats, refine false, <= 32 frames (passing views of request 1 + the
                  photo + his nearest frames); view A gets a vivid red disc (colour only), view B a vivid blue disc with
                  maskAsset 0 over the disc (1 elsewhere); draft/plan.json says which views and where
@@ -452,11 +453,52 @@ def command(kind, cap):
             f"--paid-send --budget {cap:g}")
 
 
+# --- the verdicts of a bought folder (P5-R). Since P0e a view has a fourth state, "unchecked": no full pair with any frame,
+# so nothing speaks for it. It goes neither into a context nor into the fusion, and it is not a failure: counted apart.
+CHECK_RULE = "P0e"
+ACCEPTED = ("pass", "warn")
+
+
+def verdict_file(d):
+    """The verdicts that count: verdict_v2.json (a request bought before P0e, checked again under its rule) when it is
+    there, else verdict.json. Contexts, fusions and hashes read this one."""
+    v2 = pathlib.Path(d) / "verdict_v2.json"
+    return v2 if v2.exists() else pathlib.Path(d) / "verdict.json"
+
+
+def report_dir(d):
+    return pathlib.Path(d) / ("report_v2" if verdict_file(d).name == "verdict_v2.json" else "report")
+
+
+def after_files(d):
+    """-> (verdict file, report folder) that ``after`` writes: published verdicts of an older rule are never written over,
+    the new ones go next to them."""
+    d = pathlib.Path(d)
+    v1 = d / "verdict.json"
+    if v1.exists() and jload(v1).get("check_rule") != CHECK_RULE:
+        return d / "verdict_v2.json", d / "report_v2"
+    return v1, d / "report"
+
+
+def view_lists(views):
+    """The names of the failed and of the unchecked views ("missing" = not returned counts as failed)."""
+    return dict(failed=[x["name"] for x in views if x["verdict"] not in (*ACCEPTED, "unchecked")],
+                unchecked=[x["name"] for x in views if x["verdict"] == "unchecked"])
+
+
+def unchecked_line(v):
+    u = v.get("unchecked")
+    if u is None:
+        return "unchecked: this verdict was made before the state existed (run after to check it again)"
+    return f"unchecked: {len(u)} (no full pair to compare with; not a failure, in no context and in no fusion) {u}"
+
+
 def show_existing(kind, d):
-    if kind == "p1" and (d / "verdict.json").exists():
-        v = jload(d / "verdict.json")
+    if kind == "p1" and verdict_file(d).exists():
+        v = jload(verdict_file(d))
         print(f"existing result: {len(v['passing'])} of {len(v['views'])} views pass, failed {v['failed']}; "
               f"{v['report']}")
+        print("  " + unchecked_line(v))
     elif kind == "draft" and (d / "report.json").exists():
         r = jload(d / "report.json")
         print(f"existing result: {r['splats']:,} splats, {r['bytes']:,} bytes; red appears {r['red']['appears']}, "
@@ -534,30 +576,31 @@ def stage_after(d=P1, make_client=None):
     sys.path.insert(0, str(ROOT / "scripts" / "qa"))
     import request_report as rr
 
-    rr.main([str(real), "--earlier", f"{WEB_T2}@0-10", "--photo", f"{WEB_T2}@0", "--out", str(d / "report")])
-    rep = jload(d / "report" / "verdict.json")
+    vfile, report = after_files(d)
+    rr.main([str(real), "--earlier", f"{WEB_T2}@0-10", "--photo", f"{WEB_T2}@0", "--out", str(report)])
+    rep = jload(report / "verdict.json")
     by = {r["frame"].split("/")[-1]: r for r in rep["frames"]}
     views = []
     for t in plan["views"]:
         r = by.get(t["name"])
         ok = r is not None and r["use_for_context"] and r["use_for_fusion"]
         views.append(dict(name=t["name"], view=t["view"], verdict=r["verdict"] if r else "missing",
-                          use_for_context=bool(ok), use_for_fusion=bool(ok),
+                          use_for_context=bool(ok), use_for_fusion=bool(ok), checked_pairs=r["checked_pairs"] if r else 0,
                           reasons=r["reasons"] if r else ["not returned or without depth"]))
-    v = dict(request=REQ_ID, report=str(d / "report" / "report.html"), summary=rep["summary"], views=views,
-             passing=[x["name"] for x in views if x["use_for_fusion"]],
-             failed=[x["name"] for x in views if not x["use_for_fusion"]], no_depth=no_depth,
+    v = dict(request=REQ_ID, check_rule=CHECK_RULE, report=str(report / "report.html"), summary=rep["summary"], views=views,
+             passing=[x["name"] for x in views if x["use_for_fusion"]], **view_lists(views), no_depth=no_depth,
              confidence_placeholder=placeholder, earlier=f"{WEB_T2}@0-10", photo=f"{WEB_T2}@0",
-             rule="request_report: a failed view goes neither to context nor to fusion")
-    jdump(d / "verdict.json", v)
+             rule="request_report: a failed or unchecked view goes neither to context nor to fusion")
+    jdump(vfile, v)
     print(f"after: {len(v['passing'])} of {len(views)} views pass or warn, failed {v['failed']}; "
           f"{rep['summary']['verdict_counts']}; confidence placeholders {len(placeholder)}; {v['report']}")
+    print(f"  {unchecked_line(v)}\n  -> {vfile}")
     return v
 
 
 # --------------------------------------------------------------------------------------------- draft fusion
 def draft_candidates(p1d):
-    verdict = jload(p1d / "verdict.json")
+    verdict = jload(verdict_file(p1d))
     meta = jload(p1d / "real" / "frames.json")
     ok = set(verdict["passing"])
     real = p1d / "real"
