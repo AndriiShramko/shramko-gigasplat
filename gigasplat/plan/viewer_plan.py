@@ -261,7 +261,26 @@ def patch_context(vs, prev, cmax=10):
     return [prev[j] for j in sorted(pick)]
 
 
-def pack_patches(views, tmax=32, cmax=10, overlap=0.3, photo=None):
+def height_stacks(views):
+    """N1d W7b: the height stacks. A view of the lowest tier present (``node["tier"]``) heads its own stack; every
+    view of a higher tier joins the stack of the nearest (xy) lowest-tier view: the tiers above the same ground cells.
+    Views without tiers: one view per stack. -> [[view index]] sorted by their first index"""
+    n = len(views)
+    if not n:
+        return []
+    T = np.array([int((e.get("node") or {}).get("tier", 0) or 0) for e in views])
+    O = np.array([np.asarray(e["o"], np.float64) for e in views]).reshape(-1, 3)
+    lab = np.arange(n)
+    base, up = np.flatnonzero(T == T.min()), np.flatnonzero(T != T.min())
+    if len(up):
+        lab[up] = base[np.argmin(np.linalg.norm(O[up, None, :2] - O[None, base, :2], axis=2), axis=1)]
+    st = {}
+    for j in range(n):
+        st.setdefault(int(lab[j]), []).append(j)
+    return sorted((sorted(v) for v in st.values()), key=lambda v: v[0])
+
+
+def pack_patches(views, tmax=32, cmax=10, overlap=0.3, photo=None, stack=True):
     """N1c W7: the export requests cut the mould way. The views in placement order (the wave from the photo); the
     requests are compact patches of the growth front, each next to what the photo and earlier requests generated:
     (c) a patch starts at the earliest view that sees cells already generated (none: the view nearest to the
@@ -269,7 +288,9 @@ def pack_patches(views, tmax=32, cmax=10, overlap=0.3, photo=None):
     (b) while the share of its hit cells already generated is under ``overlap``, views that see generated cells count
     at half their distance (the overlap band). Sizes are balanced: ceil(n / ceil(n / tmax)) targets per request. Each
     request's context frames border the patch (``patch_context``). ``photo``: the photo view (its cells and camera
-    are generated space). -> (requests [[view]], contexts [[view]], photo not included), as ``pack_requests``."""
+    are generated space). N1d W7b (``stack``): the patch grows by whole height stacks (``height_stacks``, a stack
+    larger than ``tmax`` is split), so no tier leaves its path segment as a detached request.
+    -> (requests [[view]], contexts [[view]], photo not included), as ``pack_requests``."""
     n = len(views)
     if not n:
         return [], []
@@ -280,30 +301,41 @@ def pack_patches(views, tmax=32, cmax=10, overlap=0.3, photo=None):
     H = [_cells(e) for e in views]
     gen_cells = _cells(photo) if photo is not None else np.zeros(0, np.int64)
     gen_cams = [np.asarray(photo["o"], np.float64)] if photo is not None else []
-    left = list(range(n))                              # placement order
+    stk = [s[i:i + tmax] for s in (height_stacks(views) if stack else [[j] for j in range(n)])
+           for i in range(0, len(s), tmax)]
+    left = list(range(len(stk)))                       # stacks in placement order of their first view
+    first = [s[0] for s in stk]
+
+    def sees_gen(s):
+        return bool(len(gen_cells)) and any(np.isin(H[j], gen_cells).any() for j in stk[s])
+
     reqs, ctx = [], []
     while left:
-        touch = [j for j in left if len(gen_cells) and np.isin(H[j], gen_cells).any()]
+        touch = [s for s in left if sees_gen(s)]
         if touch:
             seed = touch[0]
         elif gen_cams:
             G = np.array(gen_cams)
-            seed = min(left, key=lambda j: (float(np.min(np.linalg.norm(G - O[j], axis=1))), j))
+            seed = min(left, key=lambda s: (min(float(np.min(np.linalg.norm(G - O[j], axis=1))) for j in stk[s]),
+                                            first[s]))
         else:
             seed = left[0]
-        patch = [seed]
+        patch = list(stk[seed])
         left.remove(seed)
-        pc = H[seed]
+        pc = np.unique(np.concatenate([H[j] for j in patch]))
         while len(patch) < size and left:
+            fit = [s for s in left if len(patch) + len(stk[s]) <= tmax]
+            if not fit:
+                break
             P = O[patch]
-            d = np.array([float(np.min(np.linalg.norm(P - O[j], axis=1))) for j in left])
+            d = np.array([min(float(np.min(np.linalg.norm(P - O[j], axis=1))) for j in stk[s]) for s in fit])
             share = float(np.isin(pc, gen_cells).mean()) if len(pc) and len(gen_cells) else 1.0
             if share < overlap and len(gen_cells):
-                d = d * np.where([np.isin(H[j], gen_cells).any() for j in left], 0.5, 1.0)
-            j = left[int(np.lexsort((np.array(left), d))[0])]
-            patch.append(j)
-            left.remove(j)
-            pc = np.union1d(pc, H[j])
+                d = d * np.where([sees_gen(s) for s in fit], 0.5, 1.0)
+            s = fit[int(np.lexsort((np.array([first[s] for s in fit]), d))[0])]
+            patch += stk[s]
+            left.remove(s)
+            pc = np.union1d(pc, np.concatenate([H[j] for j in stk[s]]))
         patch.sort()
         prev = [views[j] for r in reqs for j in r]
         ctx.append(patch_context([views[j] for j in patch], prev, cmax) if prev else [])
@@ -2354,7 +2386,8 @@ class ViewerMould(mp.MouldPlanner):
             return pack_requests(vs, S.get("request_targets_max") or 32, S.get("request_context_max", 10))
         ph = [e for e in kgen if e["photo"] and "hu4" in e]       # N1c W7: patches next to generated space
         return pack_patches(vs, S.get("request_targets_max") or 32, S.get("request_context_max", 10),
-                            float(S.get("request_overlap", 0.3)), ph[0] if ph else None)
+                            float(S.get("request_overlap", 0.3)), ph[0] if ph else None,
+                            stack=bool(S.get("request_stack", True)))
 
     def copy_check(self, kgen):
         """S22 Z14 3 (T2b): pack, flag every target against its context frames (the photo and its request's earlier

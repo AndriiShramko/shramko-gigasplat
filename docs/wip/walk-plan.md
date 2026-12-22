@@ -249,6 +249,32 @@ Lead decisions:
   on mexica (growth stops), so 96 / 128 rows are capped by the stations, not the cap; (3) the prune fix changes every
   viewer plan (S22b default not rerun); (4) N1b step 3 (window) deferred; full suite and browser checks (lead).
 
+## N1d
+
+Brief N1d (22.12.2026): W7 height stacks, then the plan along «тест 2» (his straight foot path, 11 frames, all
+directions). Inputs of t2 (read only): `C:\dev\gigasplat-wt\web-import\work\web_t2\` (README.txt).
+
+Lead decisions:
+- **W7b A patch takes the whole height stack over its path segment** (all tiers above the same ground cells go into
+  the same request), so no request is a detached tier with photo-only context (the N1c drone 96 / 128 defect). The
+  overlap aim stays ~0.3 of each later request's hit cells already seen by earlier requests: if patches reach only
+  0.09-0.18, add overlap targets (views from new positions onto the border cells, outside the copy distance / angle)
+  until 0.25 or the cap; report the share.
+- **W8 For «тест 2» his 11 frames are the only source along the path** and all go into the fusion, so new views far
+  from the photo must agree with them: each patch's context = photo + his frames nearest the patch + our bordering
+  views, max 10 (his frames first). The copy check runs against his frames too (no target within the copy distance /
+  angle of any context frame). Mexica keeps poses-only (the N1 evidence). Report copy flags with and without W8 on t2.
+- **W9 "All directions" is a metric, not a promise:** along his path a station every 2 m at his camera heights; per
+  station the share of the view sphere (-60..+60 deg elevation) covered by planned views whose camera is within 4 m.
+  Report mean, min, the worst 3 stations, beside surface coverage of the known points.
+
+### Status
+- [ ] 1 W7b in `pack_patches` + test (NEG vs 6504e42); mexica drone 96 / 128 rerun.
+- [ ] 2 t2 scene for the planner.
+- [ ] 3 W8, W9 in code with tests.
+- [ ] 4 t2 sweep (foot, foot + 3 m; caps 32-128), elbow, credits.
+- [ ] 5 t2 plan export + top / side pictures; push.
+
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
   rerun-after-crash cycles on the drone (extra keys in C, unreachable 48 m tier). Cheaper: a walk-style fixture with
