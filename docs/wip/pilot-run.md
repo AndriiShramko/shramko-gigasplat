@@ -92,6 +92,12 @@ Operation numbers are 1-based as plan_k lists them; request 3 goes out in the or
   the 8 old pass) and against six mutants of the gates (`neg_base.log`, `neg_mutants.log`). Plans without operations: the
   base runner and this one write the same request.json / plan.json / quote.json for plan_j's and plan_test's request 2.
 
+## P4-R: the paired test "does the judging frame in the context fix the failure?" (`t2_test.py`, outputs `work/pilot/t2_test1/`)
+Brief P4-R (22.12.2026), base 5a81e64. Reads the bought requests 1-3; nothing is sent from here.
+- [x] P4-1 `t2_test.py` build / mock / rehearse / send / after on t2_pn.py's paid path (`plan["step"]`, `plan["command"]` are new
+  there); `t2_rule_cost.py` (what the rule would cost); `tests/test_pilot_t2_test.py`.
+- [ ] P4-2 mock rehearsal, negative controls, numbers here.
+
 ## For the lead (the paid steps; from `C:\dev\gigasplat-wt\pilot-run`, request 1 is built in work/pilot/t2_p1/p1)
 1. `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 --
    C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8 scripts/pilot/t2_p1.py send --paid-send --budget 1400`

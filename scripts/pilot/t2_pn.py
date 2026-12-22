@@ -504,7 +504,8 @@ def run_paid(client, d, budget, backend="atlas", profile=PROFILE, retry_failed=F
     req = J.TaskRequest(project="gigasplat-pilot", scene="t2", level=1, request_id=rid, task=TASK, body=body,
                         credits_est=est, price_known=False, profile=profile, backend=backend,
                         asset_hashes={a: client.asset_hashes[a] for a in ids.values()},
-                        step=f"t2/p{plan['request']}/" + (f"o{plan['operation']}/" if plan.get("operation") else "") + rid)
+                        step=plan.get("step") or
+                        f"t2/p{plan['request']}/" + (f"o{plan['operation']}/" if plan.get("operation") else "") + rid)
     guard = BudgetGuard.for_backend(backend, budget, profile=profile)
     res = client.run_task(J.Journal(d / "journal.jsonl"), req, guard, retry_failed=retry_failed)
     print(f"journal: state {res.line['state']}, op {res.line.get('op_id')}, booked {est:g}")
@@ -556,7 +557,7 @@ def paid_stage(d, paid, budget, make_client, retry_failed=False):
     send_gate(plan)
     if not paid:
         print("held: this is the paid step; only the lead runs it, with --paid-send:")
-        print("  " + command(n, budget, plan.get("operation")))
+        print("  " + (plan.get("command") or command(n, budget, plan.get("operation"))))
         return "held"
     if q["estimate"] > budget:
         raise SystemExit(f"cap {budget:g} < estimate {q['estimate']:g}: refused before any upload or POST")
