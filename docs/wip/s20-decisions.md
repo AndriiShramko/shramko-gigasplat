@@ -504,7 +504,21 @@
       coverage x1 (`viewer_cover.tree_measure`, summary `coverage`): the exported tree re-measured on 100,000 uniformly
       sampled targets (seed 0) at 3 tiers, need x 1, every frame at 1280 x 720. Every Status table reports the second;
       the planner's coarse rays and weighted sample read it 0.04 high on mexica (kitchen2: 0.534 against 0.4872).
+  - [x] 4 **S17-S20 suite** (the S20d list + kitchen2_s20e, kitchen2_s20f, kitchen2_s20f_z7a; `-m "not blender"`),
+    memguard 3 GB, one run: **55 passed, 1 failed, 1 skipped, 2 xfailed in 203.2 s** (log `work/s20/s20f/suite.log`).
+    The failure was `test_kitchen2_s20c.py::test_z11_one_hop_views_pass_r4` (no hop view kept once Z7a / Z8b change
+    the plan); its fixture now pins `z7a_b_eff` and `z8b_behind_wall` false (S20c's rules, as S20d pinned Z2b). That
+    file re-run: 2 passed, 1 xpassed, the same as on d6fc3c9's planner: the N18 xfail already xpassed after S20e's
+    Z8a (S20e ran only its own test). The whole suite was not run again.
+  - Left: (1) Z8 needs a step along the geodesic field (or a path around the wall), not a straight one, to reach the
+    kitchen2 corridor; (2) the mexica south arm is held by the known window at its mouth (no view there has known
+    >= 0.30); (3) kitchen2 R9 follows the empty share; (4) splats-1 uncapped and b120 (Z7 both ways, Z9) not run;
+    (5) empty share by 2 b_eff not computed; (6) the S20c N18 xfail now xpasses: lift the marker or re-pin.
 ## Cost notes
+- S20f planner worker (about 40 calls): most turns went to finding why Z8b changed nothing (three probe runs: the
+  unseen targets were never reached, then the straight step into the wall); a probe that logs every fallback
+  target with its seen flag and the reason its station failed, written once in scripts/proto, would have shown
+  both causes in one run.
 - S20e planner worker (about 43 calls): most turns went to Z8a's first two shapes on kitchen2 (fallback at every
   band over all far cells spent the budget on 0.9 m steps; the ring filter blocked everything) and to the test's node
   ids (pruned nodes are not exported, ids are renumbered: record positions, not ids). Logging the refusal reason of
