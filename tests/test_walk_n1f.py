@@ -79,15 +79,25 @@ def test_w13_his_fusion_frames_count_in_the_pair_share(cone, w10):
     assert rep["coverage"] == rep0["coverage"]
 
 
-def test_w12_path_station_takes_several_directions_in_one_request(w10):
+@pytest.fixture(scope="module")
+def w12(cone):
+    g = copy.copy(cone)
+    g.dist = g.dist.copy()
+    S = {"growth": "mould", "objective": "viewer", "max_views": CAP, **wp.walk_settings(_frames(), variant="foot"),
+         "walk_height": "his", "zone_reach": False, "walk_scene": "path", "walk_path_views": 3}
+    return tp.plan(g, S, dict(PHOTO))
+
+
+def test_w12_path_station_takes_several_directions_in_one_request(w12):
     """W12: in a path scene a station along his line takes up to ``walk_path_views`` directions (the viewer's one
     view per station left W9 directions open), and all views of one station go into one request (a later request
     would have a pure rotation of its context frame, Atlas 422)."""
+    w10 = w12
     by = {}
     for v in w10["views"]:
         if (v.get("order") or 0) > 1:
             by.setdefault(v["node"], []).append(v["id"])
     assert max(len(x) for x in by.values()) > 1, by
-    assert max(len(x) for x in by.values()) <= wp.WALK_DEFAULTS["walk_path_views"]
+    assert max(len(x) for x in by.values()) <= 3
     req = {vid: q for q, r in enumerate(w10["requests"]) for vid in r["views"]}
     assert all(len({req.get(i) for i in ids}) == 1 for ids in by.values()), (by, req)

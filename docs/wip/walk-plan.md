@@ -452,11 +452,42 @@ Lead decisions:
   share counts them (coverage stays our views'; `pair_share_own_views` keeps the old value). N1e picked plan
   (foot3 64): R9 **0.2083 without, 0.3078 with** his frames (`work/t2/n1f/r9_old_plan.log`; R9 needs 0.35, still
   fails). Test `test_w13_*`: NEG OK against 7a14a06 (`work/t2/n1f/neg_w13.log`).
-- [ ] 4 Re-sweep t2 foot3 / foot at 64 / 96 / 128 (W11 + W12 + W13), rows W12 off (`walk_path_views=1`), mexica
-  drone 64 identity, export to `work/t2/plan_f/`, pictures. Running: `sh work/t2/n1f/run.sh` (two streams, done
-  markers `work/t2/n1f/**.done`, `run.done` at the end; rerun skips finished runs). Then: `sweep/table.md`,
-  `ref/table.md`, `mex_cmp.log`, `tests_n1f.log`; elbow pick; `t2_run.py export <picked> work/t2/plan_f`;
-  system python `t2_run.py pics <picked> work/t2/plan_f/show`; push walk-plan.
+- [~] 4 Sweep with the code of 724e594 (W12 on: 3 views per station, station supply divided by 3), `work/t2/n1f/
+  run.sh` -> `sweep/table.md`, `ref/table.md` (W12 off). Mexica drone 64 with the N1f code: 121 view entries and the
+  requests identical to N1e, coverage 0.8565, pair 0.7061 (`mex_cmp.log`).
+
+  | run | known | shell | objective | W9 mean / min | targets | R9 own / with his | copies (dropped) |
+  |---|---|---|---|---|---|---|---|
+  | foot3 64 | 0.4327 | 0.6961 | 0.5644 | 0.357 / 0.000 | 55 | 0.1715 / 0.2774 | 9 (9) |
+  | **foot3 96 (elbow, exported)** | 0.5121 | 0.8354 | **0.6738** | **0.530 / 0.000** | 85 | 0.2571 / **0.3487** fail | 11 (11) |
+  | foot3 128 | 0.5213 | 0.8419 | 0.6816 | 0.519 / 0.000 | 82 | 0.2662 / 0.3491 fail | 13 (13) |
+  | foot 64 | 0.4464 | 0.7241 | 0.5853 | 0.440 / 0.000 | 58 | 0.1681 / 0.2695 | 6 (6) |
+  | foot 96 (elbow) | 0.5044 | 0.8212 | 0.6628 | 0.556 / 0.000 | 86 | 0.2260 / 0.3153 | 10 (10) |
+  | foot 128 | 0.4955 | 0.8219 | 0.6587 | 0.538 / 0.000 | 81 | 0.2109 / 0.3033 | 16 (16) |
+  | foot3 64, W12 off | 0.4814 | 0.7548 | 0.6181 | 0.408 / 0.000 | 59 | 0.2083 / 0.3078 | 5 (5) |
+  | foot3 128, W12 off | 0.4971 | 0.7736 | 0.6353 | 0.435 / 0.000 | 62 | 0.2091 / 0.3093 | 8 (8) |
+
+  - W12 off rows = the N1e numbers exactly: **W11 changed nothing on t2.** Why (from `walk.w10.w11`, `walk.start`,
+    `wave.band_stats`): (a) the first 2.14 m of his path (6 samples) lie **outside the depth grid** (y- face at
+    y 2.06; `columns_filled` 0, `still_without` 6): no walk column can be written there; (b) the 6 stations at
+    3.48-5.76 m (and 1 more in band 3) exist, Z2 refuses none now (`z2_photo` 0), but all 7 in bands 2-3 are still
+    `spacing_killed`; the clause is not identified (likely the ring clause or Y2 against the trunk N0 at ring 0,
+    (0.07, 2.06), 2.3-4.4 m away; its internal b is not exported). W9 min stays 0.0 (worst: path stations 0, 1, 2).
+  - W12 (3 views per station) raises W9 at caps 96 / 128 (0.435 -> 0.530 / 0.519 foot3) and R9 with his to
+    0.349, but lowers cap 64 (the station supply was divided by views per station: s0 0.05 -> 0.258 m) and on the
+    cone (`test_walk_n1e` W10 test: shell 0.750, then 0.527 with the supply fix, against 0.769 without W10). So after
+    the sweep: path-scene supply no longer divided (`nvm = 1`), and **`walk_path_views` default 1 (opt-in)**;
+    `test_w12_*` plans with 3 (NEG OK again, `neg_w12b.log`); n1e + n1f 7 passed (`tests_nt.log`). No t2 run with
+    this final code yet.
+  - Exported foot3 96 (code 724e594, W12 on) to `work/t2/plan_f/` (3 requests 29 / 31 / 25 new views, context 7 / 11 /
+    11, fusion 96); credits 85 x 40 + 5000 = **8,400**. `plan_f/show/top.png`: views follow his line from frame 004
+    to 010 in three requests, arrows in all directions; nothing from 000 to 003 (first ~8 m). `plan_f/show/side.png`:
+    the views stand at his height along the rising line, the +3 m tier above it.
+- Left for the next worker: (1) find the clause that kills the 7 start stations (one plan with a spacing_at log for
+  bands 2-3; then relax it for path scenes without breaking check_order (c), ring_m 2.516 m); (2) the grid ends 2 m
+  past his first camera: the first 2.14 m cannot stand without a grid extension (lead decision); (3) re-sweep with
+  the final code, `walk_path_views` 1 and 3 at 64 / 96 / 128, re-pick, re-export to plan_f; W9 0.6 / 0.3 is not
+  reached (best mean 0.556, min 0.0) and no ceiling is proven yet; (4) full suite, browser - lead.
 
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
@@ -477,3 +508,8 @@ Lead decisions:
   only by a 1-8 min run; the harness moves waits over 180 s to the background. Cheaper: a 10 s smoke run of a new
   scene on a cropped grid (or a stack-dump wrapper like `work/t2/stackdump.py` from the start) before any sweep.
 - 2026-12-22, N1e (~45 calls, over the 30 aim): most turns went to the synthetic cone test (the planner's own `self.known` clashed with mine, `walk_height` silently dropped by normalize_settings, the N1d planner already looks back) and to one 13-min sweep lost to a KeyError in check_requirements after every plan. Cheaper: run one cheap end-to-end plan + measure + check on the real scene before a sweep, and an agent-map line that unregistered settings are dropped by normalize_settings.
+- 2026-12-22, N1f (~70 calls, step 4 partial): most turns went to the synthetic path-start scene (trunk landing on the
+  valley floor, up-axis gate without a floor, ground_level walk plane) and to one sweep made with W12 settings that
+  the next test run showed harmful. Cheaper: read the N1e plan's band_stats / z_refused before coding (the Z2 and
+  spacing kills were in the tree already), check the grid bounds of his first samples first, and run the cone tests
+  before launching a sweep; write files with newline='' (a text-mode rewrite doubled CRs and broke tree_plan.py).

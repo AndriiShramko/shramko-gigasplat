@@ -57,8 +57,9 @@ WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk
                  "walk_context": "poses", "walk_ring": True, "walk_reach": "walk",
                    # N1d walk_height (was not registered: normalize_settings dropped it); N1e W10 walk_scene
                    "walk_height": "ground", "walk_scene": None,
-                   # N1f W12: views per station in a path scene (the viewer's node_views_max 1 elsewhere)
-                   "walk_path_views": 3}
+                   # N1f W12: views per station in a path scene (the viewer's node_views_max 1 elsewhere); opt-in:
+                   # 3 raised t2 W9 at caps 96 / 128 but lowered foot3 64 and the cone's shell coverage (N1f)
+                   "walk_path_views": 1}
 
 
 # ---------------------------------------------------------------- his web walk -> the planner frame
@@ -471,7 +472,10 @@ class WalkMould(ViewerMould):
         tiers = [float(h) for h in S.get("walk_tiers_m") or []] if self.variant == "drone" else []
         heights = [0.0] + tiers if his_h else [float(S["cam_height"])] + tiers
         cap = max(1, int(S.get("max_views") or 33) - 1)
-        n_t = max(1, int(round(float(S.get("walk_station_factor") or 2.0) * cap / max(1, int(S["node_views_max"])))))
+        # N1f W12: in a path scene the views per station add directions; they do not thin the station supply (with
+        # node_views_max 3 in the divisor, foot3 64 lost stations: s0 0.05 -> 0.258 m, objective 0.618 -> 0.564)
+        nvm = 1 if self.path else max(1, int(S["node_views_max"]))
+        n_t = max(1, int(round(float(S.get("walk_station_factor") or 2.0) * cap / nvm)))
         pw = float(S.get("walk_weight_power") if S.get("walk_weight_power") is not None else 1.0)
         deep = tp.fov_for_depth(S["fov_schedule"], 99, trunk_fov)
         out = {k: [] for k in ("pos", "tier", "geo", "r", "w", "hag", "D", "line", "arc")}
