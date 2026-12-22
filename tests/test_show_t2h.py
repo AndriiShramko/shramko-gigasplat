@@ -20,7 +20,7 @@ from gigasplat.blender.run import find_blender  # noqa: E402
 
 SCRIPT = HERE / "t2_plan_k_blend.py"
 BEFORE = pk.OUT / "old_world" / "t2_before_t2h.blend"
-WINDOW = pk.ROOT / "work" / "show" / "t2.blend"
+WINDOW = pk.ROOT / "work" / "show" / "t2" / "old_world" / "t2_before_l2.blend"      # the window as T2f-T2i left it; L2 shows one batch only
 need = pytest.mark.skipif(not (pk.PLAN_K / "requests.json").exists() or not BEFORE.exists() or find_blender() is None,
                           reason="plan_k, the pre-SH-T2h window copy or Blender missing")
 

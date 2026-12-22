@@ -21,7 +21,7 @@ from gigasplat.blender.run import find_blender  # noqa: E402
 
 SCRIPT = HERE / "t2_req2_blend.py"
 BEFORE = r2.OUT / "old_world" / "t2_before_t2g.blend"
-WINDOW = r2.ROOT / "work" / "show" / "t2.blend"
+WINDOW = r2.ROOT / "work" / "show" / "t2" / "old_world" / "t2_before_l2.blend"      # the window as T2f-T2i left it; L2 shows one batch only
 need = pytest.mark.skipif(not (r2.P2 / "verdict.json").exists() or not BEFORE.exists() or not r2.NPZ.exists()
                           or find_blender() is None, reason="request 2, its prep, the window copy or Blender missing")
 
