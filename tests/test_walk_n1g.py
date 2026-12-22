@@ -2,6 +2,8 @@
 tube plus a margin (unknown voxels), so W11 fills ground and W10 carves the tube where his path leaves the depth grid."""
 import numpy as np
 import pytest
+from test_walk_n1e import LINE as LINE_N1F, PHOTO
+from test_walk_n1f import holed, start_plan  # noqa: F401 (fixtures: no seen ground under the first 4 m)
 
 from gigasplat.plan import tree_plan as tp
 from gigasplat.plan import walk_plan as wp
@@ -66,6 +68,23 @@ def test_w14_pad_covers_his_tube_and_keeps_the_old_grid(small):
     c_new = np.unravel_index(int(G.lat["pc"][0]), G.cshape)
     assert np.allclose(g.origin + np.array(c_old) * CELL * VOX, G.origin + np.array(c_new) * CELL * VOX)
     assert g.dist.shape == (int(np.prod(SHAPE)),)      # the input grid is not changed
+
+
+@pytest.mark.xfail(strict=True, reason="N1g open: the start rule is not relaxed yet (node 0 with its own b gave "
+                                       "OrderError (d) here: stations between the photo and the moved trunk)")
+def test_start_stations_stand_inside_the_photo_stations_cap_spacing(holed, start_plan):
+    """N1g: node 0's Z7a b_cap no longer clears the path start (ring clause / F1 of mould_plan.spacing_at)."""
+    g, tree = start_plan
+    bcap = tree["viewer"]["z7a"]["b_cap_m"]
+    t0 = np.asarray(tree["nodes"][0]["position"], np.float64)
+    used = {v["node"] for v in tree["views"] if (v.get("order") or 0) > 1}
+    d = [float(np.linalg.norm(np.asarray(n["position"]) - t0)) for n in tree["nodes"][1:] if n["id"] in used]
+    assert bcap > 1.0 and d and min(d) < 0.5 * bcap, (bcap, sorted(np.round(d, 2))[:6])
+    H = np.r_[np.array(LINE_N1F), [np.asarray(PHOTO["position"], np.float64)]]
+    P = np.array([np.asarray(v["c2w"], np.float64)[:3, 3] for v in tree["views"] if (v.get("order") or 0) > 1])
+    assert np.linalg.norm(P[:, None] - H[None], axis=2).min() >= wp.HIS_MIN_M       # the copy distance stays
+    w11 = tree["viewer"]["walk"]["w10"]["w11"]
+    assert w11["samples_without_seen_ground"] > 0 and w11["columns_filled"] > 0 and w11["still_without"] == 0, w11
 
 
 def test_w14_then_w11_and_w10_stand_where_his_path_left_the_grid(small):

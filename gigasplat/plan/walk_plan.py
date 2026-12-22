@@ -624,11 +624,14 @@ class WalkMould(ViewerMould):
     def path_ground(self, Q, gz, arc):
         """N1f W11: the ground under his path where no seen ground lies under it: his camera height (interpolated
         along the line) minus his median height over the seen ground, written into the walk map within the tube
-        (planner copy and the original grid: the node test, check_up and R1 read the walk map). -> gz."""
-        fin = np.isfinite(gz)
+        (planner copy and the original grid: the node test, check_up and R1 read the walk map). N1g: "seen ground" is
+        the original grid's walk map (``g0``): after W14 the viewer zone reached the padded path start, so the planner
+        copy had ground there while the original map, which the node test reads, stayed empty. -> gz."""
+        g0z = self.g0.walk_at(Q) if self.g0.walk is not None else gz
+        fin = np.isfinite(g0z)
         rep = {"samples_without_seen_ground": int((~fin).sum()), "columns_filled": 0}
         if fin.any() and not fin.all():
-            hag = float(np.median(Q[fin, 2] - gz[fin]))
+            hag = float(np.median(Q[fin, 2] - g0z[fin]))
             for g in {id(x): x for x in (self.g, self.g0)}.values():
                 rep["columns_filled"] += fill_walk(g, self.lines, hag, TUBE_M)
             gz = self.g.walk_at(Q)

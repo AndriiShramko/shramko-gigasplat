@@ -510,9 +510,38 @@ Lead decisions:
   surf / reach; low sides grow by whole cells (old voxels and cells keep their world positions, the lattice's cell
   indices renumbered), the old distance field clamped near a grown face. Called in `t2_run.load` (web-import files
   untouched). Tests `tests/test_walk_n1g.py::test_w14_*` (2 passed): NEG OK against 5b930e6
-  (`work/t2/n1g/neg_w14.log`). Start rule: next.
+  (`work/t2/n1g/neg_w14.log`).
+  **Start rule found, not relaxed yet.** Diagnosis run (foot3 64 with W14, `work/t2/n1g/diag_start.py` spies on
+  `WalkMould.spacing_at`, out `work/t2/n1g/diag64/diag_start.json`, 182 s, peak 1.71 GB): the killer is the **ring
+  clause (R3 / check_order (c)) together with F1 of `mould_plan.spacing_at`, against node 0 (the photo station
+  N0)**, whose b is **Z7a's b_cap 6.374 m** (`ViewerMould.spacing_b` under a cap): bb = 0.5 (6.374 + 0.076) =
+  3.23 m > band width 2.516, so every path station of band >= 2 within 3.23 m of N0 is refused (refused: 3 tier-0
+  stations at 3.92 / 4.37 / 4.83 m xy from the photo, d to N0 2.06 / 2.47 / 2.89 m, gen 3, band 2, `["ring_c",
+  "F1"]`, N0 the only blocker). Y2 and Z1 / Z2 kill none.
+  Second cause after W14 (same run): the padded first 2.14 m have no stations because **W11 tested the zone-filled
+  planner walk map** (the viewer zone reached y -1.0, so `samples_without_seen_ground` 0, `columns_filled` 0) while
+  the node test reads the original map (`g0`), still empty there; tier 0: with ground 98, valid 85, reachable 65;
+  N0 stands at (-0.55, 2.26, 1.17), 2.2 m from the photo (-0.05, 0.06, 0.75). Fixed (uncommitted before this commit,
+  now in): `path_ground` decides "seen ground" by `g0` and fills both maps. **Not verified on t2** (no run after it).
+  Tried and reverted: (a) node 0 counts with the candidate's own b in a path scene (`spacing_at` wrapper) ->
+  the holed fixture raised `OrderError` (d) 1 child not farther than its parent (+ (e) Spearman -0.21): stations
+  between the photo and the moved trunk are geodesically nearer than N0, and their parent falls back to the trunk
+  (`mould_plan` parents: nearest earlier-ring, geodesically nearer station, else the trunk); (b) W11 before the trunk
+  (fill the original map in `__init__`) -> the trunk moved to the photo in the holed fixture and `viewer_zone` raised
+  "no occupied voxel under the trunk". Test `test_start_stations_stand_inside_the_photo_stations_cap_spacing`
+  (station within 0.5 b_cap of N0, copy distance, W11 report) is in, `xfail(strict=True)`: NEG OK against 5b930e6
+  with the relaxation (`work/t2/n1g/neg_start.log`); n1e + n1f + n1g 9 passed, 1 xfailed (`tests_reg.log`).
 - [ ] 2 Final sweep foot3 at caps 96 / 128, `walk_path_views` 1 / 3; pick by the elbow and W12b
 - [ ] 3 Export the pick to `work/t2/plan_g/`, top and side pictures; commit, push
+- Left for the next worker (stopped at ~40 replies): (1) relax the start rule so (d) holds: either keep node 0's b
+  but exempt only clauses whose pair stays (c)-legal (d < band width) and refuse a station geodesically nearer than
+  N0 unless an earlier-ring station nearer still can be its parent, or (better, the lead's intent) let the trunk stand
+  at the photo in a path scene (after W14 t2 has unknown = occupied voxels under the photo, so `viewer_zone` finds
+  one; the holed fixture has none: give it a floor under x < 8 that is unknown, not seen) and then node 0 with the
+  candidate's own b; remove the xfail, NEG against 5b930e6; (2) one t2 foot3 64 run: start stations within 0-8 m
+  and their W9 (`diag_start.py 64 DIR`), W11 report `columns_filled` > 0; (3) mexica drone 64 identical
+  (`walk_run.py plan drone --cap 65` + `work/t2/n1f/mex_cmp.py work/t2/n1e/mex_new DIR`); (4) steps 2-3 as briefed
+  (`work/t2/n1f/run.sh` is the sweep template: 2 streams, done markers).
 
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
@@ -538,3 +567,4 @@ Lead decisions:
   the next test run showed harmful. Cheaper: read the N1e plan's band_stats / z_refused before coding (the Z2 and
   spacing kills were in the tree already), check the grid bounds of his first samples first, and run the cone tests
   before launching a sweep; write files with newline='' (a text-mode rewrite doubled CRs and broke tree_plan.py).
+- 2026-12-22, N1g (~40 calls, step 1 partial): most turns went to the start rule: one 3-min t2 diagnosis run, then two relaxations each broken by a fixture invariant (OrderError (d), viewer_zone without occupied voxel under the trunk) found only by running the tests. Cheaper: read check_order (d) and the parent rule (mould_plan ~1066) and the trunk placement before relaxing a spacing clause near the trunk, and have a spacing_at spy in the planner report (clause + blocking node) instead of a separate script.
