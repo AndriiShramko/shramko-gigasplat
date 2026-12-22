@@ -135,10 +135,30 @@ def pack(needs, blocked, links=None, slots=wc.CTX_MAX - 1, tries=4000, seed=0):
     return sorted(best[1], key=len, reverse=True)
 
 
+def pack_few(JD, his, blocked, links=None, most=3, slots=wc.CTX_MAX - 1):
+    """N3: at most ``most`` operations when that can be had: one more operation costs as much as four more views. First every
+    judge from CTX_LIMIT stands in the context; when that takes more operations, only the stronger ones must (CHECK_OVERLAP,
+    JUDGE_MIN, at last the best judge of each target alone); the weaker ones take the slots left (``context``). ->
+    (operations, the limit used, "best" for the last step)"""
+    out = None
+    for lim in (CTX_LIMIT, CHECK_OVERLAP, JUDGE_MIN, "best"):
+        if lim == "best":
+            needs = {t: [b[0]] if (b := best_judge([j for j in J if j[0] not in blocked[t]])) and b[0] != "photo" else []
+                     for t, J in JD.items()}
+        else:
+            needs = {t: need(J, his, blocked[t], lim, slots)[0] for t, J in JD.items()}
+        p = pack(needs, blocked, links, slots)
+        if out is None or len(p) < len(out[0]):
+            out = (p, lim)
+        if len(p) <= most:
+            break
+    return out
+
+
 def context(targets, JD, blocked, his=(), limit=CTX_LIMIT, cmax=wc.CTX_MAX):
     """The context of one operation: the photo, the judges of every target (his first), then the free slots: the frames
     with the most predicted overlap left (both ways, then the share of the target they see: a one-sided pair can still
-    fail a view). ``JD`` {target: ``judges``}. -> (frame ids, how many the rule took, {target: judges left out})."""
+    fail a view). When the judges are more than the slots, the best judge of every target stays in. ``JD`` {target: ``judges``}. -> (frame ids, how many the rule took, {target: judges left out})."""
     bad = {f for t in targets for f in blocked.get(t, ())}
     sc, one = {}, {}
     for t in targets:
@@ -148,6 +168,11 @@ def context(targets, JD, blocked, his=(), limit=CTX_LIMIT, cmax=wc.CTX_MAX):
                 one[r[0]] = one.get(r[0], 0.0) + r[3]
     must = {r[0] for t in targets for r in JD[t] if r[1] >= limit and r[0] in sc}
     rank = sorted(must, key=lambda f: (f not in his, -sc[f]))
+    if len(rank) > cmax - 1:
+        top = [best_judge([r for r in JD[t] if r[0] in must]) for t in targets]
+        top = {r[0] for r in top if r}
+        keep = set(sorted(rank, key=lambda f: f not in top)[:cmax - 1])
+        rank = [f for f in rank if f in keep]
     ctx = ["photo"] + rank[:cmax - 1]
     n = len(ctx)
     for f in sorted((f for f in sc if f not in ctx), key=lambda f: (sc[f] < FILL_MIN, -sc[f] if sc[f] >= FILL_MIN else -one[f])):

@@ -36,6 +36,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts" / "proto"))
 import t2_plan_k as pk  # noqa: E402
 import t2_run  # noqa: E402
+import t2_state as ts  # noqa: E402
 
 PILOT = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot")
 _load = lambda p: json.loads(Path(p).read_text(encoding="utf-8"))
@@ -71,21 +72,21 @@ def finished_ops(ops_dir, n, ops):
     return done
 
 
-def bought_units(plan_dir, n, done):
+def bought_units(plan_dir, n, done, state=None):
     """Everything bought before the operations left: [(folder, its tree.json, request, operation or None)]."""
     out = []
-    for d, tree in t2_run.BOUGHT_ALL:
+    for d, tree in ts.bought_now(state):                      # N3: the known folders and what the loop lists
         p = _load(Path(d) / "plan.json")
         other = p["request"] == n and p.get("plan_sha1") != sha12(Path(plan_dir) / "requests.json")
         if p["request"] < n or other:                         # N2: also what was sent of request n from another plan
             out.append((Path(d), Path(tree), p["request"], p.get("operation")))
     gone = sorted(set(range(1, n)) - {u[2] for u in out})
     if gone:
-        raise SystemExit(f"requests {gone} are not in t2_run.BOUGHT_ALL (folder and tree.json): add them first")
+        raise SystemExit(f"requests {gone} are neither in t2_run.BOUGHT_ALL nor in the loop's state.json: add them first")
     return out + [(d, Path(plan_dir) / "tree.json", n, k) for k, d in done.items()]
 
 
-def rebuild(plan_dir, n, ops_dir):
+def rebuild(plan_dir, n, ops_dir, state=None):
     """-> the dict of the context file."""
     from gigasplat.plan import walk_bought as wb
     from gigasplat.plan import walk_context as wc
@@ -99,13 +100,17 @@ def rebuild(plan_dir, n, ops_dir):
     left = [k for k in send_order(ops) if k not in done]
     if not left:
         raise SystemExit(f"every operation of request {n} is checked: nothing to rebuild")
-    units = bought_units(plan_dir, n, done)
+    units = bought_units(plan_dir, n, done, state)
     pairs = [(d, tree) for d, tree, _, _ in units]
-    grid, his, _, fr = t2_run.load()
     judged = q.get("context_rule") == "judges"
-    acc, ref, _ = t2_run.load_bought_n(grid, his, bought=pairs, now=judged)
-    c = SimpleNamespace(grid=grid, fr=fr, acc=acc, ref=ref)
-    real, src = pk.load_frames(c, pairs)
+    if judged:                                                # N3: from the cache what did not change
+        c = ts.load(pairs)
+        grid, acc, ref, real, src = c.grid, c.acc, c.ref, c.real, c.src
+    else:
+        grid, his, _, fr = t2_run.load()
+        acc, ref, _ = t2_run.load_bought_n(grid, his, bought=pairs)
+        c = SimpleNamespace(grid=grid, fr=fr, acc=acc, ref=ref)
+        real, src = pk.load_frames(c, pairs)
     ver = pk.verdicts(pairs)
     pref = [2.0 if s == 0 else 1.0 if ver.get(f.id) == "pass" else 0.0 for f, s in zip(real, src)]
     seam_ids = {b["id"] for b in acc if units[b["request"] - 1][2] == n - 1}
@@ -216,10 +221,10 @@ def free_name(plan_dir, n, after):
     return p
 
 
-def default_ops(plan_dir, n):
+def default_ops(plan_dir, n, state=None):
     """The runner's folder for this plan's operations: t2_p<n>, or t2_p<n>_<name> when request n was sent from another
     plan before (its batch folder: the plan folder's name without "plan_")."""
-    sent = [_load(Path(d) / "plan.json") for d, _ in t2_run.BOUGHT_ALL]
+    sent = [_load(Path(d) / "plan.json") for d, _ in ts.bought_now(state)]
     if any(p["request"] == n and p.get("plan_sha1") != sha12(Path(plan_dir) / "requests.json") for p in sent):
         return PILOT / f"t2_p{n}_{Path(plan_dir).resolve().name.lower().removeprefix('plan_')}"
     return PILOT / f"t2_p{n}"
@@ -249,10 +254,11 @@ def main(argv=None):
     ap.add_argument("--request", type=int, required=True)
     ap.add_argument("--ops")
     ap.add_argument("--out")
+    ap.add_argument("--state", help="the loop's state.json (default: the runner's, when it exists)")
     a = ap.parse_args(argv)
     if a.out and Path(a.out).exists():
         raise SystemExit(f"{a.out} exists: not overwritten")
-    res = rebuild(a.plan, a.request, a.ops or default_ops(a.plan, a.request))
+    res = rebuild(a.plan, a.request, a.ops or default_ops(a.plan, a.request, a.state), a.state)
     out = Path(a.out) if a.out else free_name(a.plan, a.request, res["after"])
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "x", encoding="utf-8") as f:

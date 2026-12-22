@@ -267,14 +267,29 @@ def separate(Q, n=40000, seed=1):
     return res
 
 
+# ``rate`` of the 77 known views (N2): [predicted overlap both ways from here, pairs, of them fully checked]
+RATE = [[0.02, 175, 0], [0.05, 130, 0], [0.08, 65, 1], [0.1, 58, 1], [0.12, 63, 10], [0.15, 65, 29], [0.18, 20, 11], [0.2, 50, 46],
+        [0.25, 65, 65]]
+
+
+def known_rate(v):
+    r = [x for x in RATE if v >= x[0]]
+    return r[-1][2] / r[-1][1] if r else 0.0
+
+
 def predict(out, plan):
-    from gigasplat.plan import walk_judges as wj
     f, table = rate(_load(Path(out) / "calib.json"))
     rows = {}
     for x in _load(Path(out) / "options.json"):
         rows[x["item"], x["best"][0], round(x["best"][1], 4), round(x["gain_now"], 5)] = x
     B, q = _load(Path(plan) / "batch.json")["views"], _load(Path(plan) / "requests.json")[0]
     J = {v: rows[b["stands_for"], b["best_judge"][0], round(b["best_judge"][1], 4), round(b["gain_now"], 5)]["judges"] for v, b in B.items()}
+    write_prediction(J, q, plan, f, table)
+
+
+def write_prediction(J, q, plan, f=known_rate, table=RATE):
+    """PLAN/prediction.json of a request ``q``; ``J`` {view: its ``judges``}, ``f``: chance of a full check by overlap."""
+    from gigasplat.plan import walk_judges as wj
     Q = {v: [f(j[1]) for j in J[v]] for v in J}
     ins = {v: next(set(o["context"]) for o in q["operations"] if v in o["views"]) for v in J}
     big = q["operations"][q["order"][0] - 1]["views"]
@@ -299,7 +314,7 @@ def predict(out, plan):
            "p_context": P_CTX, "p_not": P_NOT, "view_sd": VIEW_SD, "rate_by_predicted_overlap": table,
            "pairs_expected_by_view": {v: round(sum(x), 2) for v, x in Q.items()}, "batch": b, "first_operation": o1}
     (Path(plan) / "prediction.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
-    print(json.dumps({k: v for k, v in res.items() if k not in ("reading", "subtract_first", "far_pairs", "batch", "first_operation", "pairs_expected_by_view")}, indent=None))
+    print("prediction", json.dumps({k: v for k, v in res.items() if k not in ("reading", "rate_by_predicted_overlap", "subtract_first", "far_pairs", "batch", "first_operation", "pairs_expected_by_view")}, indent=None))
 
 
 if __name__ == "__main__":
