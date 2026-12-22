@@ -420,8 +420,10 @@ def diagnose(tg, views, cov, targets=None):
             if len(o) else None}
 
 
-def evaluate(grid, tg, views, targets=None):
-    """Coverage report of a view list in its order: weighted shares, pair and tops shares, the curve, v2b hole metric."""
+def evaluate(grid, tg, views, targets=None, gsd_floor_m=0.0):
+    """Coverage report of a view list in its order: weighted shares, pair and tops shares, the curve, v2b hole metric.
+    S20 Z6: vppd floors the GSD at ``gsd_floor_m`` (the scene's ``gsd_floor_mm``, 0 = off); the ``_floor30`` keys
+    repeat it at GSD_FLOOR_M (mexica's measured 30 mm/px) for comparison."""
     ci, si = cover_pairs(grid, tg, views, targets)
     W = tg.weight.copy()
     if targets is not None:            # a target sample: shares over the sample, same weights
@@ -442,13 +444,15 @@ def evaluate(grid, tg, views, targets=None):
         top_ok[si[rel[:, 2] >= math.sin(math.radians(TOP_RAY_DEG)) * np.linalg.norm(rel, axis=1)]] = True
     up = tg.normal @ UP > TOP_COS
     best = np.zeros(len(tg))           # S19 Y6: vppd, the best view's frame px per degree of the viewer's eye
+    best30 = np.zeros(len(tg))         # S20 Z6: the same with the mexica floor GSD_FLOOR_M, for the reports
     if len(ci):
         ax = np.array([np.asarray(v["R"], np.float64)[:, 2] for v in views])
         fpx = np.array([v["w"] / 2.0 / math.tan(math.radians(v["hfov"]) / 2.0) for v in views])
         dc = np.maximum(np.linalg.norm(rel, axis=1), 1e-12)
         cos = np.clip(np.einsum("nd,nd->n", rel, ax[ci]) / dc, 1e-6, 1.0)
-        gsd = np.maximum(dc * cos ** OFFAXIS_EXP / fpx[ci], GSD_FLOOR_M)      # m per frame px at the target, floored
-        np.maximum.at(best, si, (math.pi / 180.0) * tg.view_dist[si] / gsd)
+        gsd = dc * cos ** OFFAXIS_EXP / fpx[ci]                                # m per frame px at the target
+        np.maximum.at(best, si, (math.pi / 180.0) * tg.view_dist[si] / np.maximum(gsd, max(gsd_floor_m, 1e-9)))
+        np.maximum.at(best30, si, (math.pi / 180.0) * tg.view_dist[si] / np.maximum(gsd, GSD_FLOOR_M))
     sky_ok = sky_texels_covered(grid, tg, views)
 
     def first_k(q):
@@ -463,6 +467,10 @@ def evaluate(grid, tg, views, targets=None):
            "vppd_min": VPPD_MIN, "coverage_at_detail": round(float(W[cov & (best >= VPPD_MIN)].sum() / tot), 4),
            "vppd15_share_of_covered": round(float(W[cov & (best >= VPPD_MIN)].sum() / max(W[cov].sum(), 1e-12)), 4),
            "vppd24_share_of_covered": round(float(W[cov & (best >= VPPD_REF)].sum() / max(W[cov].sum(), 1e-12)), 4),
+           "gsd_floor_mm": round(1000.0 * float(gsd_floor_m), 3),
+           "vppd15_share_of_covered_floor30": round(float(W[cov & (best30 >= VPPD_MIN)].sum()
+                                                          / max(W[cov].sum(), 1e-12)), 4),
+           "coverage_at_detail_floor30": round(float(W[cov & (best30 >= VPPD_MIN)].sum() / tot), 4),
            "pair_share_of_covered": round(float(W[pair].sum() / max(W[cov].sum(), 1e-12)), 4),
            "tops_share": round(float(W[up & top_ok].sum() / Wup), 4) if Wup > 0 else None,
            "up_facing_share": round(float(Wup / tot), 4),
@@ -475,7 +483,7 @@ def evaluate(grid, tg, views, targets=None):
 
 
 def tree_measure(grid, tree, tiers_up=EVAL_TIERS, need_factor=NEED_FACTOR, max_targets=100_000, seed=0,
-                 cam_height=EYE_M):
+                 cam_height=EYE_M, gsd_floor_m=None):
     """S18 V3: the viewer measure of a tree.json: zone from its trunk (the first generated view's node), test
     viewpoints with ``tiers_up`` layers, need x ``need_factor``, every frame at ATLAS_W x ATLAS_H; at most
     ``max_targets`` targets (uniform sample, seed 0). -> (report, Targets, sample, covered, pair)."""
@@ -487,12 +495,14 @@ def tree_measure(grid, tree, tiers_up=EVAL_TIERS, need_factor=NEED_FACTOR, max_t
     Z, zst = viewer_zone(grid, trunk)
     vps, tier = zone_viewpoints(grid, Z, tiers_up=tiers_up, cam_height=cam_height)
     tg = Targets(grid, vps, tier)
-    tg.need = np.maximum(tg.need * need_factor, GSD_FLOOR_M)    # S19: the floor (binds only when need < 30 mm/px)
+    if gsd_floor_m is None:            # S20 Z6: the tree's per-scene setting (0 = off)
+        gsd_floor_m = float((tree.get("settings") or {}).get("gsd_floor_mm") or 0.0) / 1000.0
+    tg.need = np.maximum(tg.need * need_factor, gsd_floor_m)
     sample = None
     if max_targets and len(tg) > max_targets:
         sample = np.sort(np.random.default_rng(seed).choice(len(tg), max_targets, replace=False))
     t1 = time.perf_counter()
-    rep, cov, pair = evaluate(grid, tg, views, sample)
+    rep, cov, pair = evaluate(grid, tg, views, sample, gsd_floor_m=gsd_floor_m)
     rep.update(zone_m2=zst["area_m2"], viewpoints=int(len(tg.vps)), targets_all=int(len(tg)),
                sampled=None if sample is None else int(len(sample)), tiers_up=int(tiers_up), need_factor=need_factor,
                frame=[ATLAS_W, ATLAS_H], seconds={"targets": round(t1 - t0, 1), "cover": round(time.perf_counter() - t1, 1)})

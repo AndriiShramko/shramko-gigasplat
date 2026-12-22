@@ -43,6 +43,40 @@ LAYER_KEYS = ("tiers_up", "tiers_down", "tier_density_up", "tier_density_down")
 STATION_KEYS = ("node_views_min", "node_views_max")
 
 
+SKY_MAX = 0.25                        # S20 Z4 (P14): a view's sky share at most this
+NEAR_M, NEAR_MAX, DEPTH_MIN_M = 0.5, 0.30, 1.0   # S20 Z5: near share (hits within NEAR_M) and median hit depth
+SHARE_TMAX = 300.0                    # the viewer planner's full casts (viewer_plan.VIEW_TMAX): "leaves the grid"
+
+
+def ray_shares(hit, t, dz):
+    """S20 Z4 / Z5 of casts (views x rays): hit mask, hit distance, ray direction z. -> (sky share = rays with no hit
+    at or above the horizon, near share = rays hitting within NEAR_M, median hit depth; inf without hits)."""
+    hit, t, dz = np.atleast_2d(hit).astype(bool), np.atleast_2d(t), np.atleast_2d(dz)
+    nr = max(1, hit.shape[1])
+    sky = (~hit & (dz >= -1e-9)).sum(1) / nr
+    near = (hit & (t < NEAR_M)).sum(1) / nr
+    med = np.array([float(np.median(tt[h])) if h.any() else np.inf for tt, h in zip(t, hit)])
+    return sky, near, med
+
+
+def shares_ok(sky, near, med):
+    """S20 Z4 / Z5: sky <= SKY_MAX, near <= NEAR_MAX and median depth >= DEPTH_MIN_M."""
+    return ((np.asarray(sky) <= SKY_MAX + 1e-12) & (np.asarray(near) <= NEAR_MAX + 1e-12)
+            & (np.asarray(med) >= DEPTH_MIN_M - 1e-12))
+
+
+def view_shares(grid, O, R, FOV, w=None, h=None):
+    """``ray_shares`` of views (origins O, rotations R, horizontal FOV) on the planner's full ray grid to SHARE_TMAX."""
+    w, h = w or tp.RAYS_W, h or tp.RAYS_H
+    if not len(O):
+        return np.zeros(0), np.zeros(0), np.zeros(0)
+    d = np.concatenate([tp._base_rays(float(f), w, h) @ np.asarray(r, np.float64).T for r, f in zip(R, FOV)])
+    o = np.repeat(np.asarray(O, np.float64).reshape(-1, 3), w * h, 0)
+    hit, t = grid.march(o, d, tmax=SHARE_TMAX, maxit=tp.MARCH_MAXIT)
+    n = len(O)
+    return ray_shares((hit >= 0).reshape(n, -1), np.asarray(t, np.float64).reshape(n, -1), d[:, 2].reshape(n, -1))
+
+
 def _row(r, ok, value, how):
     return {"R": r, "pass": None if ok is None else bool(ok), "value": value, "how": how}
 
@@ -265,7 +299,8 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
     # S19 Y3 / Y4: known at its turn = against the views of earlier generations (a round is one request and sees
     # none of its own views); a tree without generations counts each view as its own generation (his set)
     seen = np.zeros(len(grid.surf), bool)
-    kfrac, sky, bad4, second, pend = [], 0, [], 0, []
+    kfrac, sky, bad4, second, pend, low = [], 0, [], 0, [], []
+    hop_on = bool((tree.get("settings") or {}).get("one_hop", False))   # S20 Z11 (older trees: no hop)
     gk = [v["gen"] if v.get("gen") is not None else ("order", v["order"]) for v in gen]
     for k in range(nv):
         if k and gk[k] != gk[k - 1]:
@@ -284,9 +319,21 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
             kfrac.append(float(seen[c[h]].mean()))
             hi = kfrac[-1] > KNOWN_HI + 1e-9
             second += int(hi and bool(gen[k].get("second_look")))
-            if kfrac[-1] < KNOWN_LO - 1e-9 or (hi and not gen[k].get("second_look")):
+            if kfrac[-1] < KNOWN_LO - 1e-9 and hop_on:
+                low.append(k)                      # S20 Z11: judged below, against its own generation
+            elif kfrac[-1] < KNOWN_LO - 1e-9 or (hi and not gen[k].get("second_look")):
                 bad4.append(gen[k]["id"])
         pend.append(c[h])
+    hops = []
+    for k in low:                                  # S20 Z11: one hop = overlap >= KNOWN_LO with a window view of the
+        a_ = [a for a in range(nv) if a != k and gk[a] == gk[k]     # same generation (request), never a chain
+              and KNOWN_LO - 1e-9 <= kfrac[a] <= KNOWN_HI + 1e-9]
+        ck = cell[k][cell[k] >= 0]
+        ov = max([float(np.isin(ck, cell[a][cell[a] >= 0]).mean()) for a in a_], default=0.0)
+        if ov >= KNOWN_LO - 1e-9:
+            hops.append([gen[k]["id"], round(kfrac[k], 3), round(ov, 3)])
+        else:
+            bad4.append(gen[k]["id"])
     kf = np.array(kfrac)
     med4 = float(np.median(kf[1:])) if nv > 1 else 0.5
     rows.append(_row("R4", not bad4 and KNOWN_MED[0] <= med4 <= KNOWN_MED[1],
@@ -294,7 +341,7 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
                       "views_above_hi": int((kf[1:] > KNOWN_HI + 1e-9).sum()), "second_looks_above_hi": second,
                       "min_known": round(float(kf[1:].min()), 3) if nv > 1 else None,
                       "max_known": round(float(kf[1:].max()), 3) if nv > 1 else None,
-                      "median_known": round(med4, 3),
+                      "median_known": round(med4, 3), "one_hop_views": len(hops), "one_hop": hops[:40],
                       "p10_known": round(float(np.percentile(kf[1:], 10)), 3) if nv > 1 else None,
                       "p90_known": round(float(np.percentile(kf[1:], 90)), 3) if nv > 1 else None, "sky_views": sky,
                       "examples": bad4[:6]},
@@ -418,6 +465,29 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
     rows.append(_row("R12", len(have12) == len(STATION_KEYS), {"settings": have12},
                      "per-station min / max views are settings"))
 
+    # ---------------------------------------------------------------- R13 / R14 sky and walls (S20 Z4 / Z5)
+    sky, near, med = view_shares(grid, O, R, FOV)
+    ids = [v["id"] for v in gen]
+    rest = order > 1                   # the photo (order 1, or trunk_widen's view in its place) is reported only
+    s13 = rest & (sky > SKY_MAX + 1e-12)
+    rows.append(_row("R13", not s13.any(),
+                     {"views_over": int(s13.sum()), "sky_max": round(float(sky[rest].max()), 4) if rest.any() else None,
+                      "sky_median": round(float(np.median(sky[rest])), 4) if rest.any() else None,
+                      "photo_sky": round(float(sky[0]), 4) if nv else None,
+                      "examples": [[ids[i], round(float(sky[i]), 3)] for i in np.flatnonzero(s13)[:5]]},
+                     f"every view's sky share (rays with no hit to {SHARE_TMAX:g} m at or above the horizon, "
+                     f"{tp.RAYS_W} x {tp.RAYS_H}) <= {SKY_MAX} (P14); the photo reported"))
+    s14 = rest & ((near > NEAR_MAX + 1e-12) | (med < DEPTH_MIN_M - 1e-12))
+    rows.append(_row("R14", not s14.any(),
+                     {"views_over": int(s14.sum()),
+                      "near_max": round(float(near[rest].max()), 4) if rest.any() else None,
+                      "depth_median_min_m": round(float(med[rest].min()), 3) if rest.any() else None,
+                      "photo_near": round(float(near[0]), 4) if nv else None,
+                      "examples": [[ids[i], round(float(near[i]), 3), round(float(med[i]), 2)]
+                                   for i in np.flatnonzero(s14)[:5]]},
+                     f"every view's near share (hits within {NEAR_M} m) <= {NEAR_MAX} and median hit depth >= "
+                     f"{DEPTH_MIN_M} m; the photo reported"))
+
     # ---------------------------------------------------------------- measures
     tiers = Counter(int(nodes[k].get("tier", 0)) for k in stations)
     hist = Counter(per_st)
@@ -434,6 +504,8 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
          "viewer_curve": None if vr is None else vr["curve"]}    # S19c: coverage after k views (Y8 sweep: at 65 / 120)
     gens = tree.get("generations") or []
     rs = [len(r) for g in gens for r in g["requests"]]
+    if tree.get("requests") is not None:                # S20 Z12: the requests formed at export
+        rs = [len(q["views"]) for q in tree["requests"]]
     M.update(generations=len(gens), requests=len(rs),
              request_size={"min": min(rs), "median": float(np.median(rs)), "max": max(rs),
                            "singletons": sum(1 for x in rs if x == 1)} if rs else None)

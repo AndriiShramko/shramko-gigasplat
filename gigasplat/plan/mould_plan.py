@@ -345,8 +345,25 @@ class MouldPlanner(tp._Planner):
         self.trunk_rounds = False                  # S19 Y4 (viewer planner): trunk views and steps gated per round
         self.known_lo = GATE                       # the lower known bound of the E5 fill (S19 Y3 in the viewer planner)
         self.round_max = REQ_MAX
+        self.trunk_extra = True                    # S20 Z2 (viewer planner): False = no further view at the photo station
 
     # ---------------------------------------------------------------- hooks (the viewer planner overrides them)
+    def view_ok(self, A, idx):
+        """Per-view refusal on the view's own full cast (the viewer planner: S20 Z4 sky, Z5 walls)."""
+        return np.ones(len(np.atleast_1d(idx)), bool)
+
+    def trunk_extra_dirs(self, fov):
+        """S20 Z2b (viewer planner): further (relative yaw, pitch) wide trunk directions at the photo station."""
+        return []
+
+    def trunk_pick_ok(self, st, yaw, pitch, fov, kind):
+        """S20 Z2b (viewer planner): may the trunk add this extra view at the photo station? (yaw relative)"""
+        return True
+
+    def fill_hop(self, e, taken):
+        """S20 Z11 (viewer planner): a view under the gate may still fill by one hop from a taken view."""
+        return False
+
     def commit_known(self):
         """The cells of the views generated so far become 'known' for the gate of later views."""
         self.known_prev |= self.known
@@ -594,6 +611,9 @@ class MouldPlanner(tp._Planner):
         lay = [(0.0, pitch, hfov, "photo")]
         lay += [(j * 360.0 / ny, p, fill, "wide") for p in pitches for j in range(ny)]
         lay += [(s * j * turn, pitch, hfov, "narrow") for j in (1, 2) for s in (-1, 1)]
+        lay += [(y, p, fill, "wide") for y, p in self.trunk_extra_dirs(fill)    # S20 Z2b: off the 360 / ny grid
+                if not any(k0 == "wide" and abs((y - y0 + 180.0) % 360.0 - 180.0) < 1e-6 and abs(p - p0) < 1e-3
+                           for y0, p0, _, k0 in lay)]
         Rs = [tp.cam_rot(st["heading"] + y, p) for y, p, f, kd in lay]
         O = [st["pos"] + (0.0 if kd == "photo" else tp.OFFSET) * (-R[:, 2]) for R, (y, p, f, kd) in zip(Rs, lay)]
         A = self.cast_rays(O, Rs, [f for _, _, f, _ in lay], tp.RAYS_W, tp.RAYS_H)
@@ -609,6 +629,8 @@ class MouldPlanner(tp._Planner):
         for i, (y, p, f, kd) in enumerate(lay):    # S19 Y1: at fill = the photo's FOV the yaw-0 wide view repeats it
             if i and kd == "wide" and abs(y) < 1e-9 and abs(p - pitch) < 1e-3 and abs(f - hfov) < 1e-6:
                 left[i] = False
+        if not self.trunk_extra:                   # S20 Z2: the photo (or trunk_widen's one wide view) stays alone
+            left[:] = False
         narrow = 1
         rnd = []
 
@@ -623,7 +645,8 @@ class MouldPlanner(tp._Planner):
             idx = np.flatnonzero(left)
             kf, hits = self.known_frac(A, idx)
             gn = self.gains(A, idx)
-            ok = self.admit(kf, gn, need)
+            ok = self.admit(kf, gn, need) & self.view_ok(A, idx)
+            ok &= np.array([self.trunk_pick_ok(st, *lay[i]) for i in idx], bool)
             sc = self.score(gn, kf)
             wide = ok & (kind[idx] == "wide")
             if wide.any():
@@ -701,7 +724,7 @@ class MouldPlanner(tp._Planner):
                 break
             kf, _ = self.known_frac(A, idx)
             gn = self.gains(A, idx)
-            ok = self.admit(kf, gn, need)
+            ok = self.admit(kf, gn, need) & self.view_ok(A, idx)
             if not ok.any():
                 break
             sc = self.score(gn, kf)
@@ -716,7 +739,7 @@ class MouldPlanner(tp._Planner):
                     break
                 kf, hits = self.known_frac(A, ii)
                 gn = self.gains(A, ii)
-                ok = self.admit(kf, gn, need)
+                ok = self.admit(kf, gn, need) & self.view_ok(A, ii)
                 if not ok.any():
                     break
                 sc = self.score(gn, kf)
@@ -998,7 +1021,7 @@ class MouldPlanner(tp._Planner):
                 e = kgen[j]
                 hu, hcnt, nhit, ksky = self.fill_hits(e)
                 kf = ksky if nhit < sky else float(hcnt[known[hu]].sum()) / max(1, nhit)
-                if e["photo"] or kf >= self.known_lo - 1e-9:
+                if e["photo"] or kf >= self.known_lo - 1e-9 or self.fill_hop(e, [kgen[t] for t in take]):
                     take.append(j)
             take = set(take)
             e0 = kgen[n_keep]

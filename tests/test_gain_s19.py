@@ -37,10 +37,11 @@ def test_gsd_floor_and_pair_stop_at_r2():
     lim = vc.VPPD_MIN * 0.030 * 180.0 / math.pi                    # 25.8 m: nearer viewers cannot reach vppd 15
     assert float(tg.view_dist.max()) < lim
     views = [_view([3.0, 1.5, 1.6], [1.0, 0.0, 0.0]), _view([3.0, 8.5, 1.6], [1.0, 0.0, 0.0])]
-    rep, cov, _ = vc.evaluate(hall, tg, views)
+    rep, cov, _ = vc.evaluate(hall, tg, views, gsd_floor_m=vc.GSD_FLOOR_M)   # S20 Z6: the floor is now a setting
     assert rep["coverage"] > 0.02
     detail = rep["coverage_at_detail"]
     assert detail == 0.0 and rep["vppd15_share_of_covered"] == 0.0, f"at detail {detail} under the 30 mm floor"
+    assert vc.evaluate(hall, tg, views)[0]["vppd15_share_of_covered_floor30"] == 0.0     # default 0: reported at 30
     _gains_stop_at_r2()
 
 

@@ -1661,8 +1661,45 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
       empty disks wider than 2 b are forced by the budget; the rule needs a budget-scaled radius (lead decision). On
       mexica (16 stations would cover the zone) it is a real planner gap: the bands stop when the gain floor and the
       Y3 window refuse the far arms (stop "bands 9..10 added no view").
+  - [x] 6 **Y8 FOV sweep** (`work/s19/sweep/<run>`, uncapped, code of 2da4079; table by
+    `scripts/proto/s19_sweep_table.py N label=dir ...`; "photo" = the default `fov_deg` 0; w = `trunk_widen`).
+    mexica (photo 81 deg; "photo81" is `work/s19/mexica_cache`):
+
+    | run | FOV | views | cov x1 | to 0.5 / 0.6 x1 | (x2) | cov vppd>=15 | >=15 share | cov at 65 | plan s |
+    |---|---|---|---|---|---|---|---|---|---|
+    | photo81 | 81 x 59 | 59 | 0.8047 | 21 / 30 | 20 / 29 | 0.0501 | 0.0623 | 0.8047 | 39.2 |
+    | f80 | 80 x 65 + photo | 66 | 0.8145 | 21 / 31 | 19 / 24 | 0.0552 | 0.0678 | 0.8132 | 45.6 |
+    | f100 | 100 x 56 + photo | 57 | 0.8221 | 16 / 30 | 12 / 19 | 0.0278 | 0.0338 | 0.8221 | 36.6 |
+    | f120 | 120 x 63 + photo | 64 | 0.7906 | 25 / 34 | 10 / 15 | 0.0257 | 0.0325 | 0.7906 | 44.5 |
+    | f120w | 120 x 69 | 69 | 0.7973 | 35 / 41 | 11 / 19 | 0.0311 | 0.0390 | 0.7806 | 39.7 |
+
+    splats-1 (photo 60 deg; "photo60" is the fresh uncapped run, R1 fix and cache):
+
+    | run | FOV | views | cov x1 | to 0.5 / 0.6 x1 | (x2) | cov vppd>=15 | >=15 share | cov at 120 | plan s |
+    |---|---|---|---|---|---|---|---|---|---|
+    | photo60 | 60 x 218 | 218 | 0.7947 | 92 / 131 | 92 / 130 | 0.0519 | 0.0653 | 0.5758 | 131.1 |
+    | f80 | 80 x 129 + photo | 130 | 0.6153 | 78 / 124 | 67 / 104 | 0.0247 | 0.0402 | 0.5923 | 99.2 |
+    | f100 | photo only | 1 | 0.0246 | - / - | - / - | 0.0012 | 0.0509 | 0.0246 | 50.5 |
+    | f120 | photo only | 1 | 0.0246 | - / - | - / - | 0.0012 | 0.0509 | 0.0246 | 50.4 |
+    | f120w | 120 x 194 | 194 | 0.8105 | 90 / 115 | 45 / 70 | 0.0188 | 0.0232 | 0.6223 | 99.3 |
+
+    - Rows: R1-R4, R7, R9 pass on every run except mexica f120 (R4 FAIL) and splats-1 f100 / f120 (R9 FAIL; the
+      plan is the photo alone: against a 60 deg photo no 100 / 120 deg view has known share >= 0.30, so Y3 refuses
+      every first view; only `trunk_widen` starts a wide plan). vppd >= 24 share: mexica 0.0054 (81) / 0.0059 (80)
+      / 0.0026 (100) / 0.0029 (120) / 0.0064 (120w); splats-1 0.0101 (60) / 0.0052 (80) / 0.0034 (120w).
+    - **Answer: a wider FOV does not reach the same detailed coverage with fewer views; it reaches coverage only at
+      coarser detail.** Coverage at vppd >= 15 falls from 0.050-0.055 (80-81 deg) to 0.026-0.031 (100-120 deg) on
+      mexica and from 0.052 (60 deg) to 0.019 (120w) on splats-1, while the wide runs need about as many or more
+      views to 0.5 / 0.6 at need x 1 (mexica 16-35 / 30-41 against 21 / 30; splats-1 120w 90 / 115 against 92 /
+      131) and win clearly only at need x 2 (mexica 10-12 views to 0.5 against 20).
+    - The splats-1 photo60 run (218 views) is the step 5 uncapped check: rows pass, plan 131.1 s.
 
 ## Cost notes
+- S19c planner worker (about 30 calls after the outage, 45 before): most turns went to the R1 cause (3 probes of
+  the tree) and to finding where the coverage curve was dropped for the sweep (4 greps and reads); waiting on runs cost
+  4 calls. A docs/agent-map.md entry for "where R rows read the plan" and keeping `viewer_curve` in req.json from the
+  start would have saved 5-6 turns; the outage message asked to re-run a profile that had in fact finished (checking
+  the files first saved the 4-minute rerun).
 - S19b planner worker (about 45 calls): most turns went to reading the gain and measure code by slices (5 reads) and
   to the prune / exact-gate cascade, found only after the first full batch (killed and rerun). Checking
   `prune.exact_gate_dropped` on the first finished plan before queuing the rest, and a docs/agent-map.md entry for the

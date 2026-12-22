@@ -889,7 +889,20 @@ def settings_defaults() -> dict:
             "objective": "viewer", "min_gain_weight": 0.001, "prune_min_weight": 0.002,
             # S19 Y1 / Y4 / Y8 (viewer planner): one FOV (0 = from the photo), rounds of <= 12 views with 6 anchors
             "fov_deg": 0.0, "fov_up": 0.0, "fov_down": 0.0, "round_views_max": 12, "round_anchors": 6,
-            "trunk_widen": False}
+            "trunk_widen": False,
+            # S20 Z6: the per-scene GSD floor in mm/px (0 = off; the 30 mm/px of S19 Y6 was a measured property of
+            # the mexica world, not a planning law): needs and the vppd of the viewer measure are floored at it
+            "gsd_floor_mm": 0.0,
+            # S20 Z10: switches of the S20 rules in the viewer planner (Z1 heaps, Z2 photo station, Z4 sky, Z5 walls),
+            # for the regression split; all on by default
+            "z1_heaps": True, "z2_photo": True, "z4_sky": True, "z5_walls": True,
+            # S20 Z3 / Z11: requests of request_size_min..request_size_max views (only the last smaller); one hop
+            # inside a request; every new station in space the photo and earlier requests show as empty
+            "request_size_min": 6, "request_size_max": 12, "one_hop": True, "station_empty": True,
+            # S20 Z12: known share per generation ("generation", as S19c; requests are merged from consecutive
+            # generations at export) or per request ("request", S20c's Z3 / Z11, where request_size_min, one_hop and
+            # station_empty apply); Z2b: up to z2b_photo_views turned level views at the photo station (0 = Z2)
+            "anchor_mode": "generation", "z2b_photo_views": 3}
 
 
 MIN_GAIN_SHARE, MIN_GAIN_FLOOR = 0.001, 50   # auto min_gain_cells = max(50, 0.1 % of the reachable cells)
@@ -926,7 +939,7 @@ def normalize_settings(settings=None) -> dict:
     for k in ("overlap", "row_overlap", "skip_known", "cam_height", "min_node_gap", "min_new", "min_overlap",
               "target_coverage", "max_dist", "clearance_m", "open_min", "max_incidence", "trunk_search_m", "jump_m",
               "ring_m", "node_gap", "cand_step", "tier_dz_up", "tier_dz_down", "tier_density_up", "tier_density_down",
-              "trunk_fill_fov", "min_gain_weight", "prune_min_weight", "fov_deg", "fov_up", "fov_down"):
+              "trunk_fill_fov", "min_gain_weight", "prune_min_weight", "fov_deg", "fov_up", "fov_down", "gsd_floor_mm"):
         S[k] = float(S[k])
     S["objective"] = str(S["objective"]).lower()
     if S["objective"] not in ("viewer", "reach") or not (0.0 <= S["min_gain_weight"] < 1.0
@@ -935,9 +948,11 @@ def normalize_settings(settings=None) -> dict:
     mg = S["min_gain_cells"]
     S["min_gain_cells"] = None if mg in (None, 0, "0", "auto", "") else int(float(mg))
     for k in ("max_depth", "max_nodes", "max_views", "render_w", "render_h", "min_new_cells", "tiers_up", "tiers_down",
-              "trunk_narrow", "node_views_min", "node_views_max", "prune_min_cells", "round_views_max", "round_anchors"):
+              "trunk_narrow", "node_views_min", "node_views_max", "prune_min_cells", "round_views_max", "round_anchors",
+              "request_size_min", "request_size_max", "z2b_photo_views"):
         S[k] = int(S[k])
-    for k in ("prune", "ring_shrink", "trunk_widen"):
+    for k in ("prune", "ring_shrink", "trunk_widen", "z1_heaps", "z2_photo", "z4_sky", "z5_walls", "one_hop",
+              "station_empty"):
         if k == "prune" and str(S[k]).strip().lower() == "aggressive":
             S[k] = "aggressive"           # S17d F3: the mould prunes views under prune_min_cells too (lossy)
             continue
@@ -1922,7 +1937,8 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
                       "yaw_deg": round(float(v["yaw"]), 4), "pitch_deg": round(float(v["pitch"]), 4),
                       "covers": round(v["covers"], 4), "new_cells": int(v["new_cells"]), "res": v.get("res"),
                       "grown_order": v.get("grown"), "round": v.get("round"),
-                      **{k: v[k] for k in ("anchor", "round_pick", "second_look", "look_back") if k in v},
+                      **{k: v[k] for k in ("anchor", "round_pick", "second_look", "look_back", "one_hop", "hop_overlap", "req", "station_shown_empty", "sky_share", "near_share",
+                                                   "depth_median_m") if k in v},
                       **({"gen": v.get("gen"), "request": v.get("request"), "gen_k": v.get("gen_k")}
                          if method == "mould" else {}),
                       "ring": by_id[v["node"]].get("ring"), "tier": by_id[v["node"]].get("tier", 0),
@@ -1974,6 +1990,8 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
         tree["wave"] = P.info()
         if method == "mould":
             tree["generations"] = P.generations       # S17c E4: [{gen, band, round, views, requests: [[view ids]]}]
+            if getattr(P, "requests_out", None) is not None:
+                tree["requests"] = P.requests_out     # S20 Z12: the requests at export [{request, gens, views}]
         t1 = time.perf_counter()
         rep = check_order(tree, grid, field=P.field)
         tree["order_check"] = rep
