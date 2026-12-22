@@ -120,16 +120,50 @@ def is_photo(v, pose):
             and np.allclose(np.asarray(v["c2w"])[:3, 3], pose["position"], atol=1e-3))
 
 
+def norm_angles(yaw, pitch):
+    """(yaw, pitch) in degrees -> the same direction with yaw in [0, 360) and pitch in [-90, 90] (T1e: the planner
+    leaves some skipped views at yaw 363-399 or -121, which the Blender panel refuses). A pitch past a pole is folded
+    back over it and the yaw turned by 180."""
+    p = (float(pitch) + 180.0) % 360.0 - 180.0
+    y = float(yaw)
+    if p > 90.0:
+        p, y = 180.0 - p, y + 180.0
+    elif p < -90.0:
+        p, y = -180.0 - p, y + 180.0
+    y %= 360.0
+    if y >= 360.0:                        # -1e-14 % 360 == 360.0
+        y -= 360.0
+    return y + 0.0, p + 0.0               # + 0.0 drops a -0.0
+
+
+def norm_tree_angles(tree):
+    """Every view's ``yaw_deg`` / ``pitch_deg`` (skipped ones too) and the photo pose normalised, in place."""
+    for v in tree.get("views", []):
+        if "yaw_deg" in v or "pitch_deg" in v:
+            v["yaw_deg"], v["pitch_deg"] = norm_angles(v.get("yaw_deg", 0.0), v.get("pitch_deg", 0.0))
+    pp = tree.get("photo_pose")
+    if pp and "heading" in pp:
+        pp["heading"], pp["pitch"] = norm_angles(pp["heading"], pp.get("pitch", 0.0))
+    return tree
+
+
 def requests_of(tree, pose):
-    """[(generation, [target views])] in plan order, from the planner's own ``generations[*].requests`` (S19 Y4: one
-    request per generation, known against the earlier generations only); the photo is a source, never a target."""
+    """[(label, [target views])] in plan order. S20 Z12 trees carry the requests formed at export (``tree["requests"]``,
+    consecutive generations merged into <= 12 views; the label is their generations); older trees and ours (D, D-wide)
+    use ``generations[*].requests`` (S19 Y4: one request per generation). The photo is a source, never a target."""
     by_id = {v["id"]: v for v in gen_views(tree)}
     out = []
-    for g in tree["generations"]:
-        for ids in g["requests"]:
-            T = [by_id[i] for i in ids if i in by_id and not is_photo(by_id[i], pose)]
+    if tree.get("requests") is not None:
+        for q in tree["requests"]:
+            T = [by_id[i] for i in q["views"] if i in by_id and not is_photo(by_id[i], pose)]
             if T:
-                out.append((int(g["gen"]), T))
+                out.append((list(q.get("gens", [])), T))
+    else:
+        for g in tree["generations"]:
+            for ids in g["requests"]:
+                T = [by_id[i] for i in ids if i in by_id and not is_photo(by_id[i], pose)]
+                if T:
+                    out.append((int(g["gen"]), T))
     n = sum(len(T) for _, T in out)
     assert n == sum(not is_photo(v, pose) for v in by_id.values()), "a planned view is in no request"
     return out
@@ -330,6 +364,10 @@ def one_request(tree, pose):
         [{"gen": 2, "band": 1, "round": 0, "views": len(T), "requests": [[v["id"] for v in T]]}]
     for k, v in enumerate(T, 1):
         v.update(gen=2, gen_k=k, request=1)
+        if "req" in v:
+            v["req"] = 1
+    if t.get("requests") is not None:                   # S20 Z12: the export requests, now one
+        t["requests"] = [{"request": 1, "gens": [2], "views": [v["id"] for v in T]}]
     pn = {v["node"] for v in ph}
     for n in t["nodes"]:
         if n.get("gen") is not None:
@@ -338,13 +376,17 @@ def one_request(tree, pose):
 
 
 # ------------------------------------------------------------------------------------------------ stats
+FLOOR30_M = 0.030                      # T1c/T1d's GSD floor (S19 Y6, mexica); S20 Z6 made the floor per scene, default 0
+
+
 def measure(grid, tree, floor):
-    old = vc.GSD_FLOOR_M
-    vc.GSD_FLOOR_M = floor
-    try:
-        return vc.tree_measure(grid, tree)[0]
-    finally:
-        vc.GSD_FLOOR_M = old
+    return vc.tree_measure(grid, tree, gsd_floor_m=floor)[0]
+
+
+def photo_spot_views(gv, pose, r=0.1):
+    """Views (the photo included) standing within ``r`` m (xy) of the photo spot."""
+    p = np.asarray(pose["position"], np.float64)[:2]
+    return sum(float(np.linalg.norm(np.asarray(v["c2w"])[:2, 3] - p)) < r for v in gv)
 
 
 def variant_stats(grid, tree, pose, V):
@@ -355,22 +397,22 @@ def variant_stats(grid, tree, pose, V):
     T = [v for v in gv if not is_photo(v, pose)]
     reqs = requests_of(tree, pose)
     fused = dict(tree, views=[dict(v, order=None) if v.get("context_only") else v for v in tree["views"]])
-    m = measure(grid, fused, vc.GSD_FLOOR_M)
+    m = measure(grid, fused, FLOOR30_M)
     m0 = measure(grid, fused, 0.0)
     sky, near, med = view_shares(grid, [np.asarray(v["c2w"])[:3, 3] for v in T],
                                  [np.asarray(v["c2w"])[:3, :3] for v in T], [float(v["fov_h_deg"]) for v in T])
     st = {"variant": V, "views": len(gv), "targets": len(T), "photo_in_plan": len(gv) > len(T),
-          "stations": len({v["node"] for v in gv}), "requests": len(reqs), "views_per_request": [len(t) for _, t in reqs],
+          "stations": len({v["node"] for v in gv}), "photo_spot_views": photo_spot_views(gv, pose), "requests": len(reqs), "views_per_request": [len(t) for _, t in reqs],
           "fov_mix": dict(sorted(Counter(int(round(float(v["fov_h_deg"]))) for v in gv).items())),
           "pitch_mix": dict(sorted(Counter(int(round(float(v.get("pitch_deg", 0.0)))) for v in gv).items())),
           "coverage_x1": m["coverage"], "views_for_0.5": m["views_for_0.5"], "pair_share": m["pair_share"],
-          "gsd_floor_m": vc.GSD_FLOOR_M, "coverage_x1_floor0": m0["coverage"],
+          "gsd_floor_m": FLOOR30_M, "coverage_x1_floor0": m0["coverage"],
           "vppd15_floor0": m0["vppd15_share_of_covered"], "vppd15_floor30": m["vppd15_share_of_covered"],
           "max_sky": round(float(sky.max()), 3), "max_near": round(float(near.max()), 3),
           "views_over_limits": int((~shares_ok(sky, near, med)).sum()),
           "context_only": [v["id"] for v in gv if v.get("context_only")]}
     if st["context_only"]:
-        st["coverage_x1_with_context"] = measure(grid, tree, vc.GSD_FLOOR_M)["coverage"]
+        st["coverage_x1_with_context"] = measure(grid, tree, FLOOR30_M)["coverage"]
     return st
 
 
@@ -400,6 +442,7 @@ def cmd_plan(a):
             tree["t_bed_variant"] = {"variant": V, "budget": a.budget, "skeleton_fov": tree["skeleton_fov"],
                                      "context_only_skeleton": V == "D-wide"}
         tree["photo_pose"] = _pose_json(pose)
+        norm_tree_angles(tree)
         _dump(out / "tree.json", tree)
         st = {}
         if V in VARIANTS:
@@ -410,7 +453,7 @@ def cmd_plan(a):
                   total_s=round(time.perf_counter() - t0, 1))
         _dump(out / "summary.json", st)
         rows.append(st)
-        print(json.dumps({k: st.get(k) for k in ("variant", "views", "targets", "stations", "requests",
+        print(json.dumps({k: st.get(k) for k in ("variant", "views", "targets", "stations", "photo_spot_views", "requests",
                                                   "views_per_request", "fov_mix", "pitch_mix", "coverage_x1",
                                                   "vppd15_floor0", "max_sky", "max_near", "context_only", "total_s")},
                          default=float), flush=True)
@@ -453,7 +496,8 @@ def cmd_export(a):
             src += [{"frame": d, "from_request": k} for k, d in done]
             out.append({"request": n, "plan_request": rq, "sources": src, "n_sources": len(src),
                         "targets": [{"frame": v["id"], "order": v["order"], "fov_h_deg": float(v["fov_h_deg"]),
-                                     "pitch_deg": float(v.get("pitch_deg", 0.0)),
+                                     **dict(zip(("yaw_deg", "pitch_deg"),
+                                                norm_angles(v.get("yaw_deg", 0.0), v.get("pitch_deg", 0.0)))),
                                      "context_only": bool(v.get("context_only")),
                                      "camera": atlas_cam(v["c2w"], v["fov_h_deg"])} for v in T],
                         "n_targets": len(T), "credits": CREDITS_PER_VIEW * len(T),
