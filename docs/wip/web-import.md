@@ -104,9 +104,33 @@ scene «тест 2» with images along a path, into `work/web_t2/` for the camer
       the account's only session. Frames 11 = the posed photo 000 + 10 generated (not 11 + photo); one walk, each
       step takes all earlier frames as context (1..10); HFOV 68.0 on all 11; 1280x720, rub. Sources: 2 (frame 000's
       photo `source_01_b2abb18a.jpg`, the enhance-prompt image `source_00_75401fc8.jpg`). Downloaded 12.6 MB.
-- [ ] 3. Path numbers (heights, steps, FOV, turns, length, frame 000 vs photo, up axis).
-- [ ] 4. `work/web_t2/t2_light.blend` (background Blender, memguard), planner input, `work/web_t2/README.txt`.
-- [ ] 5. Top and side pictures with his cameras.
+- [x] 3. Path numbers: `scripts/web_import/path_report.py --out work/web_t2` (3 GB guard, peak 0.71 GB, 4 s) ->
+      `work/web_t2/path_report.json` (+ `.log`). Up measured by code: RANSAC plane through the lower thirds of all
+      frames (74,603 inliers of 192,014), normal toward the cameras = rub +Y (6.1 deg off; -Y 174 deg), all 11
+      cameras above it, 3.3 % of points below it, image-up of the cameras 5.7 deg (max 8.2) from it; frame_fix = the
+      6.1 deg tilt (planner frame Z up). One line, 0-10, straight: travel turns 0.0 deg; the view turns once, 35.0
+      deg from the photo 000 to 001, then looks along the travel direction (0.0). Steps 0.84, 1.74, 4.56, 4.59, 4.96,
+      5.08, 4.87, 5.53, 6.41, 7.36 (units of the generator, about metres, not measured); length 45.94. Pitch 8.0 deg
+      (photo), 5.7 deg up on 001-010 and the camera moves along its view, so it CLIMBS: height over the ground plane
+      1.15, 1.04, 1.21, 1.66, 2.12, 2.61, 3.11, 3.59, 4.14, 4.77, 5.50; over the local surface (lower-third points
+      within 4.9 of the foot) -, 1.17, 1.44, 1.95, 2.46, 3.09, 3.36, 3.70, 4.01, 4.59, 5.01. Roll -1.8 / -0.5 deg.
+      HFOV 68.01, VFOV 41.56 on all 11. Frame 000 = the posed photo: same 1280x720, mean abs diff 0.0, correlation
+      1.0; its pose rub position (0, 0.757, 0). Planner input written by the same script: `points.npz` (P, C;
+      300,000 of 527,660 confident depth points, walk_run's POINTS format), `splat_like.npz` (pos, cov6, opacity,
+      rgb: the points as isotropic splats of one sampled-pixel footprint, tree_plan.build_grid's input),
+      `tree_his.json` (frame_fix, up, ground_level, 11 views: order, c2w planner frame, fov_h_deg, w, h, pitch_deg).
+- [ ] 4. LEFT: (a) `light_prep.py` stops at `next((W / "splats").glob("refined_*.spz"))`: make the splat part
+      optional (`"splats_file": null` in display_plan.json) and run it `--out work/web_t2`; (b) in
+      `blender_build_light.py` use `TAG` (already defined, "t2") for the scene/collection/camera names and
+      `{TAG}_light.blend`, skip the splat import and the alignment block when `splats_file` is null, set
+      `cam.show_name = True` and a display_size about 0.3 x the median step (2.4 -> use 0.8) for "frusta with
+      numbers"; run under `memguard --limit-gb 4` in background Blender like the mexica build; (c) planner grid:
+      the walk planner reads `tp.load_grid(<npz>)` (`walk-plan/gigasplat/plan/tree_plan.py` save_grid/build_grid,
+      GRID_DEFAULTS vox 0.15) built from splats; build it from `splat_like.npz` with build_grid (import the
+      walk-plan code read-only with `python -B`, PYTHONDONTWRITEBYTECODE=1, output only into work/web_t2) or leave
+      it to the planner worker and say so; (d) `work/web_t2/README.txt`; (e) rerun `sha_manifest.py --out work/web_t2`.
+- [ ] 5. LEFT: top and side picture with his 11 cameras (PIL like `sheets.py` 03_map_top_side: one-length arrows,
+      Russian labels, points.npz as the background), look at each.
 
 ## Cost notes
 - 2026-12-21, web import: most turns went to the coverage model (splat-centre grid full of floaters, frames only
@@ -114,3 +138,6 @@ scene «тест 2» with images along a path, into `work/web_t2/` for the camer
   the world grid) before the first full analysis, and run every heavy step under `gigasplat.memguard` from the start.
 - 2026-12-21, sky step: the first whole-sphere greedy recomputed every eye's near-ray mask per candidate (over 3 min,
   stopped); precomputing the rays per eye once made it 76 s. Cheaper: precompute per-eye ray sets from the start.
+- 2026-12-22, T3 intake (steps 1-3): most turns went to finding what the walk planner reads (walk_run -> s18_run ->
+  tree_plan grid, web65 tree.json, points.npz: four files in three worktrees). Cheaper: a short "planner inputs"
+  list (file, format, frame) in the walk-plan status file, and a scene-name probe first (the name is not in the API).
