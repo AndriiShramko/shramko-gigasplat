@@ -2,8 +2,8 @@
 requests 1 and 2 (``t2_run.py plan foot3 --cap 160 --out RUN --bought 2 --set walk_path_views=3 walk_node_prefix=K``).
 
 The next request (3) = the redo of the directions the failed views of request 2 covered (only those the objective still
-needs) + the views along the part of his path plan_j's request 3 covered + the planner's other near views while there
-is room. Every operation's context holds, for each of its targets, its best-seeing accepted frame
+needs) + the views along the part of his path plan_j's request 3 covered; the planner's other views near the start wait
+for request 4. Every operation's context holds, for each of its targets, its best-seeing accepted frame
 (``gigasplat/plan/walk_context.py``); a request splits into operations when 11 frames do not do it. Requests after the
 next one are provisional: their contexts may name views of earlier plan_k requests (``context_unbought``), they are
 planned again when request 3 is bought.
@@ -201,19 +201,24 @@ def op_report(tb, rows, ctx, best):
     terr = [i for i in rows if best[i] < wc.SEEN_MIN]
     seen = [k for k, i in enumerate(rows) if best[i] >= wc.SEEN_MIN]
     q = lambda f, a: round(float(f(a)), 3) if len(a) else None
+
+    def top(m):                                       # targets whose m best frames (that overlap) all stand in ctx
+        O = np.where(tb.allowed, tb.OV, -1.0)
+        return int(sum(all(j in ctx or O[i, j] < wc.SEEN_MIN for j in np.argsort(-O[i], kind="stable")[:m]) for i in rows))
     return {"targets": len(rows), "best_overlap_min": q(np.min, b[seen]), "best_overlap_median": q(np.median, b[seen]),
             "best_overlap_min_all": q(np.min, b), "best_overlap_median_all": q(np.median, b),
             "rule_misses": [tb.views[i]["id"] for i in wc.rule_misses(rows, ctx, tb.OV, allowed=tb.allowed)],
             "new_territory": [tb.views[i]["id"] for i in terr],
             "best": {tb.views[i]["id"]: [tb.ids[int(np.where(tb.allowed[i], tb.OV[i], -1).argmax())],
                                          round(float(best[i]), 3), round(float(x), 3)] for i, x in zip(rows, b)},
-            "copy_known1": int((b >= pj.COPY_K1).sum()), "copy_heading": int(tb.heading[np.ix_(rows, ctx)].any(1).sum())}
+            "top2_in_context": top(2), "top3_in_context": top(3), "copy_known1": int((b >= pj.COPY_K1).sum()),
+            "copy_heading": [[tb.views[i]["id"], tb.ids[j]] for i in rows for j in ctx if tb.heading[i, j]]}
 
 
 # ---------------------------------------------------------------------------------------------- the build
 def pick_next(c, new, arcs, fl, room):
-    """The next request's views: whole stations, in this order while there is room: the redo of every needed failed
-    direction, the stations in plan_j request 3's part of his path, then the others by growth order."""
+    """The next request's views: whole stations while there is room: the redo of every needed failed direction, then
+    the stations in plan_j request 3's part of his path by growth order."""
     J = json.loads((PLAN_J / "tree.json").read_text(encoding="utf-8"))
     JV = {v["id"]: v for v in J["views"]}
     rj = {q["request"]: q["views"] for q in json.loads((PLAN_J / "requests.json").read_text(encoding="utf-8"))}
@@ -257,9 +262,29 @@ def pick_next(c, new, arcs, fl, room):
     end = {v["node"] for v in new if v.get("end_sphere") or v["dir"].startswith("E")}
     for n in sorted((n for n in by if lo < mid[n] <= hi and n not in end), key=first.get):
         add(n)
-    for n in sorted((n for n in by if mid[n] <= lo and n not in end), key=first.get):
-        add(n)
     return take, redo, dropped, (round(lo, 1), round(hi, 1)), end
+
+
+def seam_cands(c, cands, ref_views, ref_frames, all_frames, real):
+    """Probe candidates that will get a seam verdict: the predicted overlap with one frame of the probed request is >=
+    SEAM_MIN both ways (gen_checks checks a pair only then), and no accepted or probed frame looks within 5 deg of it
+    from within a third of its median depth (the T2b copy rule)."""
+    from gigasplat.plan import walk_context as wc
+    Pr = np.array([_c2w(v)[:3, 3] for v in ref_views])
+    out = []
+    for v in cands:
+        o = _c2w(v)[:3, 3]
+        if float(np.linalg.norm(Pr - o, axis=1).min()) > pj.PROBE_NEAR_M:
+            continue
+        p = wc.predicted_frame(c.grid, c.grid.known_occ, v["id"], _c2w(v), v["fov_h_deg"])
+        med = float(np.nanmedian(np.where(p.valid, p.depth, np.nan))) if p.valid.any() else 5.0
+        if any(float(np.linalg.norm(f.p - o)) <= med / 3 and float(f.axis @ p.axis) >= math.cos(math.radians(5.0))
+               for f in all_frames):
+            continue
+        q = wc.splat_frame(p, real) if ref_frames[0].id in {f.id for f in real} else wc.solid_frame(p)
+        if max(min(wc.overlap(q, f), wc.overlap(f, q)) for f in ref_frames) >= SEAM_MIN:
+            out.append(v)
+    return out
 
 
 def build(run, out):
@@ -303,22 +328,30 @@ def build(run, out):
              and "copy" not in str(v.get("skip_reason") or v.get("reason") or "")
              and float(np.linalg.norm(taken_P - _c2w(v)[:3, 3], axis=1).min()) >= wp.HIS_MIN_M]
     b2 = [v for v, b in zip(c.A, c.acc) if b["request"] == 2]
+    real, src = load_frames(c)
+    pred = {v["id"]: wc.predicted_frame(c.grid, c.grid.known_occ, v["id"], _c2w(v), v["fov_h_deg"]) for v in kept}
     probes, tk = {}, set()
     for k, n in PROBES.items():
         if k >= len(sets):
             continue
         refs = b2 if k == 0 else sets[k - 1]
-        p = pj.pick_probes(c.grid, c.S, cands, c.cells(refs), refs, tk, n=n)
+        rid = {v["id"] for v in refs}
+        rf = [f for f in real if f.id in rid] if k == 0 else [wc.solid_frame(pred[v["id"]]) for v in refs]
+        own = np.array([_c2w(v)[:3, 3] for v in sets[k]])           # a seam: near the probed AND its own request
+        cd = [v for v in cands if v["id"] not in tk and
+              float(np.linalg.norm(own - _c2w(v)[:3, 3], axis=1).min()) <= pj.PROBE_NEAR_M]
+        cd = seam_cands(c, cd, refs, rf, real + ([] if k == 0 else rf), real)
+        p = pj.pick_probes(c.grid, c.S, cd, c.cells(refs), refs, tk, n=n)
+        print("probes", k + 3, "candidates", len(cd), [(v["id"], u) for v, u, _ in p], flush=True)
         tk |= {v["id"] for v, _, _ in p}
         probes[k] = p
     hold0 = [b["id"] for b in c.ref if b["why"] == "holdout"]
     hold = [max(p, key=lambda x: x[1])[0]["id"] for p in probes.values() if p][:pj.HOLDOUT - len(hold0)]
     # ---- contexts
-    real, src = load_frames(c)
     ver = verdicts()
     base_pref = [2.0 if s == 0 else 1.0 if ver.get(f.id) == "pass" else 0.0 for f, s in zip(real, src)]
     pv = [v for p in probes.values() for v, _, _ in p]
-    pred = {v["id"]: wc.predicted_frame(c.grid, c.grid.known_occ, v["id"], _c2w(v), v["fov_h_deg"]) for v in kept + pv}
+    pred.update({v["id"]: wc.predicted_frame(c.grid, c.grid.known_occ, v["id"], _c2w(v), v["fov_h_deg"]) for v in pv})
     reqs, earlier, rows3 = [], [], None
     for k, s in enumerate(sets):
         p = probes.get(k) or []
@@ -363,6 +396,8 @@ def build(run, out):
     jc = [tb.idx[x] for x in jq["context"] if x in tb.idx]
     old3 = dict(op_report(tb, list(range(len(jv))), jc, wc.good_frames(tb.OV, allowed=tb.allowed)[1]),
                 context=len(jc), context_lost=[x for x in jq["context"] if x not in tb.idx])
+    jo, jb = operations(tb, set(), [], base_pref)       # the same targets under the rule: the rule's own effect
+    old3["same_targets_under_the_rule"] = [dict(op_report(tb, r, x, jb), context=len(x), context_for_rule=n) for r, x, n in jo]
     # ---- rows
     rest = [q for q in jr if q["request"] > 2]
     jhold = {x for q in rest for x in q["holdout"]}
@@ -370,6 +405,9 @@ def build(run, out):
     fus = [v for q in reqs for v in (V[x] for x in q["views"]) if v["id"] not in hold]
     mk = c.measure(c.A + fus)
     m0 = c.measure(c.A)
+    lo = area[0]                                      # the planner's views before plan_j request 3's part, not redo
+    near = {v["id"] for v, a in zip(new, arcs) if v["node"] not in take and v["node"] not in end and a <= lo}
+    mn = c.measure(c.A + [v for v in fus if v["id"] not in near])
     bad = {b["id"] for b in c.ref}
     row = lambda m, qs, ops, h, own: dict(
         m, views=sum(len(q["views"]) for q in qs), per_request=[len(q["views"]) for q in qs], operations=ops,
@@ -379,6 +417,10 @@ def build(run, out):
             "plan_j rest": row(mj, rest, [1] * len(rest), len(jhold), [[len(q["views"])] for q in rest]),
             "plan_k": row(mk, reqs, [len(q["operations"]) for q in reqs], len(hold),
                           [[len(o["views"]) for o in q["operations"]] for q in reqs])}
+    rn = [[len([x for x in o["views"] if x not in near]) for o in q["operations"]] for q in reqs]
+    rows["plan_k without its near-start views"] = dict(
+        rows["plan_k"], **mn, views=sum(map(sum, rn)), per_request=[sum(x) for x in rn], credits=pj.credits(
+            [n for x in rn for n in x]))
     # ---- the failed directions after the assembly
     r3 = [V[x] for x in reqs[0]["views"] if x not in hold]
     seen = np.unique(np.concatenate([x[x >= 0] for x in c.cells(c.A)]))
@@ -402,6 +444,7 @@ def build(run, out):
         r["fusion"] = 11 + len(c.acc)
     rows["plan_j rest"]["fusion"] += sum(len(q["views"]) for q in rest) - len(jhold)
     rows["plan_k"]["fusion"] = len(f0["frames"])
+    rows["plan_k without its near-start views"]["fusion"] = len(f0["frames"]) - len(near)
     src_v = {}
     for q, (_, tree) in enumerate(t2_run.BOUGHT, 1):
         by = {v["id"]: v for v in json.loads(Path(tree).read_text(encoding="utf-8"))["views"]}
@@ -451,6 +494,10 @@ def table(out):
     L.append(f"| plan_j request 3, its context | {o['targets']} | {o['context']} (lost: {o['context_lost']}) | "
              f"{f(o['best_overlap_min'], 3)} / {f(o['best_overlap_median'], 3)} | {len(o['new_territory'])} | "
              f"{len(o['rule_misses'])}: {', '.join(o['rule_misses'])} | {pj.credits([o['targets']])} |")
+    for o in o["same_targets_under_the_rule"]:
+        L.append(f"| the same targets under the rule | {o['targets']} | {o['context']} ({o['context_for_rule']}) | "
+                 f"{f(o['best_overlap_min'], 3)} / {f(o['best_overlap_median'], 3)} | {len(o['new_territory'])} | "
+                 f"{len(o['rule_misses'])} | {pj.credits([o['targets']])} |")
     for q in reqs:
         for k, o in enumerate(q["operations"], 1):
             L.append(f"| request {q['request']} op {k}{' (provisional)' if q['provisional'] else ''} | {o['targets']} | "
