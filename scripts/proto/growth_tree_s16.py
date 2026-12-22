@@ -320,7 +320,14 @@ def cmd_plan(args):
     for d, s in tree["summary"]["levels"].items():
         print(f"  L{d} fov {s['fov']}: nodes {s['nodes']}, views {s['views']}, generated {s['generated']}, skipped "
               f"{s['skipped']} {s['skip_reasons']}")
-    if tree.get("wave"):
+    if tree.get("wave") and tree["wave"].get("method") == "mould":   # S17
+        w = tree["wave"]
+        print(f"mould: bands {w['bands']} of {w['band_m']} m, stations per tier {w['nodes_per_tier']}, candidates "
+              f"{w['candidates']}, budget cut {w['budget_cut']}")
+        for b in w["band_stats"]:
+            print(f"  band {b['band']}: stations {b['stations']}, views {b['views_cand']}, half known "
+                  f"{b['gate_ok']}, chosen {b['chosen']}, spacing killed {b['spacing_killed']}")
+    elif tree.get("wave"):
         w, oc = tree["wave"], tree["order_check"]
         print(f"wave: rings {w['rings']}, nodes per tier {w['nodes_per_tier']}, placed {w['placed_per_tier']}, "
               f"candidates {w['candidates']}, cut {w['cut']}, surface coverage {w['coverage_surface']}, field "

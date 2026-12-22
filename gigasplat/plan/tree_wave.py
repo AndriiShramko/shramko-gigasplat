@@ -40,8 +40,10 @@ def cached_field(grid, src, S):
     return _FIELDS[key]
 
 
-def prune_order(hits, covs, nhit, min_cells, min_overlap, fixed=None, node_of=None, seers=None):
-    """H10 on the generated views in their order (index 0 = first generated).
+def prune_order(hits, covs, nhit, min_cells, min_overlap, fixed=None, node_of=None, seers=None, pairs=None):
+    """H10 on the generated views in their order (index 0 = first generated). ``pairs`` (S17c E2, the mould): an
+    object with ``loss(v, kept)`` = the cells whose pair score would fall under R* without view v, added to v's unique
+    cells, and ``drop(v, kept)`` called after v goes.
 
     ``hits[i]`` = (cells, ray counts) view i hit; ``covs[i]`` = the cells it covers; ``nhit[i]`` = its rays that hit;
     ``fixed`` = views never dropped (the photo); ``node_of[i]`` = its node; ``seers[n]`` = the views of earlier rings
@@ -83,8 +85,11 @@ def prune_order(hits, covs, nhit, min_cells, min_overlap, fixed=None, node_of=No
         if v in fixed:
             continue
         cells = by_view_c[v]
-        if int((ncov[cells] == 1).sum()) >= min_cells:
+        uniq = int((ncov[cells] == 1).sum())
+        if uniq >= min_cells:
             continue
+        if pairs is not None and uniq + pairs.loss(v, kept) >= min_cells:
+            continue                                               # E2: its exclusive pairs count as well
         if any(nkept.get(k, 0) > 0 and seer_cnt.get(k, 0) <= 1 for k in seer_of.get(v, [])):
             continue                                               # (iii) the last kept view that sees a node
         sg = seg_of[v]
@@ -108,6 +113,8 @@ def prune_order(hits, covs, nhit, min_cells, min_overlap, fixed=None, node_of=No
             if ((b >= min_overlap - 1e-12) & (a < min_overlap - 1e-12)).any():
                 continue                                           # (ii) a later view loses the overlap it had
         kept[v] = False
+        if pairs is not None:
+            pairs.drop(v, kept)
         ov -= loss
         ncov[cells] -= 1
         nkept[int(node_of[v])] -= 1
@@ -195,7 +202,7 @@ class WavePlanner(tp._Planner):
         W = np.where(filled, F.walk_at(np.c_[X, Y, Z]), W)
         keep = np.isfinite(W)
         base = np.c_[X, Y, W + S["cam_height"]][keep]
-        filled, IX, IY = filled[keep], IX[keep], IY[keep]
+        filled, IX, IY, Wk = filled[keep], IX[keep], IY[keep], W[keep]
         thr = int(math.ceil(S["clearance_m"] / g.vox))
         tiers = [0] + list(range(1, S["tiers_up"] + 1)) + [-k for k in range(1, S["tiers_down"] + 1)]
         pos, tier, geo, hag, ix, iy = [], [], [], [], [], []
@@ -206,6 +213,13 @@ class WavePlanner(tp._Planner):
             ok[ok] = g.dist[g.flat(q[ok])] >= thr
             gb = np.full(len(P), np.nan)
             gb[ok] = g.ground_below(P[ok])
+            if t >= 0:
+                # S16 stage 8: on sparse far terrain the exact 0.15 m column under a point often holds no occupied
+                # voxel although the walkable ground (0.6 m cells) is there; a point over the walk map stands on it,
+                # as in every other height rule (validate, the node gate). This rule dropped 640 of 672 valid
+                # lattice spots beyond ring 6 at ring_m 10 (the wave ended at ring 8 for want of candidates).
+                wf = ok & ~np.isfinite(gb) & ~filled
+                gb[wf] = Wk[wf]
             ok &= np.isfinite(gb) & (P[:, 2] - gb >= S["height_range"][0])
             if t < 0 and ok.any():                     # free space continues down from the tier-0 height
                 i = np.flatnonzero(ok)
@@ -484,7 +498,8 @@ class WavePlanner(tp._Planner):
         for f in SHRINK:
             P = pn["pos"] + f * (nd["pos"] - pn["pos"])
             w = g.walk_at(P[None])[0]
-            if not np.isfinite(w):
+            on_walk = bool(np.isfinite(w))
+            if not on_walk:
                 w = F.walk_at(P[None])[0]
             if not np.isfinite(w):
                 continue
@@ -496,6 +511,8 @@ class WavePlanner(tp._Planner):
             if not g.inb(q)[0] or g.dist[g.flat(q)][0] < thr:
                 continue
             gb = g.ground_below(P[None])[0]
+            if on_walk and not np.isfinite(gb):
+                gb = w                                    # the walkable ground (build_candidates, stage 8)
             if not (np.isfinite(gb) and P[2] - gb >= S["height_range"][0]):
                 continue
             D = np.linalg.norm(Np - P, axis=1)

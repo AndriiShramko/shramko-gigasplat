@@ -1,0 +1,217 @@
+# Decisions S20 (lead, 22.12.2026)
+
+## Inputs
+- The S19c Y7 verdict in growth-tree-s16.md: the rows and the time pass, the pictures do not.
+- Lane T's T1c plans on kitchen2, in test-bed docs/wip/test-bed.md, Status T1c. They show:
+  - plan A puts 10 of its 19 views at the photo spot;
+  - the planner makes one request per generation (A 10 requests, B 7);
+  - +30 views are 56–69 % sky, and C's level views are 30–54 % sky;
+  - the vppd ≥ 15 share is 0.0001 on all three.
+- Method sources: research note 07, П1–П15 (vault). П5: each view gets its own point, translation and not rotation. П6: one round = one request of 6–12 targets. П10: shallow chains. П14: no views into the sky.
+
+## Decisions
+- **Z1 Heaps.** At most 2 stations in any XY disk of radius 0.5·b, all tiers counted together. A second station in such a disk must be on another tier; this vertical pair is allowed for parallax. Picture check: heaps (XY clusters of ≥ 3 within 0.5·b, as `s19_y7pics.py` counts them) = 0.
+- **Z2 Photo station.** No generated view stands at the photo's own station; the exception is the single wide view of `trunk_widen`. The first request's anchors stand ≥ 0.5·b from the photo (П5).
+- **Z3 Requests.**
+  - Views are batched into requests of 6–12; only the last may be smaller.
+  - A view's known share counts only the photo and the frames of earlier requests.
+  - Generations inside one request are not sequential: the request is the round.
+  - Report the number of requests and the views per request.
+  - A setting `request_size_max` (default 12) lets variant C keep its chain with 1.
+- **Z4 Sky.**
+  - A view's sky share is the share of its rays that leave the grid with no hit, at or above the horizon.
+  - Refuse every candidate with sky share > 0.25.
+  - New row R13: every view ≤ 0.25 (П14). The +30 pitch stays only where it passes.
+- **Z5 Walls.**
+  - A view's near share is the share of its rays hitting within 0.5 m.
+  - Refuse a candidate whose near share is > 0.30, or whose median hit depth is < 1.0 m.
+  - New row R14, the same test on every view.
+- **Z6 GSD floor.**
+  - The 30 mm/px floor is a measured property of his mexica world, not a planning law. On kitchen2, which is a 15 × 32 m scene, it turns vppd ≥ 15 off almost everywhere.
+  - Make it a per-scene setting `gsd_floor_mm`, default 0 (off).
+  - Reports on mexica give vppd ≥ 15 both with the floor at 30 and without it.
+- **Z7 Empty areas under a cap.**
+  - Define b_eff = max(b, sqrt(A_zone / (2.6·cap))).
+  - Run splats-1 b120 two ways: as now (dense middle), and spread with spacing b_eff. Keep as the default the one with the higher R5 at need ×1, and report both.
+  - The picture check uses 2·b_eff.
+- **Z8 Frontier fallback** (the empty south arm of mexica).
+  - When a band adds no view while zone cells farther than b from any station remain on walkable ground, step from the nearest station toward those cells at ½ and then ¼ of the normal step.
+  - Accept a station when its known share is in the window.
+  - Bands end only when no such cell can be reached.
+- **Z9 Acceptance** (amends Y7).
+  - Scenes: mexica uncapped, splats-1 uncapped and b120, and kitchen2 (test-bed's photo, grid and zone; read them from the test-bed worktree) with budget 24.
+  - Rows: R1–R4, R7, R9, R13 and R14 pass.
+  - Heaps: 0.
+  - Empty share (zone farther than b from any station): ≤ 5 % on mexica and kitchen2; ≤ 5 % farther than b_eff on splats-1 b120 if the spread run wins Z7.
+  - Requests: on kitchen2 at 24, 2–3 requests, each with ≥ 6 views except the last.
+  - Plan time: ≤ 180 s.
+  - If a check cannot pass as written, write why with numbers and stop that check.
+
+## Amendments after S20a (lead, 22.12.2026)
+- **Z1a.** The planner and the picture check use the same heap rule. A heap is 3 stations that are pairwise within 0.5·max(b_i, b_j) in XY, where b_i and b_j are those stations' own spacings. The planner refuses a station only when it would complete such a triple. It drops the stricter "a station in its disk already has a partner" chain rule. Reason: local b follows the depth, so a dense spot near close geometry is not a heap, and the scene median b (8.08 m on mexica) is larger than most stations' own b.
+- **Z10 Regression first.**
+  - mexica fell from 59 views and coverage 0.80 (S19c) to 30 views and 0.48 (S20a). Before Z3, Z7 or Z8, measure the cost of each new rule: switch each of Z1, Z2, Z4 and Z5 off by a setting, one at a time; then all off, which must reproduce S19c's 59 views and 0.8047.
+  - A rule that costs more than 0.05 of coverage gets a look at why. Either it refuses views that the method wants, or the wave then stops instead of going around the refusal.
+  - Fix the cause, not the rule's threshold.
+
+## Amendment after S20b (lead, 22.12.2026)
+- **S20b found the cause.** Z2 refuses only views the method does not want. The loss comes from what happens next: with the photo alone, the first band has 33 usable candidates instead of 155. 1943 later candidates fail known ≥ 0.30 on the full cast, and since each band is visited only once, the wave stops.
+- **World Labs' own guide** (docs.atlas.worldlabs.ai, "Build a scene", step 3; copy in the lead's scratchpad wl/build-a-scene.md):
+  - send 6–12 target cameras in one request;
+  - "Generate the views in one request. Atlas then decides the unseen parts of the scene once, for all of them.";
+  - "From a single image, a camera can turn about half the field of view, or move about a third of the typical depth, and still show mostly what the image showed. Beyond that, Atlas invents what the view shows. These views are where that happens";
+  - give each camera its own position (a request whose cameras all share one position cannot return depth);
+  - keep every camera in space the posed images show as empty.
+- **Z11 Anchoring per request**, built together with Z3. A view in a request qualifies when either:
+  - its known share against the photo and earlier requests is in [0.30, 0.85]; or
+  - it overlaps ≥ 0.30 with a view of the same request that qualifies by that first test. This is one hop inside the request, never a chain of hops.
+
+  Its own station must still be in space that the photo and earlier requests show as empty. All other rules stay on. A one-hop view's known share is reported as its own column. Target: mexica coverage ≥ 0.75 at need ×1 with Z1a, Z2, Z4 and Z5 on.
+- **Z3 stays.** Requests hold 6–12 views, and only the last may be smaller.
+
+## Status
+- Stage S20a (planner worker, 22.12.2026): Z6, Z2, Z1, Z4, Z5 in code, each with a test and a negative control against
+  28d3755; check runs on mexica uncapped and kitchen2 plan A at 24; the S17-S20 suite.
+  - [x] 1 **Z6** `gsd_floor_mm` (tree_plan settings, default 0, mm/px): the viewer planner floors the targets' need at
+    it (`viewer_plan.setup_targets`), `viewer_cover.tree_measure` reads it from the tree's settings and `evaluate`
+    floors vppd at it; the report adds `vppd15_share_of_covered_floor30` and `coverage_at_detail_floor30` (the mexica
+    30 mm/px, `vc.GSD_FLOOR_M`). Test `tests/test_viewer_plan_s20.py::test_z6...` (bridge deck: vppd >= 15 share
+    with the floor at 30 is below the share without it): 1 passed; **NEG OK** against 28d3755.
+  - [x] 2 **Z2** `MouldPlanner.trunk_extra` (False in the viewer planner): the trunk emits the photo (or
+    `trunk_widen`'s one wide view) and no further view at the photo station; `ViewerMould.z_ok`: every station of the
+    first request (generation 2) stands >= 0.5 b (the larger of its and the trunk's) from the photo station in XY.
+    Tests: `test_viewer_plan_s20.py::test_z2...[True]` (bridge, `trunk_widen` at 100 deg) **NEG OK** (old: 'F',
+    'W0P30' at the photo station); `[False]` **NEG BAD** (on the bridge the old trunk kept no extra view either);
+    `test_kitchen2_s20.py::test_kitchen2_z2...` (lane T's kitchen2 grid and photo, read from test-bed, plan A at 24)
+    **NEG OK** (old: 'F', 'W36P0', 'W0P30', 'W72P30', ... at the photo station).
+  - [x] 3 **Z1** `ViewerMould.z_ok` from `spacing_at` (new `tier` argument; `spacing_ok` passes the candidate's
+    tier, the trunk steps tier 0): a station is refused when a same-tier station stands in its XY disk of radius
+    0.5 max(b, b_other), when 2 stations already stand there, or when a station in its disk already has a partner
+    (no station's disk ever holds 3, the `s19_y7pics` heap rule). Test `test_viewer_plan_s20.py::test_z1...` (fake
+    stations, every 3D distance >= 0.5 b so Y2 lets them through): **NEG OK**; `test_kitchen2_z1_no_heaps` **NEG
+    BAD** (old kitchen2 A had no 3-station heap; its heap was 10 views on one station, Z2's case).
+  - [x] 4 **Z4** sky share of each candidate's full cast (48 x 27 rays to 300 m, the cast its known and gain come
+    from; `tr.ray_shares`, no second cast): no hit at or above the horizon; refused above 0.25 in `try_emit` and in the
+    trunk / step loops (`view_ok` hook); `sky_share` written to tree.json; **R13** re-casts every view
+    (`tr.view_shares`, same rays), order 1 (the photo / its widen view) reported only. Tests:
+    `test_z4_z5...` (bridge, own cast in the test) **NEG BAD** (the old bridge plan had no view over 0.25);
+    `test_kitchen2_z4_z5...` **NEG OK** (old: N6-Y0P0 sky 0.37, N12-Y45P30 sky 0.686); `test_r13_r14_rows` **NEG OK**
+    (no R13 on old code).
+  - [x] 5 **Z5** near share (hits within 0.5 m) and median hit depth of the same cast; refused when near > 0.30 or
+    median < 1.0 m; `near_share`, `depth_median_m` in tree.json; **R14**. Same tests as Z4; **not separately
+    NEG-proven**: no old view on the bridge or kitchen2 had near > 0.30 or median < 1 m (the kitchen2 NEG fails on
+    sky only). Refusal counts are in `viewer.share_refused`, Z1 / Z2 refusals in `viewer.z_refused`.
+  - [x] 6 **Check runs** (`scripts/proto/s18_run.py mexica | kitchen2`, new scene `kitchen2` = test-bed's grid and
+    photo read in place; under memguard 3 GB, no refusal; pictures by `s19_y7pics.py` and `s18_show.py`, system
+    python). Outputs in `work/s20/mexica_unc` and `work/s20/kitchen2_A` (tree.json, req.json, summary.json, show/).
+
+    | | mexica uncapped | kitchen2 A at 24 (max_views 25) |
+    |---|---|---|
+    | views / stations / generations | 30 / 30 / 12 (S19c: 59 / 56 / 19) | 25 / 25 / 9 (T1c at 24: 0.434 cov) |
+    | rows failing | R2 (Spearman gen 0.883), R5, R6, R9 (consecutive 0.31) | R5, R6, R9 (consecutive 0.17) |
+    | R13 sky: over / max / photo | 0 / 0.058 / 0.104 | 0 / 0.234 / 0.022 |
+    | R14 near: over / max / min median depth | 0 / 0.0 / 5.1 m | 0 / 0.0 / 1.05 m |
+    | coverage x1, pair share | 0.4832 (S19c 0.8047), 0.2648 | 0.4769, 0.2799 |
+    | vppd >= 15 share: floor 0 / floor 30 | 0.1066 / 0.0381 | 0.2156 / 0.0001 |
+    | heaps (>= 3 in 0.5 b, b median) | **3, largest 4** at (19-21, -7) (b 8.08 m) | **0** (b 1.86 m) |
+    | empty (zone farther than b) | 30 % (457 m2), worst 5.6 b at (-18.2, 72.2) | 56.5 % (124 m2), worst 12.6 b at (-8.9, 13.8) |
+    | views at the photo station / within 0.5 b | 1 / 1 | 1 / 2 (a tier-1 station over it, gen 3) |
+    | refused: sky / near / depth; Z1 tier / three | 37 / 0 / 0; 45 / 80 | 43 / 6 / 13; 3 / 1 |
+    | plan / total time | 31.2 s / 52.8 s, peak 1.17 GB | 4.2 s / 7.4 s, peak 0.64 GB |
+
+    - mexica top view `work/s20/mexica_unc/show/s18_top.png`: 30 stations spread along the central valley and the
+      east arm with no pile at the photo, but the north-west arm (y 40-72) and the south arm (y -20 to -38) are
+      empty and 4 stations stack at (19-21, -7) on different tiers.
+    - kitchen2 A top view `work/s20/kitchen2_A/show/s18_top.png`: no pile at the photo star (one tier-1 station
+      over it), 25 stations on a lattice of about 2 m across the south yard (x -4.3 to 7.5, y -20 to -8); the north
+      strip (y > -6) is still empty.
+    - **Mexica regressed**: coverage 0.80 -> 0.48 with half the views, and R2 / R9 now fail. Not verified which of
+      Z1 (125 refusals), Z4 (37) or Z2 (the trunk's wide views were the photo's neighbours in known) costs most;
+      the mexica heaps remain because the planner's Z1 disk uses 0.5 max(b pair) while the picture check uses the
+      median b (8.08 m, larger than most stations' own b). Next step: Z1 with the scene's median b, then a split run.
+  - [x] 7 **S17-S20 suite** (gain_s19, mould_s17, order_zone_s18, planner_gate_s18c, prune_gate_s19c,
+    r1_origin_s19c, r7_evenness_s18d, viewer_plan_s18, viewer_plan_s19, viewer_cover, viewer_plan_s20, kitchen2_s20;
+    no Blender), memguard 3 GB: **45 passed, 1 failed, 1 skipped, 1 deselected, 1 xfailed in 73.6 s**. The failure
+    was `test_gain_s19::test_gsd_floor_and_pair_stop_at_r2`, which asserted the old default 30 mm floor; it now
+    passes `gsd_floor_m=vc.GSD_FLOOR_M` and checks the `_floor30` key at the default (re-run: 1 passed).
+  - Left for the next stage: Z3, Z7, Z8, Z9; the mexica regression above (Z1 radius by the median b, split runs);
+    Z5 has no negative control that isolates the near / depth refusal.
+- Stage S20b (planner worker, 22.12.2026): agent map, Z10 split, Z1a, the cause of the mexica regression.
+  - [x] 0 `docs/agent-map.md` (planner hooks, runs, test patterns), commit 7768a01.
+  - [x] 1 **Z10 split** (settings `z1_heaps`, `z2_photo`, `z4_sky`, `z5_walls`, default true; tree_plan settings,
+    read in `ViewerMould.__init__`; Z2 off = `trunk_extra` true and no first-request distance). mexica uncapped,
+    memguard 3 GB, outputs `work/s20/z10/<run>` (tree / req / summary / y7pics.json, show/).
+
+    | run | views | cov x1 | pair | R2 spearman gen | R9 consec. | rows failing | heaps (median b), largest | empty | refused sky; Z1 tier / three | trunk views |
+    |---|---|---|---|---|---|---|---|---|---|---|
+    | all on (S20a) | 30 | 0.4832 | 0.265 | 0.883 | 0.31 | R2 R5 R6 R8 R9 | 3, 4 | 0.300 | 37; 45 / 80 | 1 |
+    | Z1 off | 44 | 0.6125 | 0.367 | 0.911 | 0.21 | R2 R8 | 6, 3 | 0.321 | 60; - | 1 |
+    | Z2 off | 61 | 0.7749 | 0.432 | 0.982 | 0.28 | R8 | 0, 2 | 0.419 | 133; 68 / 141 | 6 |
+    | Z4 off | 30 | 0.4832 | 0.265 | 0.883 | 0.31 | as all on | 3, 4 | 0.300 | -; 45 / 80 | 1 |
+    | Z5 off | 30 | 0.4832 | 0.265 | 0.883 | 0.31 | as all on | 3, 4 | 0.300 | 37; 45 / 80 | 1 |
+    | all off | **59** | **0.8047** | 0.563 | 0.971 | 0.31 | R8 R13 | 7, 4 | 0.294 | -; - | 6 |
+    | all off, floor 30 | 59 | 0.8047 | 0.563 | 0.971 | 0.31 | R8 R13 | 7, 4 | 0.294 | -; - | 6 |
+
+    (R5old = the S18 0.85 row, fails everywhere, left out; near / depth refusals 0 in every run.)
+    - All off reproduces S19c exactly (59 views, 0.8047, rounds [8, 3, 12, ...]), with the floor at 0 and at 30:
+      Z6 does not change the mexica plan.
+    - Z4 and Z5 cost 0 (the plan is identical with each off: the 37 sky candidates also fail the gain or the window).
+    - **Z1 (old chain rule) costs 0.13**: 125 refusals (45 same tier, 80 "a partner already in the disk"); with it
+      off, bands 2-3 emit 30 + 21 views instead of 21 + 8 and the wave reaches the south arm. Z1a (step 2) drops the
+      same-tier and chain refusals.
+    - **Z2 costs 0.29**: with it on, the trunk keeps the photo alone (1 view instead of 6). Band 1 then has 33
+      candidates with coarse known >= 0.3 instead of 155 and emits 3 views instead of 7-11; bands 4-5 have 210 / 376
+      live candidates but emit 1 / 3. Station azimuths from the trunk (8 sectors of 45 deg from east): all off
+      [4, 2, **26**, 5, 2, 2, 7, 7], all on [3, 5, 2, 1, 0, 3, 6, 9]: the north-west arm (90-135 deg), where S19c
+      put 26 stations, is never entered. Why bands 4-5 refuse their live candidates: measured in step 3 (try_emit
+      refusal counts `emit_refused`, new in tree.json).
+    - Pictures (`work/s20/z10/montage_split.png`, top views of all off, Z1 off, Z2 off, all on): all off and Z2 off
+      fill the north-west arm with late stations (gen 14-25, several just west of the zone line) and leave the south
+      arm nearly empty; Z1 off fills the south arm (y -25 to -35) but not the north-west arm; all on keeps to the
+      centre and the east arm.
+  - [x] 2 **Z1a** `gigasplat/plan/heaps.py` (`close_matrix`, `completes_heap`, `heap_triples`, `heap_groups`): a heap
+    is 3 stations pairwise closer than 0.5 max(b_i, b_j) in XY, own b each, any tiers. `ViewerMould.z_ok` refuses a
+    station only when it completes one (no same-tier or chain refusal any more); `s19_y7pics.py` counts heaps with
+    `heap_groups` on the stations' own b (the median-b count stays as `heaps_median_b`). Tests
+    `test_viewer_plan_s20.py::test_z1a_a_station_is_refused_only_when_it_completes_a_heap` (replaces the S20a Z1
+    test) and `::test_z1a_planner_and_picture_check_share_one_heap_rule` (80 random stations, local b 0.8-5 m: the
+    planner accepts exactly what the shared rule accepts, and the accepted set has 0 heaps): 2 passed; **NEG OK**
+    against da1fefc (both fail on the old `z_ok`). The S20a mexica plan has 0 heaps by this rule (3 by the median b).
+  - [x] 1b **Z2 cause, measured with Z1a** (runs `work/s20/z10/allon`, `z2off_z1a`; `emit_refused` in tree.json):
+
+    | mexica, Z1a | views | cov x1 | pair | rows failing | heaps | empty | band 1 live / emitted | try_emit refused: known < 0.3 / sky / 2nd look | sky refused | Z1a refused |
+    |---|---|---|---|---|---|---|---|---|---|---|
+    | all on | 38 | 0.5821 | 0.365 | R2 (Spearman gen 0.939) R4 R5 R6 R7 R8 | 0 | 0.334 | 33 / 3 | 1943 / 60 / 6 | 60 | 47 |
+    | Z2 off | 60 | 0.7650 | 0.497 | R8 | 0 | 0.453 | 155 / 10 | 5276 / 200 / 24 | 200 | 68 |
+
+    - Z1a gains 0.10 over the S20a rule (0.4832 -> 0.5821, 30 -> 38 views); **Z2 still costs 0.18**.
+    - Z2 refuses only what П5 does not want (5 views turned at the photo station). The cost is that **the wave then
+      stops instead of going around**: those 5 views were the known in every direction. With the photo alone as
+      known, band 1 has 33 coarse-live candidates (155 with them) and emits 3; every later band then rests on a
+      narrow sector. The refusals are almost all the full-cast known window: 1943 candidates (all on) pass the coarse
+      known >= 0.3 and fail it on R4's exact cast. Bands 4-5 have 275 / 446 live candidates and emit 5 / 4; bands 6
+      and 7 (95 / 47 live) emit none and the wave ends ("bands 6..7 added no view"). The north-west arm stays empty.
+    - Each band is visited once, in order. A candidate of band 1-3 that looks west or south has no known overlap
+      while its band is open; later views in band 4-5 would give it overlap, but its band is closed by then.
+  - [ ] 3 **Fix the cause: not done.** Experiment (not committed): setting `band_revisit` that, when a band adds no
+    view, runs further rounds over every band so far with the grown known. mexica stopped in the order check:
+    `OrderError: (b) 1 views come after a higher ring started; 1 ring pairs overlap in order` (`tree_order.check_order`
+    (b): no view of a lower ring after a higher ring started). So going around must stay inside the ring order: the
+    candidate fix is Z8's frontier fallback in the current band (new stations stepped from the nearest station toward
+    the far zone cells at 1/2 and 1/4 step, these new stations get the current band / round, not an inner one), or
+    a wider first request (6-12 anchors at distinct points >= 0.5 b from the photo, spread in yaw by the known of the
+    photo only, Z3), so band 1 starts with known in more than one sector. Not verified which one reaches 0.75.
+  - Left for the next worker: step 3 (fix with a test and a negative control, mexica uncapped and kitchen2 A at 24
+    re-run, target mexica coverage >= 0.75 with all rules on), Z3, Z8, Z7, Z9. kitchen2 was not re-run with Z1a.
+    `work/s20/runs_z10.sh <spec>` runs a named plan under memguard and writes y7pics.json and show/ (specs inside).
+
+## Cost notes
+- S20b planner worker (about 46 calls): most turns went to the split itself (6 runs plus the instrumented re-runs)
+  and to a background run that started while I was editing viewer_plan.py (had to park the edits); a run script with
+  named specs from the start and never editing planner code while a run is in flight would have saved 3-4 turns. The
+  ring order check (`tree_order.check_order` (b)) is not in the agent map's list of laws; knowing it first would have
+  saved the revisit experiment.
+- S20a planner worker (about 50 calls): most turns went to reading viewer_plan / mould_plan by slices to find the trunk,
+  spacing and cast hooks (6 reads) and to negative controls that came out BAD on the bridge deck (its old plan had no
+  extra trunk view and no sky view); kitchen2 from test-bed gave real NEG OK at once. A docs/agent-map.md entry for the
+  planner hooks and starting with the kitchen2 scene for tests would have saved 5-6 turns.

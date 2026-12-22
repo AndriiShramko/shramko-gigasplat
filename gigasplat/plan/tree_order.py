@@ -31,6 +31,8 @@ class OrderError(RuntimeError):
 def band_of(S):
     """(lo, hi) of the camera band over the walkable ground, metres."""
     cam = float(S.get("cam_height", 1.6))
+    if str(S.get("growth", "wave")).lower() == "mould":     # S17: up layers at cam x 2^k (mould_plan.mould_band_top)
+        return 0.0, cam * 2.0 ** int(S.get("tiers_up", 3)) + GEO_MARGIN_M
     return 0.0, cam + int(S.get("tiers_up", 1)) * float(S.get("tier_dz_up", 2.5)) + GEO_MARGIN_M
 
 
@@ -217,6 +219,23 @@ def node_geo(tree, field):
     return pos, geo
 
 
+def order_ground(grid, tree):
+    """S18b: the ground the tree was planned on. A viewer-objective tree (``tree["viewer"]["zone"]``) stood on the M1
+    zone of its source (``viewer_plan.ViewerMould.place_trunk``), which replaces the walk map where it is defined; its
+    geodesic field must be seeded there too (on mexica the walk map is the valley floor and the trunk stands on the
+    bridge, so the band over the walk map holds no free cell near the trunk). -> a shallow copy of ``grid`` with that
+    walk map, or ``grid`` itself for other trees."""
+    src = ((tree.get("viewer") or {}).get("zone") or {}).get("trunk")
+    if src is None or grid.walk is None:
+        return grid
+    import copy
+    from gigasplat.plan import viewer_cover as vc
+    Z, _ = vc.viewer_zone(grid, src)
+    g = copy.copy(grid)
+    g.walk = np.where(np.isfinite(Z), Z, grid.walk).astype(grid.walk.dtype)
+    return g
+
+
 def check_order(tree, grid, field=None, settings=None) -> dict:
     """H6 on a tree.json dict. Nodes without ``ring`` / ``geo_dist`` (older trees) get them from the field (rings of
     ``ring_m``; the trunk is ring 0, every other node at least ring 1). Returns a report: ``ok`` ((a)-(d)),
@@ -229,7 +248,7 @@ def check_order(tree, grid, field=None, settings=None) -> dict:
     trunk = next(k for k, n in enumerate(nodes) if n.get("parent") is None)
     t0 = time.perf_counter()
     if field is None:
-        field = geo_field(grid, np.array(nodes[trunk]["position"], np.float64), S)
+        field = geo_field(order_ground(grid, tree), np.array(nodes[trunk]["position"], np.float64), S)
     pos, geo = node_geo(tree, field)
     ring = np.array([int(n["ring"]) if n.get("ring") is not None else
                      (0 if k == trunk else max(1, int(geo[k] // ring_m)) if np.isfinite(geo[k]) else -1)
@@ -248,8 +267,9 @@ def check_order(tree, grid, field=None, settings=None) -> dict:
             bad_a.append(nodes[k]["id"])
     rep["a"] = {"nodes_split": len(bad_a), "examples": bad_a[:8]}
     # (b) ring order: no view of a higher ring before a view of a lower ring
-    rv = ring[vn]
-    rings = np.unique(rv)
+    lb = np.array([bool(v.get("look_back")) for v in gen], bool)   # S19 Y5: the closing look-back round
+    rv = np.where(lb, np.iinfo(np.int64).min, ring[vn])            # is not outward growth: out of (b)
+    rings = np.unique(rv[~lb])
     first = {r: int(o[rv == r].min()) for r in rings}
     last = {r: int(o[rv == r].max()) for r in rings}
     minhigher = {r: min([first[s] for s in rings if s > r], default=np.iinfo(np.int64).max) for r in rings}
@@ -257,6 +277,16 @@ def check_order(tree, grid, field=None, settings=None) -> dict:
     pairs_b = [[int(r), int(s)] for r, s in zip(rings[:-1], rings[1:]) if last[r] > first[s]]
     rep["b"] = {"rings": len(rings), "views_after_a_higher_ring_started": late, "ring_pairs_overlapping": len(pairs_b),
                 "examples": pairs_b[:8]}
+    # (b) S17b D1: a round inside a band counts as a sub-band: within a ring no view of an earlier round comes after
+    # a view of a later round (views without "round" count as round 0)
+    rd = np.array([int(v.get("round") or 0) for v in gen], np.int64)
+    late_r = 0
+    for r in rings:
+        m = np.flatnonzero(rv == r)
+        rr = rd[m][np.argsort(o[m], kind="stable")]
+        if len(rr) > 1:
+            late_r += int((rr[1:] < np.maximum.accumulate(rr)[:-1]).sum())
+    rep["b"]["round_views_out_of_order"] = late_r
     # (c) close, mutually visible nodes are at most one ring apart
     dd = np.linalg.norm(pos[:, None] - pos[None], axis=2)
     I, J = np.nonzero(np.triu(dd < ring_m, 1))
@@ -290,6 +320,8 @@ def check_order(tree, grid, field=None, settings=None) -> dict:
         P.append(f"(a) {len(bad_a)} nodes have views that are not consecutive")
     if late or pairs_b:
         P.append(f"(b) {late} views come after a higher ring started; {len(pairs_b)} ring pairs overlap in order")
+    if late_r:
+        P.append(f"(b) {late_r} views of an earlier round come after a later round of their ring started")
     if far.any():
         P.append(f"(c) {int(far.sum())} of {len(I)} visible pairs closer than {ring_m:g} m are > 1 ring apart")
     if bad_d:

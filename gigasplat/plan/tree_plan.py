@@ -866,9 +866,9 @@ def fov_for_depth(schedule, depth, photo_fov):
 def settings_defaults() -> dict:
     """E7: S15 settings (skip_known is kept for old files and not used) plus the S16 ones."""
     # S16b: max_views is a budget (0 = until no view gains; MAX_VIEWS_SAFETY still stops it), long steps (F1),
-    # min_new_cells (F3); max_nodes is only a safety cap now (views cost credits, nodes do not).
+    # min_new_cells (F3); max_nodes is only a safety cap now (views cost credits, nodes do not); S16f L2: 1500.
     return {"fov_schedule": parse_fov_schedule(DEFAULT_FOV_SCHEDULE), "overlap": 0.5, "row_overlap": 0.2,
-            "skip_known": 0.9, "max_depth": 99, "max_nodes": 400, "max_views": 0, "render_w": 480,
+            "skip_known": 0.9, "max_depth": 99, "max_nodes": 1500, "max_views": 0, "render_w": 480,
             "render_h": 270, "cam_height": 1.6, "step_m": [2.0, 4.0, 6.0, 8.0, 10.0], "min_node_gap": 0.75,
             "min_new": 0.05, "min_new_cells": 40, "min_overlap": 0.4, "target_coverage": 0.95, "max_dist": 20.0,
             "clearance_m": 0.5, "height_range": [0.4, 3.0], "open_min": 0.6, "min_gain_cells": None,
@@ -876,14 +876,26 @@ def settings_defaults() -> dict:
             # S16d: the wave (H2-H4); "greedy" = the S16b/S16c order, kept for comparison and its tests
             # S16e K2 (stage 7 sweep on the real grid, 4 / 6 / 8 / 10 m): 10 m needs the fewest kept views for every
             # coverage level all values reach (0.1 / 0.2 / 0.25) and leads at 120 views; none reaches 0.5
-            "growth": "wave", "ring_m": 10.0, "node_gap": 10.0, "cand_step": 0.0, "tiers_up": 1, "tiers_down": 1,
+            "growth": "mould", "ring_m": 10.0, "node_gap": 10.0, "cand_step": 0.0, "tiers_up": 1, "tiers_down": 1,
             "tier_dz_up": 2.5, "tier_dz_down": 3.0, "tier_density_up": 0.5, "tier_density_down": 0.5,
             # S16d H7: the trunk generates the photo view plus trunk_narrow - 1 narrow views beside it, the rest of
             # its sphere at trunk_fill_fov
             "trunk_narrow": 1, "trunk_fill_fov": 120.0,
             # S16d H8-H10 and H2 shrink: views per node, retraction after the wave (prune_min_cells 0 = 2 x
             # min_new_cells), local shrink of the ring step where a node's views would not overlap its parent ring
-            "node_views_min": 1, "node_views_max": 4, "prune": True, "prune_min_cells": 0, "ring_shrink": True}
+            "node_views_min": 1, "node_views_max": 4, "prune": True, "prune_min_cells": 0, "ring_shrink": True,
+            # S18 V1 / V4: the mould plans on the viewer measure ("viewer", viewer_plan.py) or on the S16 reach cells
+            # ("reach"); growth floor and pruning floor as shares of the total viewer-target weight
+            "objective": "viewer", "min_gain_weight": 0.001, "prune_min_weight": 0.002,
+            # S19 Y1 / Y4 / Y8 (viewer planner): one FOV (0 = from the photo), rounds of <= 12 views with 6 anchors
+            "fov_deg": 0.0, "fov_up": 0.0, "fov_down": 0.0, "round_views_max": 12, "round_anchors": 6,
+            "trunk_widen": False,
+            # S20 Z6: the per-scene GSD floor in mm/px (0 = off; the 30 mm/px of S19 Y6 was a measured property of
+            # the mexica world, not a planning law): needs and the vppd of the viewer measure are floored at it
+            "gsd_floor_mm": 0.0,
+            # S20 Z10: switches of the S20 rules in the viewer planner (Z1 heaps, Z2 photo station, Z4 sky, Z5 walls),
+            # for the regression split; all on by default
+            "z1_heaps": True, "z2_photo": True, "z4_sky": True, "z5_walls": True}
 
 
 MIN_GAIN_SHARE, MIN_GAIN_FLOOR = 0.001, 50   # auto min_gain_cells = max(50, 0.1 % of the reachable cells)
@@ -895,22 +907,46 @@ def min_gain_cells(S, n_reach):
     return float(v) if v else float(max(MIN_GAIN_FLOOR, round(MIN_GAIN_SHARE * n_reach)))
 
 
+# S17: the mould planner's defaults where they differ from S16's (applied when growth is "mould" and the caller did
+# not set the key): three up layers at cam x 2^k, full layer density, at most 3 views per station (R7)
+MOULD_DEFAULTS = {"tiers_up": 3, "tier_density_up": 1.0, "tier_density_down": 1.0, "node_views_max": 3}
+# S18 V2: on the viewer objective the schedule is the photo, then 144 deg (the maintainer's reference frames)
+# S19 Y1 / Y2: one FOV (resolved from the photo in viewer_plan), one view per station, no narrow trunk views
+VIEWER_DEFAULTS = {"fov_schedule": "photo:1,144:*", "trunk_fill_fov": 144.0, "node_views_min": 1, "node_views_max": 1,
+                   "trunk_narrow": 0}
+STATION_ALIASES = (("views_per_station_min", "node_views_min"), ("views_per_station_max", "node_views_max"))
+
+
 def normalize_settings(settings=None) -> dict:
     S = settings_defaults()
+    if str((settings or {}).get("growth") or S["growth"]).lower() == "mould":
+        S.update(MOULD_DEFAULTS)
+        if str((settings or {}).get("objective") or S["objective"]).lower() == "viewer":
+            S.update(VIEWER_DEFAULTS)
     S.update({k: v for k, v in (settings or {}).items() if k in S and v is not None})
+    for al, k in STATION_ALIASES:                 # S19 Y2: the brief's names for node_views_min / max
+        if (settings or {}).get(al) is not None:
+            S[k] = (settings or {})[al]
     S["fov_schedule"] = parse_fov_schedule(S["fov_schedule"] if isinstance(S["fov_schedule"], str)
                                            else schedule_text(S["fov_schedule"]))
     for k in ("overlap", "row_overlap", "skip_known", "cam_height", "min_node_gap", "min_new", "min_overlap",
               "target_coverage", "max_dist", "clearance_m", "open_min", "max_incidence", "trunk_search_m", "jump_m",
               "ring_m", "node_gap", "cand_step", "tier_dz_up", "tier_dz_down", "tier_density_up", "tier_density_down",
-              "trunk_fill_fov"):
+              "trunk_fill_fov", "min_gain_weight", "prune_min_weight", "fov_deg", "fov_up", "fov_down", "gsd_floor_mm"):
         S[k] = float(S[k])
+    S["objective"] = str(S["objective"]).lower()
+    if S["objective"] not in ("viewer", "reach") or not (0.0 <= S["min_gain_weight"] < 1.0
+                                                          and 0.0 <= S["prune_min_weight"] < 1.0):
+        raise ValueError("objective must be 'viewer' or 'reach'; min_gain_weight and prune_min_weight in [0, 1)")
     mg = S["min_gain_cells"]
     S["min_gain_cells"] = None if mg in (None, 0, "0", "auto", "") else int(float(mg))
     for k in ("max_depth", "max_nodes", "max_views", "render_w", "render_h", "min_new_cells", "tiers_up", "tiers_down",
-              "trunk_narrow", "node_views_min", "node_views_max", "prune_min_cells"):
+              "trunk_narrow", "node_views_min", "node_views_max", "prune_min_cells", "round_views_max", "round_anchors"):
         S[k] = int(S[k])
-    for k in ("prune", "ring_shrink"):
+    for k in ("prune", "ring_shrink", "trunk_widen", "z1_heaps", "z2_photo", "z4_sky", "z5_walls"):
+        if k == "prune" and str(S[k]).strip().lower() == "aggressive":
+            S[k] = "aggressive"           # S17d F3: the mould prunes views under prune_min_cells too (lossy)
+            continue
         S[k] = S[k] if isinstance(S[k], bool) else str(S[k]).strip().lower() not in ("0", "false", "no", "off", "")
     if not (1 <= S["node_views_min"] <= S["node_views_max"] <= 64) or S["prune_min_cells"] < 0:
         raise ValueError("need 1 <= node_views_min <= node_views_max <= 64 and prune_min_cells >= 0")
@@ -918,12 +954,16 @@ def normalize_settings(settings=None) -> dict:
                                             else str(S["step_m"]).split(",")))
     S["height_range"] = [float(x) for x in S["height_range"]]
     S["growth"] = str(S["growth"]).lower()
-    if S["growth"] not in ("wave", "greedy"):
-        raise ValueError("growth must be 'wave' or 'greedy'")
-    if not (1 <= S["trunk_narrow"] <= 4 and 1.0 <= S["trunk_fill_fov"] <= 170.0):
-        raise ValueError("trunk_narrow must be 1..4 and trunk_fill_fov 1..170 deg")
-    if not (0 <= S["tiers_up"] <= 3 and 0 <= S["tiers_down"] <= 3):
-        raise ValueError("tiers_up and tiers_down must be 0..3")
+    if S["growth"] not in ("mould", "wave", "greedy"):
+        raise ValueError("growth must be 'mould', 'wave' or 'greedy'")
+    if not (0 <= S["trunk_narrow"] <= 4 and 1.0 <= S["trunk_fill_fov"] <= 170.0):
+        raise ValueError("trunk_narrow must be 0..4 and trunk_fill_fov 1..170 deg")
+    if S["objective"] == "viewer" and S["growth"] == "mould" and S["node_views_max"] > 3:
+        raise ValueError("S19 Y2: views_per_station_max (node_views_max) is at most 3")
+    if not (1 <= S["round_anchors"] <= S["round_views_max"] <= 64 and 0.0 <= S["fov_deg"] <= 170.0):
+        raise ValueError("need 1 <= round_anchors <= round_views_max and fov_deg in 0..170")
+    if not (0 <= S["tiers_up"] <= 5 and 0 <= S["tiers_down"] <= 3):      # S17d F4 (S17c E6): up to 5 up layers
+        raise ValueError("tiers_up must be 0..5 and tiers_down 0..3")
     if not (0.0 < S["tier_density_up"] <= 1.0 and 0.0 < S["tier_density_down"] <= 1.0):
         raise ValueError("tier densities must be in (0, 1]")
     if min(S["ring_m"], S["node_gap"], S["tier_dz_up"], S["tier_dz_down"]) <= 0:
@@ -1837,12 +1877,15 @@ def _level_stats(P):
     return out
 
 
-def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
+def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
     """E7: the growth tree on ``grid`` (corrected frame). ``photo_pose``: {"c2w": 4x4 rub in the corrected frame,
     "hfov": deg} (or "position" / "heading" / "pitch"); None = origin, heading +X, 60 deg. Returns tree.json v3.
     Raises UpAxisError (and plans nothing) when ``check_up`` fails on the grid or on the planned nodes. ``state``: a
     dict that receives the coverage arrays ("covered", "known": bool over the grid's coverage cells)."""
     t0 = time.perf_counter()
+    settings = dict(settings or {})
+    method = str(method or settings.get("growth") or "mould").lower()   # S17: the mould planner is the default
+    settings["growth"] = method
     S = normalize_settings(settings)
     if grid.walk is None or (grid.lat is None and S["jump_m"] > 0):
         finish_grid(grid, log=lambda s: None)
@@ -1850,10 +1893,16 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
     if not gate["ok"]:
         raise UpAxisError("up-axis check failed, nothing planned: " + "; ".join(gate["problems"]))
     t_gate = time.perf_counter() - t0
-    wave = S["growth"] == "wave"
-    if wave:
-        from gigasplat.plan.tree_wave import WavePlanner
-    P = (WavePlanner if wave else _Planner)(grid, S).run(photo_pose or {"position": [0.0, 0.0, 0.0], "heading": 0.0,
+    wave = S["growth"] in ("wave", "mould")       # both number views outward and pass check_order
+    if S["growth"] == "wave":
+        from gigasplat.plan.tree_wave import WavePlanner as Cls
+    elif S["growth"] == "mould" and S["objective"] == "viewer":
+        from gigasplat.plan.viewer_plan import ViewerMould as Cls       # S18 V1
+    elif S["growth"] == "mould":
+        from gigasplat.plan.mould_plan import MouldPlanner as Cls
+    else:
+        Cls = _Planner
+    P = Cls(grid, S).run(photo_pose or {"position": [0.0, 0.0, 0.0], "heading": 0.0,
                                                                         "pitch": 0.0, "hfov": 60.0})
     t_plan = time.perf_counter() - t0 - t_gate
     node_gate = check_up(grid, nodes=[n["pos"] for n in P.nodes], base=gate, tiers=[n.get("tier", 0) for n in P.nodes])
@@ -1878,7 +1927,11 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
                       "color": colour_of(v["order"], n) if v["order"] else GREY, "level": v["level"],
                       "yaw_deg": round(float(v["yaw"]), 4), "pitch_deg": round(float(v["pitch"]), 4),
                       "covers": round(v["covers"], 4), "new_cells": int(v["new_cells"]), "res": v.get("res"),
-                      "grown_order": v.get("grown"),
+                      "grown_order": v.get("grown"), "round": v.get("round"),
+                      **{k: v[k] for k in ("anchor", "round_pick", "second_look", "look_back", "sky_share", "near_share",
+                                                   "depth_median_m") if k in v},
+                      **({"gen": v.get("gen"), "request": v.get("request"), "gen_k": v.get("gen_k")}
+                         if method == "mould" else {}),
                       "ring": by_id[v["node"]].get("ring"), "tier": by_id[v["node"]].get("tier", 0),
                       "geo_dist": None if by_id[v["node"]].get("geo") is None else round(by_id[v["node"]]["geo"], 3)})
     nodes = []
@@ -1895,6 +1948,7 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
                       "step_trials": nd.get("step_trials", {}), "jump": bool(nd.get("jump", False)),
                       "tier": nd.get("tier", 0), "ring": nd.get("ring"),
                       "geo_dist": None if nd.get("geo") is None else round(nd["geo"], 3),
+                      **({"gen": nd.get("gen")} if method == "mould" else {}),
                       **({"path": np.round(np.array(nd["path"]), 3).tolist()} if nd.get("path") else {})})
     up = grid.meta.get("up", [0.0, 0.0, 1.0])
     tree = {"version": VERSION, "frame": "corrected (+Z up) = frame_fix @ S15 Blender frame",
@@ -1902,6 +1956,7 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
             "trunk_moved_m": round(P.trunk_moved, 3), "trunk_moved_xy_m": round(P.trunk_moved_xy, 3),
             "trunk_note": P.trunk_how, "photo_position": np.round(P.photo_position, 4).tolist(),
             "coverage_total": round(P.coverage(), 4),
+            **({"viewer": P.viewer_info()} if hasattr(P, "viewer_info") else {}),
             "coverage_of": ("reachable surface cells joined to the trunk: seen within max_dist at incidence < "
                             "max_incidence from a valid lattice point that free moves join to the trunk"
                             if P.lat is not None else "reachable surface cells (Grid.reach)"),
@@ -1924,6 +1979,8 @@ def plan(grid, settings=None, photo_pose=None, state=None) -> dict:
         tree["coverage_of"] = ("reachable surface cells (Grid.reach); a view's new cells count over every surface "
                                "cell, so up tiers get credit for tops the 1.6 m probes do not see")
         tree["wave"] = P.info()
+        if method == "mould":
+            tree["generations"] = P.generations       # S17c E4: [{gen, band, round, views, requests: [[view ids]]}]
         t1 = time.perf_counter()
         rep = check_order(tree, grid, field=P.field)
         tree["order_check"] = rep

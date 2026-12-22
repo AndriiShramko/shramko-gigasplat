@@ -1,0 +1,34 @@
+# Agent map: the growth planner (viewer objective)
+
+Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~1877). With `objective: viewer` and
+`growth: mould` (the defaults on the S18-S20 scenes) it runs `viewer_plan.ViewerMould`, a subclass of
+`mould_plan.MouldPlanner`. Settings arrive as the dict `S` (`self.S`); new switches go there, read with `S.get(...)`.
+
+| hook | file :: function | what it does |
+|---|---|---|
+| trunk | `mould_plan.py :: MouldPlanner.grow_trunk_mould` (~591), `grow_steps` (~668) | photo station, `trunk_widen`, Z2 `trunk_extra`; trunk steps outward |
+| spacing | `viewer_plan.py :: ViewerMould.spacing_at` (~393), `spacing_ok` (~355); base `mould_plan.spacing_at` (~902) | Y2 3D 0.5 b, then E3 / F1 |
+| z_ok | `viewer_plan.py :: ViewerMould.z_ok` (~331), `xy_state` (~315) | S20 Z1 heaps, Z2 first request away from the photo; counts in `z_refused` |
+| view_ok | `viewer_plan.py :: ViewerMould.view_ok` (~301); `tree_requirements.shares_ok` | S20 Z4 sky / Z5 near + depth; counts in `share_refused` |
+| try_emit | `viewer_plan.py :: ViewerMould.try_emit` (~757) | full cast of one candidate, view_ok, admit window, emit |
+| cast | `viewer_plan.py :: cast_rays` (~620, adds sky / near / dmed); `tree_plan.py :: cast` (~1202); `tree_requirements.ray_shares`, `view_shares` | rays 48 x 27 to 300 m |
+| bands | `viewer_plan.py :: grow_bands` (~716), `grow_round` (~792), `band_views` (~955) | wave by bands / rounds (requests) |
+| gate | `viewer_plan.py :: admit` (KNOWN_LO..KNOWN_HI), `r4_known`, `prune_viewer(gate_fn=...)` | known-share window, R4 gate in pruning |
+| prune | `viewer_plan.py :: prune_viewer` (~137), `prune_mould` (~972); `tree_wave.prune_order` | budget cut to `max_views` |
+| order law | `tree_order.py :: check_order` (~239), raised as `OrderError` at the end of `plan` | (b) no view of a lower ring after a higher ring started: no revisiting inner bands |
+| measures | `viewer_cover.py :: tree_measure` (~485), `evaluate` (~423); `tree_requirements.check_requirements` (R1-R14, R13/R14 ~459) | coverage x1, pair share, vppd |
+
+## Runs and pictures
+- Plan + rows: `scripts/proto/s18_run.py mexica|kitchen2|splats1 --out work/... --set key=value` (venv python, under
+  `python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2`). Writes tree.json, req.json, summary.json.
+- Heaps / empty share: `scripts/proto/s19_y7pics.py <out> <grid.npz>` (system python, PYTHONPATH = worktree).
+- Top view: `scripts/proto/s18_show.py` (system python, matplotlib).
+- kitchen2 inputs (read-only): `C:/dev/gigasplat-wt/test-bed/work/t_bed/grid_kitchen2_l1.npz`, `photo/cameras.json`.
+
+## Test patterns
+- Real scene, plan-level assertion (start here, gives real negative controls): `tests/test_kitchen2_s20.py`
+  (fixture `plan_a`: kitchen2 plan A at `max_views 25`, about 8 s).
+- Synthetic bridge deck plan: `tests/test_viewer_plan_s20.py` (fixtures `bridge`, `tree`; `BASE` settings).
+- Unit test of a hook on fake stations: `test_viewer_plan_s20.py::test_z1...` (`_z1` helper calls `z_ok`).
+- Row checks: `test_viewer_plan_s20.py::test_r13_r14_rows`; measures: `tests/test_viewer_cover.py`.
+- Lane decisions and status: `docs/wip/s20-decisions.md`.
