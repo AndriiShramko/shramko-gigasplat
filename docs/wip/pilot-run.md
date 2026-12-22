@@ -7,7 +7,7 @@ No real POST to World Labs from this lane: send and draft-send are run by the le
 Inputs (read only): `C:/dev/gigasplat-wt/walk-plan/work/t2/plan_i/` (requests.json request 1 = 28 views, context
 photo + his 001-005; tree.json cameras in the planner frame), `C:/dev/gigasplat-wt/web-import/work/web_t2/` (frames
 000-010, cameras.json, depth, confidence, his 10 atlasGenerate bodies: one prompt, enhancePrompt false, returnDepth
-true, base64Outputs true, seeds 42-51, numSteps null). Account: profile `t2acc3` bound to `WLT_API_KEY_3` (set in
+true, base64Outputs true, seeds 42-51, numSteps null). Account: profile `t2acc3` bound to the variable named in `GIGASPLAT_KEY_ENV` (set in
 HKCU\Environment; read into the process only by the paid stages; no profiles.toml entry needed).
 
 Decisions: seed 52 (the next after his 42-51, as growth rounds did with 59); target cameras = plan_i c2w through the

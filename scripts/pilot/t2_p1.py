@@ -4,7 +4,7 @@ the sphere at the photo and the first metres) and the draft fusion after it, wit
 Inputs, read only: plan_i of the walk-plan lane (requests.json request 1 = views and context, tree.json = the view
 cameras in the planner frame and frame_fix) and his walk (web-import ``web_t2``: frames 000-010, frame 000 = the photo,
 cameras.json, depth, confidence, and his 10 atlasGenerate bodies for the prompt, the fields and the seeds 42-51).
-Outputs: ``work/pilot/t2_p1`` (not in git). Account: profile ``t2acc3`` bound to WLT_API_KEY_3 (10,000 credits, no
+Outputs: ``work/pilot/t2_p1`` (not in git). Account: profile ``t2acc3`` bound to the variable named in GIGASPLAT_KEY_ENV (10,000 credits, no
 balance API); the key is read into this process only by the paid stages (and ``after`` when it must download), never
 printed or written.
 
@@ -57,7 +57,7 @@ PLAN_I = pathlib.Path(os.environ.get("GS_T2_PLAN_I", "C:/dev/gigasplat-wt/walk-p
 WEB_T2 = pathlib.Path(os.environ.get("GS_T2_WEB", "C:/dev/gigasplat-wt/web-import/work/web_t2"))
 OUT = ROOT / "work" / "pilot" / "t2_p1"
 P1, DRAFT, REH = OUT / "p1", OUT / "draft", OUT / "rehearse"
-PROFILE, KEY_ENV = "t2acc3", "WLT_API_KEY_3"
+PROFILE, KEY_ENV = "t2acc3", os.environ.get("GIGASPLAT_KEY_ENV", "")  # name of the variable that holds the key; unset = no paid call
 ACCOUNT = 10_000
 PRICE_VIEW, DEPTH_WORST = 40.0, 1.25     # walk-plan: credits = new views x 40; returnDepth price unpublished: +25 %
 DRAFT_PRICE, DRAFT_CAP, DRAFT_MAX = 500.0, 500.0, 32
@@ -324,9 +324,11 @@ def lane_spent(base=OUT):
 
 
 def account_key():
-    """WLT_API_KEY_3 from the environment or HKCU\\Environment into this process only; never printed."""
+    """The key from the environment or HKCU\\Environment into this process only; never printed."""
     from gigasplat.jobs.profiles import ProfileError, SecretKey, get_profile
 
+    if not KEY_ENV:
+        raise SystemExit("set GIGASPLAT_KEY_ENV to the name of the variable that holds the World Labs key")
     try:
         prof = get_profile(PROFILE)
         if prof.key_env != KEY_ENV:
