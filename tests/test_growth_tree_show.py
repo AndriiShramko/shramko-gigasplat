@@ -160,7 +160,7 @@ def test_slider_shows_step_views_in_blender(tree_120):
     path, tree = tree_120
     n = tree["n_generated"]
     mid = (n + 1) // 2
-    r = gts.build_blend(path, check_steps=[1, mid, n], timeout_s=110)
+    r = gts.build_blend(path, check_steps=[1, mid, n], timeout_s=110, scene_style="triangles")
     chk = r["check"]
     assert chk["simple"] and chk["drivers"] > 0, "drivers must be simple expressions (no Python auto-run needed)"
     assert chk["preview"] == [480, 270], "the panel's large picture: a custom preview saved in the file"
@@ -233,7 +233,7 @@ def test_panel_replan_rebuilds_tree_in_blender(tmp_path):
     if find_blender() is None:
         pytest.skip("no Blender")
     path = gts.synth(tmp_path / "t", n_points=5000)
-    r0 = gts.build_blend(path, timeout_s=110)
+    r0 = gts.build_blend(path, timeout_s=110, scene_style="triangles")
     r = run_script(Path(__file__).parent / "blender_replan_check.py",
                    dict(blend=r0["blend"], python=sys.executable, planner=str(PROTO / "growth_tree_show.py")),
                    tmp_path / "logs", timeout_s=170, tag="replan")
@@ -269,8 +269,9 @@ def test_flip_up_in_blender(tree_120):
         pytest.skip("no Blender")
     path, tree = tree_120
     n = tree["n_generated"]
-    a = gts.build_blend(path, check_steps=[n], timeout_s=110)["check"]
-    b = gts.build_blend(path, check_steps=[n], timeout_s=110, flip_up=True, gate=False)["check"]  # upside down
+    a = gts.build_blend(path, check_steps=[n], timeout_s=110, scene_style="triangles")["check"]
+    b = gts.build_blend(path, check_steps=[n], timeout_s=110, flip_up=True, gate=False,
+                        scene_style="triangles")["check"]  # upside down
     assert a["nodes_pos"].keys() == b["nodes_pos"].keys() and len(a["nodes_pos"]) == len(tree["nodes"])
     for k, (x, y, z) in a["nodes_pos"].items():
         assert b["nodes_pos"][k] == pytest.approx([x, -y, -z], abs=1e-3), k
@@ -306,7 +307,7 @@ def test_up_gate_refuses_upside_down_tree_and_passes_with_up(tmp_path):
 
     path, tree = _upside_down(tmp_path)
     with pytest.raises(UpAxisError, match="failed check_up"):
-        gts.build_blend(path, timeout_s=110)
+        gts.build_blend(path, timeout_s=110, scene_style="triangles")
     assert (path.parent / "show" / gts.SIDE_SLICE).stat().st_size > 10_000
     assert not (path.parent / "tree.blend").exists()
     (path.parent / "up.json").write_text(json.dumps({"detect": {"up": [0.0, 0.0, -1.0]}}), encoding="utf-8")
@@ -317,10 +318,10 @@ def test_up_gate_refuses_upside_down_tree_and_passes_with_up(tmp_path):
     (path.parent / "up.json").unlink()
     if find_blender() is None:
         pytest.skip("no Blender")
-    r = gts.build_blend(path, check_steps=[1], timeout_s=110, up="0,0,-1")
+    r = gts.build_blend(path, check_steps=[1], timeout_s=110, up="0,0,-1", scene_style="triangles")
     assert r["up"]["ok"] and r["up"]["source"] == "argument"
     orig = gts.synth(tmp_path / "plain", n_points=20000)
-    a = gts.build_blend(orig, check_steps=[1], timeout_s=110)["check"]
+    a = gts.build_blend(orig, check_steps=[1], timeout_s=110, scene_style="triangles")["check"]
     for k, xyz in a["nodes_pos"].items():  # shown in the corrected frame = as the tree was before it was turned
         assert r["check"]["nodes_pos"][k] == pytest.approx(xyz, abs=1e-3), k
 
@@ -361,6 +362,27 @@ def test_v3_tree_read_in_corrected_frame(tmp_path):
     assert g["ok"] and g["up"] == [0.0, 0.0, 1.0]
     nc = gts.node_check(tree, path)
     assert nc["nodes"] == len(tree["nodes"]) and nc["points"] == 20000 and "splats_near_zero" in nc
+
+
+def test_v3_wave_plan_budget_cut_views_dropped(tmp_path):
+    """S16e wave plan: the view budget cuts whole nodes from ``nodes`` but leaves their skipped views (order null).
+    The display drops them (load_tree, panel numbers); a generated view of a missing node is still an error."""
+    from gigasplat.studio import tree_plan as tp
+
+    path, tree = _as_v3(tmp_path)
+    before = tp.summary(tree)
+    src = [v for v in tree["views"] if not v["skipped"]][:3]
+    cut = [dict(v, id=f"N99-{v['dir']}", node="N99", skipped=True, skip_reason="budget", order=None, image=None)
+           for v in src]
+    path.write_text(json.dumps(dict(tree, views=tree["views"] + cut)), encoding="utf-8")
+    loaded = gts.load_tree(path, allow_missing_images=True)
+    assert len(loaded["views"]) == len(tree["views"]) and not {v["node"] for v in loaded["views"]} - {
+        n["id"] for n in tree["nodes"]}
+    assert tp.summary(dict(tree, views=tree["views"] + cut)) == before
+    bad = dict(tree, views=tree["views"] + [dict(cut[0], skipped=False, order=999, image=src[0]["image"])])
+    path.write_text(json.dumps(bad), encoding="utf-8")
+    with pytest.raises(SystemExit, match="N99"):
+        gts.load_tree(path, allow_missing_images=True)
 
 
 def test_v3_tree_in_blender_cameras_as_stored_ply_turned(tmp_path):
@@ -422,7 +444,7 @@ def test_live_plan_in_blender_thread_debounced(tmp_path):
     if find_blender() is None:
         pytest.skip("no Blender")
     path, tree0 = _room_v3(tmp_path)
-    r0 = gts.build_blend(path, timeout_s=110)
+    r0 = gts.build_blend(path, timeout_s=110, scene_style="triangles")
     assert r0["nodes_check"]["grid"] and r0["nodes_check"]["inside_occupied"] == 0
     r = run_script(Path(__file__).parent / "blender_live_check.py", dict(blend=r0["blend"]), tmp_path / "logs",
                    timeout_s=300, tag="live")

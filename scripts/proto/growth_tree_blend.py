@@ -32,9 +32,25 @@ for _p in (str(HERE.parents[1]), str(HERE)):
         sys.path.insert(0, _p)
 from gigasplat.blender import bl  # noqa: E402
 from round_result_blend import tri_mesh  # noqa: E402
+from gigasplat.studio.tree_nav import view_fov  # noqa: E402
 
 STEP = "gs_step"
 SCENE_C, TREE_C, BRANCH_C, SKIP_C = "Сцена", "Дерево генерации", "Ветви и узлы", "Пропущены (уже известны)"
+PRUNED_C = "Отсохшие"  # S16d H10: views with skip_reason "pruned" and dead-end branches, «Показать отсохшие»
+SHOW_PRUNED = "gs_show_pruned"
+
+
+def drive_hide_pruned(obj, scene):
+    """Hidden unless «Показать отсохшие» (``gs_show_pruned``) is on."""
+    for prop in ("hide_viewport", "hide_render"):
+        drv = obj.driver_add(prop).driver
+        drv.type = "SCRIPTED"
+        var = drv.variables.new()
+        var.name, var.type = "p", "SINGLE_PROP"
+        var.targets[0].id_type = "SCENE"
+        var.targets[0].id = scene
+        var.targets[0].data_path = f'["{SHOW_PRUNED}"]'
+        drv.expression = "p == 0"
 PREVIEW_W = 480
 PITCH = 0.85  # overview: 49 degrees from straight down
 
@@ -340,7 +356,7 @@ def tree_view(tree, frustum_m=None):
     corners = []
     for v in gen:
         M = np.asarray(v["c2w"], float)
-        hw = d * math.tan(math.radians(v["fov_h_deg"]) / 2)
+        hw = d * math.tan(math.radians(view_fov(v, nodes.get(v["node"]))) / 2)
         hh = hw * v["h"] / v["w"]
         corners += [M[:3, :3] @ [sx * hw, sy * hh, -d] + M[:3, 3] for sx in (-1, 1) for sy in (-1, 1)]
     yaw = math.atan2(-nodes[gen[0]["node"]]["forward"][0], nodes[gen[0]["node"]]["forward"][1])
@@ -378,8 +394,9 @@ def run(args: dict) -> dict:
     tree_path = Path(args["tree"])
     root = tree_path.parent
     tree = json.loads(tree_path.read_text(encoding="utf-8"))
-    from growth_tree_show import display_rotation, reframe_tree
+    from growth_tree_show import display_rotation, drop_cut_views, reframe_tree
 
+    cut_views = drop_cut_views(tree)  # S16e: skipped views of nodes the budget cut, not part of the tree
     R = display_rotation(tree, args.get("flip_up"), args.get("up"))  # --up / v3 "up" / --flip-up: ground down
     tree = reframe_tree(tree, R)
     n = tree["n_generated"]
@@ -448,7 +465,8 @@ def run(args: dict) -> dict:
                 if space.type == "VIEW_3D":
                     set_view(space, view)
     bpy.ops.wm.save_as_mainfile(filepath=args["blend"], compress=True)
-    res = {"blend": args["blend"], "views": n, "skipped": n_skip, "points": int(len(C)), "points_all": n_all,
+    res = {"blend": args["blend"], "views": n, "skipped": n_skip, "cut_views": cut_views, "points": int(len(C)),
+           "points_all": n_all,
            "point_radius": r, "frustum_m": round(d, 3), "preview": previews[0], "view": view}
     if args.get("check_steps"):
         res["check"] = check(args["blend"], args["check_steps"], args.get("probe"))
@@ -475,7 +493,7 @@ def clear_tree():
     """Remove the tree (views, branches, skipped views) and its data; the scene points stay. One ``batch_remove``
     per pass (S16 C3: removing ~5000 objects one by one took most of a 16 s live rebuild in the window)."""
     ids = []
-    for name in (TREE_C, SKIP_C):
+    for name in (TREE_C, SKIP_C, PRUNED_C):
         c = bpy.data.collections.get(name)
         if c is None:
             continue
@@ -546,7 +564,8 @@ def build_tree(scene, tree, root, d, yaw):
 
     nodes = {nd["id"]: nd for nd in tree["nodes"]}
     gen = sorted((v for v in tree["views"] if not v["skipped"]), key=lambda v: v["order"])
-    skipped = [v for v in tree["views"] if v["skipped"]]
+    skipped = [v for v in tree["views"] if v["skipped"] and v.get("skip_reason") != "pruned"]
+    pruned = [v for v in tree["views"] if v["skipped"] and v.get("skip_reason") == "pruned"]  # no order number
     first = {}
     for v in gen:
         first.setdefault(v["node"], v)
@@ -559,13 +578,27 @@ def build_tree(scene, tree, root, d, yaw):
     edges = [float(np.linalg.norm(pos[k] - pos[nd["parent"]])) for k, nd in nodes.items() if nd["parent"]]
     e_min = min(edges) if edges else 4.0 * d  # structure sizes: from the branches, not the cameras
     meta, cams, previews = [], [], []
+    from gigasplat.studio import tree_nav as nav
+
+    mode = scene.get("gs_colour", nav.DEFAULT_MODE)
+    mode = mode if mode in nav.MODES else nav.DEFAULT_MODE
+    scene["gs_colour"] = mode
+    n_gen = len(gen)
+    gi = nav.gen_info({v["order"]: v for v in gen})  # C6: generations (S17c E4), or None for an older plan
     for v in gen:
         o = v["order"]
+        nd = nodes.get(v["node"]) or {}
+        tier = nav.view_tier(v, nd)
+        g = gi["of"][o] if gi else None  # (gen, k, m, request)
+        # colour by generation, the same ramp spread over the generations (older plan: by order)
+        cols = nav.view_colours(g[0] if g else o, gi["n"] if gi else n_gen, nd.get("level", nd.get("depth", 0)), tier,
+                                g[3] if g else v.get("request"))  # SH-T2: the «запрос» mode
+        rgb = cols[mode]
         tag = f"#{o:03d} {v['id']}"
         vc = bl.collection(tag, tc)
         c2w = np.asarray(v["c2w"], float)
         M = Matrix(c2w.tolist())
-        fov = math.radians(v["fov_h_deg"])
+        fov = math.radians(nav.view_fov(v, nd))  # H7: the view's own angle (trunk: narrow + fill views)
         hw = d * math.tan(fov / 2)
         hh = hw * v["h"] / v["w"]
         cd = bpy.data.cameras.new(tag)
@@ -575,7 +608,7 @@ def build_tree(scene, tree, root, d, yaw):
         cd.display_size = 0.25 * d
         objs = [bl.add_object(f"{tag} камера", cd, vc, M)]
         cams.append(objs[0])
-        cm = colour_mat(f"{tag} цвет", v["color"])
+        cm = colour_mat(f"{tag} цвет", rgb)  # C4: frustum, label disc, node and branch in the chosen colour mode
         objs.append(lines(f"{tag} рамка", frustum_segs(hw, hh, d), t_line, cm, vc, M))
         img = load_image(root / v["image"], tag, v["w"], v["h"], v["color"])
         previews.append(set_preview(img))  # a placeholder gets its preview too: the panel shows it until render
@@ -585,8 +618,11 @@ def build_tree(scene, tree, root, d, yaw):
         side = {"U": -1.0, "D": 1.0}.get(v["dir"].rstrip("0123456789"), 0.0)  # U/D labels would sit on F's
         lp = lp + side * (hw + 0.9 * size) * c2w[:3, 0]
         objs.append(disc(f"{tag} номер фон", lp, 0.8 * size, yaw, cm, vc))
-        ink = black if lum(v["color"]) > 0.55 else white
-        objs.append(text(f"{tag} номер", str(o), lp + np.array([0.0, 0.0, 0.01 * size]), yaw, size, ink, vc))
+        ink = black if lum(rgb) > 0.55 else white
+        body = nav.label_text(o, tier, *(g[:2] if g else ()))  # «57 ↑1», «2·3 ↑1»: wider labels set smaller
+        t_size = size if not (tier or g) else size * min(1.0, 1.5 / nav.label_width(body))
+        num = text(f"{tag} номер", body, lp + np.array([0.0, 0.0, 0.01 * size]), yaw, t_size, ink, vc)
+        objs.append(num)
         for ob in objs:
             drive_hide(ob, scene, f"s < {o}")
         hl = lines(f"{tag} выделение", frustum_segs(hw * 1.02, hh * 1.02, d), t_hi, white, vc, M)
@@ -594,18 +630,55 @@ def build_tree(scene, tree, root, d, yaw):
         pivot_at_apex(f"{tag} вершина", M, objs[1:] + [hl], vc, scene)  # the camera itself stays as it is
         meta.append(dict(order=o, id=v["id"], node=v["node"], dir=v["dir"], known=v["known"], empty=v["empty"],
                          image=img.name, color=v["color"], apex=c2w[:3, 3].round(4).tolist(),
-                         label=np.asarray(lp).round(4).tolist(), r=round(0.8 * size, 4)))
+                         label=np.asarray(lp).round(4).tolist(), r=round(0.8 * size, 4), colors=cols, tier=tier,
+                         ring=v.get("ring", nd.get("ring")), level=nd.get("level", nd.get("depth", 0)), text=body,
+                         d=round(d, 5), fwd=(-c2w[:3, 2]).round(5).tolist(), cam=objs[0].name, mat=cm.name,
+                         ink=num.name, sky=v.get("sky_share"), near=v.get("near_share"),  # SH1: S20 shares
+                         **(dict(gen=g[0], k=g[1], m=g[2], request=g[3]) if g else dict(request=v.get("request")))))
+    scene["gs_nodes"] = json.dumps({k: dict(parent=nd.get("parent"), tier=int(nd.get("tier") or 0),
+                                            ring=nd.get("ring"), level=nd.get("level", nd.get("depth", 0)),
+                                            gen=nd.get("gen"))
+                                    for k, nd in nodes.items()}, ensure_ascii=False)
 
     bc = bl.collection(BRANCH_C, tc)
+    pc = bl.collection(PRUNED_C)
+    if SHOW_PRUNED not in scene.keys():
+        scene[SHOW_PRUNED] = False
+    dark = colour_mat("отсохший", (0.22, 0.22, 0.22))
+    relay_m = colour_mat("проход", (0.85, 0.85, 0.85))
+    kids: dict = {}
     for k, nd in nodes.items():
-        if k not in first:
+        if nd.get("parent"):
+            kids.setdefault(nd["parent"], []).append(k)
+
+    def subtree_first(k):  # the first picture at or below node k (a relay without views shows with it)
+        best, stack = None, [k]
+        while stack:
+            x = stack.pop()
+            if x in first:
+                best = first[x]["order"] if best is None else min(best, first[x]["order"])
+            stack += kids.get(x, [])
+        return best
+
+    for k, nd in nodes.items():
+        if k in first:
+            o = first[k]["order"]
+            cm = bpy.data.materials[f"#{o:03d} {first[k]['id']} цвет"]
+        else:
+            o = subtree_first(k) if nd.get("relay") else None
+            cm = relay_m
+        if o is None:  # H10: a dead end without pictures, retracted: dark branch, «Показать отсохшие»
+            if nd.get("parent") in pos:
+                drive_hide_pruned(lines(f"отсохшая ветвь {nd['parent']} → {k}", [(pos[nd["parent"]], pos[k])],
+                                        0.008 * e_min, dark, pc), scene)
             continue
-        o = first[k]["order"]
-        cm = bpy.data.materials[f"#{o:03d} {first[k]['id']} цвет"]
         drive_hide(sphere(f"узел {k}", pos[k], 0.05 * e_min, cm, bc), scene, f"s < {o}")
         if nd["parent"]:
             drive_hide(lines(f"ветвь {nd['parent']} → {k}", [(pos[nd["parent"]], pos[k])], 0.015 * e_min, cm, bc), scene,
                        f"s < {o}")
+        if nd.get("relay"):  # H8: a node the growth only passes through
+            drive_hide(text(f"узел {k} проход", "проход", pos[k] + np.array([0.0, 0.0, 0.11 * e_min]), yaw,
+                            0.07 * e_min, relay_m, bc), scene, f"s < {o}")
 
     kc = bl.collection(SKIP_C)
     grey, pale = colour_mat("серый", (0.55, 0.55, 0.55)), colour_mat("светло-серый", (0.8, 0.8, 0.8))
@@ -613,7 +686,7 @@ def build_tree(scene, tree, root, d, yaw):
     for v in skipped:
         c2w = np.asarray(v["c2w"], float)
         M = Matrix(c2w.tolist())
-        hw = d * math.tan(math.radians(v["fov_h_deg"]) / 2)
+        hw = d * math.tan(math.radians(view_fov(v, nodes.get(v["node"]))) / 2)
         hh = hw * v["h"] / v["w"]
         base = c2w[:3, :3] @ [0.0, 0.0, -d] + c2w[:3, 3]
         objs = [lines(f"{v['id']} пропущен", frustum_segs(hw, hh, d), 0.4 * t_line, grey, kc, M),
@@ -622,7 +695,43 @@ def build_tree(scene, tree, root, d, yaw):
         for ob in objs:
             drive_hide(ob, scene, f"s < {steps[v['id']]}")
         pivot_at_apex(f"{v['id']} пропущен вершина", M, objs, kc, scene)
+    for v in pruned:  # H10: thin dark-grey «отсохшие» frusta, no number, hidden until «Показать отсохшие»
+        c2w = np.asarray(v["c2w"], float)
+        M = Matrix(c2w.tolist())
+        hw = d * math.tan(math.radians(view_fov(v, nodes.get(v["node"]))) / 2)
+        fr = lines(f"{v['id']} отсохший", frustum_segs(hw, hw * v["h"] / v["w"], d), 0.3 * t_line, dark, pc, M)
+        drive_hide_pruned(fr, scene)
+        pivot_at_apex(f"{v['id']} отсохший вершина", M, [fr], pc, scene)
+    scene["gs_pruned"] = len(pruned)
     return meta, cams, previews, len(skipped)
+
+
+def apply_colours(scene, mode) -> int:
+    """C4 «Цвет: порядок / уровень ветки / ярус высоты» without a rebuild: each view's colour material (frustum,
+    label disc, its node's sphere and branch) takes the mode's colour, the number's ink turns black or white to stay
+    readable. Returns how many views were recoloured."""
+    from gigasplat.studio import tree_nav as nav
+
+    if mode not in nav.MODES:
+        raise ValueError(f"colour mode {mode!r}; one of {nav.MODES}")
+    white, black = bpy.data.materials.get("белый"), bpy.data.materials.get("чёрный")
+    k = 0
+    for v in json.loads(scene.get("gs_views", "[]")):
+        rgb = (v.get("colors") or {}).get(mode)
+        mat = bpy.data.materials.get(v.get("mat", ""))
+        if rgb is None or mat is None:
+            continue
+        lin = (*bl.srgb_to_linear(np.asarray(rgb, float)).tolist(), 1.0)
+        mat.diffuse_color = lin
+        em = next((nd for nd in mat.node_tree.nodes if nd.type == "EMISSION"), None) if mat.node_tree else None
+        if em is not None:
+            em.inputs["Color"].default_value = lin
+        ob = bpy.data.objects.get(v.get("ink", ""))
+        if ob is not None and white is not None and black is not None:
+            ob.data.materials[0] = black if lum(rgb) > 0.55 else white
+        k += 1
+    scene["gs_colour"] = mode
+    return k
 
 
 def set_view(space, view):

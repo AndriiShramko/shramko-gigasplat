@@ -31,8 +31,11 @@ def settings_path(tree_json) -> Path:
 
 def load(path, tree_json=None) -> dict:
     """Defaults, updated from the tree's ``"settings"`` (contract v2) and then from ``settings.json`` (the single
-    source, D5) when they exist."""
+    source, D5) when they exist. The planner's own defaults of the S16d keys it knows (``WAIT_FIELDS``) come first,
+    so a field shown live is also a key of the settings and the panel's fields round-trip."""
     s = json.loads(json.dumps(DEFAULTS))
+    pd = planner_defaults()
+    s.update({k: pd[k] for k in WAIT_FIELDS if k in pd})
     if tree_json and Path(tree_json).is_file():
         s.update(json.loads(Path(tree_json).read_text(encoding="utf-8")).get("settings") or {})
     if path and Path(path).is_file():
@@ -73,6 +76,9 @@ def to_fields(s: dict) -> dict:
         fov, n = finite[1]
         f.update(mid_fov=PHOTO_FOV_SHOWN if fov == "photo" else float(fov), mid_levels=int(n))
     f["wide_fov"] = PHOTO_FOV_SHOWN if last[0] == "photo" else float(last[0])
+    pd = planner_defaults()
+    for k in WAIT_FIELDS:
+        f[k] = _tier_value(k, s.get(k, pd.get(k, TIER_FALLBACK[k])))
     return f
 
 
@@ -90,7 +96,48 @@ def from_fields(f: dict, base: dict | None = None) -> dict:
              max_nodes=int(f["max_nodes"]))
     if "max_views" in f:  # «Бюджет видов»: 0 = no limit
         s["max_views"] = int(f["max_views"]) or NO_LIMIT_VIEWS
+    for k in WAIT_FIELDS:  # only keys the planner knows (or the file already has): a grey field writes nothing
+        if k in f and (planner_has(k) or k in s):
+            s[k] = _tier_value(k, f[k])
     return s
+
+
+# C4 «Высота (ярусы)»: S16d H5 settings, shown under their own names. A key the planner's ``settings_defaults()``
+# does not have yet is shown grey («ждёт планировщик») with TIER_FALLBACK and never written to settings.json.
+TIER_FIELDS = ("tiers_up", "tier_dz_up", "tier_density_up", "tiers_down", "tier_dz_down", "tier_density_down", "ring_m")
+# S16d H7, next to the photo row: «Узких кадров у ствола» (1 = the photo only), «Угол остальных у ствола»
+TRUNK_FIELDS = ("trunk_narrow", "trunk_fill_fov")
+# S16d H8–H10 in the plan box: «Камер в узле: мин / макс», «Усушка (убрать лишние)»
+NODE_FIELDS = ("node_views_min", "node_views_max", "prune")
+WAIT_FIELDS = TRUNK_FIELDS + NODE_FIELDS + TIER_FIELDS  # each grey until the planner's settings_defaults() has it
+TIER_FALLBACK = {"tiers_up": 0, "tier_dz_up": 2.5, "tier_density_up": 0.5, "tiers_down": 0, "tier_dz_down": 2.5,
+                 "tier_density_down": 0.5, "ring_m": 4.0, "trunk_narrow": 1, "trunk_fill_fov": 120.0,
+                 "node_views_min": 1, "node_views_max": 12, "prune": False}
+_INT_FIELDS = ("tiers_up", "tiers_down", "trunk_narrow", "node_views_min", "node_views_max")
+_PD: dict = {}
+
+
+def planner_defaults() -> dict:
+    """The planner's ``gigasplat.plan.tree_plan.settings_defaults()`` (once per process; {} if it cannot import)."""
+    if "d" not in _PD:
+        try:
+            from gigasplat.plan import tree_plan as P
+
+            _PD["d"] = dict(P.settings_defaults())
+        except Exception:  # noqa: BLE001 - no planner: every tier field waits for it
+            _PD["d"] = {}
+    return _PD["d"]
+
+
+def planner_has(key: str) -> bool:
+    return key in planner_defaults()
+
+
+tier_available = planner_has
+
+
+def _tier_value(key, x):
+    return bool(x) if key == "prune" else int(x) if key in _INT_FIELDS else float(x)
 
 
 def schedule_text(sch) -> str:
@@ -271,10 +318,24 @@ def summary(tree) -> dict:
     _proto_path()
     import growth_tree_show as gts
 
+    from gigasplat.studio.tree_nav import tier_counts
+
+    tree = dict(tree, views=list(tree["views"]))
+    gts.drop_cut_views(tree)  # S16e: skipped views of budget-cut nodes are not in the tree's counts
     lv = gts.views_per_level(tree)
     n = int(tree["n_generated"])
-    return dict(nodes=len(tree["nodes"]), generated=n, skipped=sum(k for _, _, k in lv), levels=lv,
-                coverage=tree.get("coverage_total"), credits=CREDITS_PER_VIEW * n, stop=tree.get("stop_reason"))
+    pruned = sum(bool(v.get("skipped")) and v.get("skip_reason") == "pruned" for v in tree["views"])
+    return dict(nodes=len(tree["nodes"]), generated=n, skipped=sum(k for _, _, k in lv) - pruned, levels=lv,
+                coverage=tree.get("coverage_total"), credits=CREDITS_PER_VIEW * n, stop=tree.get("stop_reason"),
+                tiers=tier_counts(tree["nodes"]), pruned=pruned,
+                relay=sum(bool(nd.get("relay")) for nd in tree["nodes"]))
+
+
+def prune_line(s: dict) -> str | None:
+    """«Видов до усушки 107 → после 103» when the plan pruned views (H10), else None."""
+    if not s.get("pruned"):
+        return None
+    return f"Видов до усушки {s['generated'] + s['pruned']} → после {s['generated']}"
 
 
 def summary_line(s: dict) -> str:

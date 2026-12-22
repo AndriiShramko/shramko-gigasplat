@@ -171,6 +171,58 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
     (a work dir of its own, so this worktree's proof scripts never close it). Ready now: `<copy>` =
     `work/c3/tree_s16` (default v3 tree, tree.blend built, tree.json restored to the default plan) or
     `work/c3/tree_s16_120` (built with all 2M splats; rebuild it with `--max-splats 300000` first).
+- [x] C4 Blender display: keys, colour by order, height tiers (worker, 21.12.2026). Contract: growth-planner
+  `docs/wip/growth-tree-s16.md` «Decisions S16d» H5 (node `tier`/`ring`/`geo_dist`, view `ring`/`tier`, settings
+  `ring_m`, `tiers_*`, `tier_dz_*`, `tier_density_*`). Logic without bpy: `gigasplat/studio/tree_nav.py`.
+  - [x] 1-3 code + tests. Keys (add-on keymap «3D View», registered by `growth_panel.register`, operator
+    `gigasplat.tree_nav(action, look)`, `growth_panel.navigate`): Alt+→/← next / previous generation, Alt+↑ parent
+    node, Alt+↓ first child node, Alt+Home trunk, Alt+End last; with Shift as well (all six) also look through the
+    camera. Each sets «Шаг генерации», selects + activates that camera, centres every 3D view on its frustum at
+    8 × depth × «Размер камер» keeping the view direction (or camera view with Shift). Blender 5.3.1 default keymap
+    (`keymap_data/blender_default.py`): no Alt / Shift+Alt item on these keys in any 3D View / Window / Screen /
+    Frames / Object Mode keymap; only «Font» (text edit mode, Alt+←/→) and the modal «View3D Walk Modal» (arrows,
+    any modifier, only while walking) — the operator polls Object Mode, so text edit keeps its keys. No change to
+    the proposal except Shift also on ↑ ↓ Home End. Help box: child panel «Клавиши (мышь над 3D-видом)».
+    Colour: `Scene.gs_colour_mode` «Цвет: порядок / уровень ветки / ярус высоты» (stored as `scene["gs_colour"]`,
+    `growth_tree_blend.apply_colours` recolours each view material + flips ink, no rebuild); order = hue 240° → 0°
+    (blue first, red last); labels «57 ↑1» / «88 ↓1» (Bfont has the arrows: probe 169 verts), set smaller to stay on
+    the disc; overlay numbers and caption use the mode colour and the tier. «Высота (ярусы)» box in «План
+    (настройки)»: Ярусов вверх/вниз, Шаг вверх/вниз м, Плотность вверх/вниз, Шаг колец м, «Как у земли»; defaults
+    from `gigasplat.plan.tree_plan.settings_defaults()` (`tree_plan.planner_defaults`), a missing key = grey field,
+    «серые поля: ждёт планировщик», never written to settings.json (today all seven are missing here); changes use
+    the debounced live recount; counts show «Ярусы, узлов: ↓1 5 · 0 80 · ↑1 8». Synthetic tree:
+    `growth_tree_show.synth_v3_tiers`. Tests `tests/test_tree_nav.py`: 19 passed (18 unit + 1 headless Blender,
+    `tests/blender_nav_check.py`).
+  - [x] 4a. Lead additions H7–H10. Frusta and camera lens use each view's own `fov_h_deg`, the node's only when the
+    view lacks it (`tree_nav.view_fov`; validator the same). Plan box: «Узких кадров у ствола» (1–4, `trunk_narrow`)
+    and «Угол остальных у ствола» (60–120, `trunk_fill_fov`) under the photo row; «Камер в узле: мин» (1–6) / «макс»
+    (1–12) and «Усушка (убрать лишние)» (`node_views_min/max`, `prune`); all grey «ждёт планировщик» while
+    `settings_defaults()` lacks them (today: all). Views `skip_reason: "pruned"`: thin dark-grey frusta and dead
+    branches (node without pictures, not relay) in collection «Отсохшие», no number, hidden until «Показать
+    отсохшие (N)» (`gs_show_pruned`, off). Relay nodes (`relay: true`): «проход» label; a relay without pictures
+    shows with its subtree's first picture. Counts: «Видов до усушки N → после M» when pruned views exist; skipped
+    excludes pruned. Synth tree has a relay N1 and a pruned dead end NX (4 views). Lane tests (show + scene points +
+    tree_nav) 54 passed. The 5 lane tests broken by de46ca4 (synthetic trees, default style points, no PLY) now pass
+    `scene_style="triangles"`. Negative control of the C4 test against de46ca4: NEG OK.
+  - [x] 4. Window proof (`scripts/proto/growth_tree_c4_window.py`, own work dir `work/studio_c4`, watchdog launch;
+    synthetic v3 tree 5 nodes, 103 views, 3 skipped, 4 pruned, 20k triangles). Last run: window pid 14304, open
+    2.9 s, peak private 1.58 GB, min available 1.83 GB; the window's user keymap «3D View» carries the 12 add-on
+    items (addon 12, user 12); operators through the bridge: Alt+Home → 1, Alt+→ → 2, 3, Alt+↓ → 53 (N1),
+    Alt+↑ → 1, Alt+End → 103, Alt+↑ → 53, Shift+Alt+← → 52 in camera view. Own window closed each run (pids 2816,
+    10560, 9632, 14304); the maintainer's Blender (pid 22424) untouched. Shots `work/c4/show/`: `c4_panel_order.png`
+    (order colours blue trunk → red N3, «Цвет» switch, «Показать отсохшие (4)», key help), `c4_panel_page1.png`
+    (counts, «Видов до усушки 107 → после 103», «Ярусы, узлов: ↓1 1 · 0 2 · ↑1 1 · ↑2 1», trunk fields grey),
+    `c4_panel_page2.png` (H8–H10 fields and «Высота (ярусы)» grey with «ждёт планировщик»), `c4_colour_tier.png`
+    (N2 ↓1 blue, N1 ↑1 / N3 ↑2 orange, trunk green), `c4_key_look.png`; all looked at. `c4_colour_level.png`,
+    `c4_key_home/child/end/parent.png`, `c4_panel_page3.png` taken, not looked at. Fixes from the shots: the colour
+    switch is a column (three in a row read «уровень ве…»), help texts ≤ 17 letters («следующая генерац…» was
+    cut), «Камер в узле: мин / макс» one per row, and looking through a camera sets its near clip to 1.6 × depth ×
+    «Размер камер» (its own flat number disc and the node's other frusta had filled the view; now the scene shows).
+    NOT verified: real keyboard presses (Blender only simulates events with `--enable-event-simulate`; the keymap
+    items are checked in the window's keyconfig and the operators run through the bridge); the toggle «Показать
+    отсохшие» and the «проход» label only headless (no shot with them on); the planner's real H5/H7–H10 keys (none
+    in this worktree's `settings_defaults()` yet: every new field is grey). For the lead: the S16d grids/trees with
+    `relay`, `pruned`, per-view FOV come from growth-planner, not merged here.
 - [~] C1 scene quality study (ellipse discs / 3DGS add-on / triangles vs a reference render, same view). Try 2 done,
   builder default = discs (see «Try 2» below); left: merge + check_up gate, grey point cloud in tree.blend, KIRI.
   Tools: `scripts/proto/scene_quality_study.py` (steps quat,discs,tri,points,sheet; report `work/scene_study/report.json`,
@@ -261,6 +313,141 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   - The maintainer's window: pid 3208 was this worktree's own window; run 2 closed it at 12:49, before the B2a
     request arrived. No window with «Размер камер» is open for him now. The proof script above leaves one open.
 
+- [ ] C5 (lead, 21.12.2026, after the merge 60c05e9 with growth-planner S16d/S16e):
+  - [x] 1. Two merge failures fixed. `tree_plan.load` now starts from the planner's own defaults of the S16d keys it
+    knows (`WAIT_FIELDS`), so `from_fields(to_fields(s), s) == s` again; the panel already greys a field only while
+    `planner_has(k)` is false, and all 12 are known now, so every field is live. `test_keys_colours_tiers_in_blender`
+    had pinned «ждёт планировщик» (`not any(available_real)`): now `all(...)`; the «Как у земли» refusal is checked
+    by simulating an old planner (`_PD = {}`), untouched node fields expect the planner's defaults (max 4, prune on).
+    Lane tests (`test_growth_tree_show.py`, `test_tree_nav.py`, `test_scene_points.py`): 51 passed, 3 failed, all three
+    because the planner job's inner memguard refused («only 1.8 GB of RAM free, need 2.0 GB»: the maintainer's window
+    is open); `test_replan_job_runs_plan_then_render`, `test_panel_replan_rebuilds_tree_in_blender`,
+    `test_flip_up_in_blender` NOT re-verified for that reason. Negative control for the round trip against 60c05e9:
+    NEG OK.
+  - [x] 2. View words. `tree_nav.look_ru` is the one source: «смотрит вперёд», «смотрит вправо 2», «смотрит вниз,
+    назад» (D1B), «смотрит вверх (ряд 2), вперёд» (U2F), «… (широкий)» for the trunk's W views (WL2 used to read
+    «WL 2»); the window label / panel card (`growth_panel.caption` via `dir_ru`) and the stub picture card
+    (`growth_tree_show.dir_ru`) use it; arrows stay only in «ярус ↑2». New `test_view_words_say_where_it_looks`;
+    negative control against e4a5077: NEG OK. `test_tree_nav.py` + `test_growth_tree_show.py`: 50 passed, 2 failed
+    (`test_panel_replan_rebuilds_tree_in_blender`, `test_flip_up_in_blender`), both memguard refusals «only 1.8 GB
+    free, need 2.0 GB», not re-verified.
+  - [x] 5. (lead, mid-C5) Keys by simulated real input: done as C6 step 2 (all 12 pass, negative controls 0 changes). Plan:
+    - `gigasplat/studio/launch.py` `studio_command(...)` (cmd built at line ~39) gets `event_simulate: bool = False`
+      → `--enable-event-simulate` in the Blender command; an opt-in `--event-simulate` flag on `python -m gigasplat
+      studio`, default off, documented «test windows only» (such a Blender ignores live input). Never on the
+      maintainer's window (`work/studio_maintainer`): refuse the flag with that work dir.
+    - Test with its own small window (or headless if `event_simulate` works with `-b`; probe first in one 64 px run):
+      Blender with the flag on `gts.synth_v3_tiers(tmp, n_points=3000)` → tree.blend, register the panel/keymap, for
+      each of the 12 keys of `tree_nav.keymap_items()` (Alt / Shift+Alt with → ← ↑ ↓ Home End): `window.event_simulate(
+      "MOUSEMOVE", "NOTHING", x=, y=)` to the VIEW_3D WINDOW region centre, then the key PRESS and RELEASE with
+      alt/shift; after each assert «Шаг генерации» (`gs_step`), the active camera, look-through (Shift), parent,
+      child, trunk (Home), last (End) as `tree_nav.target` says (reuse `SEQ` / checks of `tests/blender_nav_check.py`).
+    - Negative control: the same run with the keymap not registered must fail. Report which keys passed.
+    - Memory: a window needs ~1.5 GB + 2 GB free for memguard; on 21.12 evening free RAM was ~2.0 GB with the
+      maintainer's window (pid 22424) open, so wait for ≥ 3.6 GB available before starting a window.
+  - [x] 3. Candidate `work/maintainer/tree_s16w_b120/` (wave plan, 120 views): render, 2M-point blend, node checks.
+    - [x] Copied `tree.json`, `settings.json`, `points.npz`, `coverage.npz` from growth-planner `work/tree_s16_b120`
+      (its `views/` are from the greedy plan of 14:38, older than the wave tree.json of 15:57, so not copied).
+      `ply` (`…/v02/best/splats-1.ply`) and `grid.path` (growth-planner `work/tree/grid_e3841e927e63.npz`) exist.
+    - [x] Render done: 120 views, mean 5.1 s, max 17.9 s, memguard exit 0, peak committed 2.91 GB, 615 s.
+      Command: `python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- python -X utf8
+      scripts/proto/growth_tree.py render --out work/maintainer/tree_s16w_b120 --force`, retried every 30 s while
+      refused (`render_tries.log`); log `work/maintainer/tree_s16w_b120/render.log`. The S16 b120 run took 638 s,
+      peak 2.80 GB. If it died: rerun the same command without `--force` (it skips pictures already drawn).
+    - [x] First build refused the wave plan: 130 views of nodes N37–N49 «not in nodes». The S16e budget cut removes
+      whole nodes from `nodes` but leaves their views (all skipped, order null: node max views 46, budget 33, nothing
+      new 23, pruned 10, no overlap 8, sky 5, view cap 5). Display fix: `growth_tree_show.drop_cut_views` drops such
+      views in `load_tree`, in the Blender builder (`cut_views` in its result) and in the panel's numbers
+      (`tree_plan.summary`); a generated view of a missing node still fails. New
+      `test_v3_wave_plan_budget_cut_views_dropped`; negative control against c24c1da: NEG OK. (Planner side, for
+      growth-planner: either keep the cut nodes or drop their views; not changed here.)
+    - [x] Blend built: `python -X utf8 scripts/proto/growth_tree_show.py blend --tree
+      work/maintainer/tree_s16w_b120/tree.json --scene-style points` → `work/maintainer/tree_s16w_b120/tree.blend`
+      (120 views, 318 skipped shown, 130 cut views dropped, 2 000 000 points, frustum 0.2 m; up [0, 0, 1] from v3).
+      Node checks on the planner's grid: 37 nodes, `inside_occupied` 0, `above_walkable` 36 of 37
+      (`walk_height_min_m` −1.4: one node sits 1.4 m under the walkable surface above it), `clearance_min` 0.62 m,
+      height over ground 1.6–17.9 m, `no_ground_or_inside` []. The up gate passes; its 5 node warnings (nodes 19, 27,
+      29, 30, 33 at 0.6–1.6 m under the fitted ground plane) are against one plane on sloping ground, not the grid.
+  - [x] 4. Headless shots of the candidate blend, no window: `blender -b work/maintainer/tree_s16w_b120/tree.blend
+    --python-exit-code 1 --python scripts/proto/tree_candidate_shots_blend.py -- work/maintainer/tree_s16w_b120/show`
+    under memguard (peak 2.72 GB, 7 s). In `work/maintainer/tree_s16w_b120/show/`: `above_order.png` (whole tree over
+    the scene from above-behind, blue first → red last, readable), `above_order_tree.png` (same, tree alone),
+    `side_tier.png` (tree alone from the side: tier 0 green, up orange, one down branch blue; from the side the world
+    stands in front of the tree, so the scene is hidden), `trunk_cam.png` (through #001: the skull wall, nodes and
+    branches ahead; the 48 objects of node N0 are hidden, they share the apex and filled the lens; their hide drivers
+    are cleared in the unsaved session). Looked at each. `shots.json` holds each shot's c2w / fov.
+    Open for the maintainer (the lead swaps the window; needs ~2.6 GB for 2M points):
+    `python -m gigasplat studio --blend work/maintainer/tree_s16w_b120/tree.blend --work work/studio_maintainer`.
+    Side effect: the first shot run (relative output path) wrote 4 PNGs to `C:\work\maintainer\tree_s16w_b120\show`;
+    deleted, but the empty folders `C:\work\maintainer` and `C:\work` remain (the safety check refused rmdir of
+    `C:\work`); remove by hand if they were not there before.
+
+## C6 (lead, 2026-12-21): generations in the window, plus the key proof
+
+The maintainer reads order numbers as "generations": close in space must mean close in generation, unless the two cannot see each other. A 1D view order of a 2D front cannot do that (ring k+1 at the same azimuth is a whole ring of numbers later). So the planner (growth-planner, Decisions S17c E4) now groups views into **generations** (band, round) and Atlas requests. The contract adds:
+- view `gen` (int ≥ 1), `request` (int, global), `order` (kept);
+- node `gen`, the first generation of its views;
+- tree `generations`: [{gen, band, round, requests: [[view ids]]}].
+
+Plans without `gen` (older ones) fall back to the current behaviour.
+
+- [x] 1. Display by generation (865888a). `tree_nav.gen_info(views)` is the one source: generations only when
+  every generated view has `gen` (else None = the order behaviour, also for a mixed plan); k / m by order inside the
+  generation; N = the last generation. `tree_nav.move` → (step, camera, note): Alt+→ / Alt+← select the first camera
+  of the next / previous generation (from anywhere inside the current one) and set the step to its last view;
+  Shift looks through that camera; ↑ ↓ Home End as `target`. Builder: labels «2·4 ↓1» (`label_text(o, tier, gen,
+  k)`), colour mode «генерация» (id `order`) = `order_colour(gen, N)`, so a node's sphere and branch (its first
+  view's material) take its generation's colour; meta carries gen / k / m / request, `gs_nodes` node gen. Panel:
+  `gen_line` under the slider «генерация 2 из 3 · кадр 4 из 6 · запрос 3», the card / overlay caption «2·4 · #9 ·
+  узел N2 …», the operator report «генерация G · #at · узел». Fixture `growth_tree_show.synth_v3_generations` (14
+  views: N0 gen 1 req 1; N1 + N2 gen 2, req 2 and 3; N3 gen 3 req 4; `with_gen=False` = fallback). New
+  `tests/test_tree_generations.py` (+ `tests/blender_gen_check.py`, headless Blender on both blends): 16 passed.
+  Negative control against e278207 (tree_nav, growth_panel, growth_tree_blend swapped): NEG OK, 15 failed (the
+  Blender test by AssertionError), 1 passed = the fixture test (the fixture lives in growth_tree_show, not swapped).
+  Lane tests (generations, tree_nav, growth_tree_show, scene_points): 72 passed, 0 failed.
+  - Label of the panel's colour button «порядок» is now «генерация».
+  - Label each view as «gen·k»: k is its 1-based place inside the generation, by `order`.
+  - Colour views and stations by generation, on the same temperature ramp now used for order, spread over generations.
+  - The slider still steps one view at a time.
+  - The panel line under the slider reads «генерация G из N · кадр k из m · запрос R».
+  - Alt+→ / Alt+← jump to the first view of the next or previous generation and show everything up to the end of that generation. Shift+Alt does the same and looks through the camera.
+  - Alt+↑ / Alt+↓ (parent and child), Alt+Home and Alt+End keep their meaning.
+  - Tests: use a hand-made fixture tree.json with 3 generations, 2 requests in generation 2, and views without `gen` (fallback). Each test has a negative control.
+- [x] 2. Key proof by simulated real input (C5 step 5, the plan above). Done 21.12.2026, all 12 keys pass on the
+  first run, negative controls change nothing.
+  - `launch.studio_command(event_simulate=True, pre_python=[...])` → `--enable-event-simulate` and driver scripts
+    before `startup.py`; refused (OSError) for any work dir with «maintainer» in its path; CLI `python -m gigasplat
+    studio --event-simulate` (test windows only); `test_event_simulate_refused_for_maintainer` passes, negative
+    control against 1b20b75 (launch.py): NEG OK (1 failed). Proof: `python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2
+    -- python -X utf8 scripts/proto/growth_tree_c6_keys.py work/c6`: the C6 fixture (14 views, 3 generations, 300
+    points) → `work/c6/tree/tree.blend`; its own window (no bridge, inside the memguard job; peak committed 1.18 GB,
+    37 s) runs `scripts/proto/growth_tree_c6_keys_blend.py`, which presses each key as `window.event_simulate`
+    (MOUSEMOVE to the 3D view's WINDOW region centre, then PRESS / RELEASE with alt / shift) and logs step, active,
+    selected, scene camera, view perspective / location; then writes `keys.json` and exits; the window closed itself
+    (exit 0; only the maintainer's blender.exe 9016 left).
+  - Keys (from step 1; want = `tree_nav.move`), all as wanted: Alt+End 1→14 #014; Alt+↑ 14→6 #006; Shift+Alt+↑
+    6→1 #001 through the camera; Alt+↓ 1→6 #006; Shift+Alt+↓ 6→12 #012 through; Alt+Home 12→1 #001; Alt+→ 1→11
+    #006 (generation 2 whole, its first camera); Shift+Alt+→ 11→14 #012 through; Alt+← 14→11 #006; Shift+Alt+←
+    11→5 #001 through; Shift+Alt+End 5→14 #014 through; Shift+Alt+Home 14→1 #001 through.
+  - Negative controls, the same 12 keys: add-on keymap removed (12 → 0 items) — 0 of 12 changed step, active,
+    camera, perspective or view location; keymap back, Edit Mode on «узел N0» — 0 of 12 changed. Then, keymap back
+    and Object Mode, Alt+→ moved again (1 → 11).
+  - Log `work/c6/keys.json`, check `work/c6/summary.json`, Blender console `work/c6/blender.log`; shots (looked at
+    each): `work/c6/c6_1_alt_right_gen2_whole.png` (panel «генерация 2 из 3 · кадр 6 из 6 · запрос 3», card «2·6 ·
+    #11 · узел N2», #006 selected, colour button «генерация»), `c6_2_shift_alt_right_through_cam.png` (Camera
+    Perspective #012, «генерация 3 из 3 · кадр 3 из 3 · запрос 4»), `c6_3_no_keymap_nothing_moved.png` (step 1,
+    #001, unchanged after the 12 keys without keymap).
+  - Fixture fix: `synth_v3_generations` redraws the stub cards of renumbered views (the first run's pictures still
+    showed the pre-trim numbers, #64 on view #11).
+  - Not verified: the number discs' «gen·k» text by eye in the window (the framing is edge-on to the discs; the text
+    bodies are checked headless in `test_generations_in_blender`); the lead's live presses in the maintainer window
+    (note (b) below) are the lead's.
+  - Start a test window with `--enable-event-simulate` on a SMALL fixture scene (the fixture plan plus a few hundred points; not the 2M scene: memory).
+  - Drive all 12 keys through `window.event_simulate`, and record the active object and view after each key.
+  - Negative control: the same keys in Edit Mode, or with the add-on keymap removed, change nothing.
+  - Save the log and 3 screenshots to work/c6/.
+  - Never start event-simulate on the maintainer's window, and never touch it.
+
 ## Cost notes
 
 - Worker B, 21.12.2026: most turns went to the Studio proof. The watchdog closed three windows because the machine sat
@@ -271,3 +458,20 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
 - C1 try 2 (21.12.2026): most turns went to the point cloud inside tree.blend (invisible with `radius` only, then grey with `col`; 8 Blender probe runs). Cheaper: probe a new display inside the real tree.blend first, not in a factory scene, and render one 64 px frame before writing the builder branch.
 - C2b (21.12.2026): most turns went to proving a camera pixel on the real tree (its cameras sit under the corrected ground, so eye/above views cannot see them; a third view from behind the trunk was needed). Cheaper: a 4-variant Blender probe first (it found the grey cause in one run), and checking node heights against the ground before choosing proof views.
 - C3 (21.12.2026): most turns went to reading the builder, panel and planner code before step 1 (four files, ~2000 lines) and to the window memory budget (window + grid + plan only fit with 300k splats). Cheaper: a docs/agent-map.md with the builder/panel entry points and the frame rules, and a memory line in the brief ("window X GB + grid Y GB vs available") before planning a live window run.
+- C4 (21.12.2026): most turns went to the two lead additions arriving mid-stage (H7, then H8-H10: each a new round of fields, builder, tests) and to four window runs (a format-brace bug, build before closing the old window, then two rounds of fixes seen only in shots: cut labels, the camera's own disc in the look-through view). Cheaper: send all contract additions in the brief, and give the proof script a dry run of its bridge snippets plus a 'look through one camera' check before the first full window run.
+- C5 (21.12.2026): most turns went to waiting on the 10-minute render and to the trunk shot (3 reruns: a relative
+  path Blender saved under C:\, then slider drivers re-showing hidden objects, then the node's branch tubes in the
+  lens), plus memory refusals of the inner memguard in 3 tests. Cheaper: resolve paths before Blender, list objects
+  within 1 m of a camera before a look-through shot, and run the lane tests when the maintainer's window is closed.
+- C6 (21.12.2026): 22 replies; most went to reading the builder / panel / nav code before step 1 (four files) and two
+  small test-syntax slips; the key proof passed on its first window run. Cheaper: a docs/agent-map.md naming the
+  label / colour / nav entry points (tree_nav, build_tree, navigate), and a fixture whose stub pictures follow the
+  renumbering from the start (one extra window run went to that).
+
+## Lead notes after C4 (2026-12-21)
+
+- [ ] On the window label and card, "вниз 1 · назад" (where the view looks) reads like the height tier ("ярус ↑2"). Make the view words say «смотрит вниз / вверх / назад» and keep the arrows only for the tier.
+- [ ] Once growth-planner H8–H10 land: merge it, check that the fields are no longer greyed, and rebuild the maintainer copy on the real plan.
+
+- [ ] (lead, 2026-12-21) Keys are proven by real input, not only by operator calls: (a) a test window started with `--enable-event-simulate` and `window.event_simulate` for all 12 keys, plus a negative control; (b) the lead presses them in the maintainer window through computer use and keeps screenshots. ((a) done in C6
+  step 2; (b) open.) Maintainer: «Почему ты пишешь, что Blender не принимает команды от агента?»

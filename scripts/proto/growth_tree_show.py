@@ -164,7 +164,10 @@ def validate(tree, root=None, allow_missing_images=False) -> list[str]:
         for key in ("known", "empty"):
             if not _num(v.get(key)) or not 0.0 <= v[key] <= 1.0:
                 errs.append(f"view {vid}: {key} is not a number in 0..1")
-        if not _num(v.get("fov_h_deg")) or not 0.0 < v["fov_h_deg"] < 180.0:
+        fov = v.get("fov_h_deg")  # H7: per view; the node's when the view has none
+        if fov is None:
+            fov = next((n.get("fov_h_deg") for n in tree.get("nodes", []) if n.get("id") == v.get("node")), None)
+        if not _num(fov) or not 0.0 < fov < 180.0:
             errs.append(f"view {vid}: fov_h_deg is not in (0, 180)")
         for key in ("w", "h"):
             if not isinstance(v.get(key), int) or isinstance(v.get(key), bool) or v[key] < 1:
@@ -198,9 +201,12 @@ def validate(tree, root=None, allow_missing_images=False) -> list[str]:
         if par not in nodes:
             errs.append(f"node {nid}: parent {par!r} is not in nodes")
             continue
-        if isinstance(n.get("depth"), int) and isinstance(nodes[par].get("depth"), int) \
-                and n["depth"] != nodes[par]["depth"] + 1:
-            errs.append(f"node {nid}: depth {n['depth']} != parent depth + 1")
+        # S17+ viewer plans (``generations``): depth is the band, a station may stay in its parent's band or skip
+        # bands outward (S19 mexica: N1 0 under N0 0, N96 8 under N89 6); it never goes inward
+        band = bool(tree.get("generations"))
+        if isinstance(n.get("depth"), int) and isinstance(nodes[par].get("depth"), int) and (
+                n["depth"] < nodes[par]["depth"] if band else n["depth"] != nodes[par]["depth"] + 1):
+            errs.append(f"node {nid}: depth {n['depth']} " + ("< parent depth" if band else "!= parent depth + 1"))
         via = views.get(n.get("via_view"))
         if via is None or via.get("node") != par:
             errs.append(f"node {nid}: via_view {n.get('via_view')!r} is not a view of the parent {par}")
@@ -223,10 +229,26 @@ def validate(tree, root=None, allow_missing_images=False) -> list[str]:
     return errs
 
 
+def drop_cut_views(tree) -> int:
+    """v3 wave plan (S16e): the view budget cuts whole nodes from ``nodes`` but leaves their views, all skipped and
+    without an order, in ``views``. Those belong to no node of the tree: drop them (in place) and return how many.
+    A generated view of a missing node stays and fails the contract check."""
+    if not isinstance(tree, dict) or tree.get("version") != 3 or not isinstance(tree.get("views"), list):
+        return 0
+    ids = {n.get("id") for n in tree.get("nodes") or [] if isinstance(n, dict)}
+    keep = [v for v in tree["views"] if not (isinstance(v, dict) and v.get("node") not in ids and v.get("skipped")
+                                             and v.get("order") is None)]
+    cut = len(tree["views"]) - len(keep)
+    tree["views"] = keep
+    return cut
+
+
 def load_tree(path, allow_missing_images=False) -> dict:
-    """tree.json after the contract check; SystemExit listing every error otherwise."""
+    """tree.json after the contract check (skipped views of nodes the budget cut are dropped first, see
+    ``drop_cut_views``); SystemExit listing every error otherwise."""
     path = pathlib.Path(path)
     tree = json.loads(path.read_text(encoding="utf-8"))
+    drop_cut_views(tree)
     errs = validate(tree, path.parent, allow_missing_images)
     if errs:
         raise SystemExit(f"{path}: not a valid tree.json v1/v2/v3 ({len(errs)} errors):\n  " + "\n  ".join(errs[:40]))
@@ -309,6 +331,8 @@ def skip_label(v) -> str:
     """Label of a skipped view: «уже известно 93 %», «пусто (небо)» or (S16) «ничего нового» (v2/v3
     ``skip_reason``; v1: its ``known``)."""
     sr = v.get("skip_reason") or ""
+    if sr == "copy":  # S22 Z14 3: dropped by the export copy check (S22b: show_sh1.copy_notes says against what)
+        return f"отброшен: {v.get('copy_note') or 'копия'}"
     m = re.search(r"(\d+)\s*%", sr)
     if "empty" in sr or "sky" in sr:
         return "пусто (небо)"
@@ -364,18 +388,11 @@ def yaw_of(f):
     return math.degrees(math.atan2(-f[0], f[1]))
 
 
-DIR_RU = {"F": "вперёд", "R": "вправо", "L": "влево", "U": "вверх", "D": "вниз", "B": "назад"}
-
-
-ROW_RE = re.compile(r"^([UD])(\d+)([FRLB]\d*)$")
-
-
 def dir_ru(d):
-    m = DIR_RE.match(d)
-    if m:
-        return DIR_RU[m.group(1)] + (f" {m.group(2)}" if m.group(2) else "")
-    m = ROW_RE.match(d)
-    return f"{DIR_RU[m.group(1)]} {m.group(2)} · {dir_ru(m.group(3))}" if m else d
+    """Where the view looks, in words («смотрит вниз, назад»), as on the Blender label (tree_nav.look_ru)."""
+    from gigasplat.studio.tree_nav import look_ru
+
+    return look_ru(d)
 
 
 def _font(size):
@@ -589,6 +606,92 @@ def synth(out, n_points=200_000, settings=None, seed=0) -> pathlib.Path:
     """``synth_plan`` then ``synth_render``: a complete synthetic tree v2; return the tree.json path."""
     path = synth_plan(out, settings, n_points, seed, log=lambda *_: None)
     synth_render(out, log=lambda *_: None)
+    return path
+
+
+SYNTH_TIERS = (0, 1, -1, 2, 0, -2, 3, 0, -3, 1, 0, -1, 0, 2, 0)  # node i gets SYNTH_TIERS[i % 15]
+
+
+def synth_v3_tiers(out, n_points=20_000, settings=None) -> pathlib.Path:
+    """S16d contract test tree (C4): ``synth`` as v3 (nodes and c2w as stored, up +Z, photo a dict, no PLY: build
+    with scene style triangles) with node ``tier`` (−3…3), ``ring`` (= level), ``geo_dist`` (path length from the
+    trunk) and view ``ring`` / ``tier`` (its node's); pictures kept."""
+    from gigasplat.plan.tree_plan import frame_fix_from_up
+
+    path = synth(out, n_points=n_points, settings=settings)
+    tree = json.loads(path.read_text(encoding="utf-8"))
+    tree.update(version=3, up=[0.0, 0.0, 1.0], frame_fix=frame_fix_from_up([0.0, 0.0, 1.0]).tolist(),
+                photo={"file": tree["photo"], "hfov": 60.0})
+    tree.pop("ply", None)
+    nodes = {nd["id"]: nd for nd in tree["nodes"]}
+    for i, nd in enumerate(tree["nodes"]):
+        p = nodes.get(nd["parent"]) if nd["parent"] else None
+        step = float(np.linalg.norm(np.subtract(nd["position"], p["position"]))) if p else 0.0
+        nd.update(tier=SYNTH_TIERS[i % len(SYNTH_TIERS)], ring=int(nd.get("level", 0)),
+                  geo_dist=round((p["geo_dist"] if p else 0.0) + step, 3))
+    for v in tree["views"]:
+        nd = nodes[v["node"]]
+        v.update(ring=nd["ring"], tier=nd["tier"])
+    # H8–H10: the second node is a relay («проход»); a dead end «NX» off the last node was pruned with 4 views
+    tree["nodes"][1]["relay"] = True
+    last = tree["nodes"][-1]
+    off = np.array([1.5, 1.0, 0.0])
+    src = [v for v in tree["views"] if v["node"] == last["id"] and not v["skipped"]][:4]
+    tree["nodes"].append(dict(last, id="NX", parent=last["id"], relay=False, tier=0, ring=last["ring"] + 1,
+                              depth=last["depth"] + 1, level=last["level"] + 1, via_view=src[0]["id"],
+                              position=(np.asarray(last["position"]) + off).round(4).tolist(),
+                              geo_dist=round(last["geo_dist"] + float(np.linalg.norm(off)), 3)))
+    for v in src:
+        c2w = np.asarray(v["c2w"], float)
+        c2w[:3, 3] += off
+        tree["views"].append(dict(v, id=f"NX-{v['dir']}", node="NX", c2w=c2w.round(6).tolist(), skipped=True,
+                                  skip_reason="pruned", order=None, image=None, color=[0.3, 0.3, 0.3], tier=0))
+    path.write_text(json.dumps(tree), encoding="utf-8")
+    return path
+
+
+GEN_FIXTURE = {"N0": (1, 1), "N1": (2, 2), "N2": (2, 3), "N3": (3, 4)}  # node -> (generation, Atlas request)
+
+
+def synth_v3_generations(out, n_points=300, keep=(5, 3), with_gen=True) -> pathlib.Path:
+    """C6 fixture: a small v3 tree with tiers (``synth_v3_tiers``: photo + 120°, trunk N0, branches N1 N2, N3 off N1,
+    the pruned dead end NX) cut to the first ``keep`` generated views per node (trunk, others; a child's
+    ``via_view`` stays), orders renumbered 1..n, then grouped by hand (``GEN_FIXTURE``) into 3 generations: N0 in
+    generation 1 (request 1), N1 and N2 in generation 2 (requests 2 and 3), N3 in generation 3 (request 4). View
+    ``gen`` / ``request``, node ``gen``, tree ``generations`` [{gen, band, round, requests}]. ``with_gen=False``:
+    the same tree without any of them (a plan before S17c, the fallback)."""
+    s = json.loads(json.dumps(DEFAULT_SETTINGS))
+    s.update(fov_schedule=[["photo", 1], [120, None]], max_nodes=6, max_depth=2)
+    path = synth_v3_tiers(out, n_points=n_points, settings=s)
+    tree = json.loads(path.read_text(encoding="utf-8"))
+    via = {nd.get("via_view") for nd in tree["nodes"]}
+    seen: dict = {}
+    views = []
+    for v in sorted(tree["views"], key=lambda v: (v["skipped"], v["order"] or 0)):
+        if not v["skipped"]:
+            seen[v["node"]] = seen.get(v["node"], 0) + 1
+            if seen[v["node"]] > keep[0 if v["node"] == "N0" else 1] and v["id"] not in via:
+                continue
+        views.append(v)
+    gen = [v for v in views if not v["skipped"]]
+    for i, v in enumerate(gen, 1):
+        if v["order"] != i:  # the stub picture shows the new number too
+            v["order"] = i
+            card(path.parent / v["image"], i, v["id"], v["dir"], v["known"], v["color"], v["w"], v["h"])
+    tree["views"], tree["n_generated"] = views, len(gen)
+    if with_gen:
+        for v in views:
+            g, r = GEN_FIXTURE.get(v["node"], (3, None))
+            v["gen"] = g
+            if not v["skipped"]:
+                v["request"] = r
+        for nd in tree["nodes"]:
+            nd["gen"] = GEN_FIXTURE.get(nd["id"], (3, None))[0]
+        tree["generations"] = [
+            dict(gen=g, band=g - 1, round=1, requests=[[v["id"] for v in gen if v["request"] == r]
+                                                       for r in sorted({v["request"] for v in gen if v["gen"] == g})])
+            for g in (1, 2, 3)]
+    path.write_text(json.dumps(tree), encoding="utf-8")
     return path
 
 
