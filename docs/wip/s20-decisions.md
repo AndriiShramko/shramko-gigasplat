@@ -69,6 +69,24 @@
   Its own station must still be in space that the photo and earlier requests show as empty. All other rules stay on. A one-hop view's known share is reported as its own column. Target: mexica coverage ≥ 0.75 at need ×1 with Z1a, Z2, Z4 and Z5 on.
 - **Z3 stays.** Requests hold 6–12 views, and only the last may be smaller.
 
+## Amendment after S20c (lead, 22.12.2026)
+- **S20c result.** Requests as the unit of known share stall the wave: the photo shows enough empty space for only 3 views. With early close, mexica reached 0.5053 and kitchen2 0.4350. The ring order blocks stations that only a later request shows as empty.
+- **New evidence** (Atlas paper, worldlabs.ai):
+  - inside one request Atlas orders the views itself: it first generates and caches distant keyframes, then the segments between them. Each view attends to the inputs, all keyframes and earlier views in its segment;
+  - at 2,048 views the hierarchical rollout scores LPIPS 0.219, against 0.839 for a sequential sliding window;
+  - the docs say not to split a sequence into small batches. One request holds about 1,500 targets with 8 context frames.
+- **So the request is not where known share is counted. It is how we hand Atlas a set of views that it orders itself.**
+- **Z12 Planning model.**
+  - Known share is counted per generation again, as in S19c: `anchor_mode = "generation"`, the default.
+  - The S20c request-level mode stays behind `anchor_mode = "request"` for experiments. Delete nothing.
+  - Requests are formed at export: consecutive generations are merged into requests of ≤ 12 views, in generation order. Variant E on test-bed sends everything as one request.
+  - Report, as a column, the share of views whose station is not shown as empty by the photo and earlier requests. It is reported only, not used as a gate.
+- **Z2b replaces Z2** (World Labs: "A request whose cameras all share one position cannot return depth").
+  - The photo station may hold up to 3 generated views at pitch 0, at least FOV/2 apart in yaw from each other and from the photo.
+  - They count only when the same request also holds views at ≥ 2 other positions.
+  - Z4 sky and Z5 walls apply to them as to every view.
+- **Kept:** Z1a, Z4, Z5 and Z6. Z8 frontier fallback next, then Z7 and Z9. The target is unchanged: mexica coverage ≥ 0.75 at need ×1 with all kept rules on.
+
 ## Status
 - Stage S20a (planner worker, 22.12.2026): Z6, Z2, Z1, Z4, Z5 in code, each with a test and a negative control against
   28d3755; check runs on mexica uncapped and kitchen2 plan A at 24; the S17-S20 suite.
