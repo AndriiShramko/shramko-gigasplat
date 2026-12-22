@@ -144,19 +144,19 @@
         "hecho, probado con Blender en segundo plano"
       ],
       [
-        "Importación a Blender de un recorrido web de World Labs: recorridos de 65 y 11 fotogramas *",
+        "Importación a Blender de un recorrido web de World Labs: recorridos de 65 y 11 fotogramas",
         "ejecutado con datos reales"
       ],
       [
-        "Planificador que extiende las cámaras hacia fuera desde el recorrido: una escena, 77 vistas *",
+        "Planificador que extiende las cámaras hacia fuera desde el recorrido: una escena, 77 vistas",
         "ejecutado con generaciones reales"
       ],
       [
-        "Comprobación de cada vista generada contra sus vecinas, calibrada con defectos introducidos a propósito *",
+        "Comprobación de cada vista generada contra sus vecinas, calibrada con defectos introducidos a propósito",
         "ejecutado con generaciones reales"
       ],
       [
-        "Reconstrucción borrador con máscaras por fotograma: 524.288 splats *",
+        "Reconstrucción borrador con máscaras por fotograma: 524.288 splats",
         "ejecutado una vez con generaciones reales"
       ],
       [
@@ -177,7 +177,7 @@
       ]
     ],
     "link": "En qué punto está el trabajo: STATUS.md",
-    "note": "* En ramas de trabajo que se están integrando en main. STATUS.md dice qué hay en cada rama."
+    "note": "* Todavía no es público: esta rama sigue en desarrollo. Todo lo demás de la tabla está en main."
   },
   "learnt": {
     "title": "Qué hicimos y qué aprendimos",
@@ -210,7 +210,7 @@
       "total": "Total",
       "totalCredits": "unos 1390"
     },
-    "tableNote": "Una vista con aviso cuenta como aceptada. 13 de estas 61 vistas (6, 3 y 4) no tenían una vecina lo bastante cercana para compararlas, así que aún no sabemos si son buenas. Los créditos los sumamos nosotros con la tabla de tarifas de World Labs: la respuesta de la API no dice cuánto se cobró. En el diario estos lotes se llaman «requests» 1, 2 y 3.",
+    "tableNote": "Una vista con aviso cuenta como aceptada. La tabla muestra el primer veredicto. 13 de estas 61 vistas (6, 3 y 4) no tenían una vecina lo bastante cercana para compararlas. Con la comprobación corregida, de 77 vistas hay 48 aceptadas, 17 fallidas y 12 sin comprobar. Los créditos los sumamos nosotros con la tabla de tarifas de World Labs: la respuesta de la API no dice cuánto se cobró. En el diario estos lotes se llaman «requests» 1, 2 y 3.",
     "labels": {
       "problem": "Problema",
       "tried": "Qué probamos",
@@ -221,14 +221,14 @@
         "t": "Planificar, enseñar y solo entonces pagar",
         "problem": "Una vista generada puede verse bien sola y aun así contradecir a sus vecinas: una pared que aparece dos veces, un objeto que ninguna otra vista ve. Una vista mala estropea todo lo que se apoya en ella.",
         "tried": "Las cámaras crecen por rondas hacia fuera desde el recorrido. El plan se ve en Blender y ningún lote de pago sale sin un sí explícito del responsable del proyecto. Cada vista que llega se proyecta sobre sus vecinas y se compara: profundidad, color, superficies dobles, objetos nuevos, copias.",
-        "result": "De 77 vistas, 48 pasaron, 16 fallaron y 13 no tenían vecina con la que compararse. Era un hueco en nuestra comprobación y lo estamos cerrando. Una vista fallida no entra ni en el lote siguiente ni en la reconstrucción, y los umbrales no se relajan después para salvarla."
+        "result": "De 77 vistas, 48 pasaron, 16 fallaron y 13 no tenían vecina con la que compararse. Era un hueco en nuestra comprobación. Ya está cerrado: una vista sin comprobar ya no cuenta como aceptada. Una vista fallida no entra ni en el lote siguiente ni en la reconstrucción, y los umbrales no se relajan después para salvarla."
       },
       {
         "t": "En cada lote fallan más vistas",
         "tag": "pregunta abierta",
         "problem": "En el primer lote falló 1 de 28 vistas, en el segundo 6 de 28 y en el tercero 9 de 21.",
         "tried": "Sospechábamos de un contexto pobre y dimos a cada vista nueva del tercer lote los dos fotogramas conocidos que mejor debían ver su objetivo. Después comparamos las mismas superficies en los 88 fotogramas.",
-        "result": "Dos fotogramas no bastaron: fallaron 9 de 21. La causa no es una deriva del color ni de la profundidad. Las vistas nuevas contradicen fotogramas anteriores que no estaban en su petición: falla el 25 % de esos pares, frente al 7 % con los que sí estaban. Lo siguiente: una prueba pareada."
+        "result": "Dos fotogramas no bastaron: fallaron 9 de 21. La causa no es una deriva del color ni de la profundidad. Las vistas nuevas contradicen fotogramas anteriores que no estaban en su petición: falla el 25 % de esos pares, frente al 7 % con los que sí estaban. Lo siguiente: un lote que vea todos los fotogramas con los que se va a comparar."
       },
       {
         "t": "Las máscaras funcionan, pero nadie limpia por nosotros",
@@ -446,7 +446,7 @@
     "items": [
       {
         "q": "¿Puedo usarlo hoy?",
-        "a": "En parte. El prototipo sin conexión (campo de detalle, estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) funciona en tu ordenador sin clave de API: mira la [guía de inicio rápido](@quickstart). Con generaciones reales hay, por ahora, una escena de prueba: 77 vistas comprobadas, 61 aceptadas. Todavía no hay ningún mundo terminado."
+        "a": "En parte. El prototipo sin conexión (campo de detalle, estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) funciona en tu ordenador sin clave de API: mira la [guía de inicio rápido](@quickstart). Con generaciones reales hay, por ahora, una escena de prueba: 77 vistas, de las que 48 están aceptadas, 17 fallaron y 12 están sin comprobar. Todavía no hay ningún mundo terminado."
       },
       {
         "q": "¿Es gratis?",

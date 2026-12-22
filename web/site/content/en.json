@@ -145,19 +145,19 @@
         "built, tested in background Blender"
       ],
       [
-        "Import of a World Labs web walk into Blender: walks of 65 and 11 frames *",
+        "Import of a World Labs web walk into Blender: walks of 65 and 11 frames",
         "run on real data"
       ],
       [
-        "Planner that grows cameras outward from a walked path: one scene, 77 views *",
+        "Planner that grows cameras outward from a walked path: one scene, 77 views",
         "run on real generations"
       ],
       [
-        "Checks of every generated view against its neighbours, calibrated with planted defects *",
+        "Checks of every generated view against its neighbours, calibrated with planted defects",
         "run on real generations"
       ],
       [
-        "Draft reconstruction with per-frame masks: 524,288 splats *",
+        "Draft reconstruction with per-frame masks: 524,288 splats",
         "run once on real generations"
       ],
       [
@@ -196,7 +196,7 @@
       "next",
       "later"
     ],
-    "note": "* From working branches that are being merged into main. STATUS.md says which branch holds what."
+    "note": "* Not public yet: this branch is still in work. Everything else in the table is in main."
   },
   "learnt": {
     "title": "What we did and what we learnt",
@@ -229,7 +229,7 @@
       "total": "Total",
       "totalCredits": "about 1,390"
     },
-    "tableNote": "A warning counts as passed. 13 of these 61 views (6, 3 and 4) had no neighbour close enough to be compared with, so we do not know yet how good they are. Credits are our sums from the World Labs rate card: the API answer does not report the charge. The journal calls these batches requests 1, 2 and 3.",
+    "tableNote": "A warning counts as passed. The table shows the first verdict. 13 of these 61 views (6, 3 and 4) had no neighbour close enough to be compared with. With the corrected check, of 77 views 48 are accepted, 17 failed and 12 are unchecked. Credits are our sums from the World Labs rate card: the API answer does not report the charge. The journal calls these batches requests 1, 2 and 3.",
     "labels": {
       "problem": "Problem",
       "tried": "What we tried",
@@ -240,14 +240,14 @@
         "t": "Plan, show, then pay",
         "problem": "A generated view can look good alone and still contradict its neighbours: a wall that stands twice, an object no other view sees. One bad view spoils everything built on it.",
         "tried": "Cameras grow outward from the walked path in rounds. The plan is shown in Blender, and no paid batch goes out without an explicit yes from the maintainer. Every view that comes back is projected into its neighbours and compared: depth, colour, doubled surfaces, new objects, copies.",
-        "result": "Of 77 views 48 passed, 16 failed, and 13 had no neighbour to be compared with. That was a gap in our check, and we are closing it. A failed view goes neither into the next batch nor into the reconstruction, and the thresholds are not loosened afterwards to save it."
+        "result": "Of 77 views 48 passed, 16 failed, and 13 had no neighbour to be compared with. That was a gap in our check. It is closed: an unchecked view no longer counts as accepted. A failed view goes neither into the next batch nor into the reconstruction, and the thresholds are not loosened afterwards to save it."
       },
       {
         "t": "More views fail in every batch",
         "tag": "open question",
         "problem": "1 of 28 views failed in the first batch, 6 of 28 in the second, 9 of 21 in the third.",
         "tried": "We suspected poor context and gave every new view of the third batch the two known frames that should see its target best. Then we compared the same surfaces in all 88 frames.",
-        "result": "Two frames were not enough: 9 of 21 failed. Colour and depth drift are not the cause. New views contradict earlier frames that were missing from their request: 25% of such pairs fail, against 7% for frames that were in it. Next: a paired test."
+        "result": "Two frames were not enough: 9 of 21 failed. Colour and depth drift are not the cause. New views contradict earlier frames that were missing from their request: 25% of such pairs fail, against 7% for frames that were in it. Next: a batch that sees all the frames it will be compared with."
       },
       {
         "t": "Masks work, but nothing cleans up for us",
@@ -465,7 +465,7 @@
     "items": [
       {
         "q": "Can I use it today?",
-        "a": "In part. The offline prototype (detail field, free estimate, camera planner, mock run, merge, export) works on your own computer without an API key: see the [quick start](@quickstart). On real generations there is one test scene so far: 77 views checked, 61 accepted. There is no finished world yet."
+        "a": "In part. The offline prototype (detail field, free estimate, camera planner, mock run, merge, export) works on your own computer without an API key: see the [quick start](@quickstart). On real generations there is one test scene so far: 77 views, of which 48 are accepted, 17 failed and 12 are unchecked. There is no finished world yet."
       },
       {
         "q": "Is it free?",

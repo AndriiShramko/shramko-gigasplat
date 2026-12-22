@@ -144,19 +144,19 @@
         "gotowe, sprawdzone w Blenderze w tle"
       ],
       [
-        "Import spaceru z aplikacji webowej World Labs do Blendera: spacery po 65 i 11 klatek *",
+        "Import spaceru z aplikacji webowej World Labs do Blendera: spacery po 65 i 11 klatek",
         "działało na prawdziwych danych"
       ],
       [
-        "Planer, który rozbudowuje kamery na zewnątrz od trasy spaceru: jedna scena, 77 widoków *",
+        "Planer, który rozbudowuje kamery na zewnątrz od trasy spaceru: jedna scena, 77 widoków",
         "działało na prawdziwych generacjach"
       ],
       [
-        "Kontrola każdego wygenerowanego widoku względem sąsiadów, skalibrowana na podłożonych defektach *",
+        "Kontrola każdego wygenerowanego widoku względem sąsiadów, skalibrowana na podłożonych defektach",
         "działało na prawdziwych generacjach"
       ],
       [
-        "Rekonstrukcja szkicowa z maskami dla poszczególnych klatek: 524 288 splatów *",
+        "Rekonstrukcja szkicowa z maskami dla poszczególnych klatek: 524 288 splatów",
         "działało raz na prawdziwych generacjach"
       ],
       [
@@ -177,7 +177,7 @@
       ]
     ],
     "link": "Na jakim etapie jest praca: STATUS.md",
-    "note": "* Na gałęziach roboczych, które są właśnie włączane do main. STATUS.md mówi, co jest na której gałęzi."
+    "note": "* Jeszcze niepubliczne: ta gałąź jest w trakcie pracy. Reszta tabeli jest już w main."
   },
   "learnt": {
     "title": "Co zrobiliśmy i czego się nauczyliśmy",
@@ -210,7 +210,7 @@
       "total": "Razem",
       "totalCredits": "około 1390"
     },
-    "tableNote": "Widok z ostrzeżeniem liczy się jako przyjęty. 13 z tych 61 widoków (6, 3 i 4) nie miało sąsiada na tyle bliskiego, by je porównać, więc nie wiemy jeszcze, czy są dobre. Kredyty policzyliśmy sami z cennika World Labs: odpowiedź API nie podaje, ile pobrano. W dzienniku te partie nazywają się „requests” 1, 2 i 3.",
+    "tableNote": "Widok z ostrzeżeniem liczy się jako przyjęty. Tabela pokazuje pierwszy werdykt. 13 z tych 61 widoków (6, 3 i 4) nie miało sąsiada na tyle bliskiego, by je porównać. Po poprawieniu kontroli z 77 widoków 48 jest przyjętych, 17 odrzuconych, a 12 niesprawdzonych. Kredyty policzyliśmy sami z cennika World Labs: odpowiedź API nie podaje, ile pobrano. W dzienniku te partie nazywają się „requests” 1, 2 i 3.",
     "labels": {
       "problem": "Problem",
       "tried": "Co sprawdziliśmy",
@@ -221,14 +221,14 @@
         "t": "Zaplanować, pokazać, dopiero potem zapłacić",
         "problem": "Wygenerowany widok może sam wyglądać dobrze, a mimo to przeczyć sąsiadom: ściana stoi dwa razy, pojawia się obiekt, którego nie widzi żaden inny widok. Jeden zły widok psuje wszystko, co na nim zbudujemy.",
         "tried": "Kamery rozrastają się rundami na zewnątrz od trasy spaceru. Plan widać w Blenderze i żadna płatna partia nie wychodzi bez wyraźnej zgody opiekuna projektu. Każdy widok, który wraca, rzutujemy na sąsiednie i porównujemy: głębię, kolor, podwójne powierzchnie, nowe obiekty, kopie.",
-        "result": "Z 77 widoków 48 przeszło, 16 odpadło, a 13 nie miało sąsiada do porównania. To była luka w naszej kontroli i właśnie ją zamykamy. Odrzucony widok nie trafia ani do następnej partii, ani do rekonstrukcji, a progów nie luzujemy po fakcie, żeby go uratować."
+        "result": "Z 77 widoków 48 przeszło, 16 odpadło, a 13 nie miało sąsiada do porównania. To była luka w naszej kontroli. Jest już zamknięta: niesprawdzony widok nie liczy się jako przyjęty. Odrzucony widok nie trafia ani do następnej partii, ani do rekonstrukcji, a progów nie luzujemy po fakcie, żeby go uratować."
       },
       {
         "t": "W każdej partii odpada więcej widoków",
         "tag": "otwarte pytanie",
         "problem": "W pierwszej partii odpadł 1 z 28 widoków, w drugiej 6 z 28, w trzeciej 9 z 21.",
         "tried": "Podejrzewaliśmy zbyt ubogi kontekst i każdemu nowemu widokowi z trzeciej partii daliśmy dwie znane klatki, które powinny najlepiej widzieć jego cel. Potem porównaliśmy te same powierzchnie na wszystkich 88 klatkach.",
-        "result": "Dwie klatki nie wystarczyły: odpadło 9 z 21. Przyczyną nie jest dryf koloru ani głębi. Nowe widoki są sprzeczne z wcześniejszymi klatkami, których nie było w ich zapytaniu: nie zgadza się 25% takich par, a 7% z klatkami, które w nim były. Następny krok: test porównawczy w parach."
+        "result": "Dwie klatki nie wystarczyły: odpadło 9 z 21. Przyczyną nie jest dryf koloru ani głębi. Nowe widoki są sprzeczne z wcześniejszymi klatkami, których nie było w ich zapytaniu: nie zgadza się 25% takich par, a 7% z klatkami, które w nim były. Następny krok: partia, która widzi wszystkie klatki, z którymi będzie porównywana."
       },
       {
         "t": "Maski działają, ale nikt za nas nie posprząta",
@@ -446,7 +446,7 @@
     "items": [
       {
         "q": "Czy mogę tego użyć dziś?",
-        "a": "Częściowo. Prototyp offline (pole szczegółu, darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działa na twoim komputerze bez klucza API: zobacz [szybki start](@quickstart). Na prawdziwych generacjach jest na razie jedna scena testowa: 77 sprawdzonych widoków, 61 przyjętych. Gotowego świata jeszcze nie ma."
+        "a": "Częściowo. Prototyp offline (pole szczegółu, darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działa na twoim komputerze bez klucza API: zobacz [szybki start](@quickstart). Na prawdziwych generacjach jest na razie jedna scena testowa: 77 widoków, z czego 48 przyjętych, 17 odrzuconych i 12 niesprawdzonych. Gotowego świata jeszcze nie ma."
       },
       {
         "q": "Czy to jest darmowe?",
