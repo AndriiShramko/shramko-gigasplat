@@ -180,7 +180,18 @@ e2ad9b4, read-only). Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\py
   `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8 -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8 scripts/proto/show_sh1.py rebuild kitchen2_v2`
   (~1 min with the splat cache). It overwrites `work/show/kitchen2_v2.blend`; an open kitchen2_v2 window keeps the old
   scene until File › Revert or a reopen.
-- [ ] 4 Window swap: close kitchen2 pid 21092, open kitchen2_v2 (`--work work/studio_show_kitchen2_v2`).
+- [x] 4 Window swapped. Old kitchen2 pid 21092 closed with a normal close (CloseMainWindow, exited within 8 s, no
+  dialog) after the build and check. New: pid 21948 «kitchen2_v2 [C:\dev\gigasplat-wt\growth-tree-360-blend\work\show\
+  kitchen2_v2.blend] - Blender 5.3.1», launched (Start-Process, hidden launcher python pid 16272) with the blender-panel
+  venv: `python -X utf8 -m gigasplat studio --work work/studio_show_kitchen2_v2 --blend work/show/kitchen2_v2.blend`.
+  Bridge probe (`work/show/sh3/probe_window.py`, via `python -m gigasplat blender exec <file> --work
+  work/studio_show_kitchen2_v2`): view rotation identity (top), sidebar on the Gigasplat tab, «Рост деревом» open with
+  «Шаг генерации 25» and «генерация 9 из 9 · кадр 3 из 3 · запрос 3», eye icons Сцена / Plan A / Photo on, B, C, D,
+  D-wide, E off. Screenshot `work/show/sh3/window_kitchen2_v2.png`: all of plan A in view (7·1 in the north to 9·2 in
+  the south), numbers such as «7·1», «8·6», «7·5» readable. mexica_v2 pid 16692 untouched (alive).
+- Open items: D-wide's numbers are readable only zoomed in the window (renders at whole-plan scale blur them); hidden
+  variants have no panel card (the panel shows the active plan only); their card text is each camera's `gs_card`
+  custom property. After the next planner stage: run the step-3 command, then reopen or revert the window.
 
 ## Cost notes
 
@@ -196,3 +207,8 @@ e2ad9b4, read-only). Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\py
   s17-calibration.md already had the answer: PLY = his SPZ under identity) and to bridge usage (`exec` takes a file
   path, `shot(path, None)` keeps the view). Cheaper: a «sources and frames» line per scene in agent-map (His 65 ->
   cameras.json, identity, S17 G2) and the bridge's exec / shot signatures in the lane status.
+- SH3 worker 4 (22.12.2026): ~30 calls; most went to learning that test-bed's D / D-wide trees are a different format
+  (no frame fields, no known, level 0 under depth 1) that the builder's validator refuses, found one error class per
+  run. Cheaper: test-bed writing its skeleton plans in the planner's v3 contract (or a «validate with
+  growth_tree_show» line in its export check), and the bridge CLI (`python -m gigasplat blender exec <file> --work`)
+  noted here, which SH2 had to find too.
