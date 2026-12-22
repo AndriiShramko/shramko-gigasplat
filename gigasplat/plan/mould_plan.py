@@ -352,6 +352,10 @@ class MouldPlanner(tp._Planner):
         """Per-view refusal on the view's own full cast (the viewer planner: S20 Z4 sky, Z5 walls)."""
         return np.ones(len(np.atleast_1d(idx)), bool)
 
+    def trunk_extra_dirs(self, fov):
+        """S20 Z2b (viewer planner): further (relative yaw, pitch) wide trunk directions at the photo station."""
+        return []
+
     def trunk_pick_ok(self, st, yaw, pitch, fov, kind):
         """S20 Z2b (viewer planner): may the trunk add this extra view at the photo station? (yaw relative)"""
         return True
@@ -607,6 +611,9 @@ class MouldPlanner(tp._Planner):
         lay = [(0.0, pitch, hfov, "photo")]
         lay += [(j * 360.0 / ny, p, fill, "wide") for p in pitches for j in range(ny)]
         lay += [(s * j * turn, pitch, hfov, "narrow") for j in (1, 2) for s in (-1, 1)]
+        lay += [(y, p, fill, "wide") for y, p in self.trunk_extra_dirs(fill)    # S20 Z2b: off the 360 / ny grid
+                if not any(k0 == "wide" and abs((y - y0 + 180.0) % 360.0 - 180.0) < 1e-6 and abs(p - p0) < 1e-3
+                           for y0, p0, _, k0 in lay)]
         Rs = [tp.cam_rot(st["heading"] + y, p) for y, p, f, kd in lay]
         O = [st["pos"] + (0.0 if kd == "photo" else tp.OFFSET) * (-R[:, 2]) for R, (y, p, f, kd) in zip(Rs, lay)]
         A = self.cast_rays(O, Rs, [f for _, _, f, _ in lay], tp.RAYS_W, tp.RAYS_H)

@@ -302,6 +302,39 @@
     views at the photo station). kitchen2: W324P0, W36P0 (gen 2), W72P0 (gen 3), request 1 holds 5 other positions.
     Older tests pinned: `test_kitchen2_s20.py` and the bridge `BASE` use `z2b_photo_views 0`; `test_kitchen2_s20c.py`
     uses `anchor_mode request` (kitchen2 tests: 7 passed, 1 xfailed). Steps 1 and 2 share one commit (one code change).
+    - **Z2b fix found in step 3**: on mexica the first build added no view at the photo station. The trunk's yaw grid
+      is 360 / ny (9 steps of 40.0 deg from the photo's 81.3 deg); FOV / 2 = 40.66, so 40.0 fails `yaw_ok`, and 80.0
+      has known 0.125 (window 0.30). Fix of the cause, not the threshold: `trunk_extra_dirs` lays level views at
+      exactly +-FOV / 2 and +-FOV (deduplicated against the grid; kitchen2's 36 deg grid already holds them, its plan is
+      unchanged). mexica then: W41P0 (known 0.457) and, a round later, W81P0. Test
+      `test_kitchen2_s20d.py::test_z2b_turns_by_exactly_half_the_fov_off_the_trunk_grid` (kitchen2 at fov_deg 81.3):
+      passed, **NEG OK** against dade9e7 (old: 0 views at the photo station).
+  - [x] 3 **Runs** (all kept rules on: Z1a, Z2b, Z4, Z5, Z6 default, anchor_mode generation; memguard 3 GB, no
+    refusal; `work/s20/runs_s20d.sh mex|k2`, numbers by `work/s20/s20d/show.py`; outputs `work/s20/s20d/{mex,k2}`):
+
+    | | mexica uncapped | kitchen2 A at 24 (max_views 25) |
+    |---|---|---|
+    | views / stations / generations | 57 / 55 / 20 | 25 / 22 / 9 |
+    | requests (export), views per request, mean | 6: 9, 10, 12, 11, 12, 2; 9.33 | 3: 8, 8, 8; 8.0 |
+    | not shown empty (share of views) | 0.25 | 0.4583 |
+    | views at the photo station | F, W41P0, W81P0 (request 1 holds 7 other positions) | F, W324P0, W36P0, W72P0 (5 others) |
+    | coverage x1, pair | **0.8117**, 0.516 (S20b all on 0.5821, S19c 0.8047) | 0.4661, 0.2783 (S20a 0.4769, S20c 0.4350) |
+    | rows failing | none (R8 not judged) | R5, R6, R9 |
+    | heaps (own b) / by median b | 0 / 7 | 0 / 0 |
+    | empty (zone farther than b) | 0.156 (238 m2), worst 2.92 b at (-19.4, -37.6) | 0.575 (126 m2), worst 11.43 b at (-8.9, 13.8) |
+    | vppd >= 15: floor 0 / floor 30 | 0.1204 / 0.0593 | 0.2156 / 0.0001 |
+    | refused: sky / near / depth; Z1a | 96 / 0 / 0; 99 | 78 / 6 / 13; 0 |
+    | plan / total time | 50.3 s / 76.4 s | 4.5 s / 7.7 s |
+
+    - **Target met**: mexica 0.8117 >= 0.75 with all kept rules on (no split by rule needed). Z12 (known per
+      generation) gives back S20b's 38 views / 0.5821; Z2b's two level views at the photo station then give band 1
+      9 views instead of 3, and the wave reaches the north-west arm.
+    - mexica top view `work/s20/s20d/mex/show/s18_top.png`: 55 stations over the centre, the east loop and the
+      north-west arm up to y 57 (a few just west of the zone line at x -25 to -30), but the south arm (y < -22) holds
+      one station and the north-west tip (y 60-72) none.
+    - kitchen2 top view `work/s20/s20d/k2/show/s18_top.png`: 22 stations over the south yard (x -4.3 to 5.5, y -18
+      to -8), 4 views at the photo star; the north strip (y > -6) is empty.
+    - Z9 on kitchen2: requests pass (3, each >= 6); R9 fails and the empty share is 0.575 (Z8 next).
 
 ## Cost notes
 - S20c planner worker (about 50 calls): most turns went to finding that the empty-space rule starves the first

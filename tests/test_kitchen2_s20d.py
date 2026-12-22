@@ -86,3 +86,16 @@ def test_z2b_up_to_three_level_turned_views_at_the_photo_station(plan_d):
     for q in reqs:
         if any(node[i] == photo["node"] for i in q):
             assert len({node[i] for i in q if node[i] != photo["node"]}) >= 2, q
+
+
+def test_z2b_turns_by_exactly_half_the_fov_off_the_trunk_grid():
+    """The trunk's yaw grid (360 / ny, ny from the photo's FOV) can miss FOV / 2 by a hair (mexica: 40.0 deg steps,
+    FOV / 2 = 40.66), and one grid step further the known share is under the window. Z2b lays its level views at
+    exactly FOV / 2 and FOV. kitchen2 at fov_deg 81.3 (photo grid 36 deg) has the same gap."""
+    grid = tp.load_grid(str(GRID))
+    tree = tp.plan(grid, {"max_views": 25, "fov_deg": 81.3}, photo_pose())
+    kept = sorted((v for v in tree["views"] if v["order"]), key=lambda v: v["order"])
+    at = [v for v in kept[1:] if v["node"] == kept[0]["node"]]
+    assert 1 <= len(at) <= 3, [v["dir"] for v in at]
+    d = [abs((float(v["yaw_deg"]) - float(kept[0]["yaw_deg"]) + 180.0) % 360.0 - 180.0) for v in at]
+    assert all(min(abs(x - 40.65), abs(x - 81.3)) < 1e-3 for x in d), d

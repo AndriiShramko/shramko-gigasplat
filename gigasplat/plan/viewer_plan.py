@@ -379,6 +379,14 @@ class ViewerMould(mp.MouldPlanner):
             return False
         return True
 
+    def trunk_extra_dirs(self, fov):
+        """S20 Z2b: level directions exactly FOV / 2 and FOV either side of the photo. The trunk's own grid of
+        360 / ny may miss FOV / 2 by a hair (mexica: 40.0 deg steps, FOV / 2 = 40.66), and one step further the known
+        share drops under the window (mexica at 80 deg: 0.125)."""
+        if not self.z2 or self.z2b <= 0:
+            return []
+        return [(s * k * 0.5 * float(fov), 0.0) for k in (1, 2) for s in (1, -1)]
+
     def trunk_pick_ok(self, st, yaw, pitch, fov, kind):
         """S20 Z2b: with Z2 on, the photo station holds at most z2b_photo_views generated views, each a wide view
         at pitch 0, turned >= FOV / 2 in yaw from the photo and from each other (Z4 / Z5 apply in the trunk loop)."""
