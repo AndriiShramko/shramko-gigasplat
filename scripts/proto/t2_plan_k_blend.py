@@ -128,7 +128,8 @@ def dump(sp):
                               holdout=sorted(str(o["gs_view_name"]) for o in cams if o["gs_holdout"]),
                               outlines=sum(" обводка " in o.name for o in c.objects), colour_ok=bool(ok),
                               shown=not (lcs[c.name].hide_viewport or lcs[qc.name].hide_viewport
-                                         or lcs[par.name].hide_viewport), pose_diff_m=round(max(diff, default=0.0), 5))
+                                         or lcs[par.name].hide_viewport), pose_diff_m=round(max(diff, default=0.0), 5),
+                              sent=str(c.get("gs_sent", "")))
             radii3 += [o.data.bevel_depth for o in frames if key[0] == "3"]
         ctx += [str(o["gs_context_id"]) for o in qc.objects if "gs_context_id" in o]
     pjc = bpy.data.collections.get(pj.PARENT)

@@ -644,3 +644,17 @@ the t2 window (pid 16132, still open). World Labs never called.
 ## Cost notes (SH-T2h)
 - Most turns: three shot passes; the top fit was too small because the bounding box of his diagonal path line is far
   wider than the line. Cheaper: `t2_window.View.fit` on the cameras' frames only (never on the path line).
+
+## SH-T2i
+
+Request 3 part 1 (bought, 21 views: 1 pass, 11 warn, 9 fail; `pilot-run/work/pilot/t2_p3/p3_o2`) by verdict in the t2
+window (pid 16132). World Labs never called.
+
+### Status
+- [x] 1 Code + background test. `scripts/proto/t2_req3.py` (no bpy: `prep`, `disagreements`, `problems`, `align`,
+  `caption`) -> `work/show/t2/req3/{points_window.npz, views.json, prep.json}`; `scripts/proto/t2_req3_blend.py` (window
+  builder; purges every trace of an earlier copy first and after a failed build). `tests/test_show_t2i.py`: build, failed
+  build, build again on `work/show/t2/old_world/t2_before_t2i.blend`.
+- [ ] 2 Built in the window, saved; `align` on the window's cameras
+- [ ] 3 Shots `scripts/proto/show_t2i_shots.py` (t2m_top, t2m_start, t2m_red), looked at
+- [ ] 4 Tests on the saved window (T2i, T2g, T2h), NEG, push
