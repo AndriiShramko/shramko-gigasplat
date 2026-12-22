@@ -154,8 +154,32 @@ e2ad9b4, read-only). Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\py
   (D, D-wide). Check renders a hidden plan in the scene's `also` (D-wide) alone with the photo, framed on its stations.
   Test `tests/test_show_sh3.py` (5): 5 passed; with test_show_sh1 + _validate 13 passed; NEG OK against b5b058d
   (5 errors; show_sh1.py, tree_nav.py, show_sh1_blend.py swapped). tree_nav + generations tests: 40 passed.
-- [ ] 2 Build work/show/kitchen2_v2.blend and check; look at the pictures.
-- [ ] 3 One-command rebuild written here.
+- [x] 2 Built and checked with the step-3 command (memguard 3 GB: exit 0, peak committed 1.93 GB of the outer
+  process; Blender runs under the builder's own 3 GB guard; log `work/show/rebuild_kitchen2_v2.log`, result
+  `work/show/kitchen2_v2/check.json`). Splats reused from `work/show/kitchen2` (scene_splats cache, points.npz copied).
+  Builder up gate ok on all six. 1 500 000 splats; per collection (cameras / generations / requests / «опора» / eye):
+  «Plan A, 25 views» 25 / 9 / 3 / 0 / shown, active, slider 25/25, 24 nodes; «Plan B, 24 views» 24 / 10 / 3 / 0 /
+  hidden; «Plan C, 21 views» 21 / 20 / 20 / 0 / hidden; «Plan D, 25 views» 25 / 3 / 2 / 0 / hidden; «Plan D-wide, 25
+  views, 12 опора» 25 / 3 / 2 / 12 / hidden; «Plan E, 25 views» 25 / 2 / 1 / 0 / hidden; «Photo (source camera)» 1,
+  shown. Cards: A «2·1 · #2 · узел N0 · W36P0 · известно 46 % · запрос 1 · небо 2 % · близко 0 %», A #25 «9·3 · …
+  запрос 3», C #21 «20·1 · … запрос 20», E #25 «2·24 · … запрос 1», D #25 «3·12 · #25 · узел F12 · Y120P0 · запрос 2 ·
+  небо 12 % · близко 0 %», D-wide #2 «2·1 · #2 · узел S1 · Y300P0 · запрос 1 · небо 0 % · близко 0 % · опора (только
+  контекст)»; the photo #1 has no request (B's widened N0-F: «запрос 1»).
+  - `work/show/kitchen2_v2_top.png` (plan A): right side up (terrace with table and chairs, greenhouse from above),
+    frusta in generation colours, numbers such as «7·1», «8·1», «5·2», «9·2» readable.
+  - `work/show/kitchen2_v2_oblique.png` (plan A): right side up (house wall and balcony upright, table on the
+    terrace), frusta visible, numbers small, the nearer ones readable.
+  - `work/show/kitchen2_v2_dwide_top.png` (D-wide alone with the photo, framed on its stations): right side up (same
+    terrace and greenhouse), the 12 «опора» stations magenta (branches, nodes, frusta) beside the red fill, one reaching
+    up the north strip; numbers not readable at this scale (crop `work/show/sh3/dwide_top_crop.png`: discs, digits
+    blurred), so read them in the window.
+  - `work/show/kitchen2_v2_dwide_oblique.png`: right side up (house upright), magenta and red branches fan out from
+    the photo station over the terrace; numbers not readable at this distance.
+- [x] 3 One-command rebuild (from the worktree; reads the current test-bed plans and t2_requests.json, refuses a plan
+  that does not match the export, builds and checks):
+  `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8 -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8 scripts/proto/show_sh1.py rebuild kitchen2_v2`
+  (~1 min with the splat cache). It overwrites `work/show/kitchen2_v2.blend`; an open kitchen2_v2 window keeps the old
+  scene until File › Revert or a reopen.
 - [ ] 4 Window swap: close kitchen2 pid 21092, open kitchen2_v2 (`--work work/studio_show_kitchen2_v2`).
 
 ## Cost notes
