@@ -8,7 +8,8 @@ open splat formats (PLY, SPZ, streamed SOG, RAD).
 
 > **Status, 22 December 2026: early, with the first real runs done.**
 > The offline prototype works end to end on a mock. On one real test scene we generated 77 views through the World
-> Labs API in three small batches and checked every one: 61 were accepted, 16 failed. The share of failed views rose
+> Labs API in three small batches and compared them with their neighbours: 48 passed, 16 failed, and 13 had no
+> neighbour close enough to be compared with. The share of failed views rose
 > with each batch (1 of 28, 6 of 28, 9 of 21), so we stopped sending. The first finding: new views contradict
 > earlier frames that were not in their request. There is no finished large world yet. Nothing on this page is a
 > working feature unless the [table below](#what-exists-today) says so.
