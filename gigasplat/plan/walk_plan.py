@@ -128,6 +128,49 @@ def _q(a):
     return [round(float(x), 2) for x in np.percentile(a, [10, 50, 90])] if len(a) else None
 
 
+# ---------------------------------------------------------------- N1d W9: "all directions" as a metric
+def path_stations(lines, step=2.0) -> np.ndarray:
+    """Points every ``step`` m along each of his lines (his camera heights interpolated) and each line's end."""
+    out = []
+    for L in lines:
+        L = np.asarray(L, np.float64).reshape(-1, 3)
+        if len(L) < 2:
+            out.append(L)
+            continue
+        sl = np.linalg.norm(np.diff(L, axis=0), axis=1)
+        ca = np.r_[0.0, np.cumsum(sl)]
+        a = np.r_[np.arange(0.0, ca[-1], step), ca[-1]]
+        out.append(np.stack([np.interp(a, ca, L[:, i]) for i in range(3)], axis=1))
+    return np.concatenate(out) if out else np.zeros((0, 3))
+
+
+def direction_cover(stations, views, near=4.0, elev=60.0, ndir=4000) -> dict:
+    """N1d W9: per station, the share of the view sphere between -``elev`` and +``elev`` deg elevation (directions
+    of ``tp.fib_dirs``, the planner's candidate sphere; uniform in solid angle) that falls inside the frustum of a
+    view whose camera stands within ``near`` m (directions from the view's own camera). ``views``: [{"c2w" 4x4 (rub
+    columns, forward -z), "fov_h", "fov_v"} deg]. -> {"stations", "mean", "min", "worst" [[i, xyz, share]] x 3,
+    "shares"}"""
+    S = np.asarray(stations, np.float64).reshape(-1, 3)
+    D = tp.fib_dirs(int(ndir))
+    D = D[np.abs(D[:, 2]) <= math.sin(math.radians(elev)) + 1e-12]
+    C = [np.asarray(v["c2w"], np.float64) for v in views]
+    O = np.array([c[:3, 3] for c in C]).reshape(-1, 3)
+    sh = np.zeros(len(S))
+    for i, p in enumerate(S):
+        cov = np.zeros(len(D), bool)
+        for j in np.flatnonzero(np.linalg.norm(O - p, axis=1) <= near) if len(O) else []:
+            dc = D @ C[j][:3, :3]
+            f = -dc[:, 2]
+            hh, hv = math.radians(float(views[j]["fov_h"])) / 2, math.radians(float(views[j]["fov_v"])) / 2
+            cov |= (f > 1e-9) & (np.abs(np.arctan2(dc[:, 0], f)) <= hh) & (np.abs(np.arctan2(dc[:, 1], f)) <= hv)
+        sh[i] = cov.mean()
+    w = np.argsort(sh, kind="stable")[:3]
+    return {"stations": int(len(S)), "near_m": near, "elev_deg": elev, "dirs": int(len(D)),
+            "mean": round(float(sh.mean()), 4) if len(S) else None, "min": round(float(sh.min()), 4) if len(S) else None,
+            "worst": [[int(i), np.round(S[i], 2).tolist(), round(float(sh[i]), 4)] for i in w],
+            "shares": np.round(sh, 4).tolist()}
+
+
 # ---------------------------------------------------------------- the planner
 class WalkMould(ViewerMould):
     def __init__(self, grid, S):
@@ -144,6 +187,11 @@ class WalkMould(ViewerMould):
         self.reach = str(S.get("walk_reach") or "walk").strip().lower()
         if self.reach not in ("walk", "photo"):
             raise ValueError(f"walk_reach {self.reach!r}: walk or photo")
+        # N1d: "ground" (eye height / tiers over the ground under his line) or "his" (tier 0 at his own camera
+        # height along the line, ``walk_tiers_m`` over it; «тест 2»: his foot path 1.1-5.5 m over the ground)
+        self.height_mode = str(S.get("walk_height") or "ground").strip().lower()
+        if self.height_mode not in ("ground", "his"):
+            raise ValueError(f"walk_height {self.height_mode!r}: ground or his")
         self.z8 = False                               # the frontier fallback's stations leave his lines
         if self.variant == "drone":
             self.z1 = False                           # the tiers stack over his line by design
@@ -207,8 +255,9 @@ class WalkMould(ViewerMould):
         self.walk_info["reach"] = {"mode": self.reach, "segments": nseg, "segments_free": nfree}
         if self.reach == "walk":
             self.walk_reach(Q, gz, arc, cam, sfree, trunk_pos)
-        heights = [float(S["cam_height"])] + ([float(h) for h in S.get("walk_tiers_m") or []]
-                                               if self.variant == "drone" else [])
+        his_h = self.height_mode == "his"
+        tiers = [float(h) for h in S.get("walk_tiers_m") or []] if self.variant == "drone" else []
+        heights = [0.0] + tiers if his_h else [float(S["cam_height"])] + tiers
         cap = max(1, int(S.get("max_views") or 33) - 1)
         n_t = max(1, int(round(float(S.get("walk_station_factor") or 2.0) * cap / max(1, int(S["node_views_max"])))))
         pw = float(S.get("walk_weight_power") if S.get("walk_weight_power") is not None else 1.0)
@@ -221,17 +270,18 @@ class WalkMould(ViewerMould):
         s_ref = None
         for t, h in enumerate(heights):
             ok = np.isfinite(gz)
-            P, wt, li, q0 = np.c_[Q[ok, :2], gz[ok] + h], w[ok], lid[ok], int(ok.sum())
+            P, wt, li, q0 = np.c_[Q[ok, :2], (Q[ok, 2] if his_h else gz[ok]) + h], w[ok], lid[ok], int(ok.sum())
+            G = gz[ok]
             T = np.full(len(P), t, np.int64)
             k = self.valid(P)
-            P, T, wt, li = P[k], T[k], wt[k], li[k]
+            P, T, wt, li, G = P[k], T[k], wt[k], li[k], G[k]
             k = self.node_ok(P, T)
-            P, T, wt, li = P[k], T[k], wt[k], li[k]
+            P, T, wt, li, G = P[k], T[k], wt[k], li[k], G[k]
             geo = self.field.at(P)
-            hi_ = ~np.isfinite(geo) & (T > 0)          # high tiers above the geodesic field: the band of the eye
+            hi_ = ~np.isfinite(geo) & ((T > 0) | his_h)   # high tiers above the geodesic field: the band of the eye
             if hi_.any():                              # point under them (the same place on his line)
                 E = P[hi_].copy()
-                E[:, 2] += float(S["cam_height"]) - h
+                E[:, 2] = G[hi_] + float(S["cam_height"])
                 geo[hi_] = self.field.at(E)
             k = np.isfinite(geo) & (np.linalg.norm(P - trunk_pos, axis=1) > 0.25)
             ti = {"tier": t, "height_m": h, "with_ground": q0, "valid": int(len(P)), "reachable": int(k.sum())}
@@ -291,7 +341,7 @@ class WalkMould(ViewerMould):
         c, cs = g.cell, g.cell * g.vox
         ok = (cam | sfree) & np.isfinite(gz)
         E = np.c_[Q[:, :2], gz + float(S["cam_height"])]
-        if self.variant == "drone":
+        if self.variant == "drone" or self.height_mode == "his":
             E[:, 2] = np.minimum(Q[:, 2], gz + band_of(S)[1] - 0.75 * cs)
         idx = np.flatnonzero(ok)
         mv = np.abs(E[idx, 2] - Q[idx, 2]) > 1e-6
@@ -366,10 +416,16 @@ class WalkMould(ViewerMould):
         if self.ctx_mode != "frames" or not self.his_views():
             return reqs, ctx
         cmax, his, out = max(0, int(self.S.get("request_context_max", 10))), self.his_views(), []
+        H = np.array([np.asarray(h["o"], np.float64) for h in his])
         for vs, cx in zip(reqs, ctx):
             U = np.unique(np.concatenate([np.asarray(e["hu4"], np.int64) for e in vs])) if vs else np.zeros(0, np.int64)
             ov = [int(np.isin(h["hu4"], U).sum()) for h in his]
-            top = sorted((j for j in range(len(his)) if ov[j] > 0), key=lambda j: (-ov[j], j))[:cmax]
+            # N1d W8: his frames nearest the patch (that see its cells) first; our bordering views keep at least
+            # half the slots when there are any (request 1 has none: his frames may fill all)
+            O = np.array([np.asarray(e["o"], np.float64) for e in vs]).reshape(-1, 3)
+            dn = [float(np.min(np.linalg.norm(O - H[j], axis=1))) if len(O) else 0.0 for j in range(len(his))]
+            nh = cmax - min(len(cx), cmax // 2)
+            top = sorted((j for j in range(len(his)) if ov[j] > 0), key=lambda j: (dn[j], j))[:nh]
             out.append(([his[j] for j in top] + list(cx))[:cmax])
         return reqs, out
 

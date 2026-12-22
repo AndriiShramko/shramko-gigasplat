@@ -269,9 +269,35 @@ Lead decisions:
   Report mean, min, the worst 3 stations, beside surface coverage of the known points.
 
 ### Status
-- [ ] 1 W7b in `pack_patches` + test (NEG vs 6504e42); mexica drone 96 / 128 rerun.
-- [ ] 2 t2 scene for the planner.
-- [ ] 3 W8, W9 in code with tests.
+- [x] 1 W7b: `viewer_plan.height_stacks` (a lowest-tier view heads a stack, each higher-tier view joins the nearest
+  (xy) lowest-tier view) and `pack_patches(..., stack=True)` grows patches by whole stacks (setting `request_stack`,
+  default on; no tiers = one view per stack = the N1c cut). Test `tests/test_walk_n1d.py::
+  test_patch_takes_the_height_stack_no_detached_tier` (line walk + 8 views at +48 m seeing only valley cells): NEG OK
+  against 6504e42 (`work/walk/n1d/neg_w7b.log`: a request of +48 m views alone); n1c + n1d 9 passed. Mexica drone
+  rerun (`work/walk/n1d/drone_c96`, `drone_c128`; N1c rows in brackets):
+
+  | run | coverage x1 | targets | requests | cross pairs | copy flags (dropped) | R9 pair | spread m | shared (req 2..) | views bordered |
+  |---|---|---|---|---|---|---|---|---|---|
+  | drone 96 W7b | 0.8661 (0.8663) | 69 (71) | 3 | 0.571 (0.4214) | 9 (7) | 0.714 | 50.9, 65.5, 63.6 | 0.126, 0.192 (0.162, 0.0) | 7/24, 6/21 |
+  | drone 128 W7b | 0.8749 (0.8770) | 78 (83) | 3 | 0.5472 (0.4062) | 8 (3) | 0.7463 | 51.7, 65.9, 69.0 | 0.176, 0.212 (0.12, 0.0) | 5/27, 5/24 |
+
+  The detached tier is gone (request 3 shared 0.0 -> 0.19 / 0.21, bordered by context), but cross-request pairs rise
+  0.41-0.42 -> 0.55-0.57 (each patch now spans all heights of a long segment, so the eye-to-eye pairs between
+  neighbouring segments cross; cause not verified) and copies 7 / 3 -> 9 / 8. Shared share 0.13-0.21 < 0.25: the
+  overlap targets (new views onto the border cells) are NOT built (budget; see open).
+- [ ] 2 t2 scene for the planner: `scripts/proto/t2_run.py` reads web_t2 in place (grid_t2.npz: unknown stored as
+  blocked, so stations stand only in seen-free space; tree_his.json; cameras.json). `t2_run.py check`
+  (`work/t2/check.json`): his 11 cameras via `load_atlas_walk` = tree_his to 2.3e-5 m, one line of 11, grid
+  828 x 1040 x 206 loads at 0.68 GB. Height mode `walk_height: his` (walk_plan): tier 0 at his camera height along
+  the line (1.0-5.0 m over the walk map), `walk_tiers_m` over it; foot3 = drone variant, tiers [3], no ring.
+- [x] 3 W8 (`WalkMould.pack`, `walk_context: frames`): his frames that see the patch, nearest the patch first; our
+  bordering views keep min(len, cmax // 2) slots (request 1 has none: his frames may fill 10); the copy check runs on
+  these contexts (his frames included). W9: `walk_plan.path_stations` (every 2 m, his heights interpolated) and
+  `direction_cover` (directions of `tp.fib_dirs`, the planner's candidate sphere, within +-60 deg; a direction counts
+  when it is inside the frustum of a planned new view whose camera is within 4 m; no earlier sphere-by-views measure
+  existed, only `fib_dirs` is reused). Tests `test_w8_...`, `test_w9_...` (4 passed in test_walk_n1d): NEG OK
+  against 6bd5bd2 (`work/walk/n1d/neg_w89.log`). His own 11 frames: W9 mean 0.078, min 0.073 (24 stations; he looks
+  one way, heading 125.8 deg).
 - [ ] 4 t2 sweep (foot, foot + 3 m; caps 32-128), elbow, credits.
 - [ ] 5 t2 plan export + top / side pictures; push.
 

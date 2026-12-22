@@ -1,0 +1,244 @@
+"""Lane walk-plan N1d (docs/wip/walk-plan.md, "## N1d"): the walk plan along «тест 2» (his straight foot path, 11
+frames). Inputs read in place (read only): C:/dev/gigasplat-wt/web-import/work/web_t2 (README.txt there).
+
+  venv, under memguard, from the worktree root:
+  ... t2_run.py check                                        -> his 11 cameras vs tree_his, grid load, W9 of his own
+  ... t2_run.py plan foot|foot3 --cap N [--out DIR] [--set k=v ...]   (cap = new views; foot3 = foot + one tier +3 m)
+  ... t2_run.py sweep work/t2/sweep                         -> table.md, rows.json, elbow per variant
+  ... t2_run.py export DIR                                  -> work/t2/plan/ (tree.json, requests.json, fusion.json)
+  system python (matplotlib): t2_run.py pics DIR OUTDIR      -> top.png, side.png (Russian labels)
+"""
+import json
+import math
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts" / "proto"))
+
+T2 = Path("C:/dev/gigasplat-wt/web-import/work/web_t2")
+OUT = ROOT / "work" / "t2"
+
+
+def load():
+    from gigasplat.plan import tree_plan as tp
+    from gigasplat.plan import walk_plan as wp
+    grid = tp.load_grid(str(T2 / "grid_t2.npz"))
+    his = json.loads((T2 / "tree_his.json").read_text(encoding="utf-8"))
+    v0 = min((v for v in his["views"] if v.get("order")), key=lambda v: v["order"])
+    c2w = np.asarray(v0["c2w"], np.float64)
+    f = -c2w[:3, 2]
+    pose = {"c2w": c2w, "position": c2w[:3, 3], "heading": tp.heading_of(f),
+            "pitch": math.degrees(math.asin(float(np.clip(f[2], -1, 1)))), "hfov": float(v0["fov_h_deg"])}
+    fr = wp.load_atlas_walk(T2 / "cameras.json", his["frame_fix"])
+    return grid, his, pose, fr
+
+
+def view_list(tree, his_only=False):
+    """Views of a tree for W9: [{"c2w", "fov_h", "fov_v", "id"}] (new views: order set, not the photo)."""
+    out = []
+    for v in tree["views"]:
+        if not v.get("order") or (not his_only and v.get("photo")):
+            continue
+        fh = float(v.get("fov_h_deg") or v.get("fov") or 0)
+        w, h = float(v.get("w") or 16), float(v.get("h") or 9)
+        fv = float(v.get("fov_v_deg") or math.degrees(2 * math.atan(math.tan(math.radians(fh) / 2) * h / w)))
+        out.append({"c2w": v["c2w"], "fov_h": fh, "fov_v": fv, "id": v.get("id")})
+    return out
+
+
+def w9(lines, views):
+    from gigasplat.plan import walk_plan as wp
+    return wp.direction_cover(wp.path_stations(lines, 2.0), views, 4.0, 60.0, 4000)
+
+
+def check():
+    from gigasplat.plan import walk_plan as wp
+    grid, his, pose, fr = load()
+    P = np.array([f["position"] for f in fr])
+    Q = np.array([np.asarray(v["c2w"])[:3, 3] for v in sorted(his["views"], key=lambda v: v["order"])])
+    lines = [P[ln] for ln in wp.walk_lines(P)]
+    rep = {"cams_vs_tree_his_max_m": round(float(np.abs(P - Q).max()), 6), "lines": [len(x) for x in lines],
+           "hfov": round(pose["hfov"], 3), "grid_shape": list(grid.shape),
+           "his_over_walk_m": np.round(P[:, 2] - grid.walk_at(P), 2).tolist(),
+           "w9_his_11": {k: v for k, v in w9(lines, view_list(his, True)).items() if k != "shares"}}
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "check.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    print(json.dumps(rep))
+
+
+VARIANTS = {"foot": {"walk_variant": "foot"},
+            "foot3": {"walk_variant": "drone", "walk_tiers_m": [3.0], "walk_ring": False}}
+
+
+def plan(variant, cap, extra, out):
+    from gigasplat.plan import tree_plan as tp
+    from gigasplat.plan import tree_requirements as tr
+    from gigasplat.plan import viewer_cover as vc
+    from gigasplat.plan import walk_plan as wp
+    import s18_run as s18
+    t0 = time.perf_counter()
+    grid, his, pose, fr = load()
+    ws = wp.walk_settings(fr, variant=VARIANTS[variant]["walk_variant"])
+    S = {"max_views": cap + 1, **ws, "walk_height": "his", "walk_context": "frames", **VARIANTS[variant], **extra}
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    tree = tp.plan(grid, S, pose)
+    tree["photo_pose"] = {k: (np.asarray(v).round(6).tolist() if isinstance(v, np.ndarray) else v)
+                          for k, v in pose.items()}
+    lines = [np.asarray(x) for x in ws["walks"]]
+    tree["w9"] = {k: v for k, v in w9(lines, view_list(tree)).items()}
+    (out / "tree.json").write_text(json.dumps(tree, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
+    hr = vc.tree_measure(grid, his)[0]
+    k = np.flatnonzero(np.asarray(hr["curve"]) >= tr.VIEWER_R5)
+    ref = {"views_for_0.5": hr["views_for_0.5"] or 11, "views_for_R5": int(k[0]) + 1 if len(k) else 11}
+    rep = tr.check_requirements(tree, grid, ref=ref)
+    (out / "req.json").write_text(json.dumps(rep, indent=1, default=float), encoding="utf-8")
+    st = s18.stats(tree, rep)
+    st.update(scene="t2", variant=variant, settings={k: v for k, v in S.items() if k not in ("walks", "walk_frames")},
+              walk=tree["viewer"].get("walk"), his11_coverage=hr.get("coverage"), his11_pair_share=hr.get("pair_share"),
+              w9={k: v for k, v in tree["w9"].items() if k != "shares"}, total_s=round(time.perf_counter() - t0, 1))
+    (out / "summary.json").write_text(json.dumps(st, indent=1, default=float), encoding="utf-8")
+    print(json.dumps({k: st.get(k) for k in ("variant", "views", "coverage", "pair_share", "w9", "his11_coverage",
+                                             "total_s")}, default=float)[:2000], flush=True)
+
+
+def _row(d):
+    import walk_run as wr
+    r = wr._row(d)
+    s = json.loads((d / "summary.json").read_text(encoding="utf-8"))
+    t = json.loads((d / "tree.json").read_text(encoding="utf-8"))
+    r["w9_mean"], r["w9_min"] = s["w9"]["mean"], s["w9"]["min"]
+    r["w9_worst"] = s["w9"]["worst"]
+    r["copy_vs_his"] = ((t["viewer"].get("walk") or {}).get("copy_vs_his") or {}).get("flagged")
+    r["his_in_ctx"] = sum(c.startswith("his") for q in t["requests"] for c in q.get("context", []))
+    return r
+
+
+def sweep_table(root):
+    from gigasplat.plan import cap_sweep as cs
+    rows = {d.name: _row(d) for d in sorted(root.iterdir()) if (d / "summary.json").exists()}
+    f = lambda x, n=4: "-" if x is None else (f"{x:.{n}f}" if isinstance(x, float) else str(x))
+    L = ["| run | coverage x1 | W9 mean / min | targets | requests | cross pairs | overlap share (req 2..) | "
+         "copy flags (dropped) | copy vs his (all 10) | R9 pair share | fusion frames |", "|" + "---|" * 11]
+    for k, r in rows.items():
+        L.append(f"| {k} | {f(r['coverage'])} | {f(r['w9_mean'], 3)} / {f(r['w9_min'], 3)} | {r['targets']} | "
+                 f"{r['requests']} | {f(r['cross'])} | {r['shared']} | {r['copy']} ({r['dropped']}) | "
+                 f"{r['copy_vs_his']} | {f(r['pair'])} {'pass' if r['R9'] else 'fail'} | {r['fusion']} |")
+    picks = {}
+    for v in sorted({k.split("_c")[0] for k in rows}):
+        cov = {int(k.split("_c")[1]): r["coverage"] for k, r in rows.items() if k.startswith(v + "_c") and
+               k.split("_c")[1].isdigit()}
+        if cov:
+            picks[v] = cs.elbow_cap(cov)
+            L.append(f"\nelbow {v}: cap {picks[v][0]} ({picks[v][1]})")
+    txt = "\n".join(L)
+    (root / "table.md").write_text(txt + "\n", encoding="utf-8")
+    (root / "rows.json").write_text(json.dumps({"rows": rows, "picks": picks}, indent=1), encoding="utf-8")
+    print(txt)
+
+
+def export(d):
+    t = json.loads((Path(d) / "tree.json").read_text(encoding="utf-8"))
+    out = OUT / "plan"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "tree.json").write_text(json.dumps(t, indent=1, ensure_ascii=False), encoding="utf-8")
+    (out / "requests.json").write_text(json.dumps(t["requests"], indent=1, ensure_ascii=False), encoding="utf-8")
+    (out / "fusion.json").write_text(json.dumps(t["fusion"], indent=1, ensure_ascii=False), encoding="utf-8")
+    nv = sum(len(q["views"]) for q in t["requests"])
+    print(json.dumps({"from": str(d), "requests": len(t["requests"]), "new_views": nv,
+                      "fusion_frames": len(t["fusion"]["frames"]), "context": [len(q["context"]) for q in t["requests"]]}))
+
+
+def pics(d, outdir):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    t = json.loads((Path(d) / "tree.json").read_text(encoding="utf-8"))
+    his = json.loads((T2 / "tree_his.json").read_text(encoding="utf-8"))
+    z = np.load(T2 / "points.npz")
+    P, C = z["P"], z["C"]
+    rng = np.random.default_rng(0)
+    k = rng.choice(len(P), min(60000, len(P)), replace=False)
+    P, C = P[k], C[k] / 255.0
+    H = sorted(his["views"], key=lambda v: v["order"])
+    Hc = np.array([np.asarray(v["c2w"])[:3, 3] for v in H])
+    Hf = np.array([-np.asarray(v["c2w"])[:3, 2] for v in H])
+    V = [v for v in t["views"] if v.get("order") and not v.get("photo")]
+    req = {}
+    for q, r in enumerate(t["requests"], 1):
+        for vid in r["views"]:
+            req[vid] = q
+    Vc = np.array([np.asarray(v["c2w"])[:3, 3] for v in V])
+    Vf = np.array([-np.asarray(v["c2w"])[:3, 2] for v in V])
+    Vq = np.array([req.get(v.get("id"), 0) for v in V])
+    nq = max(1, len(t["requests"]))
+    cmap = plt.get_cmap("tab10")
+    w9 = t.get("w9") or {}
+    ex = t["viewer"].get("export") or {}
+    head = (f"«тест 2»: план по его пешей прогулке · новых кадров {len(V)} · запросов {nq} · "
+            f"все направления (W9) среднее {w9.get('mean')} / мин {w9.get('min')} · кадров в слиянии "
+            f"{(ex.get('fusion') or {}).get('frames')}")
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    lo = np.r_[Hc, Vc].min(0) - 12
+    hi = np.r_[Hc, Vc].max(0) + 12
+    for name, (a, b), lab in (("top", (0, 1), ("x, м", "y, м")), ("side", (0, 2), ("x, м", "высота z, м"))):
+        fig, ax = plt.subplots(figsize=(13, 9 if name == "top" else 6), dpi=110)
+        m = (P[:, 0] > lo[0]) & (P[:, 0] < hi[0]) & (P[:, 1] > lo[1]) & (P[:, 1] < hi[1])
+        if name == "side":
+            m &= np.abs(P[:, 1] - np.interp(P[:, 0], Hc[:, 0], Hc[:, 1])) < 6
+        ax.scatter(P[m, a], P[m, b], s=0.3, c=C[m], alpha=0.5, linewidths=0)
+        L = 2.5
+        for q in range(1, nq + 1):
+            s = Vq == q
+            ax.quiver(Vc[s, a], Vc[s, b], Vf[s, a], Vf[s, b], color=cmap((q - 1) % 10), angles="xy",
+                      scale_units="xy", scale=1 / L, width=0.003)
+            ax.scatter(Vc[s, a], Vc[s, b], s=22, color=cmap((q - 1) % 10), edgecolors="k", linewidths=0.3,
+                       label=f"запрос {q}: {int(s.sum())} новых кадров", zorder=3)
+        ax.plot(Hc[:, a], Hc[:, b], "-", color="#ff7f00", lw=1.0, zorder=4)
+        ax.quiver(Hc[:, a], Hc[:, b], Hf[:, a], Hf[:, b], color="#ff7f00", angles="xy", scale_units="xy",
+                  scale=1 / 1.5, width=0.002, zorder=4)
+        ax.scatter(Hc[:, a], Hc[:, b], s=10, color="#ff7f00", zorder=5, label="его 11 кадров (000 = фото)")
+        for i, c in enumerate(Hc):
+            ax.annotate(f"{i:03d}", (c[a], c[b]), fontsize=7, color="#b35900", xytext=(3, 3),
+                        textcoords="offset points", zorder=6)
+        ax.set_xlabel(lab[0])
+        ax.set_ylabel(lab[1])
+        ax.set_aspect("equal")
+        ax.set_xlim(lo[a], hi[a])
+        ax.set_ylim(lo[b], hi[b] if name == "top" else hi[b] + 4)
+        ax.set_title(("Вид сверху. " if name == "top" else "Вид сбоку (полоса ±6 м вдоль пути). ") + head,
+                     fontsize=8)
+        ax.legend(fontsize=7, loc="upper left")
+        fig.tight_layout()
+        fig.savefig(outdir / f"{name}.png")
+        plt.close(fig)
+    print("pics", outdir)
+
+
+def main():
+    cmd = sys.argv[1]
+    if cmd == "check":
+        check()
+    elif cmd == "plan":
+        import s18_run as s18
+        a = sys.argv[3:]
+        cap = int(a[a.index("--cap") + 1]) if "--cap" in a else 32
+        out = a[a.index("--out") + 1] if "--out" in a else OUT / f"{sys.argv[2]}_c{cap}"
+        sets = a[a.index("--set") + 1:] if "--set" in a else []
+        plan(sys.argv[2], cap, {k: s18._val(v) for k, v in (x.split("=", 1) for x in sets)}, out)
+    elif cmd == "sweep":
+        sweep_table(Path(sys.argv[2]))
+    elif cmd == "export":
+        export(sys.argv[2])
+    elif cmd == "pics":
+        pics(sys.argv[2], sys.argv[3])
+
+
+if __name__ == "__main__":
+    main()
