@@ -91,28 +91,33 @@ PLAN_I = OUT / "plan_i"
 P1 = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p1/p1")      # N1o: the bought request 1 (read only)
 P2 = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p2/p2")      # N1p: the bought request 2 (read only)
 BOUGHT = ((P1, PLAN_I / "tree.json"), (P2, OUT / "plan_j" / "P_full" / "tree.json"))   # with the tree each was made of
+P3_O2 = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p3/p3_o2")  # N2: request 3, its operation 2 (read only)
+BOUGHT_ALL = BOUGHT + ((P3_O2, OUT / "plan_k" / "tree.json"),)        # N2: everything bought and checked so far
 
 
-def load_bought(grid, his, p1=P1, plan_tree=PLAN_I / "tree.json"):
+def load_bought(grid, his, p1=P1, plan_tree=PLAN_I / "tree.json", skip=()):
     """N1o: the accepted views of the bought request 1 (cameras of plan_i's tree, the request was made from them) and
-    their real depth put into ``grid`` / ``grid.known_occ`` in place. -> (walk_bought setting, report)."""
+    their real depth put into ``grid`` / ``grid.known_occ`` in place. ``skip`` (N2): accepted views that were compared
+    with nothing: their depth is not known ground and they are not returned. -> (walk_bought setting, report)."""
     from gigasplat.plan import walk_bought as wb
     t = json.loads(Path(plan_tree).read_text(encoding="utf-8"))
     acc, bad = wb.accepted_views(p1, t["views"], his["frame_fix"])
+    acc = [a for a in acc if a["id"] not in skip]
     rep = wb.add_depth(grid, grid.known_occ, acc, wb.file_loader(Path(p1) / "real"))
     rep.update(accepted=[a["id"] for a in acc], failed=bad,
                camera_pos_err_max_m=max(a.get("pos_err_m", 0.0) for a in acc))
     return [{"id": a["id"], "c2w": a["c2w"], "fov": a["fov"]} for a in acc], rep
 
 
-def load_bought_n(grid, his, n=None, bought=None):
+def load_bought_n(grid, his, n=None, bought=None, skip=()):
     """N1p: the first ``n`` bought requests: accepted views (their real depth goes into ``grid`` in place, in order)
     and the poses that are bought but not known (failed, holdout). ``bought``: other (folder, tree.json) pairs than
-    BOUGHT (P3-R: with the checked operations of a request). -> (walk_bought, walk_refused, report)."""
+    BOUGHT (P3-R: with the checked operations of a request). ``skip`` (N2, ``walk_judges.UNCHECKED``): accepted views
+    that are neither known nor refused. -> (walk_bought, walk_refused, report)."""
     from gigasplat.plan import walk_bought as wb
     acc, ref, rep = [], [], {"requests": [], "accepted": [], "failed": [], "holdout": []}
     for q, (d, tree) in enumerate((bought or BOUGHT)[:n], 1):
-        a, r = load_bought(grid, his, d, tree)
+        a, r = load_bought(grid, his, d, tree, skip)
         x = wb.refused_views(d, json.loads(Path(tree).read_text(encoding="utf-8"))["views"])
         acc += [dict(b, request=q) for b in a]
         ref += [dict(b, request=q) for b in x]

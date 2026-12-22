@@ -1183,3 +1183,20 @@ every target, plan_k (`work/t2/plan_k/`, not in git). Scripts and logs `work/t2/
 - The runner sends one operation at a time (`t2_pn.py --operation k`, pilot-run P3-R); nothing was sent yet.
 - Depth of the bought views is used as delivered (request 2's scale against the photo 0.83-1.11), not rescaled.
 - Full suite and browser checks not run (lead).
+
+## N2
+Brief N2 (22.12.2026): the unsent rest of request 3 again, with contexts that hold every frame that will judge a target.
+BASE 783d6bc. Code `gigasplat/plan/walk_judges.py`, `scripts/proto/t2_judges.py`, `t2_plan_l.py`; outputs `work/t2/n2/`, `work/t2/plan_l/`.
+
+### Status
+- [x] 1 Which measure predicts judging (`t2_judges.py calib | score`, 77 bought views x the frames accepted AND checked before
+  their request, 2254 pairs, 150 real judges at <= 60 deg, 163 at any turn): the overlap both ways (min) wins: average
+  precision 0.958 (target seen by the frame 0.528, frame seen by the target 0.667); hole filling and a coarser raster do
+  not help. Predicted values run lower than measured ones: limit 0.20 finds 111 of 163, 0.15 finds 151 (of 200 named), 0.12
+  finds 161 (of 263). A best predicted judge >= 0.20 at <= 60 deg came true for 35 of 35 views (>= 0.15: 38 of 41).
+  Only 39 of the 77 views had an earlier judge at <= 60 deg.
+- [ ] 2 Gains and judges of the targets (held 10, failed, unchecked); moves and turns of the ones nobody can judge
+- [ ] 3 Batch, operations, plan_l files, probes, holdout
+- [ ] 4 Backtest on requests 1-3; prediction with the separating count
+- [ ] 5 t2_ops_context.py under the new rule; tests with negative controls
+- [ ] 6 Pictures, table in Russian, agent map, push
