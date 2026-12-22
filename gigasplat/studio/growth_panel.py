@@ -165,6 +165,43 @@ def _draw_small_numbers(ctx, scene, region, ui, blf):
     blf.disable(0, blf.SHADOW)
 
 
+def _draw_marks(ctx, scene, region, ui, blf):
+    """SH-T2b: numbers that must read from any side (his path frames 000-010 in «тест 2»): ``gs_marks`` lists
+    [{o: flat 3D number object, t: text, rgb, size}]. While the object is visible and its flat number does not read
+    (seen from the side, or under MARK_MIN_PX on screen) the number is drawn here, facing the eye, at a fixed size."""
+    raw = scene.get("gs_marks")
+    rv3d = ctx.region_data
+    if not raw or rv3d is None:
+        return
+    from bpy_extras.view3d_utils import location_3d_to_region_2d, region_2d_to_vector_3d
+    from mathutils import Vector
+
+    from gigasplat.studio import label_layout as ll
+
+    right = rv3d.view_rotation @ Vector((1.0, 0.0, 0.0))
+    px = ll.MARK_MIN_PX * ui
+    blf.size(0, px)
+    blf.enable(0, blf.SHADOW)
+    blf.shadow(0, 5, 0.0, 0.0, 0.0, 1.0)
+    for mk in json.loads(raw):
+        ob = bpy.data.objects.get(mk["o"])
+        if ob is None or not ob.visible_get():
+            continue
+        p = ob.matrix_world.translation
+        c = location_3d_to_region_2d(region, rv3d, p)
+        if c is None:
+            continue
+        e = location_3d_to_region_2d(region, rv3d, p + right * (mk.get("size", 1.0) * ob.matrix_world.to_scale().x))
+        px_3d = (e - c).length if e is not None else 0.0
+        if not ll.mark_overlay(region_2d_to_vector_3d(region, rv3d, c).z, px_3d / ui):
+            continue
+        tw, th = blf.dimensions(0, mk["t"])
+        blf.color(0, *mk.get("rgb", (1.0, 1.0, 1.0)), 1.0)
+        blf.position(0, c.x - tw / 2, c.y - th / 2, 0)
+        blf.draw(0, mk["t"])
+    blf.disable(0, blf.SHADOW)
+
+
 def _draw_overlay():
     """The newest picture large in the 3D view's lower left corner (30 % of the view's width), framed in its colour,
     with its caption: the sidebar is too narrow to judge a picture."""
@@ -180,6 +217,7 @@ def _draw_overlay():
     if _LIVE["await_draw"] is not None:
         _note_drawn()
     _draw_small_numbers(ctx, scene, region, ui, blf)
+    _draw_marks(ctx, scene, region, ui, blf)
     v = views(scene).get(int(scene[STEP]))
     img = bpy.data.images.get(v["image"]) if v else None
     if img is None or not img.size[0] or "gs_file" in img:  # no picture yet: no large placeholder over the scene

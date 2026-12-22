@@ -29,7 +29,7 @@ for _p in (str(ROOT), str(HERE)):
         sys.path.insert(0, _p)
 import growth_tree_show as gts  # noqa: E402
 from gigasplat.plan.tree_plan import UpAxisError  # noqa: E402
-from gigasplat.studio import tree_nav  # noqa: E402  (no bpy)
+from gigasplat.studio import label_layout, tree_nav  # noqa: E402  (no bpy)
 
 OUT = ROOT / "work" / "show"
 GP = pathlib.Path("C:/dev/gigasplat-wt/growth-planner/work")
@@ -123,7 +123,7 @@ def scenes():
         "t2": dict(
             points=WEB_T2 / "points.npz",
             plans=[dict(label=T2_LABEL, short="walk", tree=T2_PLAN / "tree.json", colour="request",
-                        requests_dir=T2_PLAN)],
+                        requests_dir=T2_PLAN, style="walk")],  # SH-T2b: frusta, arrows, labels for the whole path
             his=dict(label=HIS_T2, path=WEB_T2 / "tree_his.json", rgb=HIS_RGB),
             photo=True, photo_label="Фото Андрея (кадр 000)"),
     }
@@ -221,7 +221,8 @@ def prepare(name: str) -> list[dict]:
                                   req=tree_nav.request_legend(rq), plan=pathlib.Path(p["tree"]).parent.name,
                                   copy=f" · отброшено проверкой копий: {n_copy} (серые)" if n_copy else "")
         out.append(dict(label=label, short=p["short"], tree=tree, source=str(p["tree"]), context=ctx,
-                        known_na=any(v.get("known_na") for v in tree["views"]), colour=p.get("colour")))
+                        known_na=any(v.get("known_na") for v in tree["views"]), colour=p.get("colour"),
+                        style=p.get("style")))
     order = [p["short"] for p in sc["plans"]]
     return sorted(out, key=lambda p: order.index(p["short"]))
 
@@ -253,6 +254,17 @@ def frustum_for(tree):
     dd = np.linalg.norm(pos[:, None] - pos[None], axis=2)
     np.fill_diagonal(dd, np.inf)
     return float(np.clip(0.25 * np.median(dd.min(1)), 0.1, 3.0))
+
+
+def plan_frustum(tree, style=None):
+    """SH-T2b: a walk plan (style «walk») strings its views along one path, stations ~0.5 m apart: the spacing rule
+    gave 0.11 m frusta, invisible in the whole-path top view. There the depth is at least ``FRUSTUM_EXT_K`` x the XY
+    extent (t2: 0.88 m); other plans keep ``frustum_for``."""
+    d = frustum_for(tree)
+    if style == "walk":
+        pos = np.array([nd["position"] for nd in tree["nodes"]], float)[:, :2]
+        d = max(d, float(np.clip(label_layout.FRUSTUM_EXT_K * np.ptp(pos, 0).max(), 0.1, 3.0)))
+    return d
 
 
 def points_npz(ply, Rt, out):
@@ -332,8 +344,8 @@ def build(name):
                 raise
             gates[label] = dict(builder_gate="refused on raw splats", reason=str(e).split("): ")[-1][:400],
                                 planner_up_check=uc)
-        plans.append(dict(label=label, short=p["short"], tree=str(tp), frustum_m=frustum_for(tree),
-                          context=p["context"], known_na=p["known_na"], colour=p.get("colour")))
+        plans.append(dict(label=label, short=p["short"], tree=str(tp), frustum_m=plan_frustum(tree, p.get("style")),
+                          context=p["context"], known_na=p["known_na"], colour=p.get("colour"), style=p.get("style")))
     ply = str(gts.scene_splats(sc["ply"], cache, MAX_SPLATS)) if sc.get("ply") else None
     args = dict(mode="build", blend=str(OUT / f"{name}.blend"), ply=ply, ply_frame=gts.ply_frame(tree).tolist(),
                 plans=plans, cams=[dict(label=c["label"], frames=plain_cams(c["path"])) for c in sc.get("cams", [])],

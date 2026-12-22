@@ -315,3 +315,23 @@ views in 2 requests + the photo) in a third window «t2». Python: `C:\dev\gigas
     beside his 002-003, green further on; his numbers are flat for the top view and read edge-on here.
   - Reload from another plan folder: `python -X utf8 scripts/proto/show_sh1.py rebuild t2 --plan
     C:\dev\gigasplat-wt\walk-plan\work\t2\plan_f`, then close pid 24120 and relaunch with the studio command above.
+
+## SH-T2b
+
+The t2 window readable at whole-path scale (lead's check of t2_top.png: 0.11 m frusta invisible, «gen·k» numbers piled
+along the path). Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8`.
+
+### Status
+- [x] 1 Code + test. New `gigasplat/studio/label_layout.py` (no bpy): `short_texts` «request·index» («фото» for the
+  photo), `arrow` / `anchor` / `spread` (labels pushed apart in the ground plane, his numbers fixed obstacles,
+  deterministic), `plan_labels`, `path_theta`, `mark_overlay`. `show_sh1.py`: t2 plan `style="walk"`,
+  `plan_frustum` = max(frustum_for, 0.026 x XY extent) (plan_f: 0.11 -> 0.882 m; other scenes unchanged).
+  `show_sh1_blend.py`: `walk_style` (frusta lines 0.035 d, flat direction arrow per view, label disc r = 0.65 d,
+  text «1·5» turned to the path view, leader line arrow tip -> moved label, all on the apex pivot and the slider;
+  meta label / r / text updated for the panel overlay), top view turned along his path (start left), his numbers
+  turned the same, `gs_marks` = his 11 number objects. `growth_panel._draw_marks`: his numbers drawn facing the eye
+  at 16 px when the flat 3D number is seen from the side (|ray z| < 0.85) or under 16 px. plan_f layout: anchors
+  min gap 0.08 r -> 2.15 r after spread, moved median 0.35 m, max 1.09 m. Tests `tests/test_show_t2b.py` (4) +
+  `test_show_t2.py` (4): 8 passed. NEG OK against f7c2f78: builder + panel + label_layout swapped (collection error);
+  builder + panel only: 3 failed, 1 passed (the pure overlay rule test).
+- [ ] 2 Rebuild with plan_f under memguard, close pid 24120 normally, relaunch, shots top / side / start.

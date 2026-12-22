@@ -87,6 +87,84 @@ def plain_frusta(label, items, d, yaw, rgb, numbered=True):
     return coll
 
 
+def his_numbers(frames, d):
+    """SH-T2: his frusta's own depth (0.25 x his median step, at least the plan's ``d``, at most 3 m) and where
+    ``plain_frusta`` puts each number (above the frustum base)."""
+    pts = np.asarray([np.asarray(f["c2w"], float)[:3, 3] for f in frames])
+    step = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+    dh = float(np.clip(0.25 * np.median(step), d, 3.0)) if len(step) else d  # his steps ~4.6 m: own size, readable
+    out = []
+    for f in frames:
+        M = np.asarray(f["c2w"], float)
+        hh = dh * math.tan(math.radians(f["fov_h"]) / 2) * f["h"] / f["w"]
+        out.append(M[:3, :3] @ [0.0, 0.0, -dh] + M[:3, 3] + np.array([0.0, 0.0, hh + 0.3 * dh]))
+    return dh, np.asarray(out)
+
+
+def walk_style(scene, meta, tree, d, theta, fixed_xy, fixed_r):
+    """SH-T2b: the walk plan readable at whole-path scale. Thicker frusta, a flat direction arrow per view (apex ->
+    beyond the base, in the view's colour), short labels «request·index» set larger, turned to the path's top view and
+    pushed apart in the ground plane (``label_layout.spread``; his numbers are fixed obstacles), a leader line from the
+    arrow tip to a label that moved. New parts hang on the view's apex pivot («Размер камер») and follow the slider;
+    ``meta`` gets the new label place, radius and text (the panel's overlay numbers use them)."""
+    from gigasplat.studio import label_layout as ll
+    from gigasplat.studio import tree_nav as nav
+
+    views = {v["id"]: v for v in tree["views"]}
+    ms = sorted(meta, key=lambda m: m["order"])
+    lay = ll.plan_labels([dict(views[m["id"]], order=m["order"], request=m.get("request")) for m in ms], d,
+                         fixed_xy, fixed_r)
+    r, texts, A, arrows, X = lay["r"], lay["texts"], lay["anchors"], lay["arrows"], lay["xy"]
+    n_lead = 0
+    for m, body, a, arr, x in zip(ms, texts, A, arrows, X):
+        tag, o = f"#{m['order']:03d} {m['id']}", m["order"]
+        cm = bpy.data.materials[m["mat"]]
+        vc = bpy.data.collections[tag]
+        pv = bpy.data.objects[f"{tag} вершина"]
+        inv = Matrix(np.asarray(views[m["id"]]["c2w"], float).tolist()).inverted()
+        for nm, k in ((f"{tag} рамка", 0.035), (f"{tag} выделение", 0.06)):
+            ob = bpy.data.objects.get(nm)
+            if ob is not None:
+                ob.data.bevel_depth = k * d
+        lp = np.array([x[0], x[1], a[2]])
+        disc = bpy.data.objects[f"{tag} номер фон"]
+        disc.scale = (r / m["r"],) * 3
+        disc.location, disc.rotation_euler = lp.tolist(), (0.0, 0.0, theta)
+        num = bpy.data.objects[m["ink"]]
+        num.data.body = body
+        num.data.size = (r / 0.8) * min(1.0, 1.5 / nav.label_width(body))
+        if hasattr(num.data, "offset"):
+            num.data.offset = 0.035 * num.data.size
+        num.location, num.rotation_euler = (lp + [0.0, 0.0, 0.01 * r]).tolist(), (0.0, 0.0, theta)
+        new = []
+        start = a
+        if arr is not None:
+            ap, tip, back, hw = arr
+            g = (tip - ap) / np.linalg.norm(tip - ap)
+            side = np.array([-g[1], g[0], 0.0])
+            new.append(gb.lines(f"{tag} стрелка", [(tuple(ap), tuple(back))], 0.035 * d, cm, vc))
+            me = bpy.data.meshes.new(f"{tag} стрелка конец")
+            me.from_pydata([tuple(tip), tuple(back + hw * side), tuple(back - hw * side)], [], [(0, 1, 2)])
+            me.materials.append(cm)
+            new.append(bl.add_object(f"{tag} стрелка конец", me, vc))
+            start = tip
+        gap = lp[:2] - start[:2]
+        L = float(np.linalg.norm(gap))
+        if L > 1.5 * r:  # moved off its place: a thin leader from the arrow tip to the disc's edge
+            end = np.array([*(lp[:2] - gap / L * r), lp[2]])
+            new.append(gb.lines(f"{tag} выноска", [(tuple(start), tuple(end))], 0.02 * d, cm, vc))
+            n_lead += 1
+        for ob in new:
+            gb.drive_hide(ob, scene, f"s < {o}")
+            ob.parent = pv
+            ob.matrix_parent_inverse = inv
+        m.update(label=lp.round(4).tolist(), r=round(r, 4), text=body)
+    moved = np.linalg.norm(X - A[:, :2], axis=1)
+    return dict(label_r=round(r, 3), min_gap_r=round(ll.min_gap(X, r), 3), anchor_gap_r=round(ll.min_gap(A[:, :2], r), 3),
+                moved_max_m=round(float(moved.max()), 2), moved_median_m=round(float(np.median(moved)), 2),
+                leaders=n_lead, arrows=sum(a is not None for a in arrows), texts=texts[:6])
+
+
 CONTEXT = "опора"  # SH3: D-wide's context-only skeleton frames (show_sh1.CONTEXT)
 CONTEXT_RGB = (0.95, 0.1, 0.85)  # magenta: outside the generation ramps, distinct from every plan colour
 
@@ -206,6 +284,18 @@ def build(args):
     gb.scene_point_controls(po, scene)
     out = dict(points=n_pts, plans={})
     active = None
+    walk = plans[0].get("style") == "walk"  # SH-T2b: the whole-path view of a walk plan
+    his_pos, dh, theta = np.zeros((0, 3)), None, None
+    if args.get("his"):
+        dh, his_pos = his_numbers(args["his"]["frames"], plans[0]["frustum_m"])
+    if walk:
+        from gigasplat.studio import label_layout as ll
+
+        if args.get("his"):  # his path from his photo (000) to his last frame lies along the screen's X
+            path = [np.asarray(f["c2w"], float)[:3, 3] for f in args["his"]["frames"]]
+        else:
+            path = [nd["position"] for nd in json.loads(Path(plans[0]["tree"]).read_text("utf-8"))["nodes"]]
+        theta = ll.path_theta(path)
     for i in list(range(1, len(plans))) + [0]:  # the active plan last: it keeps the standard names
         p = plans[i]
         tree_path = Path(p["tree"])
@@ -241,6 +331,16 @@ def build(args):
             lo, hi = pos.min(0), pos.max(0)
             top = dict(centre=((lo + hi) / 2).tolist(), distance=float(1.4 * max(np.ptp(pos[:, :2], 0).max(), 4 * d)),
                        euler=[0.0, 0.0, 0.0])
+            if walk:  # SH-T2b: labels apart, arrows; the top view along his path (start left), framed on its length
+                info["walk_style"] = walk_style(scene, meta, tree, d, theta, his_pos[:, :2], 0.5 * dh if dh else 0.0)
+                allp = np.vstack([pos, his_pos]) if len(his_pos) else pos
+                ax = np.array([math.cos(theta), math.sin(theta)])
+                along = allp[:, :2] @ ax
+                perp = np.array([-ax[1], ax[0]])
+                across = allp[:, :2] @ perp
+                cxy = ax * (along.min() + along.max()) / 2 + perp * (across.min() + across.max()) / 2
+                centre = [float(cxy[0]), float(cxy[1]), float((allp[:, 2].min() + allp[:, 2].max()) / 2)]
+                top = dict(centre=centre, distance=float(np.ptp(along) + 4.0), euler=[0.0, 0.0, theta])
             gb.set_slider(scene, tree, tree_path, meta, top, len(meta))
             scene.camera = cams[0]
             scene.render.resolution_x, scene.render.resolution_y = tree["views"][0]["w"], tree["views"][0]["h"]
@@ -269,9 +369,11 @@ def build(args):
         h = args["his"]
         items = [(f["name"], f["c2w"], f["fov_h"], f["w"], f["h"]) for f in h["frames"]]
         pts = [tuple(np.asarray(f["c2w"], float)[:3, 3].tolist()) for f in h["frames"]]
-        step = np.linalg.norm(np.diff(np.asarray(pts), axis=0), axis=1)
-        dh = float(np.clip(0.25 * np.median(step), d, 3.0)) if len(step) else d  # his steps ~4.6 m: own size, readable
-        coll = plain_frusta(h["label"], items, dh, yaw, h["rgb"])
+        coll = plain_frusta(h["label"], items, dh, theta if walk else yaw, h["rgb"])
+        # SH-T2b: his numbers also as screen-space marks: the panel's overlay draws them facing the eye when the flat
+        # 3D number is seen from the side or too small (label_layout.mark_overlay)
+        scene["gs_marks"] = json.dumps([dict(o=f"{h['label']} {f['name']} номер", t=f["name"], rgb=list(h["rgb"]),
+                                             size=0.4 * dh) for f in h["frames"]], ensure_ascii=False)
         gb.lines(f"{h['label']} линия", list(zip(pts[:-1], pts[1:])), 0.03 * dh,
                  gb.colour_mat(f"{h['label']} линия цвет", h["rgb"]), coll)
         coll[PLAN_KEY] = json.dumps(dict(views=len(items), generations=0, plain=True, frustum_m=round(dh, 3)))
