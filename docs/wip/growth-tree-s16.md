@@ -1623,6 +1623,24 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
       pairs closer than r, gen gaps 0; R4 3 flagged second looks above 0.85; look-back **1 view** (117 candidates: 63
       refused by the exact cast, 14 under the floor, 12 above 0.85); plan **51.2 s**, check 11.2 s, memguard peak
       1.13 GB. The 65 cap still does not bind (59 < 65), so mexica_b65 was not re-run.
+    - The R1 fix also moves splats-1 (R1 already passed there): b120 re-planned with it (`work/tree_s19_b120`, old
+      summary `work/s19/pre_r1/b120_r1_summary.json` is the new one, the S19b numbers are in Status above) grew 454
+      (was 449), 28 generations (was 30), coverage x 1 **0.5768** (was 0.5983, -0.0215), plan 167.3 s. The probes are
+      conservative (0.3 m out AND 0.3 m down at once; a real origin is 0.3 m out at pitch 0, 0.21 / 0.21 at -45, 0.3 m
+      down at -90). Open: probes on the real pitch set may win part of the 0.02 back.
+  - [x] 4 Splats-1 b120 time. Profile (`s18_profile.py --scene splats1 --set max_views=120`, `work/s19/prof_b120/
+    profile.txt`, top 25 by cumulative and own time): plan 173.5 s under the profiler; own time `tree_plan.march`
+    64.7 s (7257 calls), `station_vis` 13.0 s, `clearance` 13.5 s, `builtins.sum` 10.6 s; cumulative `grow_bands`
+    114.6, `cast_rays` 60.2, `station_vis` 41.8, `band_views` 40.5, `try_emit` 33.1 (3116 calls), `place_trunk`
+    33.5, `viewer_zone` 18.9 s. The 217 s of S19b was not reproduced (167.3 s clean before the cut, same code as the
+    profile); it was probably other lanes' load.
+    - Cut: `try_emit` keeps each candidate's full cast (`ViewerMould.full_cache`, exact byte keys, FIFO 1500): a
+      candidate refused in one round is retried in later rounds with the same pose and its cast is geometry only.
+      mexica: 724 of 2003 full casts reused, **plan identical** (59 views, same positions, coverage 0.8047, 21 / 30),
+      plan 51.2 -> **39.2 s**. splats-1 b120 (`work/s19/b120_cache`): **identical** (120 views, 28 generations, plan
+      curve 67 / 94, coverage x 1 0.5768), plan 167.3 -> **133.2 s**, memguard peak 1.75 GB (was 1.69).
+    - **R5 at b120: 0.5768, does not reach 0.60** (R6 FAIL too: 0.6 never reached in 120; to 0.5 in 92).
+    - `tree_requirements` now also writes `measures.viewer_curve` (coverage after k views) for the Y8 sweep.
 
 ## Cost notes
 - S19b planner worker (about 45 calls): most turns went to reading the gain and measure code by slices (5 reads) and

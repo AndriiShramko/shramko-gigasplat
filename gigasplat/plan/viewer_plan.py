@@ -83,6 +83,7 @@ _A8 = np.radians(np.arange(0, 360, 45))
 R1_PROBES = np.r_[[[0.0, 0.0, 0.0], [0.0, 0.0, -tp.OFFSET]],     # S19c: where a station's view origins can be
                   np.c_[tp.OFFSET * np.cos(_A8), tp.OFFSET * np.sin(_A8), np.full(8, -tp.OFFSET)]]
 CACHE_MAX = 600
+FULL_CACHE_MAX = 1500                 # S19c: try_emit's full casts
 _LO, _HI = math.cos(math.radians(vc.PAIR_DEG[1])), math.cos(math.radians(vc.PAIR_DEG[0]))
 _CH = 500_000
 KNOWN_LO, KNOWN_HI, KNOWN_PREF = tr.KNOWN_LO, tr.KNOWN_HI, 0.5    # S19 Y3 (P3)
@@ -277,6 +278,7 @@ class ViewerMould(mp.MouldPlanner):
         self.trunk_T = None                           # W3: generations of the trunk phase (set when it ends)
         self.prefilter_spacing = True                 # W2
         self.exact_gate_dropped = 0
+        self.full_cache, self.full_cache_hits = {}, 0  # S19c: try_emit's full casts (geometry only), exact keys
         self.trunk_rounds = True                      # S19 Y4
         self.known_lo = KNOWN_LO                      # S19 Y3
         self.round_max = int(S.get("round_views_max") or mp.REQ_MAX)
@@ -677,7 +679,18 @@ class ViewerMould(mp.MouldPlanner):
         """The exact test of one candidate view (full cast): gain floor and the Y3 window (second look above it);
         makes the station real and emits the view. -> the view or None."""
         need = self.S["min_new_cells"]
-        F = self.cast_rays([O], [R], [f], tp.RAYS_W, tp.RAYS_H)
+        # S19c (splats-1 b120 profile: the ray marcher is 65 of 173 s): a candidate refused in one round is tried
+        # again in later rounds with the same pose; its full cast is geometry only (rays, R4's cast, the targets in
+        # its frame), so it is kept and reused. Exact keys, FIFO beyond FULL_CACHE_MAX.
+        key = (np.asarray(O, np.float64).tobytes(), np.asarray(R, np.float64).tobytes(), float(f))
+        F = self.full_cache.get(key)
+        if F is None:
+            F = self.cast_rays([O], [R], [f], tp.RAYS_W, tp.RAYS_H)
+            self.full_cache[key] = F
+            if len(self.full_cache) > FULL_CACHE_MAX:
+                del self.full_cache[next(iter(self.full_cache))]
+        else:
+            self.full_cache_hits += 1
         self.n_marched += 1
         kfi, hits = self.known_frac(F, [0])
         k = float(kfi[0])
@@ -924,6 +937,7 @@ class ViewerMould(mp.MouldPlanner):
                     stations_skipped_by_bound=int(getattr(self, "skipped_stations", 0)),
                     coarse_casts_shared=int(getattr(self, "coarse_shared", 0)),
                     trunk_phase_generations=self.trunk_T, exact_gate_dropped=self.exact_gate_dropped,
+                    full_cast_cache_hits=self.full_cache_hits, full_casts=self.n_marched,
                     round_sizes=list(self.round_sizes), look_back=dict(self.look_info), fov_deg=self.S.get("fov_deg"),
                     measure="planning approximation (station cube visibility, target sample); R5 / R8 / R9 use "
                             "viewer_cover.tree_measure")

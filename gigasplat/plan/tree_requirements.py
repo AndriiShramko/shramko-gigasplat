@@ -430,7 +430,8 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
          "views_for_0.5": vfor[0.5], "views_for_0.8": vfor[0.8],
          "D_median_m": round(float(np.median(Dst)), 2) if len(Dst) else None, "old_R8": old8, "old_R9": old9,
          "fov_mix": dict(sorted(Counter(round(f) for f in FOV).items())),
-         "viewer": None if vr is None else {k: v for k, v in vr.items() if k != "curve"}}
+         "viewer": None if vr is None else {k: v for k, v in vr.items() if k != "curve"},
+         "viewer_curve": None if vr is None else vr["curve"]}    # S19c: coverage after k views (Y8 sweep: at 65 / 120)
     gens = tree.get("generations") or []
     rs = [len(r) for g in gens for r in g["requests"]]
     M.update(generations=len(gens), requests=len(rs),
