@@ -985,7 +985,7 @@ class ViewerMould(mp.MouldPlanner):
             anc = [j for j in js if self.known_lo - 1e-12 <= kn[j] <= KNOWN_HI + 1e-12]
             for j in js:
                 e = gen[j]
-                if e["photo"] or kn[j] >= self.known_lo - 1e-12:
+                if e["photo"] or e.get("sphere") or kn[j] >= self.known_lo - 1e-12:   # N1h W15: the photo sphere
                     out[j] = True
                 elif not self.one_hop or e["nhit4"] < tr.SKY_HITS * tp.RAYS_W * tp.RAYS_H:
                     out[j] = False
@@ -2589,8 +2589,8 @@ class ViewerMould(mp.MouldPlanner):
         cj = [j for j, e in enumerate(gen) if e.get("chain")] if S.get("chain_prune_whole", True) else []
         kept, info = prune_viewer([e["tc"] for e in gen], [e["o"] for e in gen], self.tpos, self.tW,
                                   S["prune_min_weight"],   # S22 Z14 4: the goal ring is kept whole
-                                  fixed=[j for j, e in enumerate(gen) if e["photo"] or
-                                         (e.get("ring_goal") and not e.get("chain"))] + cj,
+                                  fixed=[j for j, e in enumerate(gen) if e["photo"] or e.get("sphere") or
+                                         (e.get("ring_goal") and not e.get("chain"))] + cj,   # N1h W15: sphere kept
                                   min_overlap=self.known_lo, gate_fn=gate_fn)
         if cj:
             info["chains"] = self.prune_chains(gen, kept)

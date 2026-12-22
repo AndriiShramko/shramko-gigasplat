@@ -62,7 +62,7 @@ def _plan(g, **kw):
 
 @pytest.fixture(scope="module")
 def w10(cone):
-    return _plan(cone, walk_scene="path")
+    return _plan(cone, walk_scene="path", walk_photo_sphere=False)   # N1h: W15 off at cap 13 (it takes the budget)
 
 
 @pytest.fixture(scope="module")

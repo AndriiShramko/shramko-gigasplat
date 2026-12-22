@@ -50,6 +50,10 @@ HIS_MIN_M = 0.5             # no new view within this distance of one of his fra
 SHELL_KEY_M = 0.25          # shell visibility cached per station bin (planning approximation)
 START_M = 6.0               # N1f: the path start reported apart (the first metres of his walk from the photo)
 PAD_M = 10.0                # N1g W14: a path scene's grid covers his path tube plus this much on every side
+# N1h W15: the photo view sphere (cameras this far from the photo, first that is free; elevations; azimuth step)
+SPHERE_R_M = (0.75, 1.0, 0.55)
+SPHERE_PITCH = (-50.0, -25.0, 0.0, 25.0, 50.0)
+SPHERE_YAW_DEG = 30.0
 
 SAMPLE_M = 0.5              # line sampling step (m)
 CLIP = 3.0                  # station radius within [s0 / CLIP, s0 * CLIP]
@@ -60,7 +64,9 @@ WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk
                    "walk_height": "ground", "walk_scene": None,
                    # N1f W12: views per station in a path scene (the viewer's node_views_max 1 elsewhere); opt-in:
                    # 3 raised t2 W9 at caps 96 / 128 but lowered foot3 64 and the cone's shell coverage (N1f)
-                   "walk_path_views": 1}
+                   "walk_path_views": 1,
+                   # N1h W15: the photo view sphere in a path scene, until W9 at station 0 reaches walk_sphere_w9
+                   "walk_photo_sphere": True, "walk_sphere_w9": 0.9}
 
 
 # ---------------------------------------------------------------- his web walk -> the planner frame
@@ -488,6 +494,14 @@ class WalkMould(ViewerMould):
         S, g = self.S, self.g
         if not S.get("fov_deg"):
             self.resolve_fov(trunk_fov)
+        Q, lid, arc, sfree, cam, nseg, nfree = self.line_samples(trunk_pos)
+        self._cand_rest(Q, lid, arc, sfree, cam, nseg, nfree, trunk_pos, trunk_fov)
+        return self._C
+
+    def line_samples(self, trunk_pos):
+        """His lines sampled every SAMPLE_M: points, line id, arc length along his walk from the photo, free segment,
+        his camera flag, segment counts."""
+        g = self.g
         Q, lid, arc, sfree, cam = [], [], [], [], []
         seen = np.zeros((0, 3))                       # W1: arc length along his walk from the photo, per camera
         seen_arc = np.zeros(0)
@@ -517,7 +531,10 @@ class WalkMould(ViewerMould):
             cam.append(True)
             seen, seen_arc = np.r_[seen, L], np.r_[seen_arc, ca]
         Q, lid, arc = np.concatenate(Q), np.asarray(lid), np.concatenate(arc)
-        sfree, cam = np.asarray(sfree, bool), np.asarray(cam, bool)
+        return Q, lid, arc, np.asarray(sfree, bool), np.asarray(cam, bool), nseg, nfree
+
+    def _cand_rest(self, Q, lid, arc, sfree, cam, nseg, nfree, trunk_pos, trunk_fov):
+        S, g = self.S, self.g
         V = np.concatenate(self.lines)
         steps = np.concatenate([np.linalg.norm(np.diff(L, axis=0), axis=1) for L in self.lines if len(L) > 1] or
                                [np.zeros(0)])
@@ -617,8 +634,12 @@ class WalkMould(ViewerMould):
         self.cinfo = {"stations": int(len(T)), "per_tier": {int(t): int((T == t).sum()) for t in np.unique(T)},
                       "band_m": round(self.band_w, 3), "walk": True}
         info["stations"] = int(len(T))
+        if self.path and s_ref:                       # N1h start rule: N0 carries the path station spacing, not
+            w16 = self.walk_info.setdefault("w16", {})  # Z7a's cap spacing (ring clause / F1 of spacing_at)
+            w16.update(trunk_b_cap_m=round(float(self.nodes[0]["b"]), 3), trunk_b_m=round(2.0 * float(s_ref), 3))
+            self.nodes[0]["b"] = 2.0 * float(s_ref)
         self.walk_info.update(info)
-        return C
+        self._C = C
 
     # ---- N1e W10: a path scene without a splat
     def path_ground(self, Q, gz, arc):
@@ -626,7 +647,12 @@ class WalkMould(ViewerMould):
         along the line) minus his median height over the seen ground, written into the walk map within the tube
         (planner copy and the original grid: the node test, check_up and R1 read the walk map). N1g: "seen ground" is
         the original grid's walk map (``g0``): after W14 the viewer zone reached the padded path start, so the planner
-        copy had ground there while the original map, which the node test reads, stayed empty. -> gz."""
+        copy had ground there while the original map, which the node test reads, stayed empty. N1h W16: it runs once,
+        before the trunk (``place_trunk``); a later call reads the filled map. -> gz."""
+        if self.w10.get("w11") is not None:
+            gz = self.g.walk_at(Q)
+            self.w10["w11"]["still_without_at_stations"] = int((~np.isfinite(gz)).sum())
+            return gz
         g0z = self.g0.walk_at(Q) if self.g0.walk is not None else gz
         fin = np.isfinite(g0z)
         rep = {"samples_without_seen_ground": int((~fin).sum()), "columns_filled": 0}
@@ -639,6 +665,130 @@ class WalkMould(ViewerMould):
                        first_m=[round(float(a - arc.min()), 2) for a in arc[~fin][:12]])
         self.w10["w11"] = rep
         return gz
+
+    # ---- N1h W16: in a path scene the trunk stands at the photo
+    def zone_source(self, p0):
+        z = getattr(self, "_zsrc", None)
+        return z if z is not None else super().zone_source(p0)
+
+    def place_trunk(self, p0):
+        """N1h W16: in a path scene N0 stands at the photo position (his frame 000): W11 runs first, so the ground
+        under the photo is his height minus his median height over the seen ground. The viewer zone keeps the source
+        the old rule picks on the unfilled walk map (the holed start has no voxel under the photo). Other scenes:
+        the old trunk rule."""
+        if not self.path:
+            return super().place_trunk(p0)
+        p0 = np.asarray(p0, np.float64)
+        self._zsrc = super().zone_source(p0)          # by the old rule, before W11 fills the walk map
+        Q, _, arc, _, _, _, _ = self.line_samples(p0)
+        self.path_ground(Q, self.g.walk_at(Q), arc)
+        pos, _, _, how = super().place_trunk(p0)
+        w11 = self.w10["w11"]
+        hag = w11.get("his_median_height_m")
+        if hag is None:
+            hag = float(p0[2] - self.g.walk_at(p0[None])[0])
+        self.walk_info["w16"] = {"trunk": "the photo position", "rule_on_w11_map": how,
+                                 "rule_on_w11_map_moved_m": round(float(np.linalg.norm(np.asarray(pos) - p0)), 3),
+                                 "zone_source": str(self._zsrc[1]), "ground_m": round(float(p0[2] - hag), 3),
+                                 "hag_m": round(float(hag), 3)}
+        return p0, float(self.g.clearance(p0[None])[0]), float(hag), "W16: the photo position (path scene)"
+
+    # ---- N1h W15: the photo view sphere, the trunk's first generation after the photo
+    def grow_trunk_mould(self, st, photo):
+        super().grow_trunk_mould(st, photo)
+        if self.path and self.S.get("walk_photo_sphere", True):
+            self.photo_sphere(st)
+
+    def photo_sphere(self, st):
+        """W15: views from cameras SPHERE_R_M from the photo (Atlas 422: not a pure rotation of the photo), looking
+        out on every azimuth at elevations SPHERE_PITCH, chosen greedily by the W9 directions (-60..+60 deg, the
+        metric of ``direction_cover``) they add at station 0 until W9 there reaches ``walk_sphere_w9``; then one up
+        and one down when ``view_ok`` allows them. Out of the gain floor, the spacing rule and the order check (the
+        trunk's own ring, one generation, first after the photo, first in request 1); kept: the copy check against
+        the photo (and his frames when they are context) and HIS_MIN_M from the photo and his frames. Pruning and
+        the known gate keep them (``sphere``)."""
+        S, g = self.S, self.g
+        target = float(S.get("walk_sphere_w9") or 0.9)
+        p0, h0 = np.asarray(st["pos"], np.float64), float(st["heading"])
+        fov = float(S["fov_deg"])
+        fv = math.degrees(2 * math.atan(math.tan(math.radians(fov) / 2) * float(S["render_h"]) / float(S["render_w"])))
+        D = tp.fib_dirs(4000)
+        D = D[np.abs(D[:, 2]) <= math.sin(math.radians(60.0)) + 1e-12]
+        lay = [(float(y), float(p)) for p in SPHERE_PITCH for y in np.arange(0.0, 360.0, SPHERE_YAW_DEG)]
+        lay += [(0.0, 90.0), (0.0, -90.0)]
+        rep = {"candidates": len(lay), "blocked": 0, "his_min": 0, "copy": 0, "view_ok": 0, "target_w9": target}
+        keep, O, Rs = [], [], []
+        for y, p in lay:
+            R = tp.cam_rot(h0 + y, p)
+            o, why = None, "blocked"
+            for r in SPHERE_R_M:
+                q = p0 + r * (-R[:, 2])
+                if g.occupied(q[None])[0] or not los_free(g, p0[None], q[None])[0]:
+                    continue
+                if self.his_dist(q[None])[0] < HIS_MIN_M:
+                    why = "his_min"
+                    continue
+                o = q
+                break
+            if o is None:
+                rep[why] += 1
+                continue
+            keep.append((y, p))
+            O.append(o)
+            Rs.append(R)
+        if not keep:
+            self.walk_info["w15"] = dict(rep, views=0)
+            return
+        A = self.cast_rays(O, Rs, [fov] * len(O), tp.RAYS_W, tp.RAYS_H)
+        ph = st["views"][0]
+        frames = [ph] + (self.his_views() if self.ctx_mode == "frames" else [])
+        k1, deg = float(S.get("copy_known1", 0.5)), float(S.get("copy_heading_deg", 5.0))
+        ok = np.ones(len(keep), bool)
+        for i, (y, p) in enumerate(keep):
+            c = np.asarray(A["c4"][i])
+            hu, hc = np.unique(c[c >= 0], return_counts=True)
+            e = {"hu4": hu, "hcnt4": hc, "nhit4": int((c >= 0).sum()), "yaw": h0 + y, "pitch": p, "o": O[i]}
+            if copy_flags(e, frames, k1, deg, lambda f: self.chain_step_m(f["node"], f)):
+                ok[i] = False
+                rep["copy"] += 1
+            elif abs(p) >= 90.0 - 1e-9 and not bool(np.atleast_1d(self.view_ok(A, [i]))[0]):
+                ok[i] = False
+                rep["view_ok"] += 1
+        hh, hv = math.radians(fov) / 2, math.radians(fv) / 2
+        M = []
+        for R in Rs:
+            dc = D @ R
+            f = -dc[:, 2]
+            M.append((f > 1e-9) & (np.abs(np.arctan2(dc[:, 0], f)) <= hh) & (np.abs(np.arctan2(dc[:, 1], f)) <= hv))
+        ring = [i for i in range(len(keep)) if ok[i] and abs(keep[i][1]) < 90.0 - 1e-9]
+        cov, pick = np.zeros(len(D), bool), []
+        mv = int(S.get("max_views") or 0)             # the cap holds (the budget cut would drop the rest)
+        room = max(0, mv - len(st["views"])) if mv > 0 else 10 ** 6
+        while cov.mean() < target - 1e-12 and ring and len(pick) < room:
+            add = [int((M[i] & ~cov).sum()) for i in ring]
+            j = int(np.argmax(add))
+            if add[j] <= 0:
+                break
+            pick.append(ring.pop(j))
+            cov |= M[pick[-1]]
+        rep["w9_station0_sphere"] = round(float(cov.mean()), 4)
+        pick.sort(key=lambda i: (keep[i][0] % 360.0, keep[i][1]))
+        pick += [i for i in range(len(keep)) if ok[i] and abs(keep[i][1]) >= 90.0 - 1e-9][:max(0, room - len(pick))]
+        g_new = self.gen_cnt + 1
+        for i in pick:
+            y, p = keep[i]
+            kf, hits = self.known_frac(A, [i])
+            e = self.emit(st, h0 + y, p, fov, A, i, float(self.gains(A, [i])[0]), float(kf[0]), float(hits[0]), 0)
+            e["o"] = np.asarray(O[i], np.float64)
+            e.update(dir=f"S{int(round(y)) % 360}P{int(round(p))}", sphere=True, order=self.n_gen, g0=g_new, round=0)
+        if pick:
+            self.gen_cnt = g_new
+            self.commit_known()
+        st["generated"] = len(st["views"])
+        rep.update(views=len(pick), up_down=int(sum(abs(keep[i][1]) >= 90.0 - 1e-9 for i in pick)),
+                   camera_m=[round(float(np.linalg.norm(O[i] - p0)), 2) for i in pick], fov_deg=fov,
+                   fov_v_deg=round(fv, 2))
+        self.walk_info["w15"] = rep
 
     def his_dist(self, P):
         """Distance of each point to the nearest of his frame positions (his line points without frames) and the

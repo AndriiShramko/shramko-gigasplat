@@ -50,8 +50,10 @@ def holed():
 def start_plan(holed):
     g = copy.copy(holed)
     g.dist, g.walk = g.dist.copy(), np.array(g.walk, copy=True)
+    # N1h: the path-start tests run without the W15 photo sphere (at cap 13 it takes the whole budget; its own test
+    # is tests/test_walk_n1h.py)
     S = {"growth": "mould", "objective": "viewer", "max_views": CAP, **wp.walk_settings(_frames(), variant="foot"),
-         "walk_height": "his", "zone_reach": False, "walk_scene": "path"}
+         "walk_height": "his", "zone_reach": False, "walk_scene": "path", "walk_photo_sphere": False}
     return g, tp.plan(g, S, dict(PHOTO))
 
 
@@ -84,7 +86,8 @@ def w12(cone):
     g = copy.copy(cone)
     g.dist = g.dist.copy()
     S = {"growth": "mould", "objective": "viewer", "max_views": CAP, **wp.walk_settings(_frames(), variant="foot"),
-         "walk_height": "his", "zone_reach": False, "walk_scene": "path", "walk_path_views": 3}
+         "walk_height": "his", "zone_reach": False, "walk_scene": "path", "walk_path_views": 3,
+         "walk_photo_sphere": False}                   # N1h: W15 off at cap 13 (it takes the budget)
     return tp.plan(g, S, dict(PHOTO))
 
 

@@ -70,8 +70,6 @@ def test_w14_pad_covers_his_tube_and_keeps_the_old_grid(small):
     assert g.dist.shape == (int(np.prod(SHAPE)),)      # the input grid is not changed
 
 
-@pytest.mark.xfail(strict=True, reason="N1g open: the start rule is not relaxed yet (node 0 with its own b gave "
-                                       "OrderError (d) here: stations between the photo and the moved trunk)")
 def test_start_stations_stand_inside_the_photo_stations_cap_spacing(holed, start_plan):
     """N1g: node 0's Z7a b_cap no longer clears the path start (ring clause / F1 of mould_plan.spacing_at)."""
     g, tree = start_plan

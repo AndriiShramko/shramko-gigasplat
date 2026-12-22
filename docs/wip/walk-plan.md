@@ -515,7 +515,7 @@ Lead decisions:
   5b930e6). The final sweep runs all 4 rows with W15 on.
 
 ### Status
-- [~] 1 W14 + the start-station rule (tests, NEG OK), start stations of the real t2 scene, mexica drone 64 identical.
+- [x] 1 W14 + the start-station rule (start rule finished in N1h, see "## N1h"), mexica drone 64 identical.
   **W14 done**: `walk_plan.pad_grid(g, points, TUBE_M + PAD_M)` (PAD_M 10 m) grows every side that his path tube
   plus 10 m leaves: new voxels dist 0 and `known_occ` False (blocked, transparent for the shell), no ground / walk /
   surf / reach; low sides grow by whole cells (old voxels and cells keep their world positions, the lattice's cell
@@ -542,9 +542,9 @@ Lead decisions:
   "no occupied voxel under the trunk". Test `test_start_stations_stand_inside_the_photo_stations_cap_spacing`
   (station within 0.5 b_cap of N0, copy distance, W11 report) is in, `xfail(strict=True)`: NEG OK against 5b930e6
   with the relaxation (`work/t2/n1g/neg_start.log`); n1e + n1f + n1g 9 passed, 1 xfailed (`tests_reg.log`).
-- [ ] 2 Final sweep foot3 at caps 96 / 128, `walk_path_views` 1 / 3; pick by the elbow and W12b
+- [ ] 2 (waits for the web-import pose check, see N1h) Final sweep foot3 at caps 96 / 128, `walk_path_views` 1 / 3; pick by the elbow and W12b
 - [ ] 3 Export the pick to `work/t2/plan_g/`, top and side pictures; commit, push
-- [ ] 1b **W15** photo sphere (not started; arrived from the lead after step 1 was stopped).
+- [x] 1b **W15** photo sphere: done in N1h.
 - Left for the next worker (stopped at ~40 replies). **First W15** (top priority, decision above): the sphere views
   stand 0.5-1.0 m from the photo, i.e. between the photo and N0 (2.2 m away on t2): the same `OrderError` (d) and
   ground issues as the start rule below, so do (1) together with W15 (a trunk at the photo serves both); hook the
@@ -559,6 +559,59 @@ Lead decisions:
   and their W9 (`diag_start.py 64 DIR`), W11 report `columns_filled` > 0; (3) mexica drone 64 identical
   (`walk_run.py plan drone --cap 65` + `work/t2/n1f/mex_cmp.py work/t2/n1e/mex_new DIR`); (4) steps 2-3 as briefed
   (`work/t2/n1f/run.sh` is the sweep template: 2 streams, done markers).
+
+## N1h
+
+Brief N1h (22.12.2026): the trunk at the photo and the photo view sphere first (W15), for path scenes. Code only.
+
+Lead decisions:
+- **W16** In a path scene the trunk N0 stands at the photo position: the ground under the photo comes from W11 (his
+  height minus his median height above ground), so the trunk is not moved (on t2 it was moved 2.2 m). Scenes that are
+  not path scenes keep the old trunk rule (mexica must stay identical; the synthetic non-path test scene keeps its
+  behaviour).
+- **Start rule** In a path scene N0 carries the path station spacing, not the cap spacing (6.374 m), so `spacing_at`
+  (ring clause and F1) stops refusing path stations within 3.23 m of N0.
+- **W15 implementation** The photo sphere is generation 0 of the trunk, placed before growth: views at camera
+  positions 0.5-1.0 m from the photo, all azimuths and elevations -60..+60 plus up and down where allowed, until W9 at
+  station 0 >= 0.9. Exempt from the gain floor, the spacing rule and the plan-order check; kept: the copy check and the
+  0.5 m camera distance to the photo. Context: the photo. First in request 1.
+- **Lead change (during N1h)**: step 3 (the t2 run) is skipped. The maintainer walked straight ahead without turning,
+  yet our frame 000 (the photo) looks 35 deg off his path: the t2 inputs from web-import (frame 000 pose, points, grid)
+  are being checked and may change. **The t2 run waits for the web-import pose check.** No t2 run was started.
+
+### Status
+- [x] 1 W16 + the start rule. `WalkMould.place_trunk` (path scene): the zone source is taken by the old rule on the
+  unfilled walk map first (`zone_source` returns it later; the holed start has no voxel under the photo, so
+  `viewer_zone` keeps the S16 source on the deck), then W11 (`path_ground`, now run once, before the trunk, on the
+  line samples of the new `line_samples`), then the trunk = the photo position, hag = his median height over seen
+  ground (report `walk.w16`). Start rule: after the stations are laid, N0's `b` = 2 x the tier-0 s0 (the path station
+  spacing; `w16.trunk_b_m` against `trunk_b_cap_m`). N1g's strict xfail test
+  `test_start_stations_stand_inside_the_photo_stations_cap_spacing` passes, xfail removed; new
+  `tests/test_walk_n1h.py::test_w16_*`. NEG OK against 8f67abf (both tests fail on the old code,
+  `work/t2/n1h/neg_step1.log`). Mexica drone 64 (`walk_run.py plan drone --cap 65`, 51 s, peak 2.75 GB) identical to
+  `work/t2/n1e/mex_new` (`mex_cmp.py`: views and requests identical, 121 entries, coverage 0.8565, pair 0.7061).
+- [x] 2 W15. `WalkMould.photo_sphere` (after the photo in `grow_trunk_mould`, setting `walk_photo_sphere` default
+  True, `walk_sphere_w9` 0.9, registered in `VIEWER_DEFAULTS`): 62 candidates = 12 azimuths (30 deg) x elevations
+  -50 / -25 / 0 / 25 / 50 + up + down, camera 0.75 m out along the view direction (else 1.0, 0.55: free voxel, free
+  line from the photo, >= HIS_MIN_M from his frames and the photo); refused: copy_flags against the photo (+ his
+  frames when they are context), up / down also by `view_ok`; ring views chosen greedily by the W9 directions they add
+  at station 0 (same direction set and frustum test as `direction_cover`) until >= 0.9, then up / down; at most
+  max_views - 1 views. One generation (g0 = photo + 1), orders 2.., dir `S<yaw>P<pitch>`, flag `sphere`: kept by
+  pruning (`fixed`) and the exact known gate (`exact_gate_pass`); first in request 1 (N0's stack seeds
+  `pack_patches`). Report `walk.w15`. Holed fixture at cap 30: 14 sphere views (12 ring + up + down, copy refused 1),
+  W9 at station 0 0.927 by the sphere; plan 23 views with the sphere, 11 without. Test
+  `test_w15_photo_sphere_gives_station_0_all_directions` (W9 >= 0.9 with, < 0.9 without; orders 2..; cameras
+  0.5-1.0 m; request 1 starts with them), NEG OK against 8f67abf (`work/t2/n1h/neg_step2.log`).
+  The older cap-13 path fixtures (`start_plan`, n1e `w10`, n1f `w12`) run with `walk_photo_sphere: False`: at cap 13
+  the sphere takes the whole budget. Walk tests: n1c-n1h + test_walk_plan 33 passed (two of them re-run after the
+  fixture switch, `work/t2/n1h/tests_ef.log`).
+- [ ] 3 One t2 run (foot3 cap 96, `walk_path_views` 3): **skipped by the lead, waits for the web-import pose check**.
+- Left for the next worker: after the pose check, (1) one t2 run foot3 cap 96, `walk_path_views` 3 (`t2_run.py plan
+  foot3 --cap 96 --out DIR --set walk_path_views=3`, under memguard, done marker): report `walk.w15` (sphere views),
+  `walk.w16`, `walk.start` (stations in the first 8 m), W9 shares 0-3, mean / min, R9 (`t2_run.py r9 DIR`),
+  targets, requests, credits = new views x 40 + 5000; (2) N1g steps 2-3 (final sweep with W15 on, export). Not
+  verified: the sphere on t2 (fov 68: expect ~20 views, more than the fixture's 14), whether t2's `view_ok` lets up /
+  down through, whether W16's trunk at the photo passes `check_order` (d) / (e) on t2.
 
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
@@ -585,3 +638,4 @@ Lead decisions:
   spacing kills were in the tree already), check the grid bounds of his first samples first, and run the cone tests
   before launching a sweep; write files with newline='' (a text-mode rewrite doubled CRs and broke tree_plan.py).
 - 2026-12-22, N1g (~40 calls, step 1 partial): most turns went to the start rule: one 3-min t2 diagnosis run, then two relaxations each broken by a fixture invariant (OrderError (d), viewer_zone without occupied voxel under the trunk) found only by running the tests. Cheaper: read check_order (d) and the parent rule (mould_plan ~1066) and the trunk placement before relaxing a spacing clause near the trunk, and have a spacing_at spy in the planner report (clause + blocking node) instead of a separate script.
+- 2026-12-22, N1h (~35 calls, steps 1-2 done, step 3 skipped by the lead): most turns went to reading the trunk / zone / spacing / prune / pack chain to place the sphere (5 files), and to one 3-min test run that showed the old cap-13 path fixtures starving under the sphere. Cheaper: an agent-map line for path-scene hooks (place_trunk -> zone_source, path_ground, photo_sphere, exact_gate / prune fixed) and a fixture cap that leaves room for the trunk's own views.
