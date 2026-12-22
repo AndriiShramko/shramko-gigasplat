@@ -103,6 +103,9 @@ requests), and per-request rescaling does not change that.
   table calls) and to the oblique picture (3 draws: wrong grid layout, then the view keys `yaw_deg` / `pitch_deg`);
   reading one tree.json view's keys and the grid's `dist` layout before writing the picture script would have saved
   3 calls, and putting the table and the pictures into the run script would have saved the polling calls.
+- S22b worker (22.12.2026): the planner part took ~25 calls, most on the 6 failing S20 suites (run, run on 82f7704,
+  pin, rerun: ~2 min each). Cheaper: run every suite that plans with default settings in the stage that changes a
+  default (S22 left s20c-f), and pin the fixtures to named settings from the start.
 
 ## S22b
 
