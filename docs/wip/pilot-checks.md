@@ -14,7 +14,8 @@ P0c (22.12, noise filters; brief: far / sky limit, angle cap, recalibration, sel
       6 chosen (see "Noise filters").
 - [ ] 2. Angle cap (PIX max_axis_deg, both frames, every detector): code in, mexica sweep running.
 - [ ] 3. Recalibrate t2 + mexica with the plants, re-run both reports, tests + NEG.
-- [ ] 4. Self-contained report page; commit, push.
+- [ ] 4. Self-contained report page (code in: pictures inlined as data URIs, filters line; test
+      `test_report_page_is_self_contained`); reports to re-run after step 3; push.
 
 Open (for the lead; the lane's steps are done):
 - [ ] Separators from the review, not built: leave the far / sky layer out of free_space and doubled (t2 009 x 010),

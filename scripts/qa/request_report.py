@@ -4,7 +4,9 @@
 [--notes FILE]``
 
 REQUEST and the earlier / photo specs are folder specs of gigasplat.qa.gen_checks (``PATH`` or ``PATH@SEL``).
-Writes ``DIR/report.html``, ``DIR/verdict.json``, ``DIR/gen_checks.json`` and ``DIR/pairs/*.png``.
+Writes ``DIR/report.html``, ``DIR/verdict.json``, ``DIR/gen_checks.json`` and ``DIR/pairs/*.png``. report.html is one
+self-contained file (inline CSS, the pair pictures inlined as data URIs, no external URL): it opens from disk and can be
+sent alone.
 
 verdict.json, per frame: pass / warn / fail, the reasons and ``use_for_context`` / ``use_for_fusion`` (False when the
 frame fails: a failing frame must not go to context or fusion). A frame fails on the pair detectors when it is blamed
@@ -23,6 +25,7 @@ share of its checked pairs its partner fails with; a frame only in pairs blamed 
 from __future__ import annotations
 
 import argparse
+import base64
 import html
 import json
 import math
@@ -162,7 +165,7 @@ def build(frames, earlier, photo, out, pics=6, thresholds=None, notes=None, log=
                "thresholds": th}
     out = pathlib.Path(out)
     (out / "verdict.json").write_text(json.dumps(verdict, indent=1), encoding="utf-8")
-    (out / "report.html").write_text(render(verdict, res, notes or {}), encoding="utf-8")
+    (out / "report.html").write_text(render(verdict, res, notes or {}, out), encoding="utf-8")
     log(f"request_report: {summary['verdict_counts']} -> {out / 'report.html'}")
     return verdict
 
@@ -171,8 +174,23 @@ def _c(level):
     return {"pass": "#cfc", "warn": "#fe9", "fail": "#f99"}.get(level, "#eee")
 
 
-def render(verdict, res, notes):
+def _img_src(out, rel):
+    """The picture as a data URI (the page is one self-contained file: opened from disk, sent as a file); the
+    relative path when out is None or the file is missing."""
+    p = pathlib.Path(out) / rel if out is not None else None
+    if p is not None and p.is_file():
+        return "data:image/png;base64," + base64.b64encode(p.read_bytes()).decode("ascii")
+    return rel
+
+
+def render(verdict, res, notes, out=None):
+    """The HTML page. Self-contained: inline CSS, pictures inlined from ``out`` (no external URL, no absolute path)."""
     e = html.escape
+    P = res.get("params", g.PIX)
+    filt = (f"<p><b>Not tested</b> (noise filters): pixels more than {P.get('max_axis_deg')} deg from the optical "
+            f"axis in either frame (the border of wide frames), every detector; free space, doubled and new objects "
+            f"also skip pixels deeper than {P.get('far_k')} x the frame's median confident depth (the far / sky "
+            f"layer, whose generated depth follows the camera). None = filter off.</p>")
     s = verdict["summary"]
     ds, mv = s["depth_scale"], s["multiview"]
     h = ["<!doctype html><meta charset='utf-8'><title>Request check</title><style>body{font:13px sans-serif;"
@@ -191,14 +209,14 @@ def render(verdict, res, notes):
          f"<b>Copy share</b>: {s['copy_share']} (warn or fail {s['copy_warn_or_fail_share']}).</p>",
          f"<p><b>Multi-view agreement</b> (L1, share of pixels supported by &gt;= {mv['min_others']} other frames), "
          f"median over frames: " + ", ".join(f"{k} {v}" for k, v in mv["median_ge2"].items())
-         + f"; warn below {MV_WARN} at {MV_LOOSE}.</p>", "<h2>Worst pairs</h2>"]
+         + f"; warn below {MV_WARN} at {MV_LOOSE}.</p>", filt, "<h2>Worst pairs</h2>"]
     for p in [p for p in res["pairs"] if p.get("picture")]:
         key = f"{p['a']}__{p['b']}"
         note = notes.get(key) or notes.get(f"{p['b']}__{p['a']}")
         h.append(f"<h3 style='background:{_c(p['verdict'])}'>{e(p['a'])} x {e(p['b'])}: {p['verdict']} "
                  f"(badness {p['badness']})</h3><p>" + ", ".join(f"{k} {v}" for k, v in p["verdicts"].items())
                  + "</p>" + (f"<p><b>Review:</b> {e(note)}</p>" if note else "")
-                 + f"<img src='{e(p['picture'])}'>")
+                 + f"<img src='{e(_img_src(out, p['picture']))}' alt='{e(p['picture'])}' title='{e(p['picture'])}'>")
     h.append("<h2>Frames</h2><table><tr><th>frame</th><th>verdict</th><th>context / fusion</th>"
              + "".join(f"<th>{d}</th>" for d in list(g.DETECTORS) + ["scale", "multiview"])
              + "<th>s vs photo (shared, p95 |log|)</th><th>L1 ge2 ref / loose</th><th>checked pairs (fail)</th>"

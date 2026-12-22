@@ -161,6 +161,112 @@ def test_multiview_support_drops_for_a_turned_frame(env):
     assert res["frames"][1]["multiview"]["ref_1px_1pct"]["ge2"] < sup[f5.name]
 
 
+# --- noise filters (P0c): far / sky layer, angle cap; the report page -------------------------------------------------
+def _sky(f, depth, q=90):
+    """f with its far pixels (deeper than its own p``q`` depth: background, haze) moved to one far layer at ``depth``
+    (generated sky depth follows the camera). A band of image rows does not work: content crosses the band's edge
+    between frames and reads as a real free-space violation."""
+    x = f.clone()
+    m = x.valid & (x.depth > np.percentile(x.depth[x.valid], q))
+    x.depth[m] = depth
+    x.derive()
+    return x, m
+
+
+def test_far_layer_is_left_out_of_free_space(env, monkeypatch):
+    """Sky that follows the camera: the far 10 % of 004 at 20 x 004's median depth, of 005 at 40 x. 004's far layer
+    lies in front of 005's (rel -0.5): free space and doubled fail without the far limit, pass with it."""
+    g, (f4, f5, _), th = env
+    (a, _), (b, _) = _sky(f4, 20.0 * f4.med_depth), _sky(f5, 40.0 * f4.med_depth)
+    on, _ = g.check_pair(a, b)                                  # default: far_k on
+    assert on["checked"], on
+    for det in ("free_space", "doubled", "new_object"):
+        assert _verdict(g, th, on, det) == "pass", (det, on["scores"])
+    monkeypatch.setitem(g.PIX, "far_k", None)
+    off, _ = g.check_pair(a, b)
+    assert _verdict(g, th, off, "free_space") == "fail", off["scores"]
+    assert _verdict(g, th, off, "doubled") == "fail", off["scores"]
+
+
+def test_far_limit_keeps_a_near_object_in_front_of_the_sky(env):
+    """The limit is on the source pixel's depth: an object pasted at 2 x the median depth over 005's far layer (where
+    004 sees its own far layer) is still tested and flagged as a region in front of what 004 sees (a guard against a
+    limit on the other frame's depth; passes on the code before the filter too). Its kind is doubled here: the paste's
+    colours differ from 004's haze by less than col_thr."""
+    from gigasplat.qa import plant
+    g, (f4, f5, _), th = env
+    (a, _), (b, far) = _sky(f4, 20.0 * f4.med_depth), _sky(f5, 40.0 * f4.med_depth)
+    boxes = [(x0, y0, x0 + 0.16, y0 + 0.25) for x0 in np.arange(0.2, 0.66, 0.04) for y0 in np.arange(0.02, 0.5, 0.04)]
+    box = max(boxes, key=lambda bx: (plant._ellipse(b, bx) & far).mean() / plant._ellipse(b, bx).mean())
+    e = plant._ellipse(b, box)
+    assert (e & far).sum() > 0.5 * e.sum(), box                # the paste goes mostly over the far layer
+    m = plant.paste_object(b, box, depth_factor=2.0 * f4.med_depth / float(np.median(b.depth[e & b.valid])))
+    rec, _ = g.check_pair(a, b)
+    hits = [r for r in rec["regions"] if r["frame"] == b.name and m.ravel()[r["_idx"]].mean() > 0.5]
+    assert hits and hits[0]["median_rel_depth"] < -0.5, [(r["frame"], r["kind"], r["px"]) for r in rec["regions"]]
+    assert sum(r["px"] for r in hits) > 0.5 * m.sum(), (hits[0]["px"], int(m.sum()))
+
+
+def test_in_cone_on_a_144_degree_frame(monkeypatch):
+    import types
+    from gigasplat.qa import gen_checks as g
+    fx = 160 / math.tan(math.radians(72))                      # 320 px wide, HFOV 144 deg
+    f = types.SimpleNamespace(k={"fx": fx, "fy": fx, "cx": 160.0, "cy": 90.0})
+    xs, ys = np.array([159, 249, 250, 319]), np.full(4, 89)      # 60 deg off-axis at x + 0.5 = 160 + fx tan 60 = 250.05
+    monkeypatch.setitem(g.PIX, "max_axis_deg", 60.0)
+    assert g.in_cone(f, xs, ys).tolist() == [True, True, False, False]
+    monkeypatch.setitem(g.PIX, "max_axis_deg", None)
+    assert g.in_cone(f, xs, ys).all()
+
+
+def test_angle_cap_leaves_off_axis_pixels_untested(env, monkeypatch):
+    """With a cap every tested pixel lies inside the cone of both frames (20 deg here: t2's 68 deg frames reach only
+    38 deg in the corners, so the wide-frame cap never bites on them)."""
+    g, (f4, f5, _), _ = env
+    monkeypatch.setitem(g.PIX, "max_axis_deg", 20.0)
+    res, _, maps = g.check_direction(f4, f5, keep_maps=True)
+    ys, xs = np.nonzero(np.isfinite(maps["rel"]))
+    assert len(xs) > 500 and g.in_cone(f4, xs, ys).all()
+    monkeypatch.setitem(g.PIX, "max_axis_deg", None)
+    res0, _, maps0 = g.check_direction(f4, f5, keep_maps=True)
+    ys0, xs0 = np.nonzero(np.isfinite(maps0["rel"]))
+    monkeypatch.setitem(g.PIX, "max_axis_deg", 20.0)
+    assert not g.in_cone(f4, xs0, ys0).all() and res0["n"] > res["n"]
+
+
+MX = ROOT.parent / "web-import" / "work" / "web"
+
+
+@pytest.mark.skipif(not (MX / "cameras.json").exists(), reason="mexica frames (web-import work/web) not here")
+def test_wide_border_noise_pair_is_not_doubled_fail(monkeypatch):
+    """Mexica 008 x 051 (144 deg): the review found its doubled 7.4 % mostly noise on the frame border. With the
+    angle cap the pair no longer fails doubled; without it the doubled share is larger."""
+    from gigasplat.qa import gen_checks as g
+    a, b = g.load_frames(f"{MX}@8,51", 320)
+    th = g.load_thresholds(None, "wide")
+    on, _ = g.check_pair(a, b)
+    assert _verdict(g, th, on, "doubled") != "fail", on["scores"]
+    monkeypatch.setitem(g.PIX, "max_axis_deg", None)
+    off, _ = g.check_pair(a, b)
+    assert off["scores"]["doubled_share"] > on["scores"]["doubled_share"], (off["scores"], on["scores"])
+
+
+def test_report_page_is_self_contained(env, tmp_path):
+    """report.html opens from disk and travels alone: pictures inlined as data URIs, no external URL, no path."""
+    import importlib.util
+    import re
+    spec = importlib.util.spec_from_file_location("request_report", ROOT / "scripts" / "qa" / "request_report.py")
+    rr = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rr)
+    g, (f4, f5, f6), _ = env
+    rr.build([f5, f6], [f4], f4, tmp_path, pics=2, log=lambda *a: None)
+    page = (tmp_path / "report.html").read_text(encoding="utf-8")
+    srcs = re.findall(r"""src=['"]([^'"]*)['"]""", page)
+    assert srcs and all(s.startswith("data:image/png;base64,") for s in srcs), [s[:40] for s in srcs]
+    assert not re.search(r"https?://|file:|[A-Za-z]:[\\/]", re.sub(r"data:image/png;base64,[A-Za-z0-9+/=]+", "",
+                                                                    page)), "external URL or absolute path in page"
+
+
 def test_regions_are_connected_components():
     from gigasplat.qa import gen_checks as g
     m = np.zeros((10, 12), bool)
