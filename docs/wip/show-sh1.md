@@ -261,3 +261,11 @@ with no `--set`; see growth-planner `docs/wip/s22-requests.md` S22b).
     («генерация») to frusta and labels when the window opens, so frusta stay in generation colours. Both Z14 plans
     have one request, so a request colour would be one colour anyway; a «запрос» mode in `tree_nav.COLOUR_MODES`
     is the fix. The grey copy-drop frustum was not checked by eye in the shots (built and counted in build.json).
+
+## N1b
+
+The walk plan in mexica_v2 (brief N1b step 3). **Not started**: the worker stopped after walk-plan steps 1-2
+(walk-plan 03b7020, pushed). The exact list of what is left is in walk-plan `docs/wip/walk-plan.md`, "## N1b",
+status item 3 (merge walk-plan no-ff, mexica_v2 = walk drone main + foot / Z14 / S20d hidden + «Прогулка Андрея:
+36 линий» visible with his lines, test + NEG, rebuild under memguard, then swap window pid 11000; leave pid 8640).
+Nothing changed in this worktree; pid 11000 (mexica_v2) and pid 8640 (kitchen2_v2) untouched.
