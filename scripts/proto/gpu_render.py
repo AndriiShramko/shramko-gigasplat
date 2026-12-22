@@ -95,18 +95,41 @@ def _upload(sc):
 
 
 def render(sc, cam, strips=None, rcap=None):  # noqa: ARG001  (strips, rcap: numpy-only knobs)
+    return _rows(_upload(sc), cam, 0, int(cam.height))
+
+
+def _rows(d, cam, r0, r1):
+    """Rows r0..r1 of the view. Out of memory (on the card, or the process commit under memguard: CUDA memory counts
+    under WDDM) splits the rows in two at a 16 px tile boundary and retries: the tile grid stays aligned, so the halves
+    are the same pixels as one pass."""
+    import torch
+    try:
+        return _raster(d, cam, r0, r1)
+    except RuntimeError as e:      # torch.cuda.OutOfMemoryError is one; gsplat's call_cuda raises a plain RuntimeError
+        if "out of memory" not in str(e) or r1 - r0 <= 32:
+            raise
+    torch.cuda.empty_cache()       # after the except block: the traceback no longer holds the failed pass's tensors
+    m = r0 + ((r1 - r0) // 2 + 15) // 16 * 16
+    print(f"gpu_render: out of memory at rows {r0}..{r1}, split at {m}", flush=True)
+    a, b = _rows(d, cam, r0, m), _rows(d, cam, m, r1)
+    return np.concatenate([a[0], b[0]]), np.concatenate([a[1], b[1]])
+
+
+def _raster(d, cam, r0, r1):
     import torch
     from gsplat import rasterization
-    d = _upload(sc)
     c2w = np.asarray(cam.c2w, np.float64) @ np.diag([1.0, -1.0, -1.0, 1.0])     # rub -> OpenCV camera axes
     view = torch.from_numpy(np.linalg.inv(c2w).astype(np.float32))[None].cuda()
-    K = torch.tensor([[cam.fx, 0.0, cam.cx], [0.0, cam.fy, cam.cy], [0.0, 0.0, 1.0]], dtype=torch.float32)[None].cuda()
+    K = torch.tensor([[cam.fx, 0.0, cam.cx], [0.0, cam.fy, cam.cy - r0], [0.0, 0.0, 1.0]],
+                     dtype=torch.float32)[None].cuda()
     with torch.no_grad():
         out, alpha, _meta = rasterization(
-            d["means"], None, None, d["opac"], d["colors"], view, K, int(cam.width), int(cam.height),
+            d["means"], None, None, d["opac"], d["colors"], view, K, int(cam.width), int(r1 - r0),
             near_plane=0.3, far_plane=1e10, eps2d=0.3, sh_degree=d["sh_degree"], packed=True,
             render_mode="RGB+ED", rasterize_mode="classic", covars=d["covars"])
     out, alpha = out[0].float().cpu().numpy(), alpha[0, ..., 0].float().cpu().numpy()
+    del _meta
+    torch.cuda.empty_cache()       # the cached blocks count as process commit under WDDM; memguard would see them
     img = np.clip(out[..., :3], 0, 1).astype(np.float64)
     dep = np.where(alpha >= 0.5, out[..., 3], np.nan).astype(np.float32)
     return img, dep

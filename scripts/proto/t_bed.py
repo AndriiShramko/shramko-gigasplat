@@ -7,8 +7,13 @@
   gt    --tag T                held-out viewer points over the zone; ground-truth renders 1280 x 720 at 80 deg with
                                depth and the mask of the pixels seen in the source photo (resumable)
   sheet --tag T                pictures for Status: top view with the photo and the GT points, 4 sample GT views
-System Python (numpy, PIL). Heavy stages under
-  python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- python -X utf8 scripts/proto/t_bed.py ...
+Renderer: the GPU (gsplat, scripts/proto/gpu_render.py, full SH from the PLY) is the default and needs the venv
+C:/dev/gigasplat-wt/.venv-gpu; `--numpy` selects the old numpy EWA renderer (SH0, square artefacts from its rcap cut;
+system Python); `--sh dc` gives SH0 on the GPU. Full SH on the GPU needs ~5.7 GB commit (CUDA memory counts under
+WDDM), so its heavy stages run under
+  python -m gigasplat.memguard --limit-gb 7.5 --min-free-gb 2 -- C:/dev/gigasplat-wt/.venv-gpu/Scripts/python.exe
+      -X utf8 scripts/proto/t_bed.py ...
+and numpy runs under --limit-gb 3. `sheet` renders nothing and runs on the system Python.
 Frames: raw PLY (x, y, z) = Atlas world (rub cameras: look -Z, +Y up); grid frame = frame_fix @ M_CUR @ raw (+Z up),
 the chain of s17_calib / q_study. Scans are read in place (read-only); everything written goes under work/t_bed.
 """
@@ -121,7 +126,7 @@ def load_ply_scene(path, min_op=MIN_OP, cov_scale=1.0, chunk=1_000_000, crop=Non
     return SimpleNamespace(pos=d["pos"], _s=d["smax"], f_dc=d["f_dc"], op=d["op"], cov6=d["cov6"], n_all=len(v))
 
 
-def load_scene(tag, ply=None):
+def load_scene(tag, ply=None, sh=True):
     ply = Path(ply or CANDS[tag])
     cache = OUT / f"scene_{tag}.npz"
     if cache.exists() and cache.stat().st_mtime > ply.stat().st_mtime:
@@ -132,7 +137,7 @@ def load_scene(tag, ply=None):
         s = load_ply_scene(ply, crop=CROP.get(tag))
         OUT.mkdir(parents=True, exist_ok=True)
         np.savez(cache, pos=s.pos, smax=s._s, f_dc=s.f_dc, op=s.op, cov6=s.cov6, n_all=s.n_all)
-    if GPU is not None and SH_PLY:
+    if GPU is not None and SH_PLY and sh:     # sh=False: nothing is rendered (sheet), skip the 1.4 GB of SH
         s.sh = GPU.load_sh(ply, CROP.get(tag), MIN_OP, n=len(s.op))
         assert s.sh is None or len(s.sh) == len(s.op), "SH rows do not line up with the cached scene"
     return s
@@ -714,7 +719,7 @@ def cmd_sheet(a):
     A, ground, _ = load_up(a.tag)
     views = json.load(open(OUT / "gt" / "views.json", encoding="utf-8"))
     photo, _p = load_photo()
-    sc = load_scene(a.tag)
+    sc = load_scene(a.tag, sh=False)
     tv, to_px, _ = top_view(sc, A, ground)
     d = ImageDraw.Draw(tv)
     pg = A @ photo.c2w[:3, 3]
@@ -772,14 +777,26 @@ def main():
     p.add_argument("--tag", required=True)
     p.add_argument("--picks")
     for p in sub.choices.values():
-        p.add_argument("--gpu", action="store_true", help="gsplat CUDA backend (scripts/proto/gpu_render.py, the "
-                       r"venv C:\dev\gigasplat-wt\.venv-gpu); numpy is the default")
-        p.add_argument("--sh", choices=["dc", "ply"], default="dc", help="GPU colour: SH0 as numpy, or full SH")
+        add_backend_args(p)
     a = ap.parse_args()
-    if a.gpu:
-        import gpu_render
-        globals().update(GPU=gpu_render, render=gpu_render.render, SH_PLY=a.sh == "ply")
+    use_backend(a.numpy, a.sh)
     globals()["cmd_" + a.cmd](a)
+
+
+def add_backend_args(p):
+    p.add_argument("--numpy", action="store_true", help="the old numpy EWA renderer (SH0, system Python); the default "
+                   r"is the gsplat GPU backend (scripts/proto/gpu_render.py, venv C:\dev\gigasplat-wt\.venv-gpu)")
+    p.add_argument("--gpu", action="store_true", help="the default; kept so old command lines still run")
+    p.add_argument("--sh", choices=["dc", "ply"], default="ply", help="GPU colour: full SH from the PLY, or SH0")
+
+
+def use_backend(numpy_=False, sh="ply"):
+    """Select the renderer: the GPU (default) swaps render() for gpu_render.render; --numpy keeps alpha_render."""
+    if numpy_:
+        globals().update(GPU=None, SH_PLY=False)
+        return
+    import gpu_render
+    globals().update(GPU=gpu_render, render=gpu_render.render, SH_PLY=sh == "ply")
 
 
 if __name__ == "__main__":

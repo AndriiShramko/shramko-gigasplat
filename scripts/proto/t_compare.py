@@ -1,10 +1,12 @@
 """Lane T step 5: score a candidate splat world against the test bed's ground truth (docs/wip/test-bed.md).
 
   python -X utf8 scripts/proto/t_compare.py --ply CAND.ply [--align T.json] [--name N] [--views v00,v07 | --n K]
-  python -X utf8 scripts/proto/t_compare.py --selftest [--n K]      the scan against itself (perfect) and a blurred copy
+  python -X utf8 scripts/proto/t_compare.py --selftest [--n K]      the scan against itself (perfect), a blurred copy
+                                                                    (every splat x2) and a copy with 20 % dropped
 
 The candidate (raw PLY, aligned to the scan's raw frame by --align: a JSON 4 x 4 "T" or {"s", "R", "t"}; identity by
-default) is rendered with the ground truth's renderer (t_bed.render = lane Q alpha_render) at every held-out view of
+default) is rendered with the ground truth's renderer (t_bed.render: the gsplat GPU backend with the PLY's full SH by
+default, in the venv C:/dev/gigasplat-wt/.venv-gpu; --numpy / --sh dc as in t_bed.py) at every held-out view of
 work/t_bed/gt/views.json, 1280 x 720 at 80 deg. Per view and split into the pixels SEEN in the source photo and the
 GENERATED rest (both only where the ground truth has a surface):
   psnr, ssim (gaussian 11 px / 1.5 on luma), lpips (only if the lpips package is already installed),
@@ -14,7 +16,9 @@ GENERATED rest (both only where the ground truth has a surface):
 The generated part has no exact truth for colour: read its psnr / ssim as plausibility only; its sharpness, floaters
 and depth (against the scan's real geometry) are the measures. Floater mass in free space: the candidate's splat
 opacity in the viewer zone's air (zone columns, 0.3 .. 2.5 m over the zone ground) in grid voxels >= 2 voxels from
-any occupied voxel of the scan. Heavy: run under python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2.
+any occupied voxel of the scan. Heavy: run under python -m gigasplat.memguard --limit-gb 7.5 --min-free-gb 2 (GPU,
+full SH: ~5.7 GB commit) or --limit-gb 3 (--numpy). With --align, a rotated candidate keeps its SH bands unrotated
+(view-dependent colour is slightly off; use --sh dc to compare SH0 only).
 """
 from __future__ import annotations
 
@@ -167,7 +171,16 @@ def align(sc, T):
 def scaled(sc, k):
     """A blurred copy: every splat k times larger (covariance x k^2)."""
     return SimpleNamespace(pos=sc.pos, _s=sc._s * np.float32(k), f_dc=sc.f_dc, op=sc.op,
-                           cov6=sc.cov6 * np.float32(k * k), n_all=sc.n_all)
+                           cov6=sc.cov6 * np.float32(k * k), n_all=sc.n_all, sh=getattr(sc, "sh", None))
+
+
+def dropped(sc, frac, seed=0):
+    """A thinned copy: a random share frac of the splats removed (opacity 0: both renderers skip alpha < 1/255 and
+    floater_mass skips op < 0.02), so the 1.4 GB of SH is shared, not copied."""
+    op = sc.op.copy()
+    op[np.random.default_rng(seed).random(len(op)) < frac] = 0
+    return SimpleNamespace(pos=sc.pos, _s=sc._s, f_dc=sc.f_dc, op=op, cov6=sc.cov6, n_all=sc.n_all,
+                           sh=getattr(sc, "sh", None))
 
 
 def run(sc, name, views, lp=None):
@@ -188,7 +201,11 @@ def run(sc, name, views, lp=None):
         r.update(id=v["id"], tier=v["tier"], s=round(time.perf_counter() - t0, 1))
         rows.append(r)
         print(name, v["id"], json.dumps({k: r[k] for k in ("seen", "generated") if "psnr" in r[k]}), flush=True)
-    res = {"name": name, "views": len(rows), "summary": summary(rows), "free_space": fm, "rows": rows}
+    res = {"name": name, "views": len(rows), "summary": summary(rows), "free_space": fm, "rows": rows,
+           "backend": "numpy" if tb.GPU is None else "gpu" + ("_sh" if tb.SH_PLY else "_dc")}
+    if tb.GPU is not None:
+        res["gpu_temp_c"], res["gpu_sm_mhz"] = tb.GPU.gpu_temp()
+        print(name, "gpu temp C / SM MHz after the run:", res["gpu_temp_c"], res["gpu_sm_mhz"], flush=True)
     tb.jdump(res, CMP / f"{name}.json")
     return res
 
@@ -213,7 +230,10 @@ def main():
     ap.add_argument("--min-op", type=float, default=tb.MIN_OP)
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--blur", type=float, default=2.0)
+    ap.add_argument("--drop", type=float, default=0.2)
+    tb.add_backend_args(ap)
     a = ap.parse_args()
+    tb.use_backend(a.numpy, a.sh)
     views = pick(json.load(open(GT / "views.json", encoding="utf-8")), a)
     lp = get_lpips()
     print("lpips:", "yes" if lp else "not installed (skipped)", "| views:", len(views), flush=True)
@@ -221,15 +241,21 @@ def main():
         sc = tb.load_scene(TAG)
         same = run(sc, "selftest_same", views, lp)
         blurred = run(scaled(sc, a.blur), f"selftest_blur{a.blur:g}", views, lp)
-        S, B = same["summary"], blurred["summary"]
+        thin = run(dropped(sc, a.drop), f"selftest_drop{a.drop:g}", views, lp)
+        S, B, D = same["summary"], blurred["summary"], thin["summary"]
         ok_same = all(S[p]["psnr_med"] in (None, float("inf")) and S[p]["ssim_med"] in (None, 1.0) and
                       S[p]["depth_rel_med"] in (None, 0.0) for p in ("seen", "generated"))
         ok_blur = all(B[p]["psnr_med"] is None or (B[p]["psnr_med"] < 60 and B[p]["ssim_med"] < S[p]["ssim_med"] and
                                                    B[p]["sharp_ratio_med"] < 1.0) for p in ("seen", "generated"))
+        ok_drop = all(D[p]["psnr_med"] is None or (D[p]["psnr_med"] < 60 and D[p]["ssim_med"] < S[p]["ssim_med"])
+                      for p in ("seen", "generated"))
         print(json.dumps({"same": S, "same_free": same["free_space"], "blur": B, "blur_free": blurred["free_space"],
-                          "self_perfect": ok_same, "blur_worse": ok_blur}, default=float))
-        sys.exit(0 if ok_same and ok_blur else 1)
+                          "drop": D, "drop_free": thin["free_space"], "self_perfect": ok_same, "blur_worse": ok_blur,
+                          "drop_worse": ok_drop}, default=float))
+        sys.exit(0 if ok_same and ok_blur and ok_drop else 1)
     sc = tb.load_ply_scene(a.ply, min_op=a.min_op)
+    if tb.GPU is not None and tb.SH_PLY:
+        sc.sh = tb.GPU.load_sh(a.ply, None, a.min_op, n=len(sc.op))
     sc = align(sc, json.load(open(a.align, encoding="utf-8")) if a.align else None)
     res = run(sc, a.name or Path(a.ply).stem, views, lp)
     print(json.dumps({"summary": res["summary"], "free_space": res["free_space"]}))
