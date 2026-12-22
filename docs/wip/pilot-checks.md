@@ -8,6 +8,15 @@ heavy runs under `-m gigasplat.memguard --limit-gb 3 --min-free-gb 2`.
 
 ## Status
 
+P0d (22.12, why do requests fail more and more; brief: colour drift, depth scale, counterfactual, thresholds, context):
+- [x] 1. `gigasplat/qa/drift.py` (pair observations on the same surface, robust joint solution against the photo,
+      `apply`; not wired into a runner) + `tests/test_drift.py` (planted gain / scale recovered).
+- [x] 2. `scripts/qa/drift_study.py` (stages solve, cf, tied, plants, mexica, tables, page) -> `work/qa/drift/`: drift.json,
+      drift.html (self-contained), fixes.jpg; the eye review is `work/qa/drift/findings.json`. Raw re-run reproduces the
+      16 bought failures. 12 tests in tests/test_drift.py, negative control inside the suite.
+- [x] 3. Findings and recommendation: "Drift (P0d)" below. drift.html not opened in a browser.
+- [ ] For the lead: the paid test (iii) below; whether a runner should put the judging partners into the context.
+
 P0c (22.12, noise filters; brief: far / sky limit, angle cap, recalibration, self-contained report):
 - [x] 1. Far limit in gen_checks (PIX far_k: free space / doubled / new objects skip source pixels deeper than
       far_k x the frame's median confident depth). t2 sweep far_k none / 4 / 6 / 8 / 10 (`work/qa/sweep_t2.log`):
@@ -153,6 +162,56 @@ fails vs 000, 001 fails 4 / 4 pairs (geometry, colour).
   NCC after the depth warp. Clean pairs: 0 on both scenes (no pair reaches NCC 0.8 unwarped).
 - Profile by median HFOV of the frames under test: > 100 deg = wide (mexica thresholds), else narrow (t2).
 
+## Drift (P0d, 2026-12-22)
+
+88 frames: photo, 10 web frames, requests 1 / 2 / 3 part 1 (28 + 28 + 21 views; failed 1 / 6 / 9).
+
+| | request 1 | request 2 | request 3 part 1 |
+|---|---|---|---|
+| failing / checked pairs | 1 / 53 = 1.9 % | 10 / 113 = 8.8 % | 16 / 86 = 18.6 % |
+| checked pairs per view, mean (median; views with none) | 2.93 (3; 6) | 5.11 (4; 3) | 5.33 (4; 4) |
+| failed views, all earlier frames (11 / 38 / 59) | 1 (3.6 %) | 6 (21.4 %) | 9 (42.9 %) |
+| failed views, 11 random earlier frames (2000 draws, 95 %) | 1.0 (3.6 %) | 2.6 (9.2 %; 0..5) | 4.0 (19.2 %; 2..7) |
+| fail on 1 / 2 random checked partners per view | 0.8 / 1.9 % | 7.9 / 13.5 % | 22 / 33 % |
+| pairs, partner in the request's context | 1 / 24 | 2 / 46 | 4 / 34 |
+| pairs, partner not in the context | none checked | 8 / 37 | 8 / 26 |
+| pairs inside the request | 0 / 29 | 0 / 30 | 4 / 26 |
+| failed views judged by context + own request only | 1 | 2 | 6 |
+| colour gain on the same surface, median (well-tied views) | 1.09 (11) | 0.97 (20) | 0.91 (16) |
+| target against its own context (step), median | x1.15 | x0.98 | x0.99 |
+| red / blue against the photo (surface distance removed) | 1.18 (1.15) | 1.31 (1.23) | 1.45 (1.32) |
+| depth scale, median (range) | 1.000 (0.979..1.026) | 0.990 (0.974..1.015) | 0.991 (0.973..0.999) |
+
+- Not the drift: failed views raw 16, colour corrected 19, depth corrected 21, both 23; the same with only well-tied
+  views corrected; corrections shuffled between views 21 / 22 / 32. No failed view is rescued. Two failing pairs (p1/18,
+  p2/02 x web/001) pass with a depth correction made without them, but the view then fails against the photo.
+- Context: in 7 / 104, not in 16 / 63 (Fisher p 0.001; difference 0.187, 95 % 0.043..0.359 with whole views resampled); holds
+  for overlap < 0.3 and >= 0.3, rotation < 45 and >= 45. Observational: which frames are left out is not random.
+- 8 of the 16 fail on one pair only: p1/18 (of 6), p2/02 (10), p2/10 (5), p2/18 (4), p3/02 (17), p3/07 (4), p3/15 (2),
+  p3/19 (14).
+- By eye: 6 content / depth conflicts with a frame outside the context (p2/04, 06, 10, p3/04, 09, 13), 4 colour-only on ground
+  detail at another angle (p3/07, 14, 15, 18), 3 small sky / border objects against a context frame (p2/18, p3/02, 19), 3
+  depth shapes of background objects near the photo, 13-15 % off (p1/18, p2/01, 02).
+- His path, same surfaces: gain 1.12, 1.16, 0.88, 0.89, 0.95, 0.88, 0.92, 0.87, 0.84, 0.77 (001..010): darker, not brighter;
+  the whole-image brightening is content. A gain is not the whole story: dark and bright halves of a pair differ by 0.12 (median log).
+- Thresholds: his frames among themselves 2 / 17 pairs fail. Distance from the photo has no effect inside a request (p 0.66);
+  baseline / depth has (AUC 0.71, p 0.001). A partner that fails elsewhere: 14 / 48 against 9 / 119 (p 0.0007). colour_l1 divided by
+  brightness does not help (request 3: 9 -> 8 fails, requests 1 and 2: 0 -> 9 and 15).
+- Inside the requests nothing else separates failed from passed views: best context overlap p 0.92, context gain 0.11, context scale 0.64,
+  best context ours or his 0.52 (16 of 64 checkable views: only large effects would show).
+- Planted defects caught (any detector), raw -> both corrected: t2 35 -> 35 of 40, bought views 47 -> 48 of 64, mexica 39 -> 37 of 48.
+- Controls: gain 1.2 / 0.85 / 1.35 read 1.182 / 0.853 / 1.342, scale 1.1 / 0.92 / 1.06 read 1.100 / 0.920 / 1.060; a synthetic scene
+  checks the absolute scale. The first estimator (no forward-backward test) read every view 3-7 % small and raised the failures to 29:
+  a relative plant does not notice a bias common to all views.
+
+Recommendation: (i) before the fusion no depth scale; colour gains only for well-tied views (`drift.tied`, 57 of 87), as an
+exposure step, its effect on the splat is not tested. (ii) Do not colour-correct the context frames: targets take their context's
+brightness (steps x0.98 and x0.99) and failure does not follow the context's gain. Put the accepted frames that will judge a target into
+its context instead. (iii) Smallest test: one operation, 5 targets (90 credits): p2/04, p2/06, p2/10, p3/04, p3/13 again at the same poses with
+their failing partners in the context (p1/04, 07, 08, 14, p2/05, 14, 27, web/006 = 8, + the photo and 2 near frames = 11), colours untouched. Context explains it if at least 4 of 5
+pass against these partners; if they still fail, repeat with corrected colours. Parts 2 and 3 as planned (5 + 5 new views) are too few to
+tell 7 % from 25 % per pair.
+
 ## Cost notes
 - 2026-12-22, P0 worker: most turns went to the detector design against real data (fixed 20 % front threshold,
   occlusion counted as error, pooled thresholds across 68 / 144 deg scenes: 3 calibration runs). Cheaper: plant one
@@ -163,3 +222,6 @@ fails vs 000, 001 fails 4 / 4 pairs (geometry, colour).
 - 2026-12-22, P0c worker (~60 replies, over budget): most turns went to the angle-cap semantics (three 5-9 min mexica
   sweeps A / B / C, waits) and to a far-layer plant that works (a band of rows failed, real far pixels work). Cheaper:
   decide what "checked" means under a cap before sweeping, and sweep caps x semantics in one background script.
+- 2026-12-22, P0d worker (~35 replies, over budget): most turns went to the depth-scale estimator (a bias common to all views that the
+  relative plants did not show, found only by the counterfactual) and to waits on 2-6 min stages. Cheaper: judge an estimator by
+  the pairs' own residual before and after it, first, and cache the raw counterfactual once.
