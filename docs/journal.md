@@ -8,8 +8,8 @@ what we tried, the result with numbers, and what follows from it. Attempts that 
 - The offline prototype plans cameras, talks to a mock of the World Labs Atlas API, merges chunks and exports files.
 - On one real scene ("test 2") we generated 77 views in three small batches and checked each view against its
   neighbours. 61 were accepted, 16 failed. The three batches and one draft reconstruction cost about 1,390 credits.
-- The share of failed views rose with every batch: 1 of 28, 6 of 28, 9 of 21. We do not know why yet. We stopped
-  sending and are studying the data we already have.
+- The share of failed views rose with every batch: 1 of 28, 6 of 28, 9 of 21. We stopped
+  sending. The first finding: new views contradict earlier frames that were not in their request.
 - There is no refined reconstruction, no real chunked scene and no 50-million-splat world yet.
 
 **Words used here.** A *generated view* is an image with depth and a camera, made by the model. An *operation* is one
@@ -24,6 +24,42 @@ generated world. Code, numbers, method and our own diagrams are here.
 ---
 
 ## 22 December 2026
+
+### Why views fail: not colour, not depth, but frames the model could not see
+
+**Problem.** The share of failed views rose from batch to batch. We had two suspects: images that get brighter along the
+path, and a depth scale that drifts.
+
+**What we tried.** No new generations. We compared the same surfaces across all 88 frames we had (11 of the walk, 77
+generated) and solved for one colour gain and one depth scale per frame. Planted gains and scales came back within 1.5 %
+and 0.1 %. Then we corrected the frames and ran the unchanged checks again. We also counted failures per pair of
+frames, and asked whether the earlier frame of the pair had been in the request's context.
+
+**Result.**
+
+- Both suspects are cleared. The median depth scale of the three batches is 1.00, 0.99 and 0.99, so the 1.08 from
+  our first estimator was an error of the estimator. Brightness on the same surfaces does not rise. Corrections rescue none
+  of the 16 failed views and make some good ones fail. What does grow is a warm cast: red against blue is
+  1.18, 1.31 and 1.45 times that of the photo. It does not decide the verdicts.
+- Part of the rise comes from the check. A view fails on its worst pair, and later views have more earlier frames to be compared
+  with: 2.9, 5.1 and 5.3 pairs per view. With an equal number of earlier frames the shares would be about 4, 9 and 19 %
+  instead of 4, 21 and 43 %.
+- The strongest link is the context:
+
+| Pair of a new view with | Failed pairs | Share |
+|---|---|---|
+| an earlier frame that was in the request's context | 7 of 104 | 7 % |
+| an earlier frame that was not in the context | 16 of 63 | 25 % |
+| another view of the same operation | 4 of 85 | 5 % |
+
+The model contradicts what it was not shown. The chance to see such a gap by luck is about 1 in 1,000 (Fisher's exact test).
+It is still an association in data we already had, not an experiment. And it does not explain everything: 6 of the 21 views of
+request 3 also fail against frames they were given or against their own batch.
+
+**What follows.** Two best-seeing frames per target were too few: every accepted frame that sees a target should be in
+its context, with more and smaller operations when they do not fit. Before we change the planner we test it: the
+same failed cameras again, once with the old context and once with the frames that judge them. The old context is needed as a
+control, because a second roll alone could rescue some views. Colours and depths of the context stay as they are.
 
 ### More views fail in every batch, so we stopped
 
@@ -52,7 +88,8 @@ The credits are our arithmetic from the rate card. The API answer does not repor
 | Mean image brightness (0 to 1) | 0.18 | 0.30 | 0.36 | 0.15 | 0.21 | 0.29 |
 | Median depth scale against the photo | - | - | - | 1.00 | 1.01 | 1.08 |
 
-Both are suspects, not causes. The mean brightness of a whole image mixes what is in the picture with a real drift.
+Both were suspects, not causes, and both were cleared later the same day (entry above). The mean brightness of a whole
+image mixes what is in the picture with a real drift, and the 1.08 came from a biased estimator.
 
 **What follows.** The two remaining parts of request 3 were not sent. A stop rule is now a decision
 ([D35](decisions.md)). A free diagnosis on the views we already have is running: the same surfaces are compared across
@@ -345,15 +382,17 @@ Each one can be tested without credits and without our data. The code named here
 lane table in [STATUS.md](../STATUS.md#lanes) says which branch holds what. Take one by opening an
 [issue](https://github.com/AndriiShramko/shramko-gigasplat/issues).
 
-1. **Is the rising failure rate partly made by the check itself?** A view in a later batch is compared with more earlier
-   frames, so it has more chances to fail. Test: take any set of posed images with depth (your own capture or a
+1. **A verdict that does not depend on the number of neighbours.** A view fails on its worst pair, so a view with more
+   earlier frames has more chances to fail. On our data this explains a large part of the rise. Propose a rule for the whole
+   view with a fixed false alarm rate, and test it: take any set of posed images with depth (your own capture or a
    synthetic scene), add the same small noise to every frame, and run `gigasplat/qa/gen_checks.py` with 10, 30 and 60
    earlier frames. Does the share of failed views rise while the noise stays the same?
 2. **At which drift do the checks begin to fail?** Multiply the depth of clean frames by 1.02, 1.05, 1.08 and 1.15, and
    their brightness by the same steps. Report for each detector the first step that gives warn and the first that gives
-   fail. We measured a depth scale of 1.08 in the last batch and do not know if that alone is enough.
-3. **A better estimate of depth scale.** Our estimator reads a planted factor of 1.5 as 1.34, 1.2 as 1.13 and 0.7 as
-   0.78. Write one that stays within 2 % on planted factors when half of the image shows new content.
+   fail.
+3. **A better estimate of depth scale for one view.** Our single-view estimator reads a planted factor of 1.5 as 1.34, 1.2 as
+   1.13 and 0.7 as 0.78. A joint solution over all pairs recovers planted factors within 0.1 %, but it needs the whole set of
+   frames. Write one for a single new view that stays within 2 % on planted factors when half of the image shows new content.
 4. **Better calibration.** The thresholds for normal lenses rest on 17 clean pairs. Run
    `scripts/qa/calibrate_gen_checks.py` on another set with depth and cameras. Report the false alarm rate and the share
    of planted defects that were caught.
