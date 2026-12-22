@@ -180,6 +180,23 @@ of the photo 000 was wrong, his walk is straight.
       cloud now continues the others), `show/02_side.png` (the camera climbs 1.2 -> 5.6 along its view, trees on the
       ground plane); old ones in `old_pose/show/`. Mexica outputs not rebuilt (brief: report only).
 
+## T3 world
+
+Maintainer, 22.12.2026, on the reloaded t2 window: the camera looks right now, the world generated from it is still
+turned. Measured in growth-tree-360-blend (SH-T3w, `scripts/proto/t2_world_check.py`, `work/show/t2/t3w_check.json`).
+
+- [x] The web_t2 outputs are right: yaw that takes frame 000's points onto 001-002's: points.npz -0.05 deg,
+      splat_like -0.25, analysis_np / t2_light clouds -0.1 (old_pose: 36.2 / 36.2 / 36.75); 000's points in the
+      current grid's seen-occupied cells 1.00 (old pose 0.027); sha256 of points, splat_like, tree_his, grid,
+      t2_light = manifest_sha256.json. No change in this lane's code or data.
+- [x] Cause was in the window builder: growth-tree `scripts/proto/show_sh1.py` build() copied web_t2/points.npz only
+      when its cached copy was missing, so the window kept the old_pose cloud (sha256 a1fbb177… = old_pose/points.npz).
+      Fixed there (`sync_points`, test `tests/test_show_t2_world.py`, NEG OK), window rebuilt, new pid 21612.
+- [x] Planner inputs (web_t2 grid / points / cameras) unchanged by this stage; walk-plan plan_g was built on the
+      current ones (frame_fix equal, photo_pose = his new 000). The first plan `walk-plan/work/t2/plan` predates them.
+- [x] Mexica (report only): frame 000's cloud in `work/web/analysis_np` still turned, 41.7 deg at 1.0 voxels (control
+      001 onto 002: 0.4 deg); finer / coarser voxels inconclusive. Rebuild = the T3 pose step 4 chain on `work/web`.
+
 ## Cost notes
 - 2026-12-21, web import: most turns went to the coverage model (splat-centre grid full of floaters, frames only
   roughly consistent: 6 diagnostic runs) and to the freeze recovery. Cheaper: measure self-consistency (own depth vs
@@ -196,3 +213,7 @@ of the photo 000 was wrong, his walk is straight.
   and FOV resampling for mexica's 144 deg frames written in numpy); the cause itself was one context-vs-response
   comparison of the trace JSON. Cheaper: audit "camera sent as context == camera in our manifest" in download.py from
   the start, and opencv-python in the analysis venv.
+- 2026-12-22, T3 world: most turns went to the alignment measurement and the shots (no scipy: frames labelled by
+  re-drawing path_report's rng and splat_like's footprint); the cause was one sha256 of the window's cached copy.
+  Cheaper: hash every consumer's copy against manifest_sha256.json first; a frame index in points.npz would save the
+  labelling.
