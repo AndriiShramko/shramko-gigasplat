@@ -41,7 +41,8 @@ CASE = BASE / "web2"
 OUT = BASE / "round1"
 SHOW = BASE / "show"
 A4 = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)  # p_blender = A4 @ p_api
-SEED, BUDGET, PROFILE, KEY_ENV = 59, 2000.0, "maze2", "WLT_API_KEY_2"
+SEED, BUDGET, PROFILE = 59, 2000.0, "maze2"
+KEY_ENV = os.environ.get("GIGASPLAT_KEY_ENV", "")  # name of the variable that holds the key; unset = no paid call
 PRESET = "normal"
 AGREE_PASS = 0.5  # design §3.6 gate: kept when >= 50 % of shared pixels have |z - z_known| <= max(1 % z, 2 voxels)
 LOCAL = "local:"
@@ -373,7 +374,9 @@ def stage_rehearse():
 
 
 def registry_key():
-    """WLT_API_KEY_2 from HKCU\\Environment into this process only; the value is never printed or written."""
+    """The key from HKCU\\Environment into this process only; the value is never printed or written."""
+    if not KEY_ENV:
+        raise SystemExit("set GIGASPLAT_KEY_ENV to the name of the variable that holds the World Labs key")
     if os.environ.get(KEY_ENV):
         return
     import winreg
