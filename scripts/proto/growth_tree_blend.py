@@ -591,7 +591,8 @@ def build_tree(scene, tree, root, d, yaw):
         tier = nav.view_tier(v, nd)
         g = gi["of"][o] if gi else None  # (gen, k, m, request)
         # colour by generation, the same ramp spread over the generations (older plan: by order)
-        cols = nav.view_colours(g[0] if g else o, gi["n"] if gi else n_gen, nd.get("level", nd.get("depth", 0)), tier)
+        cols = nav.view_colours(g[0] if g else o, gi["n"] if gi else n_gen, nd.get("level", nd.get("depth", 0)), tier,
+                                g[3] if g else v.get("request"))  # SH-T2: the «запрос» mode
         rgb = cols[mode]
         tag = f"#{o:03d} {v['id']}"
         vc = bl.collection(tag, tc)

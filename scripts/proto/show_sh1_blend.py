@@ -91,7 +91,35 @@ CONTEXT = "опора"  # SH3: D-wide's context-only skeleton frames (show_sh1.C
 CONTEXT_RGB = (0.95, 0.1, 0.85)  # magenta: outside the generation ramps, distinct from every plan colour
 
 
-REQ_RGB = ((1.0, 0.55, 0.1), (0.15, 0.7, 1.0), (0.35, 0.85, 0.35), (0.7, 0.45, 1.0))  # show_sh1.REQ_NAMES order
+def request_rgb(r):
+    """SH-T2: one palette with the panel's «запрос» mode and the legend (``tree_nav.REQUEST_COLOURS``)."""
+    from gigasplat.studio import tree_nav
+
+    return tree_nav.request_colour(r)
+
+
+def npz_points(path, plan, coll):
+    """SH-T2: a scene without splats (his «тест 2»): the depth points (points.npz P, C, already in the plan's frame)
+    as the builder's coloured triangles (constant angular size from the plan's centre, colour atlas for Solid /
+    Texture), the way growth_tree_blend.run draws a scene's points."""
+    from growth_tree_show import display_rotation, reframe_tree
+    from round_result_blend import tri_mesh
+
+    tree = json.loads(Path(plan["tree"]).read_text(encoding="utf-8"))
+    R = display_rotation(tree, False, None)
+    tree = reframe_tree(tree, R)
+    _, _, right, up, _ = gb.tree_view(tree, plan["frustum_m"])
+    with np.load(path) as z:
+        P, C = z["P"].astype(np.float32), z["C"]
+    if R is not None:
+        P = (P @ np.asarray(R, np.float32).T).astype(np.float32)
+    centre = np.mean([nd["position"] for nd in tree["nodes"]], axis=0)
+    r = gb.point_radii(P, centre)
+    ang = np.radians([90.0, 210.0, 330.0])
+    offs = np.cos(ang)[:, None] * np.asarray(right)[None] + np.sin(ang)[:, None] * np.asarray(up)[None]
+    pm = tri_mesh("Сцена точки", (P[:, None, :] + r[:, None, None] * offs[None]).astype(np.float32), C)
+    pm.materials.append(gb.image_mat("Сцена точки", gb.colour_atlas(pm, C)))
+    return bl.add_object("Сцена точки", pm, coll), len(P)
 
 
 def set_rgb(mat, rgb):
@@ -111,7 +139,7 @@ def request_colours(meta, tree):
         r = m.get("request")
         if r is None:
             continue
-        set_rgb(bpy.data.materials[m["mat"]], REQ_RGB[(int(r) - 1) % len(REQ_RGB)])
+        set_rgb(bpy.data.materials[m["mat"]], request_rgb(r))
         per[int(r)] = per.get(int(r), 0) + 1
     dropped = []
     for v in tree["views"]:
@@ -169,10 +197,14 @@ def build(args):
     scene.view_settings.view_transform, scene.view_settings.look = "Standard", "None"
     sc = bl.collection(gb.SCENE_C)
     Rp = np.asarray(args["ply_frame"], np.float32) @ ply_to_tree_frame().astype(np.float32)
-    po = gb.splat_points("Сцена точки", args["ply"], Rp, sc)
-    gb.scene_point_controls(po, scene)
     plans = args["plans"]
-    out = dict(points=len(po.data.attributes["position"].data), plans={})
+    if args.get("points_npz"):  # SH-T2: no splat, the depth points are the scene
+        po, n_pts = npz_points(args["points_npz"], plans[0], sc)
+    else:
+        po = gb.splat_points("Сцена точки", args["ply"], Rp, sc)
+        n_pts = len(po.data.attributes["position"].data)
+    gb.scene_point_controls(po, scene)
+    out = dict(points=n_pts, plans={})
     active = None
     for i in list(range(1, len(plans))) + [0]:  # the active plan last: it keeps the standard names
         p = plans[i]
@@ -187,6 +219,8 @@ def build(args):
         tree["views"] = [v for v in tree["views"] if v["id"] not in lost]
         d, yaw, _, _, view = gb.tree_view(tree, p["frustum_m"])
         before = snapshot()
+        if i == 0 and p.get("colour") == "request":  # SH-T2: the window opens in the panel's «запрос» mode
+            scene["gs_colour"] = "request"
         meta, cams, _, n_skip = gb.build_tree(scene, tree, tree_path.parent, d, yaw)
         n_ctx = cards(meta, set(p.get("context") or []), bool(p.get("known_na")))
         per_req, dropped = request_colours(meta, tree) if p.get("colour") == "request" else (None, None)
@@ -231,6 +265,15 @@ def build(args):
         coll = plain_frusta(c["label"], items, d, yaw, (0.95, 0.95, 0.95))
         coll[PLAN_KEY] = json.dumps(dict(views=len(items), generations=0, plain=True))
         out["plans"][c["label"]] = dict(views=len(items), plain=True)
+    if args.get("his"):  # SH-T2: his cameras, one colour, numbers 000-010, the path line through their centres
+        h = args["his"]
+        items = [(f["name"], f["c2w"], f["fov_h"], f["w"], f["h"]) for f in h["frames"]]
+        coll = plain_frusta(h["label"], items, d, yaw, h["rgb"])
+        pts = [tuple(np.asarray(f["c2w"], float)[:3, 3].tolist()) for f in h["frames"]]
+        gb.lines(f"{h['label']} линия", list(zip(pts[:-1], pts[1:])), 0.05 * d,
+                 gb.colour_mat(f"{h['label']} линия цвет", h["rgb"]), coll)
+        coll[PLAN_KEY] = json.dumps(dict(views=len(items), generations=0, plain=True))
+        out["plans"][h["label"]] = dict(views=len(items), plain=True)
     if args.get("photo"):
         ph = args["photo"]
         coll = plain_frusta(ph["label"], [("фото", ph["c2w"], ph["fov_h"], 16, 9)], 2.0 * d, yaw, (1.0, 1.0, 1.0))
@@ -318,6 +361,9 @@ def check(args):
     nodes = json.loads(scene["gs_nodes"])
     meta = json.loads(scene["gs_views"])
     res["step"], res["n"] = int(scene[gb.STEP]), int(scene["gs_n"])
+    res["colour_mode"] = scene.get("gs_colour")  # SH-T2: «request» for t2 (the panel opens in it)
+    res["colours"] = sorted({tuple(round(c, 3) for c in m["colors"]["request"]) for m in meta if "request" in
+                             (m.get("colors") or {})})
     from gigasplat.studio import tree_nav
 
     res["captions"] = [tree_nav.caption(m) for m in meta[:3]]
@@ -330,6 +376,13 @@ def check(args):
         o.data.attributes["position"].data.foreach_get("vector", a)
         M4 = np.array(o.matrix_world)
         P.append(a.reshape(-1, 3) @ M4[:3, :3].T + M4[:3, 3])
+    tri = bpy.data.objects.get("Сцена точки")
+    if not pc and tri is not None and tri.type == "MESH":  # SH-T2: depth points as triangles, 3 corners per point
+        a = np.empty(len(tri.data.vertices) * 3, np.float32)
+        tri.data.vertices.foreach_get("co", a)
+        M4 = np.array(tri.matrix_world)
+        P.append(a.reshape(-1, 3, 3).mean(1) @ M4[:3, :3].T + M4[:3, 3])
+        res["points"] = len(P[-1])
     P = np.concatenate(P)
     for lc in vl.layer_collection.children:
         if PLAN_KEY not in lc.collection.keys():

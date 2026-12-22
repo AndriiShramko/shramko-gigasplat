@@ -29,6 +29,7 @@ for _p in (str(ROOT), str(HERE)):
         sys.path.insert(0, _p)
 import growth_tree_show as gts  # noqa: E402
 from gigasplat.plan.tree_plan import UpAxisError  # noqa: E402
+from gigasplat.studio import tree_nav  # noqa: E402  (no bpy)
 
 OUT = ROOT / "work" / "show"
 GP = pathlib.Path("C:/dev/gigasplat-wt/growth-planner/work")
@@ -37,8 +38,39 @@ MAX_SPLATS = 1_500_000
 NPZ_POINTS = 300_000
 VARIANTS = ("A", "B", "C", "D", "D-wide", "E")  # test-bed T1f; the first is the main plan
 CONTEXT = "опора"  # D-wide's skeleton frames: context only (sources for the fill, not targets of their own)
-REQ_NAMES = ("оранжевые", "голубые", "зелёные", "фиолетовые")  # S22b: show_sh1_blend.REQ_RGB in the same order
 Z14_LABEL = "Z14 32 · кадров с фото: {n} · {req}{copy}"  # S22b: the main plan's collection, in Russian
+# SH-T2: his scene «тест 2» (web-import work/web_t2: depth points, no splat) and the walk planner's plan; the plan folder
+# is a launch option (``--plan DIR`` or GIGASPLAT_T2_PLAN): the lead rebuilds the window from plan_f the same way
+WEB_T2 = pathlib.Path("C:/dev/gigasplat-wt/web-import/work/web_t2")
+T2_PLAN = pathlib.Path(os.environ.get("GIGASPLAT_T2_PLAN") or "C:/dev/gigasplat-wt/walk-plan/work/t2/plan")
+T2_LABEL = "План прогулки ({plan}) · кадров с фото: {n} · {req} · фото белое"
+HIS_T2 = "Путь Андрея: 11 кадров"
+HIS_RGB = (1.0, 0.55, 0.1)  # orange, as the path in his t2_light.blend; no request colour is orange
+
+
+def set_plan(folder) -> pathlib.Path:
+    """SH-T2: the t2 window's plan folder (tree.json + requests.json, the walk planner's format)."""
+    global T2_PLAN
+    T2_PLAN = pathlib.Path(folder).resolve()
+    if not (T2_PLAN / "tree.json").is_file():
+        raise FileNotFoundError(f"{T2_PLAN}: no tree.json")
+    return T2_PLAN
+
+
+def plan_requests(folder, tree) -> dict:
+    """{view id: request} from the plan folder's requests.json (the walk planner's export), else the tree's own
+    ``requests`` list (the same format). The tree's per-view ``request`` is not the export's (t2: all 1)."""
+    p = pathlib.Path(folder) / "requests.json"
+    reqs = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else tree.get("requests") or []
+    return {v: int(q["request"]) for q in reqs for v in q["views"]}
+
+
+def his_frames(path) -> list[dict]:
+    """tree_his.json (web-import path_report: his cameras in the planner frame, Z up) -> [{name «000», c2w, fov_h, w,
+    h}] by order; frame 000 is his photo."""
+    vs = sorted(json.loads(pathlib.Path(path).read_text(encoding="utf-8"))["views"], key=lambda v: v["order"])
+    return [dict(name=f"{int(v['frame']):03d}", c2w=v["c2w"], fov_h=float(v["fov_h_deg"]), w=v["w"], h=v["h"])
+            for v in vs]
 KITCHEN2_PLY = r"C:\Users\andri\Downloads\TUTOR\LCC_PLY_USDZ\PLY\point_cloud\iteration_100\point_cloud_1.ply"
 
 
@@ -86,6 +118,14 @@ def scenes():
             + [dict(label=f"Plan {k}, {{n}} views{{ctx}}", short=k, tree=TB / f"plans/{k}/tree.json")
                for k in VARIANTS],
             requests=TB / "plans/t2_requests.json", photo=True, splats_from="kitchen2", also=["D-wide"], base="A"),
+        # SH-T2: no splat; the depth points (points.npz, planner frame = the plan's frame) are the scene; his 11
+        # cameras a layer; the plan the main layer coloured by request (requests.json of the plan folder)
+        "t2": dict(
+            points=WEB_T2 / "points.npz",
+            plans=[dict(label=T2_LABEL, short="walk", tree=T2_PLAN / "tree.json", colour="request",
+                        requests_dir=T2_PLAN)],
+            his=dict(label=HIS_T2, path=WEB_T2 / "tree_his.json", rgb=HIS_RGB),
+            photo=True, photo_label="Фото Андрея (кадр 000)"),
     }
 
 
@@ -167,6 +207,8 @@ def prepare(name: str) -> list[dict]:
         base = base or tree
         if reqs is not None and p["short"] in reqs:  # S22b: the Z14 plan carries its own packed requests
             apply_requests(tree, reqs[p["short"]])
+        if p.get("requests_dir"):  # SH-T2: the walk planner's requests.json
+            apply_requests(tree, plan_requests(p["requests_dir"], tree))
         for v in tree["views"]:  # S22b: the Z14 kitchen2 plan has a yaw past 360 (N0-W324P0); show copy only
             y = v.get("yaw_deg")
             if isinstance(y, (int, float)) and abs(y) > 360:
@@ -176,7 +218,7 @@ def prepare(name: str) -> list[dict]:
         n = sum(not v["skipped"] for v in tree["views"])
         rq = sorted({v["request"] for v in tree["views"] if not v["skipped"] and v.get("request") is not None})
         label = p["label"].format(n=n, rel=p.get("rel", ""), ctx=f", {len(ctx)} {CONTEXT}" if ctx else "",
-                                  req=", ".join(f"запрос {k} {REQ_NAMES[(k - 1) % len(REQ_NAMES)]}" for k in rq),
+                                  req=tree_nav.request_legend(rq), plan=pathlib.Path(p["tree"]).parent.name,
                                   copy=f" · отброшено проверкой копий: {n_copy} (серые)" if n_copy else "")
         out.append(dict(label=label, short=p["short"], tree=tree, source=str(p["tree"]), context=ctx,
                         known_na=any(v.get("known_na") for v in tree["views"]), colour=p.get("colour")))
@@ -266,8 +308,12 @@ def build(name):
         tree, label = p["tree"], p["label"]
         d = out / p["short"]
         d.mkdir(exist_ok=True)
-        Rt = gts.ply_frame(tree) @ gts.ply_to_tree_frame()
-        points_npz(sc["ply"], Rt, out / "points.npz")
+        if sc.get("points"):  # SH-T2: depth points already in the plan's frame
+            if not (out / "points.npz").is_file():
+                shutil.copy2(sc["points"], out / "points.npz")
+        else:
+            Rt = gts.ply_frame(tree) @ gts.ply_to_tree_frame()
+            points_npz(sc["ply"], Rt, out / "points.npz")
         tree["points"] = "../points.npz"
         tree["show_source"] = p["source"]
         tp = d / "tree.json"
@@ -288,14 +334,21 @@ def build(name):
                                 planner_up_check=uc)
         plans.append(dict(label=label, short=p["short"], tree=str(tp), frustum_m=frustum_for(tree),
                           context=p["context"], known_na=p["known_na"], colour=p.get("colour")))
-    ply = str(gts.scene_splats(sc["ply"], cache, MAX_SPLATS))
+    ply = str(gts.scene_splats(sc["ply"], cache, MAX_SPLATS)) if sc.get("ply") else None
     args = dict(mode="build", blend=str(OUT / f"{name}.blend"), ply=ply, ply_frame=gts.ply_frame(tree).tolist(),
                 plans=plans, cams=[dict(label=c["label"], frames=plain_cams(c["path"])) for c in sc.get("cams", [])],
-                dome=bool(sc.get("dome")))
+                dome=bool(sc.get("dome")), visible=[])
+    if sc.get("points"):  # SH-T2: no splat, the depth points as the builder's triangles
+        args["points_npz"] = str(out / "points.npz")
+    if sc.get("his"):  # SH-T2: his cameras in the plan's frame, one colour, numbers 000-010, path line; shown
+        h = sc["his"]
+        args["his"] = dict(label=h["label"], rgb=list(h["rgb"]), frames=his_frames(h["path"]))
+        args["visible"].append(h["label"])
     if sc.get("photo"):
         a = json.loads(pathlib.Path(sc["plans"][0]["tree"]).read_text(encoding="utf-8"))["photo_pose"]
-        args["photo"] = dict(label="Photo (source camera)", c2w=a["c2w"], fov_h=a.get("hfov", 72.0))
-        args["visible"] = ["Photo (source camera)"]
+        lab = sc.get("photo_label", "Photo (source camera)")
+        args["photo"] = dict(label=lab, c2w=a["c2w"], fov_h=a.get("hfov", 72.0))
+        args["visible"].append(lab)
     r = run_script(HERE / "show_sh1_blend.py", args, out / "blender_logs", timeout_s=900, tag=f"show_{name}")
     r["up_gate"] = gates
     (out / "build.json").write_text(json.dumps(r, indent=1, default=str), encoding="utf-8")
@@ -319,6 +372,10 @@ def check(name):
 
 
 if __name__ == "__main__":
+    if "--plan" in sys.argv:  # SH-T2: rebuild t2 from another plan folder (the walk planner's plan_f)
+        i = sys.argv.index("--plan")
+        set_plan(sys.argv[i + 1])
+        del sys.argv[i:i + 2]
     mode, name = sys.argv[1], sys.argv[2]
     if mode == "rebuild":
         build(name)

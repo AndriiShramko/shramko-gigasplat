@@ -142,8 +142,14 @@ def target(views: dict, nodes: dict, step: int, action: str) -> tuple[int, str]:
 # ---------------------------------------------------------------------------------------------------- colours
 COLOUR_MODES = (("order", "генерация", "Температура: синий — первая генерация, красный — последняя"),
                 ("level", "уровень ветки", "Свой цвет у ствола и у каждого уровня веток"),
-                ("tier", "ярус высоты", "Синие — ниже земли узла, зелёный — ярус 0, оранжевые и красные — выше"))
+                ("tier", "ярус высоты", "Синие — ниже земли узла, зелёный — ярус 0, оранжевые и красные — выше"),
+                ("request", "запрос", "Свой цвет у каждого запроса к генератору (легенда в названии плана), фото белое"))
 MODES = tuple(m for m, _, _ in COLOUR_MODES)
+# SH-T2: request k's colour and its name for the Russian legend («запрос 1 из 2 синие»); no orange (his path is
+# orange, as in his light blend); a view without a request (the source photo) is white
+REQUEST_COLOURS = (("синие", (0.2, 0.45, 1.0)), ("зелёные", (0.3, 0.85, 0.3)), ("фиолетовые", (0.75, 0.45, 1.0)),
+                   ("жёлтые", (1.0, 0.9, 0.2)))
+NO_REQUEST = ("белое", (1.0, 1.0, 1.0))
 DEFAULT_MODE = "order"
 LEVEL_PALETTE = ((1.0, 0.8, 0.2), (0.35, 0.7, 1.0), (0.45, 0.85, 0.4), (1.0, 0.45, 0.45), (0.75, 0.5, 1.0),
                  (1.0, 0.6, 0.2), (0.3, 0.9, 0.85), (0.95, 0.5, 0.85))
@@ -165,8 +171,25 @@ def tier_colour(tier: int) -> tuple[float, float, float]:
     return TIER_COLOURS[min(max(int(tier), -3), 3)]
 
 
-def view_colours(order: int, n: int, level: int, tier: int) -> dict:
-    return {"order": list(order_colour(order, n)), "level": list(level_colour(level)), "tier": list(tier_colour(tier))}
+def request_colour(request) -> tuple[float, float, float]:
+    if request is None:
+        return NO_REQUEST[1]
+    return REQUEST_COLOURS[(int(request) - 1) % len(REQUEST_COLOURS)][1]
+
+
+def request_name(request) -> str:
+    return NO_REQUEST[0] if request is None else REQUEST_COLOURS[(int(request) - 1) % len(REQUEST_COLOURS)][0]
+
+
+def request_legend(requests) -> str:
+    """«запрос 1 из 2 синие · запрос 2 из 2 зелёные» for the request numbers in a plan."""
+    rq = sorted({int(r) for r in requests if r is not None})
+    return " · ".join(f"запрос {r} из {len(rq)} {request_name(r)}" for r in rq)
+
+
+def view_colours(order: int, n: int, level: int, tier: int, request=None) -> dict:
+    return {"order": list(order_colour(order, n)), "level": list(level_colour(level)), "tier": list(tier_colour(tier)),
+            "request": list(request_colour(request))}
 
 
 def lum(rgb) -> float:

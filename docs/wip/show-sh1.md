@@ -269,3 +269,25 @@ The walk plan in mexica_v2 (brief N1b step 3). **Not started**: the worker stopp
 status item 3 (merge walk-plan no-ff, mexica_v2 = walk drone main + foot / Z14 / S20d hidden + «Прогулка Андрея:
 36 линий» visible with his lines, test + NEG, rebuild under memguard, then swap window pid 11000; leave pid 8640).
 Nothing changed in this worktree; pid 11000 (mexica_v2) and pid 8640 (kitchen2_v2) untouched.
+
+## SH-T2
+
+His scene «тест 2» (web-import `work/web_t2`, no splat) with the walk planner's plan (`walk-plan/work/t2/plan`, 59
+views in 2 requests + the photo) in a third window «t2». Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe`.
+
+### Status
+- [x] 1+2 (one commit; same files) Scene «t2» in `show_sh1.py`: `points` = web_t2 `points.npz` (planner frame = the
+  plan's frame: plan `photo_pose` equals his frame 000), drawn by `show_sh1_blend.npz_points` as the builder's coloured
+  triangles (growth_tree_blend.run's style; no PLY); his 11 cameras (`tree_his.json`, `his_frames`) as «Путь Андрея:
+  11 кадров», orange (his light blend's path colour), numbers 000-010, path line, shown; the plan main (slider, keys),
+  requests from the plan folder's `requests.json` (`plan_requests`; the tree's per-view `request` is 1 for all);
+  «Фото Андрея (кадр 000)» shown. Plan folder = launch option: `show_sh1.py rebuild t2 --plan <dir>` (or env
+  `GIGASPLAT_T2_PLAN`); the folder name is in the layer label «План прогулки (plan) · …». «запрос» colour mode:
+  `tree_nav.COLOUR_MODES` + `REQUEST_COLOURS` (1 синие, 2 зелёные, 3 фиолетовые, 4 жёлтые; photo white),
+  `request_legend` «запрос 1 из 2 синие · запрос 2 из 2 зелёные»; `view_colours` carries «request», so the panel's
+  overlay and the enum keep it; the builder sets `gs_colour` = request before the main plan of a request-coloured
+  scene. S22b's `request_colours` now uses the same palette (Z14 label «запрос 1 из 1 синие»; test updated; the open
+  S22b windows were built before and still show orange). Tests `tests/test_show_t2.py` (4) + show s22b / sh1 /
+  validate: 15 passed; sh3, tree_nav, tree_generations, growth_tree_show: 75 passed. NEG OK against 3a6e77f
+  (tree_nav + show_sh1 swapped: collection error; tree_nav alone: 3 failed, 1 passed). Logs `work/show/t2/*.log`.
+- [ ] 3 Build under memguard, window `--work work/studio_show_t2`, shots top / side / start.

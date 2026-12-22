@@ -44,7 +44,7 @@ def test_mexica_v2_main_is_z14():
     plans = show_sh1.prepare("mexica_v2")
     assert [p["short"] for p in plans][:2] == ["Z14", "S20d"]
     _one_request(plans[0])
-    assert "запрос 1 оранжевые" in plans[0]["label"]
+    assert "запрос 1 из 1 синие" in plans[0]["label"]  # SH-T2: one palette with the panel's «запрос» mode
 
 
 @need
