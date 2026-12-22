@@ -183,7 +183,7 @@ tbody th { font-weight: 600; }
 .lcard dd { margin: 0 0 12px; color: var(--muted); }
 .lcard .res { margin-bottom: 0; color: var(--ink); }
 @media (max-width: 900px) { .learnt-top { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 560px) { .t-batches th, .t-batches td { padding: 10px 6px; font-size: .86rem; } }
+@media (max-width: 560px) { .t-batches th, .t-batches td { padding: 10px 4px; font-size: .84rem; } .t-batches tr > :first-child { padding-left: 0; } .t-batches tr > :last-child { padding-right: 0; } }
 
 /* ---------- who ---------- */
 .who-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 16px; }

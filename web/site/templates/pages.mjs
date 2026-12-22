@@ -384,7 +384,7 @@ export function notFoundPage(ctx) {
 
 export function homeMd(ctx) {
     const { c, F, links, lang, site, agentPrompt } = ctx;
-    const tbl = (cols, rows) => [`| ${cols.join(' | ')} |`, `|${cols.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n');
+    const tbl = (cols, rows) => [`| ${cols.join(' | ')} |`, `|${cols.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ').replace(/\u00ad/g, '')} |`)].join('\n');
     const out = [`# ${c.meta.siteName}: ${c.hero.title}`, '', c.hero.sub, '', `Status: ${c.hero.status}`, '', `${c.hero.cta}: ${site}/${lang}/#request · Code (MIT): ${links.repo}`, '', F.md(c.hero.proof), ''];
     out.push(`## ${c.problem.title}`, '', ...c.problem.body.flatMap((p) => [F.md(p), '']));
     out.push(`## ${c.detail.title}`, '', c.detail.intro, '');
