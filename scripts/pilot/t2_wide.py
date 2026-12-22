@@ -185,6 +185,21 @@ def context(folders):
     return rows
 
 
+TOGETHER = 128                             # context + targets that Atlas holds in view at once (docs/build-spec.md, long-rollout)
+
+
+def best_context(rows, room, d):
+    """The walk's frames and, of the others, those that together show the most of the scene, ``room`` rows in all, order kept."""
+    if len(rows) <= room:
+        return rows
+    import t2_draft
+
+    S = t2_draft.seen(t2_draft.load(rows, d, "context"))
+    n = len(p1.his_manifest())
+    k = t2_draft.choose(S[n:], room - n)
+    return rows[:n] + [rows[n + i] for i in k]
+
+
 def build(d, a):
     P, X = walk_points()
     ctx = context(a.context)
@@ -195,6 +210,7 @@ def build(d, a):
         views = between(P, X, a.stations, a.fov)
     else:
         views = rings(P, X, a.stations, a.fov)
+    ctx = best_context(ctx, TOGETHER - len(views), d)
     f, _ = p1.walk_fields()
     entry = [{"imageAsset": p1.asset(r["image"]), "camera": r["camera"],
               "depth": {"confidenceAsset": p1.asset(r["confidence"]), "depthAsset": p1.asset(r["depth"])}} for r in ctx]
@@ -224,6 +240,8 @@ def check(body, views):
         bad.append("all cameras in one place: no depth")
     if len({(x["camera"]["intrinsics"]["width"], x["camera"]["intrinsics"]["height"]) for x in c}) != 1:
         bad.append("context frames of two sizes")
+    if len(c) + len(t) > TOGETHER:
+        bad.append(f"{len(c)} context frames and {len(t)} targets: over {TOGETHER}")
     if any(x.get("maskAsset") for x in c):
         bad.append("a mask on a context frame: atlasGenerate refuses it")
     if any(abs(np.linalg.norm(x["extrinsics"]["quaternion"]) - 1) > 1e-4 for x in t):

@@ -74,3 +74,19 @@ def test_the_limit_for_views_and_drafts_holds():
     assert tw.room(850, spent=2720) == 1430
     with pytest.raises(SystemExit):
         tw.room(850, spent=4200)
+
+
+def test_context_and_targets_fit_together(monkeypatch):
+    import types
+
+    monkeypatch.setattr(tw.p1, "his_manifest", lambda: [0, 1])
+    S = np.zeros((6, 12), bool)
+    S[2, :4], S[3, :4], S[4, 4:8], S[5, 8:] = True, True, True, True
+    fake = types.SimpleNamespace(seen=lambda F: S, load=lambda rows, d, n: rows, choose=__import__("t2_draft").choose)
+    monkeypatch.setitem(sys.modules, "t2_draft", fake)
+    assert tw.best_context(list("abcdef"), 5, None) in (["a", "b", "c", "e", "f"], ["a", "b", "d", "e", "f"])
+    assert tw.best_context(list("abc"), 5, None) == list("abc")
+    v = tw.rings(P, X)
+    ctx = [{"camera": {"intrinsics": {"width": 1280, "height": 720}}, "imageAsset": {"assetId": f"local:{i}"}} for i in range(100)]
+    body = {"contextFrames": ctx, "targetCameras": [tw.camera(np.asarray(x["c2w"]), 110) for x in v]}
+    assert any("over 128" in b for b in tw.check(body, v))
