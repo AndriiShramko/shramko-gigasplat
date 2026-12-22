@@ -74,9 +74,10 @@ class Frame:
     """One posed RGBD frame at working resolution. rgb (h, w, 3) 0..1, depth (h, w) z-depth, conf (h, w) 0..1,
     k = working intrinsics (pixel centres at i + 0.5), R camera-to-world (rub), p position."""
 
-    def __init__(self, name, rgb, depth, conf, k, R, p, earlier=False):
+    def __init__(self, name, rgb, depth, conf, k, R, p, earlier=False, px_scale=1.0):
         self.name, self.rgb, self.depth, self.conf = name, rgb, depth, conf
         self.k, self.R, self.p, self.earlier = dict(k), np.asarray(R, float), np.asarray(p, float), earlier
+        self.px_scale = float(px_scale)            # full-resolution pixels per working pixel
         self.derive()
 
     @property
@@ -95,7 +96,7 @@ class Frame:
 
     def clone(self, name=None):
         return Frame(name or self.name, self.rgb.copy(), self.depth.copy(), self.conf.copy(), self.k, self.R.copy(),
-                     self.p.copy(), self.earlier)
+                     self.p.copy(), self.earlier, self.px_scale)
 
 
 def _scalar_image(path):
@@ -143,7 +144,7 @@ def load_frames(spec, width=320, earlier=False):
         stem = pathlib.Path(item["imageAsset"]["localPath"]).stem
         e = cam["extrinsics"]
         frames.append(Frame(f"{tag}/{stem}", rgb.astype(np.float32), d, c, k, quat_xyzw(e["quaternion"]),
-                            e["position"], earlier))
+                            e["position"], earlier, k0["width"] / w))
     return frames
 
 
@@ -361,6 +362,98 @@ def check_pair(a, b, keep_maps=False):
     return rec, ({"a": maps_a, "b": maps_b} if keep_maps else None)
 
 
+# --- L1 multi-view agreement, L2 depth scale ------------------------------------------------------------------------
+# MVSNet's geometric check (Yao 2018): a reference pixel is supported by a source view when its forward-backward
+# reprojection lands within 1 px and its depth within 1 %. "ref" is that reference; the others are looser settings
+# for generated frames, which agree only roughly (px in FULL-resolution pixels, converted with Frame.px_scale).
+MV_SETTINGS = {"ref_1px_1pct": (1.0, 0.01), "4px_3pct": (4.0, 0.03), "8px_5pct": (8.0, 0.05),
+               "16px_10pct": (16.0, 0.10)}
+MV_MIN_OTHERS = 2                 # a pixel counts as supported when >= this many OTHER frames agree
+
+
+def fb_agree(ref, src, settings=None):
+    """Forward-backward check of ref's confident pixels against src -> {setting: bool map on ref's grid}.
+
+    ref pixel -> 3D with ref's depth -> src image (continuous u, v); src's depth there (bilinear, nearest must be
+    confident) lifts the src pixel back to 3D -> ref image: error in pixels and relative depth against ref's depth."""
+    settings = settings or MV_SETTINGS
+    h, w = ref.depth.shape
+    out = {k: np.zeros((h, w), bool) for k in settings}
+    ys, xs, X = _lift(ref)
+    if not len(X):
+        return out
+    u, v, z = _project(X, src)
+    hs, ws = src.depth.shape
+    ins = (z > 1e-6) & (u >= 0) & (v >= 0) & (u <= ws - 1) & (v <= hs - 1)
+    ui, vi = np.where(ins, np.rint(u), 0).astype(int), np.where(ins, np.rint(v), 0).astype(int)
+    ins &= src.valid[vi, ui]
+    if ins.sum() < 1:
+        return out
+    ys, xs, u, v = ys[ins], xs[ins], u[ins], v[ins]
+    ds = _bilinear(np.where(src.valid, src.depth, 0.0).astype(np.float32), u, v)
+    k = src.k
+    loc = np.stack(((u + 0.5 - k["cx"]) / k["fx"] * ds, -(v + 0.5 - k["cy"]) / k["fy"] * ds, -ds), 1)
+    u2, v2, z2 = _project(loc @ src.R.T + src.p, ref)
+    dref = ref.depth[ys, xs]
+    err = np.hypot(u2 - xs, v2 - ys) * ref.px_scale
+    rel = np.abs(z2 - dref) / dref
+    ok = np.isfinite(err) & np.isfinite(rel) & (ds > 0)
+    for key, (px, r) in settings.items():
+        m = ok & (err <= px) & (rel <= r)
+        out[key][ys[m], xs[m]] = True
+    return out
+
+
+def _ratios(src, ref):
+    """src's confident pixels in ref: depth of the point in ref's camera / ref's depth there (in view, confident)."""
+    ys, xs, X = _lift(src)
+    if not len(xs):
+        return np.zeros(0), 0
+    u, v, z = _project(X, ref)
+    h, w = ref.depth.shape
+    ui, vi = np.rint(u), np.rint(v)
+    ins = (z > 1e-6) & (ui >= 0) & (vi >= 0) & (ui < w) & (vi < h)
+    ui, vi = np.where(ins, ui, 0).astype(int), np.where(ins, vi, 0).astype(int)
+    ins &= ref.valid[vi, ui]
+    return z[ins] / ref.depth[vi[ins], ui[ins]], len(xs)
+
+
+def depth_scale(t, photo, min_overlap=None, iters=40):
+    """L2: depth scale of frame t against the photo frame in their shared visible area.
+
+    ratio = depth of t's point in the photo camera / the photo's depth there. The scale s is the local mode of the
+    ratios reached from s = 1: s = median of the ratios within a factor (1 + hidden_rel) of s, iterated (a median
+    shift). An occluded mode far behind and generated clutter in front stay outside the window; a real scale beyond the
+    window is climbed step by step. (A plain median over "not hidden behind" drifts low on generated frames, whose
+    ratios spread widely, and the reverse direction is unusable: generated sky depth follows the camera and puts the
+    photo's background in front of t's; both checked on t2 004-010.) The shared visible area = ratios <= s x (1 +
+    hidden_rel) (in view and not hidden behind the photo's surface); its median ratio and p95 |log ratio| are reported
+    with its share of t's confident pixels (None when it is < min_overlap)."""
+    min_overlap = PIX["min_overlap"] if min_overlap is None else min_overlap
+    r, n = _ratios(t, photo)
+    none = {"shared": 0.0, "scale": None, "median_ratio": None, "p95_abs_log": None}
+    if len(r) < 50:
+        return none
+    lr = np.log(np.maximum(r, 1e-9))
+    win = math.log(1 + PIX["hidden_rel"])
+    ls = 0.0
+    for _ in range(iters):
+        k = lr[np.abs(lr - ls) <= win]
+        if len(k) < 50:
+            return none
+        ls_new = float(np.median(k))
+        if abs(ls_new - ls) < 1e-4:
+            break
+        ls = ls_new
+    vis = lr <= ls + win
+    shared = float(vis.sum() / max(n, 1))
+    if shared < min_overlap or vis.sum() < 50:
+        return dict(none, shared=round(shared, 4))
+    return {"shared": round(shared, 4), "scale": round(math.exp(ls), 4),
+            "median_ratio": round(float(np.exp(np.median(lr[vis]))), 4),
+            "p95_abs_log": round(float(np.percentile(np.abs(lr[vis]), 95)), 4)}
+
+
 # --- verdicts -------------------------------------------------------------------------------------------------------
 def load_thresholds(path=None, profile="narrow"):
     """Metric thresholds of a profile ("narrow": HFOV <= wide_hfov_deg, like t2; "wide": like mexica's 144 deg)."""
@@ -451,6 +544,15 @@ def pair_picture(a, b, maps, rec, path, verdict):
         x, y = (i % 2) * w, 34 + (i // 2) * (h + lab)
         canvas.paste(Image.fromarray((np.clip(arr, 0, 1) * 255).astype(np.uint8)), (x, y + lab))
         dr.text((x + 3, y + 2), txt, fill=(230, 230, 230))
+        if i < 2:                                   # region boxes on the two image panels
+            fr_ = a if i == 0 else b
+            fh, fw = fr_.depth.shape
+            for r in rec.get("regions", []):
+                if r["frame"] != fr_.name:
+                    continue
+                x0, y0, x1, y1 = r["bbox_xyxy_frac"]
+                dr.rectangle((x + x0 * fw, y + lab + y0 * fh, x + x1 * fw - 1, y + lab + y1 * fh - 1),
+                             outline=(255, 40, 40) if r["kind"] == "new_object" else (255, 220, 0))
     pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)
     canvas.save(path)
 
@@ -460,7 +562,7 @@ def _safe(name):
     return name.replace("/", "_").replace("\\", "_")
 
 
-def run(frames, earlier=(), out=None, pics=8, thresholds=None, log=print):
+def run(frames, earlier=(), out=None, pics=8, thresholds=None, log=print, multiview=True):
     """All pairs among ``frames`` and between ``frames`` and ``earlier`` -> result dict (written to out)."""
     profile = profile_of(frames)
     th = load_thresholds(thresholds, profile) if not isinstance(thresholds, dict) else thresholds
@@ -484,6 +586,18 @@ def run(frames, earlier=(), out=None, pics=8, thresholds=None, log=print):
         pairs.append(rec)
     pairs.sort(key=lambda r: -r["badness"])
     by_name = {f.name: f for f in list(frames) + list(earlier)}
+    # L1: per pixel of each frame under test, the number of other frames that agree (forward-backward)
+    counts = {f.name: {k: np.zeros(f.depth.shape, np.int16) for k in MV_SETTINGS} for f in frames}
+    nbrs = collections.Counter()
+    if multiview:
+        for rec in pairs:
+            if not rec["overlapping"]:
+                continue
+            for x, y in ((rec["a"], rec["b"]), (rec["b"], rec["a"])):
+                if x in counts:
+                    nbrs[x] += 1
+                    for k, m in fb_agree(by_name[x], by_name[y]).items():
+                        counts[x][k] += m
     fr = []
     for f in frames:
         mine = [p for p in pairs if f.name in (p["a"], p["b"])]
@@ -500,6 +614,12 @@ def run(frames, earlier=(), out=None, pics=8, thresholds=None, log=print):
                                           default=None)) for m in th},
                    "regions": {"new_object": sum(r["kind"] == "new_object" for r in regs),
                                "doubled": sum(r["kind"] == "doubled" for r in regs)}})
+        if multiview:
+            nv = max(int(f.valid.sum()), 1)
+            fr[-1]["multiview"] = {"overlapping_frames": nbrs[f.name], **{
+                k: {"ge1": round(float(((c >= 1) & f.valid).sum() / nv), 4),
+                    f"ge{MV_MIN_OTHERS}": round(float(((c >= MV_MIN_OTHERS) & f.valid).sum() / nv), 4)}
+                for k, c in counts[f.name].items()}}
     pics_done = []
     if out is not None:
         out = pathlib.Path(out)

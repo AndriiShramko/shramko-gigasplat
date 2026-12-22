@@ -15,16 +15,21 @@ Open, in this order (a fresh worker starts here):
       on t2 / mexica (frame-level, low is bad). Hook: check_direction already has ys, xs, ui, vi, z for the
       co-visible pixels; lift ref's pixel with its depth, project back into src, accumulate per-frame count maps in
       run(). Do NOT use MEt3R / DUSt3R (non-commercial licence).
-- [ ] L2 (lead) request_report must also give, per request: depth scale of the target frames vs the photo (frame
-      000 / the earliest earlier frame) in the shared visible area (median of d_target_reprojected / d_photo over
-      co-visible pixels and p95 |log ratio|) and the copy share (share of request frames with a copy verdict).
 - [ ] 3b. Look at the 3 worst pairs per scene with the calibrated thresholds (pictures from request_report), one
       phrase each: real defect or detector noise. Seen so far (pre-calibration pictures): t2 009 x 010 doubled
       regions = sky haze at depth ~27 (009 nearer than 010) and a patch right of the giant mushroom stem at depth
       12.9: generator drift, not clearly noise.
-- [ ] 4. `scripts/qa/request_report.py <request folder> [--earlier <folder>...]`: one page (HTML, pictures of the
-      worst pairs with regions, verdict table) + `verdict.json`; run on t2 (whole walk) and mexica (001-064 with
-      `--earlier work/web@0`, shows the known 000 pose defect); push.
+- [ ] 5. NEG with a disabled detector (monkeypatch) per planted defect; doubled-surface case raised so free-space
+      fails; push.
+
+Done (P0b, 22.12):
+- [x] L2 + 4. `scripts/qa/request_report.py REQUEST [--earlier ..] [--photo ..] [--out ..] [--notes ..]` ->
+      `report.html`, `verdict.json` (per frame pass / warn / fail, reasons, use_for_context / use_for_fusion, depth
+      scale vs photo, L1 support), `gen_checks.json`, `pairs/*.png` (regions boxed). Blame rule: a failing pair
+      blames the request frame against an earlier frame, inside the request the frame with the larger fail share of
+      its checked pairs (tie: both); unblamed -> warn. L2 `gen_checks.depth_scale` (median shift of log ratios from
+      s = 1 inside a x1.2 window; shared = not > 1.2 s behind). Runs: t2 `work/qa/report_t2` (5 s), mexica
+      `work/qa/report_mexica` (`web@1-64 --earlier web@0`, 73 s, peak 0.68 GB).
 
 Done:
 - [x] 1. `gigasplat/qa/gen_checks.py` (detectors, per pair / per frame scores and verdicts, heat-map pictures of the
