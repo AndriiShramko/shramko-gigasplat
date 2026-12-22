@@ -156,3 +156,53 @@ def test_plan_l_views_can_all_be_judged(world):
     assert 20 <= len(ql["views"]) <= 28 and 2 <= len(ql["probes"]) <= 3 and len(ql["holdout"]) == 1 and ql["holdout"][0] in ql["probes"]
     old = uncheckable([x for o in world["ops_k"] for x in o["views"]], JD, world["ok"])
     assert {"K40-Y180P-45", "K46-Y180P30", "K20-Y315P30"} <= set(old), ("negative control: plan_k planned views nobody can judge", old)
+
+
+@real_plan
+def test_later_operations_get_the_judges_the_first_one_made(tmp_path):
+    """plan_l's first operation with a made-up check in a batch folder of its own (its depth is the predicted one): plan_k's
+    operation 2 counts as bought, the new accepted views judge the later targets, an unchecked one is no candidate."""
+    import t2_ops_context as oc
+    from PIL import Image
+
+    from gigasplat.geometry.exr import write_depth
+    q, tree = load(PL / "requests.json")[0], load(PL / "tree.json")
+    k = q["order"][0]
+    d, views = tmp_path / f"p3_o{k}", q["operations"][k - 1]["views"]
+    (d / "real").mkdir(parents=True)
+    V = {v["id"]: v for v in tree["views"]}
+    M = np.linalg.inv(np.asarray(tree["frame_fix"], np.float64))
+    grid, _, _, _ = oc.t2_run.load()
+    frames = []
+    for i, x in enumerate(views):
+        p = wc.predicted_frame(grid, grid.known_occ, x, V[x]["c2w"], V[x]["fov_h_deg"], w=320)
+        n = f"{i + 1:02d}_{x}"
+        write_depth(d / "real" / f"{n}-depth.exr", np.nan_to_num(np.where(p.valid, p.depth, p.wall), nan=0.0).astype(np.float32))
+        Image.new("L", (320, 180), 255).save(d / "real" / f"{n}-confidence.png")
+        frames.append(dict(name=n, view=x, image=f"{n}.jpg", depth=f"{n}-depth.exr", confidence=f"{n}-confidence.png",
+                           camera={"extrinsics": {"position": (M @ np.r_[np.asarray(V[x]["c2w"])[:3, 3], 1.0])[:3].tolist()}}))
+    del grid
+    put = lambda f, x: (d / f).write_text(json.dumps(x), encoding="utf-8")
+    put("real/frames.json", {"frames": frames})
+    put("plan.json", {"request": 3, "operation": k, "views": [{"view": x} for x in views]})
+
+    def run(**state):
+        row = lambda x, v: dict(view=x, verdict=v, holdout=False, use_for_context=v == "pass", use_for_fusion=v == "pass", reasons=[])
+        put("verdict.json", {"views": [row(x, state.get(x.replace("-", "_"), "pass")) for x in views]})
+        return oc.rebuild(PL, 3, tmp_path)
+    a = run()
+    assert oc.default_ops(PL, 3).name == "t2_p3_l" and oc.default_ops(PK, 3).name == "t2_p3"
+    assert [(u["request"], u["operation"]) for u in a["bought"]] == [(1, None), (2, None), (3, 2), (3, k)]
+    assert [len(u["unchecked"]) for u in a["bought"]] == [6, 3, 3, 0] and [len(u["failed"]) for u in a["bought"]] == [1, 6, 10, 0]
+    assert [o["operation"] for o in a["operations"]] == q["order"][1:]
+    ok = {"photo"} | {f"his-{i:03d}" for i in range(1, 11)} | {x for u in a["bought"] for x in u["accepted"]}
+    judge = {}
+    for o in a["operations"]:
+        gone = {(m["view"], f["frame"]) for m in o["misses"] for f in m["frames"]}
+        assert broken_contexts([o], o["judges"], gone) == [] and set(o["context"]) <= ok and len(o["context"]) <= wc.CTX_MAX
+        judge.update({j[0]: o["operation"] for x in o["judges"].values() for j in x if j[0] in views})
+    assert judge, "accepted views of the first operation judge later targets"
+    x = sorted(judge)[0]
+    b = run(**{x.replace("-", "_"): "unchecked"})
+    assert b["bought"][-1]["unchecked"] == [x] and x not in b["bought"][-1]["failed"]
+    assert all(x not in o["context"] and all(j[0] != x for v in o["judges"].values() for j in v) for o in b["operations"])

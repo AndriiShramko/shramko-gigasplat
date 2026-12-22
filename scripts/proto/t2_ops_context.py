@@ -123,12 +123,18 @@ def rebuild(plan_dir, n, ops_dir):
                                                       [x for x in q.get("probes") or [] if x in o["views"]], seam_ids, pref, bad)))
     return {"plan": str(plan_dir.resolve()), "plan_sha1": sha12(plan_dir / "requests.json"), "request": n,
             "made": time.strftime("%Y-%m-%dT%H:%M:%S"), "order": send_order(ops), "after": list(done),
-            "bought": [{"request": r, "operation": k, "folder": str(d.resolve()), "verdict_sha1": sha12(d / "verdict.json"),
+            "bought": [{"request": r, "operation": k, "folder": str(d.resolve()), "verdict_sha1": sha12(_verdict_file(d, judged)),
                         **_parts(wb, d, judged)} for d, _, r, k in units],
             "rule": "every accepted, checked frame that will judge a target (walk_judges), <= 11 frames, the photo always in; targets "
                     "unchanged; failed, unchecked and holdout views are no candidates" if judged else f"the {pk.DEEP} best-seeing accepted frames of every target, <= {wc.CTX_MAX} frames, the photo always "
                     "in; targets unchanged; failed and holdout views are no candidates",
             "operations": rows}
+
+
+def _verdict_file(d, judged):
+    """The file the states were read from (the runner takes the hash of either one)."""
+    v2 = Path(d) / "verdict_v2.json"
+    return v2 if judged and v2.exists() else Path(d) / "verdict.json"
 
 
 def _parts(wb, d, judged):

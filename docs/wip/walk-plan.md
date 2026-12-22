@@ -1189,14 +1189,41 @@ Brief N2 (22.12.2026): the unsent rest of request 3 again, with contexts that ho
 BASE 783d6bc. Code `gigasplat/plan/walk_judges.py`, `scripts/proto/t2_judges.py`, `t2_plan_l.py`; outputs `work/t2/n2/`, `work/t2/plan_l/`.
 
 ### Status
-- [x] 1 Which measure predicts judging (`t2_judges.py calib | score`, 77 bought views x the frames accepted AND checked before
-  their request, 2254 pairs, 150 real judges at <= 60 deg, 163 at any turn): the overlap both ways (min) wins: average
-  precision 0.958 (target seen by the frame 0.528, frame seen by the target 0.667); hole filling and a coarser raster do
-  not help. Predicted values run lower than measured ones: limit 0.20 finds 111 of 163, 0.15 finds 151 (of 200 named), 0.12
-  finds 161 (of 263). A best predicted judge >= 0.20 at <= 60 deg came true for 35 of 35 views (>= 0.15: 38 of 41).
-  Only 39 of the 77 views had an earlier judge at <= 60 deg.
-- [ ] 2 Gains and judges of the targets (held 10, failed, unchecked); moves and turns of the ones nobody can judge
-- [ ] 3 Batch, operations, plan_l files, probes, holdout
-- [ ] 4 Backtest on requests 1-3; prediction with the separating count
-- [ ] 5 t2_ops_context.py under the new rule; tests with negative controls
-- [ ] 6 Pictures, table in Russian, agent map, push
+- [x] 1 Which measure predicts judging (`t2_judges.py calib | score`: 77 bought views x the frames accepted and checked before
+  their request, 2254 pairs, 163 full checks at any turn): the overlap both ways (min of the two shares) wins: average precision
+  0.936 (target seen by the frame 0.438, frame seen by the target 0.559); hole filling or a coarser raster do not help. Predicted
+  values run lower than measured ones: predicted >= 0.18 names 135 frames, 122 of them judge (>= 0.15: 200 / 151; >= 0.12: 263 / 161).
+  Best predicted judge >= 0.25: 30 of 30 views got a full check (>= 0.20: 39 of 40).
+- [x] 2 The rules (`gigasplat/plan/walk_judges.py`): `CTX_LIMIT` 0.18 (weaker judges take the free slots, best first), `JUDGE_MIN` 0.25 at
+  any turn (<= 60 deg preferred), `pack` (fewest operations, random restarts). The check never had a turn limit; "unchecked" is a state
+  of its own (`walk_bought.read_verdict(compared=True)`: verdict_v2.json; neither known ground nor refused). Limits on requests 2 + 3
+  (139 judging pairs, 76 inside as sent for 570 credits): 0.18: 127 inside, 690; 0.15: 135, 930; 0.12: 136, 1050.
+- [x] 3 Targets (`t2_plan_l.py gains | screen | moves | build`): every wanted direction measured alone (planner's objective, one view at a
+  time: `Cover`, equal to `w10_measure` to 4 decimals); those without a judge get poses up to 3 m / 45 deg / 30 deg away that have one.
+  `work/t2/plan_l/`: request 3 again (the runner's batch "l"), 27 views (24 + 2 probes + the holdout L13-Y45P30), operations 11 + 7 + 4 +
+  3 + 2, contexts of 11, 470 credits, every judge >= 0.18 inside, objective 0.426 -> 0.659 (plan_k's 10 held views: 0.557), W9 mean
+  0.346 -> 0.470, NMV 0.413 -> 0.545. It would settle 2 of the 12 unchecked views (N10-Y315P30, N22-Y315P30). Left out: 13 directions
+  under the planner's 0.001 (alone or after the rest of the batch).
+- [x] 4 Backtest (`t2_judges.py backtest`): 17 failed views today, 15 of them against an earlier frame; 5 had it in their context, the rule
+  gives it to 14 (0.15: 15); the 10 that had none all get one. Requests 2 / 3 op 2 under the rule: 3 operations, 400 credits (sent: 320) /
+  2 operations, 290 (250). `prediction.json`: 108 full pairs expected; 7.5 failed if the context explains it (7 %), 20.4 if not (19 %);
+  13 or more = it does not; errors 9 % / 8 % with pairs of one view failing together. The 19 % is 12 of 63: without the 4 pairs turned
+  >= 60 deg that fail on colour alone; the runner's count does not subtract such pairs and about 30 are expected in this batch.
+- [x] 5 `t2_ops_context.py` rebuilds by the judges rule when requests.json says `context_rule: judges`, counts plan_k's operation as bought,
+  `--ops` or by itself `t2_p3_l`. The runner (pilot-run ece36b2) on a copy of its output folder (`work/t2/n2/runner`, driver
+  `run_pn.py`, no send): build and mock of operation 1 pass, rehearse 1 -> context rebuild -> rehearse 2 pass.
+- [x] 6 `tests/test_walk_judges.py` 8 passed (98 s; judges computed again from the bought depth; plan_k's held operations break both
+  rules: the negative control). Table, top.png, operations.png in `plan_l/`.
+
+### Open
+- 3 accepted views were compared only at turns >= 60 deg (N0-S30P50, N0-S0P-90, N7-Y225P30), 19 of 48 only inside their own request
+  (pilot-checks); they stand as judges like the others.
+- Colour at turns >= 60 deg: 4 of 13 such pairs failed on colour alone; with ~30 expected here some views will fail for that reason.
+- Full suite and browser checks not run (lead).
+
+## N3
+Loop contract (22.12.2026, evening): `scripts/proto/t2_plan_next.py`, the plan_l rules as one command for any state of bought batches.
+
+### Status
+- [ ] 1 Fast path (cache by content, one projection for all frames), pool of directions, twice-failed rule, exit 3
+- [ ] 2 Tests with negative controls; rehearsal twice in a row with the time of each part

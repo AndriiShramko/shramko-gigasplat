@@ -665,13 +665,13 @@ def pics(plan):
                      ", ".join(f if f == "photo" else f[4:] if f.startswith("his-") else f for f in op["context"]).replace("photo", "фото"),
                      f"{op['context_for_rule']} из {len(op['context'])}", f"{round(100 * jm)} %"])
     wrap = lambda t, w: "\n".join(__import__("textwrap").wrap(t, w))
-    rows = [[wrap(c, w) for c, w in zip(r, (8, 8, 34, 8, 62, 10, 12))] for r in rows]
+    rows = [[wrap(c, w) for c, w in zip(r, (8, 8, 30, 8, 50, 10, 12))] for r in rows]
     rows.append(["всего", str(len(n)), "", str(req["credits"]), "", "", ""])
     lines = [max(c.count("\n") + 1 for c in r) for r in rows]
     fig, ax = plt.subplots(figsize=(15, 1.6 + 0.27 * sum(x + 0.6 for x in lines)), dpi=110)
     ax.axis("off")
     head = ["Отправка", "Кадров", "Номера кадров", "Кредиты", "Контекст (001-010: его кадры)", "Мест занято\nпроверяющими", "Общий вид с\nпроверяющим,\nне меньше"]
-    tb = ax.table(cellText=rows, colLabels=head, colWidths=[0.07, 0.06, 0.24, 0.07, 0.38, 0.09, 0.09], cellLoc="left", loc="center")
+    tb = ax.table(cellText=rows, colLabels=head, colWidths=[0.07, 0.06, 0.22, 0.07, 0.36, 0.11, 0.11], cellLoc="left", loc="center")
     tb.auto_set_font_size(False)
     tb.set_fontsize(9.5)
     tot = sum(x + 0.6 for x in lines) + 3.4

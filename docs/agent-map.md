@@ -24,6 +24,7 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
 | measures | `viewer_cover.py :: tree_measure` (~485), `evaluate` (~423); `tree_requirements.check_requirements` (R1-R14, R13/R14 ~459) | coverage x1, pair share, vppd |
 | bought views (walk plans) | `walk_bought.py` (verdicts, depth into the grid); `walk_plan.py :: refused_pose`, `sphere_bought`, `observe_bought`; `scripts/proto/t2_run.py :: load_bought_n` | settings `walk_bought`, `walk_refused` (failed, holdout), `walk_node_prefix`; `walk.bought.replanned` must be empty |
 | context per target | `walk_context.py :: splat_frame`, `deep_needs`, `split_operations`; export `scripts/proto/t2_plan_k.py` | N1p: the two best predicted frames of every target in its operation, <= 11 frames; fixed targets: `fixed_context`, `need_misses`; rebuild after a checked operation: `scripts/proto/t2_ops_context.py` (P3-R) |
+| who judges a view | `walk_judges.py :: judges`, `best_judge`, `need`, `pack`, `context`; `scripts/proto/t2_judges.py` (calibration, backtest, prediction); `scripts/proto/t2_plan_l.py` | N2: every frame that will judge a target stands in its context; a target needs a judge >= 0.25 both ways; `walk_bought.read_verdict(compared=True)` = verdict_v2.json with the state unchecked |
 
 ## Runs and pictures
 - Plan + rows: `scripts/proto/s18_run.py mexica|kitchen2|splats1 --out work/... --set key=value` (venv python, under
