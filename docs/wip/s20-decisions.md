@@ -46,3 +46,20 @@
   - Requests: on kitchen2 at 24, 2–3 requests, each with ≥ 6 views except the last.
   - Plan time: ≤ 180 s.
   - If a check cannot pass as written, write why with numbers and stop that check.
+
+## Status
+- Stage S20a (planner worker, 22.12.2026): Z6, Z2, Z1, Z4, Z5 in code, each with a test and a negative control against
+  28d3755; check runs on mexica uncapped and kitchen2 plan A at 24; the S17-S20 suite.
+  - [x] 1 **Z6** `gsd_floor_mm` (tree_plan settings, default 0, mm/px): the viewer planner floors the targets' need at
+    it (`viewer_plan.setup_targets`), `viewer_cover.tree_measure` reads it from the tree's settings and `evaluate`
+    floors vppd at it; the report adds `vppd15_share_of_covered_floor30` and `coverage_at_detail_floor30` (the mexica
+    30 mm/px, `vc.GSD_FLOOR_M`). Test `tests/test_viewer_plan_s20.py::test_z6...` (bridge deck: vppd >= 15 share
+    with the floor at 30 is below the share without it): 1 passed; **NEG OK** against 28d3755.
+  - [ ] 2 Z2 photo station
+  - [ ] 3 Z1 heaps
+  - [ ] 4 Z4 sky, R13
+  - [ ] 5 Z5 walls, R14
+  - [ ] 6 check runs: mexica uncapped, kitchen2 A at 24
+  - [ ] 7 S17-S20 suite
+
+## Cost notes

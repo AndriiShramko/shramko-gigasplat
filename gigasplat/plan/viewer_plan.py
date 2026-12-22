@@ -462,7 +462,8 @@ class ViewerMould(mp.MouldPlanner):
         w = tg.weight[sel]
         self.tW = w / max(w.sum(), 1e-12)
         self.tpos, self.tnrm, self.tvd = tg.pos[sel], tg.normal[sel], tg.view_dir[sel]
-        self.tneed = np.maximum(tg.need[sel] * vc.NEED_FACTOR, vc.GSD_FLOOR_M)   # S19: no reward under 30 mm/px
+        floor = float(S.get("gsd_floor_mm") or 0.0) / 1000.0     # S20 Z6: per-scene floor, 0 = off
+        self.tneed = np.maximum(tg.need[sel] * vc.NEED_FACTOR, floor)
         self.tflat = np.linalg.norm(self.tnrm, axis=1) < 1e-6
         T = len(sel)
         self.vis_tmax = float(min(VIEW_TMAX, self.tneed.max() / GPX_FLOOR + 1.0)) if T else VIEW_TMAX

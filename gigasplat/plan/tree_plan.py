@@ -889,7 +889,10 @@ def settings_defaults() -> dict:
             "objective": "viewer", "min_gain_weight": 0.001, "prune_min_weight": 0.002,
             # S19 Y1 / Y4 / Y8 (viewer planner): one FOV (0 = from the photo), rounds of <= 12 views with 6 anchors
             "fov_deg": 0.0, "fov_up": 0.0, "fov_down": 0.0, "round_views_max": 12, "round_anchors": 6,
-            "trunk_widen": False}
+            "trunk_widen": False,
+            # S20 Z6: the per-scene GSD floor in mm/px (0 = off; the 30 mm/px of S19 Y6 was a measured property of
+            # the mexica world, not a planning law): needs and the vppd of the viewer measure are floored at it
+            "gsd_floor_mm": 0.0}
 
 
 MIN_GAIN_SHARE, MIN_GAIN_FLOOR = 0.001, 50   # auto min_gain_cells = max(50, 0.1 % of the reachable cells)
@@ -926,7 +929,7 @@ def normalize_settings(settings=None) -> dict:
     for k in ("overlap", "row_overlap", "skip_known", "cam_height", "min_node_gap", "min_new", "min_overlap",
               "target_coverage", "max_dist", "clearance_m", "open_min", "max_incidence", "trunk_search_m", "jump_m",
               "ring_m", "node_gap", "cand_step", "tier_dz_up", "tier_dz_down", "tier_density_up", "tier_density_down",
-              "trunk_fill_fov", "min_gain_weight", "prune_min_weight", "fov_deg", "fov_up", "fov_down"):
+              "trunk_fill_fov", "min_gain_weight", "prune_min_weight", "fov_deg", "fov_up", "fov_down", "gsd_floor_mm"):
         S[k] = float(S[k])
     S["objective"] = str(S["objective"]).lower()
     if S["objective"] not in ("viewer", "reach") or not (0.0 <= S["min_gain_weight"] < 1.0
