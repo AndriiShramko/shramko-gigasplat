@@ -502,6 +502,17 @@ Lead decisions:
   to the photo and his frames.
 - **W12b** Views per station for path scenes: the final sweep runs `walk_path_views` 1 and 3; at the elbow cap pick
   the one with the higher W9 mean unless its objective is lower by more than 0.01.
+- **W15 (top priority, maintainer 22.12: «самое важное — это на референсном фото воссоздать всё то, что есть с
+  текущего момента, с первого кадра, чтобы пользователь на первом кадре мог посмотреть всё вокруг и потом дальше
+  двигаться по линии»)** The photo point gets a full view sphere first. Request 1 starts with a ring around the
+  photo: views from camera positions 0.5-1.0 m from the photo position (Atlas 422 on a pure rotation of a context
+  frame with depth), covering all azimuths and elevations -60..+60, plus one up and one down if the planner allows,
+  so that W9 at path station 0 (the photo) is >= 0.9. They are placed before the path growth (not subject to the
+  gain floor or the spacing rule); their context is the photo (his 001-002 only if they border); the copy check
+  applies (no view within the copy angle of the photo direction at < 0.5 m). The rest of the path grows from that
+  sphere in the W7b mould order. Report: views in the photo sphere, W9 at stations 0-3, how the sphere changes the
+  credit estimate. Test: a path scene where station 0 has W9 >= 0.9 with W15 and not without (NEG OK against
+  5b930e6). The final sweep runs all 4 rows with W15 on.
 
 ### Status
 - [~] 1 W14 + the start-station rule (tests, NEG OK), start stations of the real t2 scene, mexica drone 64 identical.
@@ -533,7 +544,13 @@ Lead decisions:
   with the relaxation (`work/t2/n1g/neg_start.log`); n1e + n1f + n1g 9 passed, 1 xfailed (`tests_reg.log`).
 - [ ] 2 Final sweep foot3 at caps 96 / 128, `walk_path_views` 1 / 3; pick by the elbow and W12b
 - [ ] 3 Export the pick to `work/t2/plan_g/`, top and side pictures; commit, push
-- Left for the next worker (stopped at ~40 replies): (1) relax the start rule so (d) holds: either keep node 0's b
+- [ ] 1b **W15** photo sphere (not started; arrived from the lead after step 1 was stopped).
+- Left for the next worker (stopped at ~40 replies). **First W15** (top priority, decision above): the sphere views
+  stand 0.5-1.0 m from the photo, i.e. between the photo and N0 (2.2 m away on t2): the same `OrderError` (d) and
+  ground issues as the start rule below, so do (1) together with W15 (a trunk at the photo serves both); hook the
+  sphere in before the path growth of request 1 (trunk stage: `mould_plan.grow_trunk_mould` ~591 /
+  `ViewerMould.trunk_pick_ok`; W10 refuses photo-station views today, `photo_station_views` "off"); W9 per station
+  via `t2_run.w9` (`walk_plan.direction_cover`, shares per station). Then: (1) relax the start rule so (d) holds: either keep node 0's b
   but exempt only clauses whose pair stays (c)-legal (d < band width) and refuse a station geodesically nearer than
   N0 unless an earlier-ring station nearer still can be its parent, or (better, the lead's intent) let the trunk stand
   at the photo in a path scene (after W14 t2 has unknown = occupied voxels under the photo, so `viewer_zone` finds
