@@ -629,7 +629,7 @@ the t2 window (pid 16132, still open). World Labs never called.
   2.32 m (3A·20 and 3B·02), median 3.49 m, ground found under all 31.
 - [x] 3 Shots: `scripts/proto/show_t2h_shots.py` (run twice, as T2g's), then `t2_plan_k.py caption <raw> <top|req3>`:
   - `work/show/t2/t2l_top.png`: his path 000-010 across the view; part A from after 004 to past 007, B at 003-004 and
-    005, C at 007; 4 around 008-009, 5 at 009-010; pink frames 000 to after 004. View numbers too small to read.
+    005, C at 007; 4 at 008-009 and also thin at 000-004, 5 at 009-010; pink frames 000 to after 004. View numbers too small to read.
   - `work/show/t2/t2l_req3.png`: request 3 from the side, all 31 frusta inside the view, three colours apart; one probe
     of A after 004 stands inside pink context frames; context and bought views run out of the left edge (the title says
     so); view numbers lie flat and overlap in the clusters at 005 and 007.
