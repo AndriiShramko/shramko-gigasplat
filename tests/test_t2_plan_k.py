@@ -81,6 +81,7 @@ def test_every_target_of_every_operation_has_its_best_frame():
     for q in load(PK / "requests.json"):
         for o in q["operations"]:
             assert o["rule_misses"] == [] and set(o["best"]) == set(o["views"])
+            assert o["top2_in_context"] == o["targets"] == len(o["views"])
             for x, (_, best, got) in o["best"].items():
                 assert got >= best - wc.COVER_TOL - 2e-3, (q["request"], x)
     assert load(PK / "rows.json")["plan_j_request_3"]["rule_misses"], "the same check finds misses in plan_j's request 3"

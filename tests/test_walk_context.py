@@ -79,6 +79,19 @@ def test_a_frame_within_the_tolerance_counts_and_a_forbidden_one_does_not():
     assert good[0].tolist() == [3]
 
 
+def test_the_second_best_frame_is_needed_too():
+    """The prediction may be wrong about the best frame: with ``deep_needs`` 2 one frame per target is not enough."""
+    OV = np.zeros((8, 17))
+    OV[range(8), range(1, 9)], OV[range(8), range(9, 17)] = 0.8, 0.5
+    good, _ = wc.good_frames(OV)
+    pts = np.c_[np.arange(8.0), np.zeros(8)]
+    assert len(wc.split_operations(pts, good, OV, cmax=11, first=(0,))) == 1
+    ops = wc.split_operations(pts, wc.deep_needs(OV, 2), OV, cmax=11, first=(0,))
+    assert len(ops) == 2
+    for rows, ctx in ops:
+        assert all(i + 1 in ctx and i + 9 in ctx for i in rows) and len(ctx) <= 11
+
+
 def test_the_split_shares_the_least_unknown_space():
     """Four areas on a square need two operations; the cells to paint new join them in pairs along y."""
     P = np.array([[0, 0], [0, 10], [10, 0], [10, 10]], float).repeat(3, 0) + np.tile([[0, 0], [.1, .2], [.2, .1]], (4, 1))

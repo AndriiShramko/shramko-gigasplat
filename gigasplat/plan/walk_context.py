@@ -9,8 +9,10 @@ A bought or his frame has real depth; a planned target has none yet: its depth i
 frames in each pixel (``splat_frame``); a pixel without one is unknown (counts as not seen by anyone) unless the known
 grid says sky. Checked on request 2 of «тест 2» (28 targets, what was known before it against its real depth,
 ``work/t2/n1p/calib2.log``): the predicted best frame is within COVER_TOL of the measured best for 21 of 28 targets, one
-of the two / three best predicted for 26 / 28; the depth ray cast in the grid gave 15 / 23 / 23. Hence ``fill_context``
-gives free slots to the targets' second and third best frames first.
+of the two / three best predicted for 26 / 28; the depth ray cast in the grid gave 15 / 23 / 23. Hence ``deep_needs``:
+the two best predicted frames of every target. Backtest on request 2 (``work/t2/n1p/backtest.log``, judged by the
+measured overlaps): the context it was sent with misses the rule for 6 of 28 targets, one operation built on the best
+predicted frame only for 8, two operations with the two best predicted frames for none.
 """
 import math
 
@@ -199,29 +201,45 @@ def good_frames(OV, tol=COVER_TOL, allowed=None):
     return [None if b <= tol else np.flatnonzero(A[i] >= b - tol - 1e-9) for i, b in enumerate(best)], best
 
 
+def deep_needs(OV, m, allowed=None, good=None):
+    """The rule made safe against a wrong prediction: per target the rule's set (``good_frames``) and, one set each, its
+    second .. ``m``-th best allowed frame that overlaps (>= SEEN_MIN). All sets must be hit."""
+    good = good_frames(OV, allowed=allowed)[0] if good is None else good
+    A = np.where(np.ones_like(OV, bool) if allowed is None else allowed, OV, -1.0)
+    out = []
+    for i, g in enumerate(good):
+        o = [j for j in np.argsort(-A[i], kind="stable")[:m] if A[i, j] >= SEEN_MIN]
+        out.append(([] if g is None else [g]) + [np.array([j]) for j in o])
+    return out
+
+
+def _sets(g):
+    return [] if g is None else g if isinstance(g, list) else [g]
+
+
 def hit_context(rows, good, OV, cmax, first=(), prefer=None, usable=None):
     """A context for the targets ``rows``: ``first`` (always in: the photo), then the frames that satisfy the most
-    unsatisfied targets (ties: ``prefer`` weight, then the summed overlap). -> frame list, or None when ``cmax`` frames
-    do not satisfy every target."""
+    unsatisfied needs (ties: ``prefer`` weight, then the summed overlap). ``good``: per target a frame set, None, or a
+    list of sets (``deep_needs``). -> frame list, or None when ``cmax`` frames do not satisfy every need."""
     ctx = list(first)
     nf = OV.shape[1]
     pref = np.zeros(nf) if prefer is None else np.asarray(prefer, float)
     use = np.ones(nf, bool) if usable is None else usable
-    left = [i for i in rows if good[i] is not None and not np.isin(good[i], ctx).any()]
+    left = [(i, g) for i in rows for g in _sets(good[i]) if not np.isin(g, ctx).any()]
     while left:
         if len(ctx) >= cmax:
             return None
         n = np.zeros(nf)
-        for i in left:
-            n[good[i]] += 1
+        for _, g in left:
+            n[g] += 1
         n[ctx] = 0
         n[~use] = 0
         if n.max() <= 0:
             return None
-        s = OV[left].sum(0)
+        s = OV[[i for i, _ in left]].sum(0)
         j = max(range(nf), key=lambda j: (n[j], pref[j], s[j]))
         ctx.append(j)
-        left = [i for i in left if j not in good[i]]
+        left = [(i, g) for i, g in left if j not in g]
     return ctx
 
 

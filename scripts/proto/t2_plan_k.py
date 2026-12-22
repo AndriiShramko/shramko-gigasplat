@@ -31,6 +31,7 @@ REQ_MAX = 32              # targets of one request (request_targets_max)
 PROBES = {0: 3, 2: 2}     # probes: the next request against request 2, every second one after it (pilot.md)
 REDO_SHARE = 0.5          # a failed direction is redone when the next request sees this much of its unseen cells
 REDO_VIEW = 0.15          # a view that sees less of them alone is not its redo
+DEEP = 2                  # every target's DEEP best predicted frames stand in its context (walk_context.deep_needs)
 SEAM_MIN = 0.2            # gen_checks verdict_overlap: under it a pair gets no seam verdict
 _c2w = pj._c2w
 
@@ -182,7 +183,8 @@ def operations(tb, probes, seam_ids, prefer):
     for i, v in enumerate(tb.views):                  # a probe measures the seam: its frame is one of the probed request
         if v["id"] in probes and good[i] is not None and len(np.intersect1d(good[i], seam)):
             good[i] = np.intersect1d(good[i], seam)
-    parts = wc.split_operations(tb.look, good, tb.OV, wc.CTX_MAX, first=(0,), prefer=prefer, new_cells=tb.new,
+    needs = wc.deep_needs(tb.OV, DEEP, tb.allowed, good)
+    parts = wc.split_operations(tb.look, needs, tb.OV, wc.CTX_MAX, first=(0,), prefer=prefer, new_cells=tb.new,
                                 usable=tb.usable)
     out = []
     for rows, ctx in parts:
@@ -488,25 +490,28 @@ def table(out):
     L.append("\nAll rows on the grid with the real depth of requests 1 and 2; fusion = photo + his 10 + the 48 accepted "
              "views + the row's views (holdouts out). plan_j rest = P_full's requests 3-5 unchanged. Credits = 50 + 10 "
              "(n - 1) per operation.")
-    L += ["\n| operation | targets | context (for the rule) | best overlap min / median | seen by nobody | rule misses | "
-          "credits |", "|" + "---|" * 7]
+    L += ["\n| operation | targets | context (for the rule) | best overlap min / median | two best in context | seen by nobody | "
+          "rule misses | credits |", "|" + "---|" * 8]
     o = rep["plan_j_request_3"]
     L.append(f"| plan_j request 3, its context | {o['targets']} | {o['context']} (lost: {o['context_lost']}) | "
-             f"{f(o['best_overlap_min'], 3)} / {f(o['best_overlap_median'], 3)} | {len(o['new_territory'])} | "
-             f"{len(o['rule_misses'])}: {', '.join(o['rule_misses'])} | {pj.credits([o['targets']])} |")
+             f"{f(o['best_overlap_min'], 3)} / {f(o['best_overlap_median'], 3)} | {o['top2_in_context']} | "
+             f"{len(o['new_territory'])} | {len(o['rule_misses'])}: {', '.join(o['rule_misses'])} | {pj.credits([o['targets']])} |")
     for o in o["same_targets_under_the_rule"]:
         L.append(f"| the same targets under the rule | {o['targets']} | {o['context']} ({o['context_for_rule']}) | "
-                 f"{f(o['best_overlap_min'], 3)} / {f(o['best_overlap_median'], 3)} | {len(o['new_territory'])} | "
-                 f"{len(o['rule_misses'])} | {pj.credits([o['targets']])} |")
+                 f"{f(o['best_overlap_min'], 3)} / {f(o['best_overlap_median'], 3)} | {o['top2_in_context']} | "
+                 f"{len(o['new_territory'])} | {len(o['rule_misses'])} | {pj.credits([o['targets']])} |")
     for q in reqs:
         for k, o in enumerate(q["operations"], 1):
             L.append(f"| request {q['request']} op {k}{' (provisional)' if q['provisional'] else ''} | {o['targets']} | "
                      f"{len(o['context'])} ({o['context_for_rule']}) | {f(o['best_overlap_min'], 3)} / "
-                     f"{f(o['best_overlap_median'], 3)} | {len(o['new_territory'])}: {', '.join(o['new_territory'])} | "
+                     f"{f(o['best_overlap_median'], 3)} | {o['top2_in_context']} | {len(o['new_territory'])}: {', '.join(o['new_territory'])} | "
                      f"{len(o['rule_misses'])} | {o['credits']} |")
     L.append(f"\nBest overlap = the share of the target its best context frame sees (gen_checks' overlap on the predicted "
              f"depth), min / median over the targets some accepted frame sees >= 0.10. Next request: his path "
              f"{rep['next_request_arc_m']} m = plan_j request 3's part.")
+    L.append("\nThe first frames of a context (their number in brackets) are the ones the rule needs, the rest fill free slots. "
+             "Operations of one request do not see each other; shared unseen space (share of the smaller one's) per "
+             "pair: " + "; ".join(f"request {q['request']} {q['operations_shared_unknown']}" for q in reqs) + ".")
     L += ["\n| failed view | unseen by accepted | objective gain now | after plan | redone by (request 3) | request 3 / "
           "plan sees of the unseen | dropped |", "|" + "---|" * 7]
     for d in rep["failed_directions"]:
