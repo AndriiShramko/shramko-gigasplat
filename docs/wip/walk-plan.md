@@ -637,8 +637,33 @@ along the straight path, turn 000->001 1.2 deg, was 35): one check run, the 4-ro
   only. Test `tests/test_walk_n1i.py` (the N1f holed start with an unknown roof 1 m over the photo: up refused before),
   NEG OK against 9803bb2 (`work/t2/n1i/neg_n1i.log`); n1f-n1i 9 passed (`work/t2/n1i/tests_reg.log`). The t2 row
   with the fix is the sweep's `foot3v3_c96`.
-- [ ] 2 Final sweep foot3 caps 96 / 128 x `walk_path_views` 1 / 3, pick
-- [ ] 3 Export to `work/t2/plan_g/`, top and side pictures; commit, push
+- [x] 2 Final sweep foot3 caps 96 / 128 x `walk_path_views` 1 / 3 with the fix (`work/t2/n1i/run2.sh`, 2 streams,
+  180-194 s each, peak 1.61 GB; `work/t2/n1i/sweep/table.md`, `rows.json`, built by `work/t2/n1i/table.py`):
+
+  | run | objective | known | shell | W9 mean / min | W9 worst 3 | W9 st 0-3 | sphere (up/down) | R9 own / with his | targets | requests (sizes) | cross pairs | overlap (req 2..) | copy (dropped) | fusion | credits |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | foot3v1_c96 | 0.6844 | 0.4514 | 0.9173 | 0.545 / 0.000 | 22: 0.00, 23: 0.00, 21: 0.07 | 0.94 / 0.95 / 0.65 / 0.55 | 20 (2) | 0.2320 / 0.2683 fail | 87 | 3 [30, 30, 27] | 0.4585 | [0.161, 0.335] | 9 (9) | 98 | 8480 |
+  | foot3v1_c128 | 0.7216 | 0.4913 | 0.9519 | 0.613 / 0.342 | 23: 0.34, 22: 0.43, 10: 0.50 | 0.94 / 0.95 / 0.65 / 0.55 | 20 (2) | 0.2738 / 0.3074 fail | 100 | 4 [25, 25, 25, 25] | 0.5088 | [0.101, 0.317, 0.445] | 8 (8) | 111 | 9000 |
+  | foot3v3_c96 | 0.6723 | 0.4426 | 0.9020 | 0.527 / 0.000 | 20: 0.00, 21: 0.00, 22: 0.00 | 0.94 / 0.97 / 0.80 / 0.68 | 20 (2) | 0.2224 / 0.2585 fail | 85 | 3 [29, 29, 27] | 0.5375 | [0.12, 0.343] | 11 (11) | 96 | 8400 |
+  | **foot3v3_c128** | **0.7347** | 0.4991 | 0.9702 | **0.635 / 0.147** | 23: 0.15, 22: 0.38, 8: 0.46 | 0.94 / 0.96 / 0.73 / 0.61 | 20 (2) | 0.2886 / 0.3159 fail | 107 | 4 [27, 27, 27, 26] | 0.6092 | [0.143, 0.341, 0.533] | 13 (13) | 118 | 9280 |
+
+  **Pick foot3v3_c128**: elbow cap 128 for both view counts, but only because 128 is the largest cap swept (96 -> 128
+  still adds >= 0.02: v1 0.0372, v3 0.0624), so no true elbow was found; W12b: v3 has the higher W9 mean (0.635 vs 0.613)
+  and the higher objective (0.7347 vs 0.7216). Credits 107 x 40 + 5000 = 9280. With the fix the sphere has 20 views
+  (18 ring + up + down), W9 at the photo from the sphere alone 0.911, with the plan 0.942. Requests: request 1 =
+  the 20 sphere views + 7 path views within 4.2 m of the photo (context photo + his 001-005); the first 6 m hold 29
+  views, the 2 at 4.6-6 m go to request 2 (4.6-19.6 m; its context has 3 sphere views); 3: 20-33 m, 4: 34-44 m. R2
+  (order) passes (spearman 0.999); failing rows R3 R4 R5 R6 R7 R9 R13 R14 (R14: 16 sphere views, depth 0.83 m on the
+  unknown tube wall).
+- [x] 3 Export `t2_run.py export work/t2/n1i/sweep/foot3v3_c128 work/t2/plan_g` (tree.json, requests.json with
+  context lists 6 / 11 / 11 / 11, fusion.json 118 frames); pictures `work/t2/plan_g/show/top.png` (the blue star of
+  the 20 sphere views at 000, then requests 2-4 in turn along his straight line to 010), `side.png` (views follow his
+  rising line from 0.75 to ~5 m with the +3 m tier above; the sphere fans out up and down at the photo).
+- Not done / open: (1) no true elbow (the objective still grows 0.0624 from 96 to 128 on v3: a cap-160 row would
+  find it); (2) R9 fails (0.3159 < 0.35); (3) R14 counts the sphere's depth on the unknown tube wall (judge it on
+  seen-occupied hits like `sphere_pole_ok`); (4) the path end (stations 22-23, y > 35) stays thin (W9 0.15-0.38); (5)
+  `t2_run.py r9 DIR` printed NaN on the pre-fix tree (the plan's own `w10_measure` in summary.json is used); (6) full
+  suite and browser checks (lead).
 
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
@@ -665,4 +690,8 @@ along the straight path, turn 000->001 1.2 deg, was 35): one check run, the 4-ro
   spacing kills were in the tree already), check the grid bounds of his first samples first, and run the cone tests
   before launching a sweep; write files with newline='' (a text-mode rewrite doubled CRs and broke tree_plan.py).
 - 2026-12-22, N1g (~40 calls, step 1 partial): most turns went to the start rule: one 3-min t2 diagnosis run, then two relaxations each broken by a fixture invariant (OrderError (d), viewer_zone without occupied voxel under the trunk) found only by running the tests. Cheaper: read check_order (d) and the parent rule (mould_plan ~1066) and the trunk placement before relaxing a spacing clause near the trunk, and have a spacing_at spy in the planner report (clause + blocking node) instead of a separate script.
+- 2026-12-22, N1i (~30 calls, all 3 steps): most turns went to waiting on the 5 t2 runs (161-194 s each, the
+  harness moves waits over 180 s to the background) and to finding why up / down were refused (the raw grid probe
+  showed nothing; the tube wall only exists in the planner's carved copy). Cheaper: report sky / near / depth per
+  refused sphere candidate in `walk.w15`, and keep the sweep rows' table script in git (`table.py` lives in work/).
 - 2026-12-22, N1h (~35 calls, steps 1-2 done, step 3 skipped by the lead): most turns went to reading the trunk / zone / spacing / prune / pack chain to place the sphere (5 files), and to one 3-min test run that showed the old cap-13 path fixtures starving under the sphere. Cheaper: an agent-map line for path-scene hooks (place_trunk -> zone_source, path_ground, photo_sphere, exact_gate / prune fixed) and a fixture cap that leaves room for the trunk's own views.
