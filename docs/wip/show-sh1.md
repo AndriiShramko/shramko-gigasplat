@@ -493,5 +493,23 @@ Paid request 1 (28 views, verdicts) and the paid draft splat (`pilot-run/work/pi
   a red smear on the root arch from his 000 and 003 (a ghost of one unmasked view). `draft_discs.jpg`: red without
   mask 99 % of the disc red in the draft (sent 99.8 %), blue under mask 0 % (the stone shows through). Numbers
   `work/show/t2/draft/renders.json`; red patch centre (window frame) (-5.004, 10.349, 1.505).
-- [ ] 3 Window shots `t2d_top.png`, `t2d_start.png`, `t2d_red.png`.
-- [ ] 4b Push; `git ls-files work | wc -l` = 0.
+- [x] 3 Window shots (`python -X utf8 -m gigasplat blender exec scripts/proto/show_t2e_shots.py --work
+  work/studio_show_t2`; for the shots only the draft, the 28 views, his path and the photo, light grey viewport
+  background for top / start; all restored, window left in its top view; GPU 84-87 deg C, not above):
+  - `work/show/t2/t2d_top.png` (from above the start, 32 m): dense draft on both sides of his path from 000 to about
+    003, 15-20 m to each side; the water ahead from 003 to 005 sparse; past 005 almost nothing; the 28 frusta
+    cluster at 000-002 (yellow / green, one red).
+  - `work/show/t2/t2d_start.png` (5 m behind and 2 m over the photo, views hidden): both banks of the first metres
+    covered, the trees around 003-004 as dark silhouettes, the middle (water) thin, past 005 empty background.
+  - `work/show/t2/t2d_red.png` (3 m from the red patch, from view 27's side): red triangles on the root arch, his
+    frustum 004 at the left.
+  - Plan collections left visible as SH-T2d left them (eye icons); not hidden by default.
+- [x] 4b Pushed; `git ls-files work | wc -l` = 0.
+- Not verified: the camera background images shown in the window (loaded, `show_background_images` off; not
+  toggled on by hand); a window reopen from the saved t2.blend (the file was saved by the window itself).
+
+## Cost notes (SH-T2e)
+- Most turns: the window shots (dark forest points on the dark viewport read as nothing from above: two re-shoots
+  until a light viewport background and a start-framed top) and finding the frame chain (`gigasplat.io` named in
+  the brief does not exist; it is `geometry.spz` + `api.convert` + pilot `walk_plan.rub_to_plan`). Cheaper: a brief
+  naming real module paths, and shot scripts that set a light background for dark scenes from the start.
