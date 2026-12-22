@@ -311,7 +311,7 @@ def check_direction(src, ref, keep_maps=False):
     cone_src = in_cone(src, xs, ys)
     n_valid = max(int(cone_src.sum()), 1)
     ov &= cone_src & in_cone(ref, u, v)
-    res["tested"] = float(ov.sum() / max(n_all, 1))
+    res["tested"] = float(ov.sum() / n_valid)          # share of the in-cone confident pixels tested
     if ov.sum() < 50:
         return res, [], None
     ys, xs, u, v, z, rel = ys[ov], xs[ov], u[ov], v[ov], z[ov], rel_all[ov]
@@ -376,11 +376,12 @@ def check_pair(a, b, keep_maps=False):
     """Both directions + copy statistics -> pair record (scores, regions) and maps (or None)."""
     ab, regs_a, maps_a = check_direction(a, b, keep_maps)
     ba, regs_b, maps_b = check_direction(b, a, keep_maps)
-    dirs = [d for d in (ab, ba) if d["overlap"] >= PIX["min_overlap"] and "depth_med_rel" in d]
+    dirs = [d for d in (ab, ba) if d["overlap"] >= PIX["min_overlap"] and d["tested"] >= PIX["min_overlap"]
+            and "depth_med_rel" in d]
     rec = {"a": a.name, "b": b.name, "overlap_ab": round(ab["overlap"], 3), "overlap_ba": round(ba["overlap"], 3),
            "rot_deg": round(rot_deg(a.R, b.R), 2), "dist": round(float(np.linalg.norm(a.p - b.p)), 3),
            "overlapping": bool(dirs),
-           "checked": bool(dirs) and min(ab["overlap"], ba["overlap"]) >= PIX["verdict_overlap"]}
+           "checked": len(dirs) == 2 and min(ab["overlap"], ba["overlap"]) >= PIX["verdict_overlap"]}
     sc = {}
     if dirs:
         for m in ("depth_med_rel", "depth_share10", "colour_l1", "freespace_share", "doubled_share", "new_share"):
