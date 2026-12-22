@@ -911,7 +911,14 @@ def settings_defaults() -> dict:
             "z8b_behind_wall": True,
             # S20 Z7a: under a cap (max_views > 0) each station's spacing is b_eff_i = max(b_i, sqrt(A_zone / (2.6 cap))),
             # cap = max_views - 1 (the photo is not planned)
-            "z7a_b_eff": True}
+            "z7a_b_eff": True,
+            # S21 Z13a: after the wave, chains of one-view generations (rungs) along the shortest free-space path from
+            # the nearest station to each empty-zone cluster larger than b_eff^2; a rung moves <= 1/3 of the parent's
+            # median depth or turns <= 1/2 FOV; chain_rungs_max rungs per chain
+            "chains": True, "chain_rungs_max": 24,
+            # S21 Z13a: an optional viewer-zone ring of goal_ring_n stations goal_ring_h m over the scene centre's
+            # ground, looking inward and down (off for a walking viewer)
+            "goal_ring": False, "goal_ring_h": 12.0, "goal_ring_n": 6}
 
 
 MIN_GAIN_SHARE, MIN_GAIN_FLOOR = 0.001, 50   # auto min_gain_cells = max(50, 0.1 % of the reachable cells)
@@ -958,10 +965,10 @@ def normalize_settings(settings=None) -> dict:
     S["min_gain_cells"] = None if mg in (None, 0, "0", "auto", "") else int(float(mg))
     for k in ("max_depth", "max_nodes", "max_views", "render_w", "render_h", "min_new_cells", "tiers_up", "tiers_down",
               "trunk_narrow", "node_views_min", "node_views_max", "prune_min_cells", "round_views_max", "round_anchors",
-              "request_size_min", "request_size_max", "z2b_photo_views"):
+              "request_size_min", "request_size_max", "z2b_photo_views", "chain_rungs_max", "goal_ring_n"):
         S[k] = int(S[k])
     for k in ("prune", "ring_shrink", "trunk_widen", "z1_heaps", "z2_photo", "z4_sky", "z5_walls", "one_hop",
-              "station_empty", "frontier_fallback", "z8b_behind_wall", "z7a_b_eff"):
+              "station_empty", "frontier_fallback", "z8b_behind_wall", "z7a_b_eff", "chains", "goal_ring"):
         if k == "prune" and str(S[k]).strip().lower() == "aggressive":
             S[k] = "aggressive"           # S17d F3: the mould prunes views under prune_min_cells too (lossy)
             continue
@@ -1946,7 +1953,7 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
                       "yaw_deg": round(float(v["yaw"]), 4), "pitch_deg": round(float(v["pitch"]), 4),
                       "covers": round(v["covers"], 4), "new_cells": int(v["new_cells"]), "res": v.get("res"),
                       "grown_order": v.get("grown"), "round": v.get("round"),
-                      **{k: v[k] for k in ("anchor", "round_pick", "second_look", "look_back", "behind_wall", "one_hop", "hop_overlap", "frontier", "req", "station_shown_empty", "sky_share", "near_share",
+                      **{k: v[k] for k in ("anchor", "round_pick", "second_look", "look_back", "behind_wall", "chain", "rung", "rung_kind", "ring_goal", "one_hop", "hop_overlap", "frontier", "req", "station_shown_empty", "sky_share", "near_share",
                                                    "depth_median_m") if k in v},
                       **({"gen": v.get("gen"), "request": v.get("request"), "gen_k": v.get("gen_k")}
                          if method == "mould" else {}),

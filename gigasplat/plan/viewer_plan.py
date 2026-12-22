@@ -102,7 +102,9 @@ REQ_MIN = 6                                                      # S20 Z3: a req
 EMPTY_MARGIN_M = 0.5                                             # S20 Z11: a station stands >= 0.5 m before a hit
 Z7_K = 2.6                                                       # S20 Z7: b_eff = sqrt(A_zone / (2.6 cap))
 Z8_STEPS = (0.5, 0.25)                                           # S20 Z8a: fractions of station -> nearest empty cell
-LOOK_SECTORS = 8                                                # S19 Y5: the outermost clusters, 45 deg sectors (ours)
+CHAIN_CELL_M = 0.5                                               # S21 Z13a: cell of the chains' free-space grid (ours)
+_OFF8 = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
+LOOK_SECTORS = 8                                               # S19 Y5: the outermost clusters, 45 deg sectors (ours)
 LOOK_REACH_B = 2.0                                               # S19 Y5: a look-back station within 2 b of the far end
 
 
@@ -116,6 +118,70 @@ def _nearest(A, B, chunk=4096):
         j[i:i + chunk] = D.argmin(1)
         d[i:i + chunk] = np.sqrt(D[np.arange(len(D)), j[i:i + chunk]])
     return d, j
+
+
+def geodist(F, src, h, E=None):
+    """S21 Z13a: shortest-path length inside the free cells ``F`` (8 neighbours, steps h and h sqrt 2) from the
+    ``src`` cells; inf where F does not connect them. Relaxed to a fixed point (numpy only)."""
+    D = np.full(F.shape, np.inf)
+    D[src & F] = 0.0
+    nx, ny = F.shape
+    for _ in range(F.size):
+        Dn = D.copy()
+        for di, dj in _OFF8:
+            w = h * (math.sqrt(2.0) if di and dj else 1.0)
+            a, b = slice(max(di, 0), nx + min(di, 0)), slice(max(dj, 0), ny + min(dj, 0))
+            a0, b0 = slice(max(-di, 0), nx + min(-di, 0)), slice(max(-dj, 0), ny + min(-dj, 0))
+            c = D[a0, b0] + w
+            if E is not None:                         # only along edges with a free line of sight
+                c[~E[(di, dj)][a0, b0]] = np.inf
+            np.minimum(Dn[a, b], c, out=Dn[a, b])
+        Dn[~F] = np.inf
+        if np.array_equal(Dn, D):
+            break
+        D = Dn
+    return D
+
+
+def descend(D, c, E=None):
+    """S21 Z13a: the cells from ``c`` down the distance field ``D`` to a source cell (D = 0), along edges ``E``."""
+    nx, ny = D.shape
+    path = [tuple(c)]
+    while D[path[-1]] > 0:
+        i, j = path[-1]
+        nb = [(i + di, j + dj) for di, dj in _OFF8 if 0 <= i + di < nx and 0 <= j + dj < ny
+              and (E is None or E[(di, dj)][i, j])]
+        if not nb:
+            break
+        q = min(nb, key=lambda x: D[x])
+        if not D[q] < D[i, j]:
+            break
+        path.append(q)
+    return path
+
+
+def label8(M):
+    """S21 Z13a: 8-connected components of the bool grid ``M`` (1..n, 0 outside)."""
+    lab = np.zeros(M.shape, np.int32)
+    n = 0
+    for i, j in zip(*np.nonzero(M)):
+        if lab[i, j]:
+            continue
+        n += 1
+        lab[i, j] = n
+        st = [(i, j)]
+        while st:
+            a, b = st.pop()
+            for di, dj in _OFF8:
+                p, q = a + di, b + dj
+                if 0 <= p < M.shape[0] and 0 <= q < M.shape[1] and M[p, q] and not lab[p, q]:
+                    lab[p, q] = n
+                    st.append((p, q))
+    return lab
+
+
+def _wrap(a):
+    return (float(a) + 180.0) % 360.0 - 180.0
 
 
 def view_fov(S, photo_hfov):
@@ -342,6 +408,10 @@ class ViewerMould(mp.MouldPlanner):
         self.z8_ring, self.z8_wall = {}, {}           # fallback station -> its ring; -> its target is unseen
         if self.z8b:
             self.z8_info.update(refused_order_b=0, behind_wall_stations=0, behind_wall_views=0)
+        self.chain_on = on("chains")                  # S21 Z13a: goal-driven chains after the wave
+        self.ring_on = bool(S.get("goal_ring", False))   # S21 Z13a: the viewer-zone goal ring (off by default)
+        self.zone_ij, self._cfree = None, None
+        self.chain_info = {"on": self.chain_on, "goal_ring": self.ring_on, "chains": [], "rungs": 0}
         self.req = None                               # the open request: {"g", "views", "anchors" (hu4 arrays)}
         self.free_views, self._free_n = [], 0         # committed views' rays: origin, unit dirs, free depth, tol
         self._eok, self._ever = {}, {}                # station -> shown empty; the free-view count it was judged at
@@ -710,6 +780,7 @@ class ViewerMould(mp.MouldPlanner):
         g.walk = np.where(fin, Z, g.walk).astype(g.walk.dtype)
         ii, jj = np.nonzero(fin)                      # S20 Z8: the zone cells, as s19_y7pics counts the empty share
         self.zone_xy = np.c_[g.origin[0] + (ii + 0.5) * g.vox, g.origin[1] + (jj + 0.5) * g.vox]
+        self.zone_ij = (ii, jj)                       # S21 Z13a: the chains' free-space grid
         cap = int(self.S.get("max_views") or 0) - 1   # S20 Z7a: the generated views under a cap (the photo is not)
         area = float(len(ii)) * g.vox ** 2
         if self.z7a and cap > 0:
@@ -964,7 +1035,8 @@ class ViewerMould(mp.MouldPlanner):
                 stop += f"; frontier fallback after the bands: {n8} views"
         n = self.look_back(C)
         self.req_close()                              # S20 Z3: the last request may be smaller
-        return f"{stop}; look-back round: {n} views"
+        nc = self.chains(C) if self.n_gen < mp.MAX_GROWN else 0   # S21 Z13a: goal-driven chains after the wave
+        return f"{stop}; look-back round: {n} views; chains: {nc} rungs"
 
     def band_B(self, C, k):
         """The candidate views of band k with their coarse casts (built once; S20 Z3 may build it early to peek)."""
@@ -1174,6 +1246,314 @@ class ViewerMould(mp.MouldPlanner):
             total += got
         self.z8_info["views"] += total
         return total
+
+    # ---------------------------------------------------------------- S21 Z13a goal-driven chains
+    def chain_free(self):
+        """Z13a: the free-space grid of the chain paths: viewer-zone cells coarsened to >= CHAIN_CELL_M; a cell is
+        free when a tier-0 station at cam_height over its centre is valid and passes ``node_ok`` (never in a wall).
+        -> {"F", "x0", "y0", "h", "f"}"""
+        if self._cfree is not None:
+            return self._cfree
+        g = self.g
+        f = max(1, int(round(CHAIN_CELL_M / g.vox)))
+        h = f * g.vox
+        ii, jj = self.zone_ij
+        ci, cj = ii // f, jj // f
+        i0, j0 = int(ci.min()), int(cj.min())
+        F = np.zeros((int(ci.max()) - i0 + 1, int(cj.max()) - j0 + 1), bool)
+        x0, y0 = g.origin[0] + i0 * h, g.origin[1] + j0 * h
+        Q = np.c_[self.zone_xy, np.zeros(len(ii))]     # every zone cell is tried: a narrow door stays open
+        Q[:, 2] = g.walk_at(Q) + self.S["cam_height"]
+        ok = np.isfinite(Q[:, 2])
+        ok[ok] = self.valid(Q[ok]) & self.node_ok(Q[ok], np.zeros(int(ok.sum()), np.int64))
+        I, J = ci[ok] - i0, cj[ok] - j0
+        F[I, J] = True
+        rep = np.full(F.shape + (2,), np.nan)         # a cell's point: its free zone cell nearest the cell centre
+        d = np.hypot(Q[ok, 0] - (x0 + (I + 0.5) * h), Q[ok, 1] - (y0 + (J + 0.5) * h))
+        for k in np.argsort(-d):
+            rep[I[k], J[k]] = Q[ok][k, :2]
+        rep3 = np.concatenate([rep, np.full(F.shape + (1,), np.nan)], axis=2)
+        fi, fj = np.nonzero(F)
+        rep3[fi, fj, 2] = g.walk_at(np.c_[rep[fi, fj], np.zeros(len(fi))]) + self.S["cam_height"]
+        nx, ny = F.shape
+        E = {}                                        # edge cell -> cell + (di, dj): both free, a free line of sight
+        for di, dj in _OFF8:                          # between their points (a coarse cell may straddle a wall)
+            ok = np.zeros(F.shape, bool)
+            a, b = slice(max(-di, 0), nx + min(-di, 0)), slice(max(-dj, 0), ny + min(-dj, 0))
+            a1, b1 = slice(max(di, 0), nx + min(di, 0)), slice(max(dj, 0), ny + min(dj, 0))
+            I2, J2 = np.nonzero(F[a, b] & F[a1, b1])
+            if len(I2):
+                ok[a, b][I2, J2] = los_free(self.g0, rep3[a, b][I2, J2], rep3[a1, b1][I2, J2])
+            E[(di, dj)] = ok
+        self._cfree = {"F": F, "x0": x0, "y0": y0, "h": h, "f": f, "rep": rep, "E": E}
+        return self._cfree
+
+    def chain_cell(self, XY):
+        """Z13a: coarse cell indices (n, 2) of XY points, clipped to the grid."""
+        fr = self.chain_free()
+        XY = np.atleast_2d(np.asarray(XY, np.float64))[:, :2]
+        c = np.floor((XY - [fr["x0"], fr["y0"]]) / fr["h"]).astype(np.int64)
+        return np.clip(c, 0, np.array(fr["F"].shape) - 1)
+
+    def chain_xy(self, cells):
+        fr = self.chain_free()
+        c = np.asarray(cells, np.int64).reshape(-1, 2)
+        return fr["rep"][c[:, 0], c[:, 1]]
+
+    def chain_goals(self):
+        """Z13a: every 8-connected cluster of far zone cells (``far_cells``: farther than b from every station with a
+        view) whose area exceeds b_eff^2, b_eff = max(the median own b, Z7a's b_cap). -> goals, b_eff"""
+        nd, cells = self.far_cells(None)
+        if not nd:
+            return [], 0.0
+        b_eff = max(float(np.median([n["b"] for n in nd])), float(self.b_cap))
+        if not len(cells):
+            return [], b_eff
+        fr = self.chain_free()
+        ij = self.chain_cell(cells)
+        M = np.zeros(fr["F"].shape, bool)
+        M[ij[:, 0], ij[:, 1]] = True
+        lab = label8(M)
+        L = lab[ij[:, 0], ij[:, 1]]
+        goals = []
+        for k in range(1, int(lab.max()) + 1):
+            area = float((L == k).sum()) * self.g.vox ** 2
+            if area > b_eff ** 2:
+                goals.append({"mask": lab == k, "area": area, "xy": cells[L == k].mean(0)})
+        return goals, b_eff
+
+    def goal_left(self, G):
+        """Z13a: the goal's zone cells that are still far. -> (area m2, their XY, the deep ones: XY at >= 0.8 of the
+        largest distance to a station; the far cells also run as thin strips along walls beside the stations, so the
+        chain heads for the deep part)"""
+        nd, cells = self.far_cells(None)
+        if not len(cells):
+            return 0.0, cells, cells
+        ij = self.chain_cell(cells)
+        lc = cells[G["mask"][ij[:, 0], ij[:, 1]]]
+        if not len(lc):
+            return 0.0, lc, lc
+        d, _ = _nearest(lc, np.array([np.asarray(n["pos"], np.float64)[:2] for n in nd]))
+        G["deep_m"] = float(d.max())
+        return float(len(lc)) * self.g.vox ** 2, lc, lc[d >= 0.8 * d.max()]
+
+    def chain_start(self, G, D):
+        """Z13a: the station with a view nearest the goal along the free-space path. -> (node, path length) or None"""
+        best = None
+        for n in self.nodes:
+            if not n["views"] or int(n.get("tier", 0)) != 0:    # the chains walk at cam_height (tier 0)
+                continue
+            c = tuple(self.chain_cell(np.asarray(n["pos"])[:2])[0])
+            if np.isfinite(D[c]) and (best is None or D[c] < best[1]):
+                best = (n, float(D[c]))
+        return best
+
+    def chains(self, C):
+        """S21 Z13a: after the wave, a chain of rungs toward each goal (an empty-zone cluster larger than b_eff^2),
+        ranked by needed coverage per paid view (goal area / estimated rungs). Each rung is its own generation (one
+        view, its own request at export, ``check_gate``). -> rungs added"""
+        if not self.chain_on or self.zone_ij is None or "pos" not in C or not len(C["pos"]):
+            return 0
+        info = self.chain_info
+        goals, b_eff = self.chain_goals()
+        info.update(b_eff_m=round(b_eff, 3), goals=len(goals))
+        fr = self.chain_free()
+        for G in goals:
+            M = np.zeros(fr["F"].shape, bool)
+            dij = self.chain_cell(self.goal_left(G)[2])
+            M[dij[:, 0], dij[:, 1]] = True
+            G["D"] = geodist(fr["F"], M, fr["h"], fr["E"])
+            G["start"] = self.chain_start(G, G["D"])
+            G["est"] = 1 + int(math.ceil(G["start"][1] / max(1e-6, self.chain_step_m(G["start"][0])))) \
+                if G["start"] else 0
+            G["rank"] = G["area"] / G["est"] if G["est"] else 0.0
+        goals.sort(key=lambda G: -G["rank"])
+        total = 0
+        for cid, G in enumerate(goals, 1):
+            if self.n_gen >= mp.MAX_GROWN:
+                break
+            total += self.run_chain(C, G, cid, b_eff)
+        info["rungs"] = total
+        return total
+
+    def chain_step_m(self, node, view=None):
+        """Z13a: one third of the typical depth (the parent view's median hit depth; else the station depth)."""
+        vs = [view] if view is not None else list(node["views"])
+        d = [float(e["depth_median_m"]) for e in vs if e.get("depth_median_m")]
+        if d:
+            return float(np.median(d)) / 3.0
+        P = np.asarray(node["pos"], np.float64)[None]
+        hag = P[:, 2] - self.g.walk_at(P)
+        return float(np.atleast_1d(self.station_depth(P, hag))[0]) / 3.0
+
+    def run_chain(self, C, G, cid, b_eff):
+        """Z13a: one chain. Each rung either turns <= 1/2 FOV at its parent's station or moves <= 1/3 of the parent's
+        typical depth along the shortest free-space path (only over cells the committed views show empty), never
+        both; turns first when the path leaves the parent's yaw by more than 1/4 FOV. Stops when the goal is covered
+        (far area <= b_eff^2), at chain_rungs_max, or when no rung passes."""
+        S = self.S
+        rec = {"chain": cid, "goal_xy": np.round(G["xy"], 2).tolist(), "goal_m2": round(G["area"], 1),
+               "rank": round(G["rank"], 3), "est_rungs": G["est"], "rungs": 0, "moves": 0, "turns": 0,
+               "stop": None, "refused": {}, "path": []}
+        self.chain_info["chains"].append(rec)
+        if G["start"] is None:
+            rec["stop"] = "no station reaches the goal"
+            return 0
+        node, par, D = G["start"][0], None, G["D"]
+        rec["start"] = np.round(np.asarray(node["pos"], np.float64), 2).tolist()
+        fr = self.chain_free()
+        fov = float(S["fov_deg"])
+        for i in range(1, int(S.get("chain_rungs_max") or 24) + 1):
+            left, _, lc = self.goal_left(G)
+            if left <= b_eff ** 2 or G["deep_m"] <= 1.5 * b_eff:   # covered (what is left are strips)
+                rec["stop"] = "covered"
+                break
+            if self.n_gen >= mp.MAX_GROWN:
+                rec["stop"] = "view cap"
+                break
+            pos = np.asarray(node["pos"], np.float64)
+            c = tuple(self.chain_cell(pos[:2])[0])
+            lij = self.chain_cell(lc)
+            if not np.isfinite(D[c]) or D[c] <= 0 or not (lij == descend(D, c, fr["E"])[-1]).all(1).any():
+                M = np.zeros(fr["F"].shape, bool)        # toward the goal cells still far
+                M[lij[:, 0], lij[:, 1]] = True
+                M[c] = False
+                D = geodist(fr["F"], M, fr["h"], fr["E"])
+                if not np.isfinite(D[c]):
+                    rec["stop"] = "goal not reachable"
+                    break
+            cells = descend(D, c, fr["E"])
+            path = np.r_[pos[None, :2], self.chain_xy(cells[1:])]
+            wall = float((~self.cells_seen(lc)).mean()) >= 0.5   # Z8b: the goal's far cells mostly unseen
+            seg = np.linalg.norm(np.diff(path, axis=0), axis=1)
+            arc = np.r_[0.0, np.cumsum(seg)]
+
+            def at(s):
+                k = int(np.clip(np.searchsorted(arc, s) - 1, 0, max(len(seg) - 1, 0)))
+                if not len(seg):
+                    return path[0]
+                t = np.clip((s - arc[k]) / max(seg[k], 1e-9), 0.0, 1.0)
+                return path[k] + t * (path[k + 1] - path[k])
+
+            if par is None:                               # the start station's view nearest the path direction
+                ay0 = math.degrees(math.atan2(*(at(arc[-1] if arc[-1] < 1.0 else 1.0) - pos[:2])[::-1]))
+                par = min(node["views"], key=lambda e: abs(_wrap(ay0 - e["yaw"])) + abs(float(e["pitch"])))
+            step = self.chain_step_m(node, par)
+            aim = at(min(step, arc[-1])) if arc[-1] > 1e-6 else lc.mean(0)
+            dy = _wrap(math.degrees(math.atan2(aim[1] - pos[1], aim[0] - pos[0])) - float(par["yaw"]))
+            half = 0.5 * min(fov, float(par["fov"]))
+            turns = [] if abs(dy) < 1.0 else sorted({round(float(par["yaw"]) + math.copysign(min(abs(dy), x), dy), 3)
+                                                      for x in (half, 0.5 * half)}, key=lambda y: -abs(_wrap(y - par["yaw"])))
+            moves = []
+            for fct in (1.0, 0.8, 0.6):
+                s = min(fct * step, arc[-1])
+                if s < 0.25 * step:
+                    continue
+                n_in = int(np.searchsorted(arc, s))
+                pre = np.r_[path[1:max(n_in, 1)], at(s)[None]]
+                P3 = np.c_[pre, self.g.walk_at(np.c_[pre, np.zeros(len(pre))]) + S["cam_height"]]
+                if np.isfinite(P3[:, 2]).all() and self.shown_empty(P3).all():
+                    moves.append(at(s))
+                else:
+                    rec["refused"]["not_shown_empty"] = rec["refused"].get("not_shown_empty", 0) + 1
+            cands = ([("turn", y) for y in turns] + [("move", q) for q in moves]) if abs(dy) > 0.5 * half \
+                else ([("move", q) for q in moves] + [("turn", y) for y in turns])
+            e = None
+            for kind, v in cands:
+                e = self.try_rung(C, node, par, kind, v, wall, cid, i, rec)
+                if e is not None:
+                    break
+            if e is None:
+                rec["stop"] = "no rung passed"
+                break
+            rec[kind + "s"] += 1
+            rec["rungs"] += 1
+            rec["path"].append([kind, np.round(np.asarray(e["node"]["pos"], np.float64), 2).tolist(),
+                                round(float(e["yaw"]), 1), bool(wall)])
+            node, par = e["node"], e
+        else:
+            rec["stop"] = "rung cap"
+        rec["left_m2"] = round(self.goal_left(G)[0], 1)
+        rec["deep_m"] = round(G.get("deep_m", 0.0), 2)
+        return rec["rungs"]
+
+    def try_rung(self, C, node, par, kind, v, wall, cid, i, rec):
+        """Z13a: one rung candidate (a turn at the parent's station or a move to the XY ``v``) through the tests every
+        view takes (try_emit: Z4, Z5, gain floor, known window, second look; a new station: valid, node_ok, field,
+        Y2 + Z1a spacing). Facing an unseen goal cell it is ``behind_wall`` (Z8b: out of the order law (b) / (c));
+        otherwise the order law holds as a station rule. Success closes its own generation. -> the view or None"""
+        S, ref = self.S, rec["refused"]
+
+        def no(k):
+            ref[k] = ref.get(k, 0) + 1
+            return None
+
+        fov, pitch = float(S["fov_deg"]), float(par["pitch"])
+        live = [n for n in self.nodes if n["views"]]
+        if kind == "turn":
+            s, yaw = node.get("ci"), float(v)
+            if s is None:
+                return no("turn_at_photo")
+            if len(node["views"]) >= self.vmax:
+                return no("station_full")
+            if not self.yaw_ok(node, yaw, fov):
+                return no("yaw")
+            top = max((int(n["ring"]) for n in live if not n.get("behind_wall")), default=0)
+            if not wall and int(node["ring"]) != top:
+                return no("order_b")
+            pos, band = np.asarray(node["pos"], np.float64), int(C["band"][s])
+        else:
+            yaw = float(par["yaw"])
+            q = np.array([v[0], v[1], 0.0])
+            q[2] = self.g.walk_at(q[None])[0] + S["cam_height"]
+            if not np.isfinite(q[2]) or not (self.valid(q[None]) & self.node_ok(q[None], np.zeros(1, np.int64)))[0]:
+                return no("invalid")
+            geo = float(self.field.at(q[None])[0])
+            if not np.isfinite(geo):
+                return no("field")
+            r_new = int(node["ring"]) + 1
+            if not wall and not self.order_station_ok(q, r_new, live):
+                return no("order")
+            band = int(C["band"][node["ci"]]) if node.get("ci") is not None else 1
+            s = self.chain_station(C, q, band, geo)
+            self.z8_ring[s], self.z8_wall[s] = r_new, wall
+            if not self.spacing_ok(C, s, self.real_st):
+                self.dead_st[s] = True
+                return no("spacing")
+            pos = q
+        R = mp._rot(yaw, pitch)
+        O = pos + tp.OFFSET * (-R[:, 2])
+        g_r = self.req_open()["g"]
+        r0 = dict(self.emit_refused, **self.share_refused)
+        e = self.try_emit(C, s, O, R, yaw, pitch, fov, band, 1, g_r)
+        if e is None:
+            r1 = dict(self.emit_refused, **self.share_refused)
+            for k in r1:
+                if r1[k] > r0[k]:
+                    no(k)
+            if kind == "move":
+                self.dead_st[s] = True
+            return None
+        e.update(anchor=False, round_pick=1, chain=cid, rung=i, rung_kind=kind)
+        if wall:
+            e["behind_wall"] = True
+        self.number_band([e])
+        self.req_close()
+        return e
+
+    def chain_station(self, C, q, band, geo):
+        """Z13a: a new tier-0 station at q joins C (as Z8a's fallback stations do). -> its index"""
+        fov = float(self.S["fov_deg"])
+        hag = float(q[2] - self.g.walk_at(q[None])[0])
+        new = {"pos": q[None], "tier": np.zeros(1, np.int64), "geo": np.array([geo]), "band": np.array([band]),
+               "b": np.atleast_1d(self.spacing_b(q[None], None, fov)).astype(np.float64), "fov": np.array([fov]),
+               "hag": np.array([hag]),
+               "D": np.atleast_1d(self.station_depth(q[None], np.array([hag]))).astype(np.float64)}
+        s = len(C["pos"])
+        for k in C:
+            C[k] = np.concatenate([C[k], new[k].astype(C[k].dtype)])
+        self.real_st, self.dead_st = np.r_[self.real_st, False], np.r_[self.dead_st, False]
+        return s
 
     def peek_live(self, C, k):
         """S20 Z3: how many candidate views of band k could join the open request now (coarse known >= KNOWN_LO or
@@ -1462,6 +1842,12 @@ class ViewerMould(mp.MouldPlanner):
         reqs, cur, cap = [], [], max(1, self.req_max)
         for vs in gens.values():
             vs = list(vs)
+            if any(e.get("chain") or e.get("ring_goal") for e in vs):   # S21 Z13a: a rung generation (and a goal
+                if cur:                                                 # ring) is its own request, in chain order
+                    reqs.append(cur)
+                    cur = []
+                reqs.append(vs)
+                continue
             while vs:
                 room = cap - len(cur)
                 if len(vs) <= room:
@@ -1502,14 +1888,20 @@ class ViewerMould(mp.MouldPlanner):
             if at0:
                 z2b.append({"request": q, "photo_station_views": len(at0), "other_positions": others,
                             "ok": others >= 2})
+            ch = sorted({int(e["chain"]) for e in vs if e.get("chain")})
             out.append({"request": q, "gens": sorted({int(e["gen"]) for e in vs}),
-                        "views": [f"{e['node']['id']}-{e['dir']}" for e in vs]})
+                        "views": [f"{e['node']['id']}-{e['dir']}" for e in vs],
+                        # S21 Z13a: a rung's output passes the check gate before it becomes context
+                        "check_gate": bool(ch) and not any(e.get("ring_goal") for e in vs), "chain": ch,
+                        "goal_ring": any(e.get("ring_goal") for e in vs)})
         nv = sum(len(vs) for vs in reqs)
         self.requests_out = out
         self.export_info = {"anchor_mode": "request" if self.req_mode else "generation", "requests": len(out),
                             "views_per_request": [len(q["views"]) for q in out], "size_max": self.req_max,
                             "not_shown_empty_views": n_not,
-                            "not_shown_empty_share": round(n_not / nv, 4) if nv else 0.0, "z2b": z2b}
+                            "not_shown_empty_share": round(n_not / nv, 4) if nv else 0.0, "z2b": z2b,
+                            "check_gate_requests": int(sum(q["check_gate"] for q in out)),
+                            "chain_requests": int(sum(bool(q["chain"]) for q in out))}
 
     # ---------------------------------------------------------------- Y1 one FOV per station
     def band_views(self, C, sts):
@@ -1582,6 +1974,7 @@ class ViewerMould(mp.MouldPlanner):
                     round_sizes=list(self.round_sizes), look_back=dict(self.look_info), fov_deg=self.S.get("fov_deg"),
                     share_refused=dict(self.share_refused), z_refused=dict(self.z_refused),
                     emit_refused=dict(self.emit_refused), export=dict(getattr(self, "export_info", {})),
+                    chains=dict(self.chain_info),
                     frontier=dict(self.z8_info, on=self.z8, steps=self.z8_info["steps"][-80:],
                                   steps_total=len(self.z8_info["steps"])),
                     requests={"size_min": self.req_min, "size_max": self.req_max, "sizes_grown": list(self.round_sizes),
