@@ -15,6 +15,13 @@ the first target + 10 per further target (RGB 40 + 8); the journal books quote x
 case (the API reports no charge). The lane spend line sums the rate-card cost of every succeeded operation in
 ``work/pilot/t2_*/*/journal.jsonl`` against the account's 10,000 and shows the booked caps apart as the worst case.
 
+A request with several ``operations`` (plan_k) is sent operation by operation (``--operation k``, 1-based as the plan
+lists them), the largest first: each has its own folder ``p<n>_o<k>``, journal, quote, cap and verdict. The operations do
+not see each other, so an operation after the first one is built only with ``--context-file``: the contexts rebuilt from
+the checked operations by ``scripts/proto/t2_ops_context.py`` (walk-plan). Refused: such a request without
+``--operation``; an operation while an earlier one has no verdict; a context file made from other verdicts than those
+on disk (older than a check). The checked operations count as bought requests for the contexts and the checks.
+
 Stages (worktree root, venv python, under ``python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 --``), all with
 ``--request n`` (n >= 2; request 1 is ``t2_p1.py``); outputs ``work/pilot/t2_p<n>/`` (not in git):
   build     --plan DIR: p<n>/request.json (targets with depth, his prompt and fields, the next unused seed, no
@@ -26,6 +33,8 @@ Stages (worktree root, venv python, under ``python -m gigasplat.memguard --limit
             command again refuses, a journal resume without POST, a cap that refuses, no flag holds; then ``after``
   send      THE PAID STEP (the lead runs it): only with --paid-send, cap --budget (default the worst case);
             --retry-failed after a failure without an operation (as t2_p1); then ``after``
+            rehearse --chain (operations only): the earlier operations are those of the rehearsal itself
+            (``rehearse_ops/``), not the lane's: the whole order can be rehearsed before anything is sent
   after     download if needed (free GETs), cameras.json, scripts/qa/request_report.py with his frames and every
             accepted view of every earlier bought request as --earlier, p<n>/verdict.json (failed and holdout views go
             neither to context nor to fusion)
@@ -35,6 +44,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import pathlib
+import re
 import shutil
 import sys
 
@@ -54,16 +64,24 @@ CAP_FACTOR = 1.25                         # the journal books quote x 1.25: the 
 jload, jdump = p1.jload, p1.jdump
 
 
-def req_id(n):
-    return f"t2-p{n}-request{n}"
+def req_id(n, op=None):
+    return f"t2-p{n}-request{n}" + (f"-op{op}" if op else "")
+
+
+def folder(n, op=None):
+    return f"p{n}" + (f"_o{op}" if op else "")
+
+
+def tag(n, op=None):
+    return f"{n} operation {op}" if op else f"{n}"
 
 
 def out_dir(n):
     return PILOT / f"t2_p{n}"
 
 
-def req_dir(n):
-    return out_dir(n) / f"p{n}"
+def req_dir(n, op=None):
+    return out_dir(n) / folder(n, op)
 
 
 # --------------------------------------------------------------------------------------------- prices
@@ -123,14 +141,50 @@ def flag_ids(x):
     return [e if isinstance(e, str) else (e.get("id") or e.get("view")) for e in (x or [])]
 
 
+def request_row(plan_dir, n):
+    data = jload(pathlib.Path(plan_dir) / "requests.json")
+    rows = [r for r in (data["requests"] if isinstance(data, dict) else data) if r["request"] == n]
+    if not rows:
+        raise SystemExit(f"request {n} is not in {pathlib.Path(plan_dir) / 'requests.json'}")
+    return rows[0], data
+
+
+def operations(req):
+    """The operations of a request that go one by one ([] for a plan without them or with only one)."""
+    ops = req.get("operations") or []
+    return ops if len(ops) > 1 else []
+
+
+def send_order(ops):
+    """Operation numbers (1-based) in the order they are sent: the largest first, equal ones as listed."""
+    return sorted(range(1, len(ops) + 1), key=lambda k: (-len(ops[k - 1]["views"]), k))
+
+
+def check_operation(n, op, plan_dir=None):
+    """Refuses a request of several operations without --operation, and --operation where there is none."""
+    own = req_dir(n) / "plan.json"
+    built = sorted(p.name for p in out_dir(n).glob(f"p{n}_o*") if (p / "plan.json").exists())
+    ops = []
+    if plan_dir is None and op is None and own.exists():
+        f = pathlib.Path(jload(own).get("plan") or "") / "requests.json"
+        data = jload(f) if f.is_file() else []
+        ops = next((operations(r) for r in (data["requests"] if isinstance(data, dict) else data) if r["request"] == n), [])
+    if plan_dir is not None:
+        ops = operations(request_row(plan_dir, n)[0])
+        if op is not None and not 1 <= op <= len(ops):
+            raise SystemExit(f"request {n} has no operation {op}: " + (f"it has 1..{len(ops)}" if ops else
+                             "it is one operation, run it without --operation"))
+    if op is None and (ops or built):
+        raise SystemExit(f"refused: request {n} goes out as {len(ops) or 'several'} operations"
+                         f"{f' (built: {built})' if built else ''}: name one with --operation k" + (f" (order {send_order(ops)}, the largest first)" if ops else ""))
+    if op is not None and p1.sent_line(req_dir(n) / "journal.jsonl", req_id(n)) is not None:
+        raise SystemExit(f"refused: request {n} was already sent as one operation ({req_dir(n) / 'journal.jsonl'})")
+
+
 def plan_request(plan_dir, n):
     plan_dir = pathlib.Path(plan_dir)
-    data = jload(plan_dir / "requests.json")
-    reqs = data["requests"] if isinstance(data, dict) else data
-    rows = [r for r in reqs if r["request"] == n]
-    if not rows:
-        raise SystemExit(f"request {n} is not in {plan_dir / 'requests.json'}")
-    req, tree = rows[0], jload(plan_dir / "tree.json")
+    req, data = request_row(plan_dir, n)
+    tree = jload(plan_dir / "tree.json")
     vs = {v["id"]: v for v in tree["views"]}
     missing = [k for k in req["views"] if k not in vs]
     if missing:
@@ -149,19 +203,106 @@ def plan_request(plan_dir, n):
     return req, [vs[k] for k in req["views"]], tree, flags, sha
 
 
-def bought_requests(before):
-    """Earlier requests k < before that have a plan.json in work/pilot/t2_p<k>/p<k>, in order."""
-    out = []
+def bought_requests(before, o=None):
+    """Earlier requests k < before that have a plan.json in work/pilot/t2_p<k>/p<k> (or, sent per operation, in
+    p<k>_o<j>, in their order), in order. ``o`` (``op_state``: dict(op, order, base)): then the operations of request
+    ``before`` that go before o["op"], from the folder o["base"]."""
+    dirs = []
     for k in range(1, before):
-        d = req_dir(k)
+        dirs.append((k, None, req_dir(k)))
+        ds = [(int(p.name.rsplit("_o", 1)[1]), p) for p in out_dir(k).glob(f"p{k}_o*")
+              if re.fullmatch(rf"p{k}_o\d+", p.name) and (p / "plan.json").exists()]
+        dirs += [(k, j, p) for j, p in sorted(ds, key=lambda x: jload(x[1] / "plan.json")["order"].index(x[0]))]
+    if o is not None:
+        dirs += [(before, j, o["base"] / folder(before, j)) for j in earlier_ops(o)]
+    out = []
+    for k, j, d in dirs:
         if not (d / "plan.json").exists():
             continue
         plan = jload(d / "plan.json")
         line = p1.sent_line(d / "journal.jsonl", plan["request_id"])
         fj, vj = d / "real" / "frames.json", d / "verdict.json"
-        out.append(dict(k=k, d=d, plan=plan, line=line, meta=jload(fj) if fj.exists() else None,
+        out.append(dict(k=k, op=j, tag=tag(k, j), d=d, plan=plan, line=line, meta=jload(fj) if fj.exists() else None,
                         verdict=jload(vj) if vj.exists() else None))
     return out
+
+
+# --------------------------------------------------------------------------------------------- operations of a request
+def op_state(plan):
+    """dict(op, order, base) of a plan.json built for one operation, None for a whole request."""
+    if not plan.get("operation"):
+        return None
+    return dict(op=plan["operation"], order=plan["order"], base=pathlib.Path(plan["ops_root"]))
+
+
+def earlier_ops(o):
+    return o["order"][:o["order"].index(o["op"])]
+
+
+def file_sha(p):
+    return hashlib.sha1(pathlib.Path(p).read_bytes()).hexdigest()[:12]
+
+
+def verdict_hashes(n, o):
+    """{request tag: hash of its verdict.json} of everything checked before operation o["op"] of request n."""
+    return {r["tag"]: file_sha(r["d"] / "verdict.json") for r in bought_requests(n, o) if r["verdict"] is not None}
+
+
+def need_checked(n, o):
+    """The operations that go before o["op"] must be bought and checked."""
+    for j in earlier_ops(o):
+        d = o["base"] / folder(n, j)
+        line = p1.sent_line(d / "journal.jsonl", req_id(n, j))
+        state = line["state"] if line else "not sent"
+        if state != "succeeded" or not (d / "verdict.json").exists():
+            raise SystemExit(f"refused: operation {j} of request {n} goes before operation {o['op']} (order {o['order']}) "
+                             f"and has no verdict ({state}; {d}): send it and run its after first")
+
+
+def rebuild_command(n, o):
+    return (f"scripts/proto/t2_ops_context.py --plan <plan> --request {n} (walk-plan)" +
+            (f" --ops {o['base']}" if o["base"] != out_dir(n) else ""))
+
+
+def operation_context(plan_dir, n, o, context_file):
+    """-> (context ids of the operation, what plan.json records about the context file or None)."""
+    row = operations(request_row(plan_dir, n)[0])[o["op"] - 1]
+    need_checked(n, o)
+    if context_file is None:
+        if earlier_ops(o):
+            raise SystemExit(f"refused: operation {o['op']} of request {n} goes after {earlier_ops(o)}: it needs "
+                             f"--context-file, the contexts rebuilt from their verdicts: {rebuild_command(n, o)}")
+        return list(row["context"]), None
+    f = jload(context_file)
+    if f.get("request") != n or f.get("plan_sha1") != file_sha(pathlib.Path(plan_dir) / "requests.json"):
+        raise SystemExit(f"refused: {context_file} was made for another request or another requests.json")
+    new = [x for x in f["operations"] if x["operation"] == o["op"]]
+    if not new or new[0]["views"] != row["views"]:
+        raise SystemExit(f"refused: {context_file} has no context for operation {o['op']} with the plan's targets")
+    made = {tag(u["request"], u.get("operation")): u["verdict_sha1"] for u in f["bought"]}
+    old = [t for t, h in verdict_hashes(n, o).items() if made.get(t) != h]
+    if old:
+        raise SystemExit(f"refused: {context_file} is older than the verdict of request {', '.join(old)}: rebuild it: "
+                         + rebuild_command(n, o))
+    new = new[0]
+    return list(new["context"]), dict(path=str(pathlib.Path(context_file).resolve()), sha1=file_sha(context_file),
+                                      after=f["after"], added=new["added"], removed=new["removed"], misses=new["misses"])
+
+
+def send_gate(plan):
+    """An operation is sent only as built: the earlier ones are checked, and no verdict nor its context file changed."""
+    o, n = op_state(plan), plan["request"]
+    if o is None:
+        return
+    need_checked(n, o)
+    now = verdict_hashes(n, o)
+    old = [t for t in now if plan["verdicts"].get(t) != now[t]]
+    if old:
+        raise SystemExit(f"refused: the build of operation {o['op']} is older than the verdict of request {', '.join(old)}: "
+                         "rebuild its context and build it again")
+    f = plan.get("context_file")
+    if f and pathlib.Path(f["path"]).exists() and file_sha(f["path"]) != f["sha1"]:
+        raise SystemExit(f"refused: {f['path']} changed since the build of operation {o['op']}: build it again")
 
 
 def clean(x):
@@ -179,10 +320,10 @@ def map_view(cid, n, bought):
         return None, f"{cid}: not bought (no earlier request 1..{n - 1} has it among its views)"
     sent = [r for r in planned if r["line"] is not None and r["line"]["state"] == "succeeded"]
     if not sent:
-        return None, (f"{cid}: not bought yet (request {planned[-1]['k']} plans it but its journal shows no succeeded "
+        return None, (f"{cid}: not bought yet (request {planned[-1]['tag']} plans it but its journal shows no succeeded "
                       "operation)")
     r = sent[-1]
-    k = r["k"]
+    k = r["tag"]
     rec = [f for f in (r["meta"] or {}).get("frames", []) if f["view"] == cid]
     if r["meta"] is None or not rec or not rec[0].get("depth"):
         return None, f"{cid}: bought in request {k} but not downloaded with depth (run after for request {k})"
@@ -201,17 +342,17 @@ def map_view(cid, n, bought):
     conf = f.get("confidence")
     if not conf:
         return None, f"{cid}: bought in request {k} without a confidence map (run after for request {k})"
-    out = dict(id=cid, kind="view", request=k, name=f["name"], image=real / f["image"], depth=real / f["depth"],
-               confidence=real / conf, camera=clean(f["camera"]))
+    out = dict(id=cid, kind="view", request=r["k"], operation=r["op"], name=f["name"], image=real / f["image"],
+               depth=real / f["depth"], confidence=real / conf, camera=clean(f["camera"]))
     gone = [str(out[x]) for x in ("image", "depth", "confidence") if not pathlib.Path(out[x]).exists()]
     if gone:
         return None, f"{cid}: files of request {k} are missing: {gone}"
     return out, None
 
 
-def map_context(ids, n):
+def map_context(ids, n, o=None):
     """Plan context ids -> records with real files; every refusal is collected and raised together."""
-    bought = bought_requests(n)
+    bought = bought_requests(n, o)
     n_his = len(p1.his_manifest())
     recs, bad = [], []
     for cid in ids:
@@ -229,23 +370,23 @@ def map_context(ids, n):
     return recs
 
 
-def target_refusals(views, n):
+def target_refusals(views, n, o=None):
     """Targets an earlier request already bought and passed (a second purchase of the same view)."""
     bad = []
-    for r in bought_requests(n):
+    for r in bought_requests(n, o):
         ok = {v["view"] for v in (r["verdict"] or {}).get("views", []) if v.get("use_for_context")}
-        bad += [f"{v['id']}: bought and passed in request {r['k']}" for v in views if v["id"] in ok]
+        bad += [f"{v['id']}: bought and passed in request {r['tag']}" for v in views if v["id"] in ok]
     return bad
 
 
-def next_seed(n, his_seeds):
+def next_seed(n, his_seeds, o=None):
     """The next seed after his walk and every other built request of the lane; a built request keeps its own."""
-    used = set(his_seeds)
-    for pj in PILOT.glob("t2_*/*/plan.json"):
+    used, op = set(his_seeds), o and o["op"]
+    for pj in [*PILOT.glob("t2_*/*/plan.json"), *(o["base"].glob("*/plan.json") if o else [])]:
         x = jload(pj)
-        if x.get("request_id") != req_id(n) and x.get("seed") is not None:
+        if x.get("request_id") != req_id(n, op) and x.get("seed") is not None:
             used.add(int(x["seed"]))
-    own = req_dir(n) / "plan.json"
+    own = (o["base"] / folder(n, op) if o else req_dir(n)) / "plan.json"
     if own.exists():
         s = jload(own).get("seed")
         if s is not None and int(s) not in used:
@@ -253,8 +394,15 @@ def next_seed(n, his_seeds):
     return max(used) + 1
 
 
-def build_body(plan_dir, n):
+def build_body(plan_dir, n, o=None, context=None):
+    """``o`` / ``context``: one operation of the request (its views, the context that stands for it)."""
     req, views, tree, flags, sha = plan_request(plan_dir, n)
+    if o is not None:
+        own = operations(req)[o["op"] - 1]["views"]
+        if sorted(x for w in operations(req) for x in w["views"]) != sorted(req["views"]):
+            raise SystemExit(f"request {n}: its operations do not add up to its views")
+        by = {v["id"]: v for v in views}
+        views = [by[x] for x in own]
     his_ff = jload(p1.WEB_T2 / "tree_his.json")["frame_fix"]
     if not np.allclose(tree["frame_fix"], his_ff):
         raise SystemExit("the plan's frame_fix differs from web_t2 tree_his.json: stop")
@@ -262,10 +410,10 @@ def build_body(plan_dir, n):
     off = [v["id"] for v in views if abs(v["fov_h_deg"] - p1.hfov(intr)) > 0.05]
     if off:
         raise SystemExit(f"views with another field of view than his frames: {off}")
-    twice = target_refusals(views, n)
+    twice = target_refusals(views, n, o)
     if twice:
         raise SystemExit(f"request {n}: targets refused (already bought):\n  " + "\n  ".join(twice))
-    recs = map_context(list(req["context"]), n)
+    recs = map_context(list(req["context"] if o is None else context), n, o)
     ctx = [{"imageAsset": p1.asset(r["image"]), "maskAsset": None, "camera": r["camera"],
             "depth": {"confidenceAsset": p1.asset(r["confidence"]), "depthAsset": p1.asset(r["depth"])}} for r in recs]
     targets, tplan = [], []
@@ -279,40 +427,58 @@ def build_body(plan_dir, n):
     f, seeds = p1.walk_fields()
     if f["enhancePrompt"] or not f["returnDepth"]:
         raise SystemExit("his walk had enhancePrompt on or depth off: stop")
-    seed = next_seed(n, seeds)
+    seed = next_seed(n, seeds, o)
     body = {"webhookUrl": f["webhookUrl"], "purgeContentOnOperationCompletion": f["purgeContentOnOperationCompletion"],
             "base64Outputs": f["base64Outputs"], "contextFrames": ctx, "targetCameras": targets, "prompt": f["prompt"],
             "enhancePrompt": False, "returnDepth": True, "modelParameters": dict(f["mp"], seed=seed)}
-    cmap = [dict(id=r["id"], request=r["request"], name=r["name"], image=str(r["image"])) for r in recs]
+    cmap = [dict(id=r["id"], request=r["request"], name=r["name"], image=str(r["image"]),
+                 **({"operation": r["operation"]} if r.get("operation") else {})) for r in recs]
     return body, tplan, cmap, seed, seeds, dict(req=req, sha=sha)
 
 
-def stage_build(plan_dir, n, d=None):
-    d = pathlib.Path(d or req_dir(n))
-    line = p1.sent_line(d / "journal.jsonl", req_id(n))
+def stage_build(plan_dir, n, d=None, op=None, context_file=None, base=None):
+    """``op``: one operation of the request; ``base``: the folder of its sister operations (default the lane's)."""
+    check_operation(n, op, plan_dir)
+    d, rid = pathlib.Path(d or req_dir(n, op)), req_id(n, op)
+    line = p1.sent_line(d / "journal.jsonl", rid)
     if line is not None:
-        raise SystemExit(f"refused: {d / 'journal.jsonl'} shows {req_id(n)} sent (state {line['state']}, op "
+        raise SystemExit(f"refused: {d / 'journal.jsonl'} shows {rid} sent (state {line['state']}, op "
                          f"{line.get('op_id')}); not rebuilding a sent request")
-    body, tplan, cmap, seed, seeds, info = build_body(plan_dir, n)
+    o, ctx, extra = None, None, {}
+    if op is not None:
+        o = dict(op=op, order=send_order(operations(request_row(plan_dir, n)[0])), base=pathlib.Path(base or out_dir(n)))
+        ctx, cfile = operation_context(plan_dir, n, o, context_file)
+        extra = dict(operation=op, order=o["order"], ops_root=str(o["base"]), verdicts=verdict_hashes(n, o),
+                     context_file=cfile)
+    elif context_file is not None:
+        raise SystemExit("--context-file is for one operation of a request: name it with --operation k")
+    body, tplan, cmap, seed, seeds, info = build_body(plan_dir, n, o, ctx)
     bad = p1.check_p1_body(body, len(tplan))
     if bad:
-        raise SystemExit(f"request {n} body: {bad}")
+        raise SystemExit(f"request {tag(n, op)} body: {bad}")
     q = quote(len(tplan), body["returnDepth"])
     d.mkdir(parents=True, exist_ok=True)
     jdump(d / "request.json", body)
     jdump(d / "quote.json", q)
     probes = [t["name"] for t in tplan if t["probe"]]
     held = [t["name"] for t in tplan if t["holdout"]]
-    jdump(d / "plan.json", dict(request=n, request_id=req_id(n), task=TASK, views=tplan, context=[c["id"] for c in cmap],
+    jdump(d / "plan.json", dict(request=n, request_id=rid, task=TASK, views=tplan, context=[c["id"] for c in cmap],
                                 context_map=cmap, probes=probes, holdout=held, seed=seed, his_seeds=seeds, quote=q,
                                 profile=PROFILE, key_env=KEY_ENV, journal=str(d / "journal.jsonl"),
                                 plan=str(pathlib.Path(plan_dir)), plan_sha1=info["sha"], gens=info["req"].get("gens"),
-                                web_t2=str(p1.WEB_T2)))
+                                web_t2=str(p1.WEB_T2), **extra))
     bought = sorted({c["request"] for c in cmap if c["request"]})
-    print(f"request {n}: {len(tplan)} targets with depth (probes {len(probes)}, holdout {len(held)}) + {len(cmap)} "
+    print(f"request {tag(n, op)}: {len(tplan)} targets with depth (probes {len(probes)}, holdout {len(held)}) + {len(cmap)} "
           f"context {[c['id'] for c in cmap]} (bought views from requests {bought or 'none'}); his prompt and fields, "
           f"seed {seed}, enhancePrompt false; quote {q['normal']:g} credits by the rate card, {q['worst']:g} worst "
           f"(x {CAP_FACTOR}) = the send cap -> {d / 'request.json'}")
+    cf = extra.get("context_file")
+    if cf:
+        print(f"context file {cf['path']} (sha1 {cf['sha1']}, after operations {cf['after']}): {len(cf['added'])} of "
+              f"{len(cmap)} frames are new")
+        for m in cf["misses"]:
+            print(f"  THE CONTEXT RULE IS NOT SATISFIED for {m['view']}: best {m['best']}, got {m['got']} (short "
+                  f"{m['short']})")
     print("cost: " + lane_line())
     return d
 
@@ -338,7 +504,7 @@ def run_paid(client, d, budget, backend="atlas", profile=PROFILE, retry_failed=F
     req = J.TaskRequest(project="gigasplat-pilot", scene="t2", level=1, request_id=rid, task=TASK, body=body,
                         credits_est=est, price_known=False, profile=profile, backend=backend,
                         asset_hashes={a: client.asset_hashes[a] for a in ids.values()},
-                        step=f"t2/p{plan['request']}/{rid}")
+                        step=f"t2/p{plan['request']}/" + (f"o{plan['operation']}/" if plan.get("operation") else "") + rid)
     guard = BudgetGuard.for_backend(backend, budget, profile=profile)
     res = client.run_task(J.Journal(d / "journal.jsonl"), req, guard, retry_failed=retry_failed)
     print(f"journal: state {res.line['state']}, op {res.line.get('op_id')}, booked {est:g}")
@@ -358,9 +524,9 @@ def fetch(client, d):
     return TaskResult(line, client.get_operation(line["op_id"]))
 
 
-def command(n, cap):
+def command(n, cap, op=None):
     return (f"{PY} -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- {PY} -X utf8 scripts/pilot/t2_pn.py send "
-            f"--request {n} --paid-send --budget {cap:g}")
+            f"--request {n}{f' --operation {op}' if op else ''} --paid-send --budget {cap:g}")
 
 
 def show_existing(d):
@@ -387,9 +553,10 @@ def paid_stage(d, paid, budget, make_client, retry_failed=False):
               f"{line.get('ts')}); not sending again")
         show_existing(d)
         return "already-sent"
+    send_gate(plan)
     if not paid:
         print("held: this is the paid step; only the lead runs it, with --paid-send:")
-        print("  " + command(n, budget))
+        print("  " + command(n, budget, plan.get("operation")))
         return "held"
     if q["estimate"] > budget:
         raise SystemExit(f"cap {budget:g} < estimate {q['estimate']:g}: refused before any upload or POST")
@@ -409,14 +576,14 @@ def paid_stage(d, paid, budget, make_client, retry_failed=False):
 
 
 # --------------------------------------------------------------------------------------------- after
-def earlier_specs(n):
-    """His walk and the accepted views of every earlier bought request, as gen_checks folder specs."""
+def earlier_specs(n, o=None):
+    """His walk and the accepted views of every earlier bought request (and operation), as gen_checks folder specs."""
     specs = [f"{p1.WEB_T2}@0-{len(p1.his_manifest()) - 1}"]
-    for r in bought_requests(n):
+    for r in bought_requests(n, o):
         if r["line"] is None or r["line"]["state"] != "succeeded":
             continue
         if r["verdict"] is None or not (r["d"] / "real" / "cameras.json").exists():
-            raise SystemExit(f"request {r['k']} is bought but not checked: run its after first")
+            raise SystemExit(f"request {r['tag']} is bought but not checked: run its after first")
         ok = set(r["verdict"]["passing"])
         cams = jload(r["d"] / "real" / "cameras.json")["frames"]
         idx = [i for i, f in enumerate(cams) if pathlib.Path(f["imageAsset"]["localPath"]).stem in ok]
@@ -434,7 +601,8 @@ def stage_after(d, make_client=None):
         with (make_client or real_client)(d) as client:
             p1.download("p1", client, fetch(client, d), d)
     no_depth, placeholder = p1.write_cameras(real)
-    specs = earlier_specs(n)
+    o = op_state(plan)
+    specs = earlier_specs(n, o)
     sys.path.insert(0, str(ROOT / "scripts" / "qa"))
     import request_report as rr
 
@@ -456,22 +624,27 @@ def stage_after(d, make_client=None):
              failed=[x["name"] for x in views if not x["checked_ok"]],
              held_out=[x["name"] for x in views if x["holdout"]], probes=[x["name"] for x in views if x["probe"]],
              no_depth=no_depth, confidence_placeholder=placeholder, earlier=specs, photo=photo,
-             rule="request_report: a failed view goes neither to context nor to fusion; a holdout view neither")
+             rule="request_report: a failed view goes neither to context nor to fusion; a holdout view neither",
+             **(dict(operation=o["op"], order=o["order"]) if o else {}))
     jdump(d / "verdict.json", v)
     print(f"after: {len(v['passing'])} of {len(views)} views pass or warn (holdout {len(v['held_out'])}), failed "
           f"{v['failed']}; {rep['summary']['verdict_counts']}; earlier {len(specs)} folders; confidence placeholders "
           f"{len(placeholder)}; {v['report']}")
+    left = o["order"][o["order"].index(o["op"]) + 1:] if o else []
+    if left:
+        print(f"next: operation {left[0]} of request {n} (left {left}): first the contexts from this verdict: "
+              + rebuild_command(n, o))
     return v
 
 
 # --------------------------------------------------------------------------------------------- mock and rehearsal
-def stage_mock(n):
+def stage_mock(n, op=None):
     from gigasplat.api.mock import MockAtlas
 
-    src = req_dir(n)
+    src = req_dir(n, op)
     if not (src / "request.json").exists():
-        raise SystemExit(f"build request {n} first")
-    dst = out_dir(n) / f"mock_p{n}"
+        raise SystemExit(f"build request {tag(n, op)} first")
+    dst = out_dir(n) / f"mock_{folder(n, op)}"
     p1.copy_request(src, dst)
     mock = MockAtlas(splats=p1.t2_splats(32))
     mk = p1.mock_factory(mock, "mock", "mock")
@@ -479,7 +652,7 @@ def stage_mock(n):
         run_paid(c, dst, 1e9, backend="mock", profile="mock")
         run_paid(c, dst, 1e9, backend="mock", profile="mock")
     posts = mock.posts_by_task[TASK]
-    print(f"request {n} mock: {posts} {TASK} POST(s) for two runs (want 1); the body passed the OpenAPI check")
+    print(f"request {tag(n, op)} mock: {posts} {TASK} POST(s) for two runs (want 1); the body passed the OpenAPI check")
     if posts != 1:
         raise SystemExit("mock: the resume posted again")
 
@@ -512,17 +685,27 @@ def rehearse_paid(root, mock, budget, real_journal):
         raise SystemExit("rehearsal failed")
 
 
-def stage_rehearse(plan_dir, n, budget=None):
+def stage_rehearse(plan_dir, n, budget=None, op=None, context_file=None, chain=False):
     from gigasplat.api.mock import MockAtlas
 
-    root = out_dir(n) / "rehearse" / f"p{n}"
-    if root.exists():
-        shutil.rmtree(root)
-    lane_j = req_dir(n) / "journal.jsonl"
-    print(f"rehearse request {n} of {plan_dir}: build into {root}; lane journal {lane_j} "
+    check_operation(n, op, plan_dir)
+    if chain and op is None:
+        raise SystemExit("--chain rehearses the operations of one request in their order: name one with --operation k")
+    base = out_dir(n) / ("rehearse_ops" if chain else "rehearse")
+    root = base / folder(n, op)
+    old = [root]
+    if chain:                                      # a new run of this operation: the later ones of the last run go
+        order = send_order(operations(request_row(plan_dir, n)[0]))
+        old = [base] if op == order[0] else [base / f"{folder(n, j)}{x}" for j in order[order.index(op):]
+                                             for x in ("", "_cap", "_noflag")]
+    for x in old:
+        if x.exists():
+            shutil.rmtree(x)
+    lane_j = req_dir(n, op) / "journal.jsonl"
+    print(f"rehearse request {tag(n, op)} of {plan_dir}: build into {root}; lane journal {lane_j} "
           f"({'copied' if lane_j.exists() else 'absent: empty'}), mock transport, dummy key, profile {PROFILE}, "
           "backend atlas")
-    stage_build(plan_dir, n, root)
+    stage_build(plan_dir, n, root, op, context_file, base if chain else None)
     if lane_j.exists():
         shutil.copyfile(lane_j, root / "journal.jsonl")
     rehearse_paid(root, MockAtlas(splats=p1.t2_splats()), budget or jload(root / "quote.json")["cap"], lane_j)
@@ -538,28 +721,35 @@ def main(argv=None):
     ap.add_argument("--paid-send", action="store_true", help="send: the paid POST (the lead only)")
     ap.add_argument("--retry-failed", action="store_true",
                     help="send: resend after a failure that created no operation (no charge), new key")
+    ap.add_argument("--operation", type=int, help="the operation k (1-based, as the plan lists them) of a request of several")
+    ap.add_argument("--context-file", help="build / rehearse an operation after the first: its context rebuilt from the "
+                    "verdicts (walk-plan scripts/proto/t2_ops_context.py)")
+    ap.add_argument("--chain", action="store_true",
+                    help="rehearse an operation after the rehearsed (not the lane's) earlier ones")
     ap.add_argument("--budget", type=float, help="send / rehearse: cap (default the worst case of the quote)")
     a = ap.parse_args(argv)
-    n = a.request
+    n, op = a.request, a.operation
     if n < 2:
         raise SystemExit("request 1 runs with scripts/pilot/t2_p1.py")
     if a.stage in ("build", "rehearse") and not a.plan:
         raise SystemExit(f"{a.stage} needs --plan <folder with requests.json and tree.json>")
+    if a.stage in ("mock", "send", "after"):
+        check_operation(n, op)
     if a.stage == "build":
-        stage_build(a.plan, n)
+        stage_build(a.plan, n, None, op, a.context_file)
     elif a.stage == "mock":
-        stage_mock(n)
+        stage_mock(n, op)
     elif a.stage == "rehearse":
-        stage_rehearse(a.plan, n, a.budget)
+        stage_rehearse(a.plan, n, a.budget, op, a.context_file, a.chain)
     elif a.stage == "send":
-        d = req_dir(n)
+        d = req_dir(n, op)
         if not (d / "plan.json").exists():
-            raise SystemExit(f"build request {n} first")
+            raise SystemExit(f"build request {tag(n, op)} first")
         cap = a.budget if a.budget is not None else jload(d / "quote.json")["cap"]
         if paid_stage(d, a.paid_send, cap, real_client, a.retry_failed) == "sent":
             stage_after(d)
     elif a.stage == "after":
-        stage_after(req_dir(n))
+        stage_after(req_dir(n, op))
 
 
 if __name__ == "__main__":
