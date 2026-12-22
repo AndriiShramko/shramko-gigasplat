@@ -1,11 +1,10 @@
 # Lane: web import (World Labs web app to Blender, camera triage)
 
-Maintainer's request (verbatim, Russian):
+Maintainer's request (paraphrased):
 
-> А ты можешь из веб-интерфейса это все перенести в Blender? Все, что я сделал в веб-интерфейсе, чтобы оказалось там,
-> чтобы мы могли доработать его. … Но учти, что в веб-интерфейсе я мог сделать много ненужных камер с неправильными
-> ракурсами. И было бы правильнее оптимизировать это, что-то поудалять, перегенерировать, чтобы уменьшить общее
-> количество, но сохранить качество.
+- Bring everything done in the web app into Blender, so that it can be refined there.
+- The web app work may hold many unneeded cameras with wrong angles: better to optimise, delete and regenerate, so that
+  the total number goes down and the quality stays.
 
 Rules: free read calls only (whitelist in `scripts/web_import/atlas_read.py`), no task submission, no credits. Key from
 HKCU\Environment, never printed. Images, depth and splats belong to World Labs (free tier): they stay in gitignored
@@ -89,7 +88,7 @@ blender-panel venv was used).
 
 ## T3 intake
 
-Maintainer, 22.12.2026: new World Labs account (key `WLT_API_KEY_3`, run with `WLT_KEY_VAR=WLT_API_KEY_3`), test
+Maintainer, 22.12.2026: read with the key variable named in `WLT_KEY_VAR`, test
 scene «тест 2» with images along a path, into `work/web_t2/` for the camera planner. Free reads only.
 
 - [x] 1. Output folder setting: `scripts/web_import/wi_out.py` (`--out DIR`, env `WEB_IMPORT_OUT`, the old positional
@@ -139,7 +138,7 @@ scene «тест 2» with images along a path, into `work/web_t2/` for the camer
 
 ## T3 pose
 
-Maintainer, 22.12.2026: «нулевое фото направлено вправо, хотя все фотографии я делал четко вперед». Answer: our pose
+Maintainer, 22.12.2026: reported that photo 000 points to the right although he took all photos straight ahead. Answer: our pose
 of the photo 000 was wrong, his walk is straight.
 
 - [x] 1. Image proof `scripts/web_import/pose_check.py --out DIR [--pairs 0-1,1-2] [--thr PX] [--json NAME]` (numpy
