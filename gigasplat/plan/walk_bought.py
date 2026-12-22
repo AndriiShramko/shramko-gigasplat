@@ -129,12 +129,13 @@ def _rays(depth, conf, fov_h, stride=STRIDE):
     return np.stack(((x + 0.5 - w / 2.0) / fx * d, -(y + 0.5 - h / 2.0) / fx * d, -d), 1)
 
 
-def add_depth(g, known_occ, views, load, stride=STRIDE):
+def add_depth(g, known_occ, views, load, stride=STRIDE, touched=None):
     """Put the real depth of ``views`` (accepted_views entries; ``load(view) -> (depth, confidence or None)``) into
     the grid in place: surface voxels -> occupied (dist 0) and seen-occupied (``known_occ``); voxels along the ray
     before the surface (minus FREE_GAP_VOX) that were unknown (blocked, not seen-occupied) -> free with dist 1 (the
     smallest clearance: rays pass, no station stands in newly carved space without a rebuilt distance field). Voxels
-    his frames saw as occupied are never carved (counted as ``conflicts``). -> report dict."""
+    his frames saw as occupied are never carved (counted as ``conflicts``). ``touched``: a list that gets the flat indices of
+    every voxel written (N3: the cache of a batch). -> report dict."""
     rep = {"views": 0, "rays": 0, "surface_vox_new_known": 0, "surface_vox_was_free": 0, "carved_vox": 0,
            "conflicts_vox": 0, "out_of_grid_rays": 0, "stride": stride, "depth_cap_m": DEPTH_CAP_M,
            "depth_median_k": DEPTH_MED_K}
@@ -157,6 +158,8 @@ def add_depth(g, known_occ, views, load, stride=STRIDE):
         rep["surface_vox_was_free"] += int((g.dist[fs] > 0).sum())
         known_occ[fs] = True
         g.dist[fs] = 0
+        if touched is not None:
+            touched.append(fs)
         L = np.linalg.norm(P - o, axis=1)
         for a in range(0, len(P), CHUNK):
             Pa, La = P[a:a + CHUNK], L[a:a + CHUNK]
@@ -176,6 +179,8 @@ def add_depth(g, known_occ, views, load, stride=STRIDE):
             cv = f[blocked & ~seen]
             rep["carved_vox"] += int(len(cv))
             g.dist[cv] = 1
+            if touched is not None:
+                touched.append(cv)
     return rep
 
 

@@ -140,42 +140,50 @@ def viewer_zone(grid, trunk, step_m=ZONE_STEP_M, gap=ZONE_GAP, head_m=HEAD_M):
         raise ValueError("no occupied voxel under the trunk")
     i0, j0 = (int(v) for v in grid.ijk(t)[0, :2])
     keys = tp._top_keys(grid)
-    Z = np.full((sx, sy), np.nan)
-    Z[i0, j0] = z0
-    Gz = np.full((sx, sy), np.nan)     # gap columns: no surface near the neighbours' height, free above (a hole)
-    tried = np.zeros((sx, sy), np.int32)
+    # N3: only the neighbours of the columns set in the last round can have more set neighbours than when they were tried,
+    # so only they are looked at (same zone, same rounds; 75 s -> 1 s on «тест 2»). Flat arrays with a border of one.
+    W = sy + 2
+    val = np.zeros((sx + 2) * W)                      # the height of a set column (zone or gap), 0 elsewhere
+    inz, gapc = np.zeros(len(val), bool), np.zeros(len(val), bool)     # gapc: no surface near the neighbours' height, free above
+    inner = np.zeros((sx + 2, W), bool)
+    inner[1:-1, 1:-1] = True
+    inner = inner.ravel()
+    tried = np.zeros(len(val), np.int32)
+    off = [a * W + b for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
+    new = np.array([(i0 + 1) * W + j0 + 1])
+    val[new], inz[new] = z0, True
     it = 0
     while True:
-        K, Gk = np.isfinite(Z), np.isfinite(Gz)
-        ii, jj = np.nonzero(K | Gk)
-        a0, a1 = max(int(ii.min()) - 1, 0), min(int(ii.max()) + 2, sx)
-        b0, b1 = max(int(jj.min()) - 1, 0), min(int(jj.max()) + 2, sy)
-        Ks, Gs = K[a0:a1, b0:b1], Gk[a0:a1, b0:b1]
-        zs = np.where(Ks, Z[a0:a1, b0:b1], 0.0)
-        s = _wsum(zs + np.where(Gs, Gz[a0:a1, b0:b1], 0.0), 1)
-        m = _wsum((Ks | Gs).astype(np.int32), 1)
-        front = ~(Ks | Gs) & (m > tried[a0:a1, b0:b1])
-        if not front.any():
+        c = np.unique((new[:, None] + np.array(off)).ravel())
+        c = c[inner[c] & ~inz[c] & ~gapc[c]]
+        m = sum((inz[c + o] | gapc[c + o]).astype(np.int32) for o in off) if len(c) else c
+        c, m = c[m > tried[c]], m[m > tried[c]]
+        if not len(c):
             break
-        fi, fj = np.nonzero(front)
-        ref = s[fi, fj] / m[fi, fj]
-        gi, gj = fi + a0, fj + b0
+        ref = sum(val[c + o] for o in off) / m
+        gi, gj = c // W - 1, c % W - 1
         k = tp._top_in_band(keys, sz, gi * sy + gj, np.ceil((ref - step_m - oz) / vox).astype(np.int64) - 1,
                             np.floor((ref + step_m - oz) / vox).astype(np.int64) - 1)
         z = oz + (k + 1) * vox
         ok = k >= 0
         if ok.any():
             ok[ok] = _head_free(grid, gi[ok], gj[ok], z[ok], head_m)
-        Z[gi[ok], gj[ok]] = z[ok]
+        new, nz = c[ok], z[ok]
+        hole = np.zeros(0, np.int64)
         if gap:                         # a hole next to the zone is crossed (one column: gaps never chain)
-            mz = _wsum(Ks.astype(np.int32), 1)[fi, fj]
+            mz = sum(inz[c + o].astype(np.int32) for o in off)
             cand = ~ok & (mz > 0)
             if cand.any():
-                refz = _wsum(zs, 1)[fi, fj][cand] / mz[cand]
-                hole = _head_free(grid, gi[cand], gj[cand], refz - step_m, head_m + step_m)
-                Gz[gi[cand][hole], gj[cand][hole]] = refz[hole]
-        tried[gi, gj] = m[fi, fj]
+                refz = sum(np.where(inz[c + o], val[c + o], 0.0) for o in off)[cand] / mz[cand]
+                free = _head_free(grid, gi[cand], gj[cand], refz - step_m, head_m + step_m)
+                hole, hz = c[cand][free], refz[free]
+        tried[c] = m
+        val[new], inz[new] = nz, True
+        if len(hole):
+            val[hole], gapc[hole] = hz, True
+            new = np.concatenate([new, hole])
         it += 1
+    Z = np.where(inz, val, np.nan).reshape(sx + 2, W)[1:-1, 1:-1]
     n = int(np.isfinite(Z).sum())
     ii, jj = np.nonzero(np.isfinite(Z))
     xy = grid.origin[:2] + (np.c_[ii, jj] + 0.5) * vox
@@ -213,14 +221,15 @@ class Targets:
     """What a viewer sees from the test viewpoints (v2b ``HoleTargets`` on the planner grid)."""
 
     def __init__(self, grid, vps, tier=None, n=CUBE_N, alpha=ALPHA, g_min_mm=G_MIN_MM, base_mm=BASE_MM,
-                 octaves=HOLE_OCTAVES, chunk=96):
+                 octaves=HOLE_OCTAVES, chunk=96, workers=1):
         dirs, w = cube_dirs(n)
         vps = np.asarray(vps, np.float64).reshape(-1, 3)
         V, D = len(vps), len(dirs)
         hitf = np.empty((V, D), np.int64)
         dist = np.empty((V, D))
         nrm = np.zeros((V, D, 3), np.float32)
-        for s in range(0, V, chunk):
+
+        def one(s):
             k = min(chunk, V - s)
             o = np.repeat(vps[s:s + k], D, 0)
             d = np.tile(dirs, (k, 1))
@@ -232,6 +241,13 @@ class Targets:
             if len(hh):
                 nn[hh] = grid.view_normals(o[hh], d[hh], t[hh])
             nrm[s:s + k] = nn.reshape(k, D, 3)
+        if workers > 1:                                   # N3: chunks write rows of their own: same numbers in any order
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(workers) as ex:
+                list(ex.map(one, range(0, V, chunk)))
+        else:
+            for s in range(0, V, chunk):
+                one(s)
         near = (dist < ENCLOSED_M).astype(float) @ w / w.sum()
         keep = near <= ENCLOSED_SHARE
         self.dropped_enclosed = int((~keep).sum())
