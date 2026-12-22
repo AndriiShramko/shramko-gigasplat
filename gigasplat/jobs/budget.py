@@ -47,6 +47,8 @@ def spent_credits(last_lines: Iterable[dict], *, scene: str | None = None, keys:
     for line in last_lines:
         if line["state"] not in SPENDING_STATES:
             continue
+        if line["state"] == "failed" and not line.get("op_id"):
+            continue  # the first POST was rejected (4xx, no operation): nothing ran, nothing was charged
         if scene is not None and line.get("scene") != scene:
             continue
         if keys is not None and line["idem_key"] not in keys:

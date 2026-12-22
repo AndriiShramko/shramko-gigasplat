@@ -1,8 +1,11 @@
 """SceneSpec (spec Appendix A): preset YAML, then the scene YAML on top (dicts deep-merged, lists replaced), then
-validation with pydantic 2, ``extra="forbid"`` everywhere. Relative paths resolve against the scene file's folder."""
+validation with pydantic 2, ``extra="forbid"`` everywhere. Relative paths resolve against the scene file's folder;
+``${NAME}`` in a path is the environment variable NAME (unset = error)."""
 from __future__ import annotations
 
 import copy
+import os
+import re
 from pathlib import Path
 from typing import Annotated, Literal, Optional, Union
 
@@ -311,9 +314,36 @@ def deep_merge(base: dict, over: dict) -> dict:
     return out
 
 
+ENV_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+PATH_KEYS = (("inputs", "image"), ("inputs", "scan"), ("inputs", "style_image"), ("l0", "ply"))
+
+
+def expand_env(value: str, where: str) -> str:
+    """``${NAME}`` in a scene path → the environment variable's value (E1: a public scene names a private file
+    through a variable, so no user folder lands in git). An unset or empty variable is an error, never ''."""
+    def sub(m: re.Match) -> str:
+        v = os.environ.get(m.group(1), "")
+        if not v:
+            raise ValueError(f"{where}: environment variable {m.group(1)} is not set (the scene names its file "
+                             f"through it; see the comment at the top of the scene YAML)")
+        return v
+    return ENV_REF.sub(sub, value)
+
+
+def expand_paths(data: dict) -> dict:
+    """Copy of the raw scene dict with ``${NAME}`` expanded in the path keys (``PATH_KEYS``)."""
+    out = copy.deepcopy(data)
+    for sect, key in PATH_KEYS:
+        d = out.get(sect)
+        if isinstance(d, dict) and isinstance(d.get(key), str):
+            d[key] = expand_env(d[key], f"{sect}.{key}")
+    return out
+
+
 def scene_from_dict(data: dict, base_dir: Path | None = None, presets_dir: Path | None = None) -> SceneSpec:
     if not isinstance(data, dict) or "preset" not in data:
         raise ValueError("scene: 'preset' is required")
+    data = expand_paths(data)
     preset = load_preset(str(data["preset"]), presets_dir)
     merged = deep_merge(preset.scene_defaults(), data)
     for prim in (merged.get("detail") or {}).get("primitives") or []:

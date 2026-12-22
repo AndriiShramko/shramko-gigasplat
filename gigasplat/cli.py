@@ -36,6 +36,8 @@ def estimate(
     strategy: Optional[str] = typer.Option(None, help="anchored-batches | long-rollout | chisel-depth | all"),
     field_only: bool = typer.Option(False, "--field-only", help="Detail field only: area, GSD, splats per tier."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+    requests: bool = typer.Option(False, "--requests", help="Also list every request in sending order, with its "
+                                  "targets, context, slots, credits and documented limits."),
 ) -> None:
     """Free estimate: table per level (cameras, requests, slots, chunks, splats, credits, USD)."""
     import json
@@ -51,7 +53,7 @@ def estimate(
         except ValueError as e:
             typer.echo(f"gigasplat estimate: {e}", err=True)
             raise typer.Exit(code=1)
-        typer.echo(json.dumps(est, indent=2, default=str) if as_json else format_estimate(est))
+        typer.echo(json.dumps(est, indent=2, default=str) if as_json else format_estimate(est, requests=requests))
         if est["refused"]:
             raise typer.Exit(code=1)
         return
@@ -305,7 +307,11 @@ def studio(
                                 help="Agent bridge: lets `gigasplat blender exec|shot|state` drive this window."),
     blend: Optional[Path] = typer.Option(None, "--blend", help="Open this .blend (alone) in the window."),
     mem_limit_gb: Optional[float] = typer.Option(None, "--mem-limit-gb",
-                                                 help="Blender's committed-memory limit (default min(6, 40 % of RAM))."),
+                                                 help="Blender's hard committed-memory backstop (default 8 GB); the soft "
+                                                      "watchdog saves and quits below 2 GB available."),
+    event_simulate: bool = typer.Option(False, "--event-simulate",
+                                        help="Test windows only: Blender with --enable-event-simulate (scripts press "
+                                             "keys; live input is ignored). Refused for a maintainer's work dir."),
 ) -> None:
     """Open Blender with the Gigasplat sidebar tab (key N): scene, world, detail, plan, run, export by clicking."""
     from gigasplat import memguard
@@ -318,16 +324,16 @@ def studio(
             typer.echo(f"installed {res['file']} and enabled it in Blender {res['blender']}; "
                        f"open Blender, press N, tab Gigasplat")
             return
-        cmd, env = launch.studio_command(scene, work, bridge=bridge, blend=blend)
+        cmd, env = launch.studio_command(scene, work, bridge=bridge, blend=blend, event_simulate=event_simulate)
         if print_command:
             typer.echo(" ".join(f'"{c}"' if " " in c else c for c in cmd))
             return
-        limit = int(mem_limit_gb * memguard.GB) if mem_limit_gb else memguard.default_limit_bytes()
-        proc = launch.launch(cmd, env, work, limit_bytes=limit)
+        limit = int(mem_limit_gb * memguard.GB) if mem_limit_gb else memguard.STUDIO_BACKSTOP_BYTES
+        proc = launch.launch(cmd, env, work, limit_bytes=limit, blend=blend)
     except (BlenderNotFound, BlenderError, OSError, memguard.MemoryBudgetError) as e:
         typer.echo(f"gigasplat studio: {e}", err=True)
         raise typer.Exit(code=1)
-    typer.echo(f"Blender started (pid {proc.pid}, memory limit {limit / memguard.GB:.1f} GB); press N in the 3D view "
+    typer.echo(f"Blender started (pid {proc.pid}, memory backstop {limit / memguard.GB:.1f} GB, watchdog on); press N in the 3D view "
                f"and click the Gigasplat tab")
 
 

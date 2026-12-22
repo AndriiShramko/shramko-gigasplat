@@ -128,3 +128,40 @@ def check_snapshot(scene, est, name):
         path.write_text(text, encoding="utf-8")
         pytest.skip(f"snapshot written: {path.name}")
     assert text == path.read_text(encoding="utf-8")
+
+
+def test_generate_requests_listed_and_limit_flagged(tmp_path):
+    """E1: the L0 block of a generate scene request by request, in sending order; the upper-bound draft recon (40
+    frames) breaks the documented 2-32 frame limit and is flagged before anything is paid; refined is within 2-512."""
+    Image.new("RGB", (16, 9)).save(tmp_path / "in.png")
+    base = {"name": "t", "project": "p", "preset": "hero-object", "inputs": {"image": "in.png"}}
+    draft = estimate_scene(scene_from_dict(dict(base, l0={"source": "generate", "quality": "draft"}),
+                                           base_dir=tmp_path))
+    reqs = draft["blocks"][0]["requests"]
+    assert [(r["id"], r["task"]) for r in reqs] == [
+        ("L0-I0000", "images2PosedRGBD"), ("L0-P0000", "atlasComposePrompt"), ("L0-G0000", "atlasGenerate"),
+        ("L0-G0001", "atlasGenerate"), ("L0-R0000", "posedImages2Splats")]
+    assert [r["targets"] for r in reqs] == [1, 1, 20, 19, 40] and [r["context"] for r in reqs[2:4]] == [1, 11]
+    assert sum(r["credits"] for r in reqs) == pytest.approx(draft["blocks"][0]["total"]["credits"]) == 2620.0
+    assert [r["limit"] for r in reqs[:4]] == ["", "", "", ""]
+    assert reqs[4]["quality"] == "draft" and reqs[4]["limit"] == "draft takes 2-32 frames, this has 40"
+    text = format_estimate(draft, requests=True)
+    assert "OVER: draft takes 2-32 frames" in text and "LIMIT L0-R0000" in text and "L0-G0001" in text
+    assert "LIMIT L0-R0000" in format_estimate(draft)  # the warning prints without --requests too
+    refined = estimate_scene(scene_from_dict(dict(base, l0={"source": "generate", "quality": "refined"}),
+                                             base_dir=tmp_path))
+    r = refined["blocks"][0]["requests"][-1]
+    assert (r["quality"], r["limit"], r["credits"]) == ("refined", "", 5000.0)
+    assert "LIMIT" not in format_estimate(refined, requests=True)
+
+
+def test_cli_estimate_requests(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from gigasplat.cli import app
+    Image.new("RGB", (16, 9)).save(tmp_path / "in.png")
+    monkeypatch.setenv("GIGASPLAT_E1_IMAGE", str(tmp_path / "in.png"))
+    res = CliRunner().invoke(app, ["estimate", str(ROOT / "examples" / "egypt-real" / "hero-boat.yaml"),
+                                   "--requests"])
+    assert res.exit_code == 0, res.output
+    assert "Requests in sending order (5):" in res.output and "L0-I0000  images2PosedRGBD" in res.output

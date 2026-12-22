@@ -93,8 +93,10 @@ def test_scene_cap_counts_previous_runs(tmp_path):
 def test_spent_by_last_state_per_key():
     lines = [{"idem_key": "a", "state": "succeeded", "credits_est": 10, "scene": "s"},
              {"idem_key": "b", "state": "refused", "credits_est": 99, "scene": "s"},
-             {"idem_key": "c", "state": "failed", "credits_est": 5, "scene": "t"},
-             {"idem_key": "d", "state": "submitting", "credits_est": 7, "scene": "s"}]
+             {"idem_key": "c", "state": "failed", "credits_est": 5, "scene": "t", "op_id": "op-c"},
+             {"idem_key": "d", "state": "submitting", "credits_est": 7, "scene": "s"},
+             # the first POST answered 4xx: no operation, nothing charged, not counted
+             {"idem_key": "e", "state": "failed", "credits_est": 40, "scene": "s", "op_id": None}]
     assert spent_credits(lines) == 22
     assert spent_credits(lines, scene="s") == 17
     assert spent_credits(lines, keys={"a"}) == 10

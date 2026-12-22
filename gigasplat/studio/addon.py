@@ -1022,8 +1022,21 @@ CLASSES = (GigasplatSettings, GIGASPLAT_OT_scene_open, GIGASPLAT_OT_scene_new, G
 PANELS = [c for c in CLASSES if issubclass(c, bpy.types.Panel)]
 
 
+def _growth_panel():
+    """The growth-tree panel (first in the tab, shown only in a growth tree.blend); None if it cannot load."""
+    try:
+        from gigasplat.studio import growth_panel
+    except Exception as e:  # noqa: BLE001 - the Studio tab must load without it
+        print(f"gigasplat studio: growth panel not loaded: {e}")
+        return None
+    return growth_panel
+
+
 def register():
     ensure_repo()
+    gp = _growth_panel()
+    if gp is not None:
+        gp.register()
     for c in CLASSES:
         bpy.utils.register_class(c)
     bpy.types.Scene.gigasplat = PointerProperty(type=GigasplatSettings)
@@ -1041,3 +1054,5 @@ def unregister():
     del bpy.types.Scene.gigasplat
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)
+    if "gigasplat.studio.growth_panel" in sys.modules:
+        sys.modules["gigasplat.studio.growth_panel"].unregister()

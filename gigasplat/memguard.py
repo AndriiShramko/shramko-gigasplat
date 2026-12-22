@@ -28,6 +28,8 @@ GB = 1024 ** 3
 DEFAULT_CAP_BYTES = 6 * GB
 DEFAULT_SHARE = 0.40
 MIN_FREE_BYTES = 2 * GB
+STUDIO_BACKSTOP_BYTES = 8 * GB      # Studio windows: only a runaway hits this hard limit; gigasplat.studio.watchdog
+                                    # closes the window softly (save, quit) when the machine runs low
 DISPLAY_POINTS = 2_000_000          # points (frame clouds + splats) one scene may show
 BYTES_PER_POINT = 160               # extension point cloud: position + 7 float attributes + RGBA, evaluated copy, GPU
 BYTES_PER_SPLAT = 400               # native splat object: position, scale, rotation, colour, SH, evaluated copy, GPU
@@ -129,6 +131,25 @@ if os.name == "nt":
     _NTDLL.NtResumeProcess.argtypes = [wintypes.HANDLE]
     _EXT_INFO = 9                      # JobObjectExtendedLimitInformation
     LIMIT_PROCESS_MEMORY = 0x00000100  # JOB_OBJECT_LIMIT_PROCESS_MEMORY (no KILL_ON_JOB_CLOSE on purpose)
+    LIMIT_BREAKAWAY_OK = 0x00000800    # a child may leave the job when it asks (the Studio window, see popen_limited)
+    CREATE_BREAKAWAY_FROM_JOB = 0x01000000
+
+    class _PMC_EX(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
+            (n, ctypes.c_size_t) for n in ("PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage",
+                                           "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage",
+                                           "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage",
+                                           "PrivateUsage")]
+
+    _K32.OpenProcess.restype = wintypes.HANDLE
+    _K32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    _K32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    _K32.CloseHandle.argtypes = [wintypes.HANDLE]
+    _K32.CreateFileW.restype = wintypes.HANDLE
+    _K32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                 wintypes.DWORD, wintypes.HANDLE]
+    _PSAPI = ctypes.WinDLL("psapi", use_last_error=True)
+    _PSAPI.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
 
 
 class Job:
@@ -143,7 +164,7 @@ class Job:
         if not h:
             raise ctypes.WinError(ctypes.get_last_error())
         info = _EXTENDED_LIMIT()
-        info.BasicLimitInformation.LimitFlags = LIMIT_PROCESS_MEMORY
+        info.BasicLimitInformation.LimitFlags = LIMIT_PROCESS_MEMORY | LIMIT_BREAKAWAY_OK
         info.ProcessMemoryLimit = self.limit
         if not _K32.SetInformationJobObject(h, _EXT_INFO, ctypes.byref(info), ctypes.sizeof(info)):
             raise ctypes.WinError(ctypes.get_last_error())
@@ -178,19 +199,32 @@ def _posix_limit(limit_bytes):
     return apply
 
 
-def popen_limited(cmd, limit_bytes: int | None = None, **kwargs) -> subprocess.Popen:
+def popen_limited(cmd, limit_bytes: int | None = None, breakaway: bool = False, **kwargs) -> subprocess.Popen:
     """``subprocess.Popen`` whose process (and its children) cannot commit more than ``limit_bytes``.
 
     Windows: started suspended, put in the job, then resumed, so not one allocation escapes the limit. The job handle
-    is kept on the returned object (``proc.gigasplat_job``); closing it does not end the process."""
+    is kept on the returned object (``proc.gigasplat_job``); closing it does not end the process. ``breakaway``: the
+    process leaves the job of its parent first (a Studio window started by a command that itself runs under
+    ``python -m gigasplat.memguard --limit-gb 3`` must not inherit that tight limit); ``proc.gigasplat_breakaway``
+    tells whether it could (a parent job that does not allow it keeps its limit)."""
     limit = default_limit_bytes() if limit_bytes is None else int(limit_bytes)
     if os.name != "nt":
         proc = subprocess.Popen(cmd, preexec_fn=_posix_limit(limit), **kwargs)  # noqa: PLW1509
         proc.gigasplat_job = Job(limit)
+        proc.gigasplat_breakaway = False
         return proc
     job = Job(limit)
-    kwargs["creationflags"] = kwargs.get("creationflags", 0) | 0x00000004  # CREATE_SUSPENDED
-    proc = subprocess.Popen(cmd, **kwargs)
+    flags = kwargs.pop("creationflags", 0) | 0x00000004  # CREATE_SUSPENDED
+    broke = False
+    if breakaway:
+        try:
+            proc = subprocess.Popen(cmd, creationflags=flags | CREATE_BREAKAWAY_FROM_JOB, **kwargs)
+            broke = True
+        except OSError:  # the parent's job does not allow breakaway: start inside it
+            proc = subprocess.Popen(cmd, creationflags=flags, **kwargs)
+    else:
+        proc = subprocess.Popen(cmd, creationflags=flags, **kwargs)
+    proc.gigasplat_breakaway = broke
     try:
         job.assign(proc._handle)
     except OSError:
@@ -200,6 +234,54 @@ def popen_limited(cmd, limit_bytes: int | None = None, **kwargs) -> subprocess.P
         _NTDLL.NtResumeProcess(int(proc._handle))
     proc.gigasplat_job = job
     return proc
+
+
+def process_private_bytes(pid: int) -> int | None:
+    """Committed private bytes of a running process (Windows), else None (gone, no access or not Windows)."""
+    if os.name != "nt":
+        return None
+    h = _K32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return None
+    try:
+        pmc = _PMC_EX()
+        pmc.cb = ctypes.sizeof(pmc)
+        ok = _PSAPI.GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb)
+        return int(pmc.PrivateUsage) if ok else None
+    finally:
+        _K32.CloseHandle(h)
+
+
+def process_alive(pid: int) -> bool:
+    if os.name != "nt":
+        try:
+            os.kill(int(pid), 0)
+        except OSError:
+            return False
+        return True
+    h = _K32.OpenProcess(0x1000, False, int(pid))
+    if not h:
+        return False
+    try:
+        code = wintypes.DWORD()
+        return bool(_K32.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+    finally:
+        _K32.CloseHandle(h)
+
+
+def append_open(path):
+    """A text file opened for appending that several processes can share: on Windows the handle has only
+    FILE_APPEND_DATA access, so every write lands at the end of the file whoever else writes to it (Blender's console
+    and the Studio watchdog both write studio.log)."""
+    if os.name != "nt":
+        return open(path, "a", encoding="utf-8")  # noqa: SIM115 - O_APPEND is atomic on POSIX
+    import msvcrt
+
+    h = _K32.CreateFileW(str(path), 0x0004 | 0x00100000, 0x7, None, 4, 0x80, None)  # APPEND_DATA|SYNCHRONIZE, OPEN_ALWAYS
+    if h in (None, wintypes.HANDLE(-1).value):
+        raise ctypes.WinError(ctypes.get_last_error())
+    fd = msvcrt.open_osfhandle(h, os.O_WRONLY | os.O_APPEND)
+    return open(fd, "a", encoding="utf-8", buffering=1)  # noqa: SIM115
 
 
 def run_limited(cmd, limit_bytes: int | None = None, timeout=None, **kwargs) -> subprocess.CompletedProcess:

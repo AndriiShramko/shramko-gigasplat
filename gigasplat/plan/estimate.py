@@ -119,11 +119,50 @@ def _unverified(blocks, prep) -> list[dict]:
     return [{"id": i, "what": data[i]["what"] if i in data else ""} for i in sorted(used, key=lambda s: int(s[1:]))]
 
 
+def request_limit(req) -> str:
+    """'' when ``req`` fits the documented per-request limits of the data file, else why not (E1). A run checks the
+    same limits only when it builds the body, i.e. after the requests before it were paid."""
+    lim = api_data()["limits"]
+    nt, nc = len(req.targets), len(req.context)
+    if req.task == "posedImages2Splats":
+        key = "recon_frames_refined" if req.refine is not False else "recon_frames_draft"
+        lo, hi = lim[key]
+        if not lo <= nt <= hi:
+            return f"{'refined' if req.refine is not False else 'draft'} takes {lo}-{hi} frames, this has {nt}"
+    elif req.task == "images2PosedRGBD":
+        lo, hi = lim["images2posed_frames"]
+        if not lo <= nt <= hi:
+            return f"takes {lo}-{hi} frames, this has {nt}"
+    elif req.task == "atlasComposePrompt":
+        lo, hi = lim["compose_frames"]
+        if not lo <= nt <= hi:
+            return f"takes {lo}-{hi} frames, this has {nt}"
+    elif req.task == "atlasGenerate" and req.return_depth and nt <= int(lim["generate_depth_max_targets"]):
+        if nc > int(lim["generate_depth_max_context"]):
+            return f"with depth takes <= {lim['generate_depth_max_context']} context frames, this has {nc}"
+    elif req.task == "atlasChisel" and req.slots > int(lim["chisel_max_slots"]):
+        return f"takes <= {lim['chisel_max_slots']} slots, this has {req.slots}"
+    return ""
+
+
+def request_rows(reqs) -> list[dict]:
+    """One dict per request in sending order (``estimate --requests``)."""
+    out = []
+    for r in reqs:
+        out.append({"id": r.id, "task": r.task, "level": r.level, "targets": len(r.targets),
+                    "context": len(r.context), "slots": r.slots, "credits": r.credits_est,
+                    "price_known": r.price_known, "return_depth": r.return_depth,
+                    "quality": None if r.refine is None else ("refined" if r.refine else "draft"),
+                    "limit": request_limit(r)})
+    return out
+
+
 def _block(prep, strategy, levels, l0reqs, rounds, binding) -> dict:
     rows = ([l0_row(prep, l0reqs)] if l0reqs else []) + [level_row(lr, strategy) for lr in levels]
     render = any(c.startswith("render:") for lr in levels for r in lr.requests[strategy] for c in r.context)
+    reqs = list(l0reqs or []) + [r for lr in levels for r in lr.requests[strategy] + lr.recon]
     return {"strategy": strategy, "rows": rows, "total": total_row(rows, binding), "relaxations": rounds,
-            "render_context": render}
+            "render_context": render, "requests": request_rows(reqs)}
 
 
 def strategies_for(scene, strategy: str | None) -> list[str]:
@@ -205,7 +244,19 @@ def _fmt_row(r) -> list[str]:
             r["binding"] or "-"]
 
 
-def format_estimate(est: dict, timings: bool = False) -> str:
+def _fmt_requests(reqs) -> list[str]:
+    head = ["id", "task", "quality", "targets", "context", "slots", "credits", "limit"]
+    rows = [head]
+    for r in reqs:
+        ge = "" if r["price_known"] else "≥ "
+        q = r["quality"] or ("+depth" if r["return_depth"] else "-")
+        rows.append([r["id"], r["task"], q, str(r["targets"]), str(r["context"]), str(r["slots"]),
+                     ge + f"{r['credits']:,.0f}", ("OVER: " + r["limit"]) if r["limit"] else "ok"])
+    width = [max(len(x[i]) for x in rows) for i in range(len(head))]
+    return ["  ".join(c.ljust(w) for c, w in zip(x, width)).rstrip() for x in rows]
+
+
+def format_estimate(est: dict, timings: bool = False, requests: bool = False) -> str:
     rule = est["unknown_price_rule"]
     lines = [f"Estimate: {est['scene']} (project {est['project']}, preset {est['preset']}, mode {est['mode']}, "
              f"L0 {est['l0_source']}, Atlas prices)",
@@ -237,6 +288,13 @@ def format_estimate(est: dict, timings: bool = False) -> str:
                              f"{rd['splats']:,.0f} splats, {rd['credits']:,.0f} credits")
         else:
             lines.append("Relaxations: none")
+        reqs = b.get("requests") or []
+        if requests and reqs:
+            lines.append(f"Requests in sending order ({len(reqs)}):")
+            lines += ["  " + x for x in _fmt_requests(reqs)]
+        for r in (r for r in reqs if r["limit"]):
+            lines.append(f"LIMIT {r['id']} {r['task']}: {r['limit']}; a run refuses it only when it builds this "
+                         f"request, after the requests before it are paid")
     if any(not r["price_known"] for b in est["blocks"] for r in b["rows"]):
         lines.append(f"≥ = unknown price (U2): {rule['credits_per_slot']} credits per slot ({rule['basis']})")
     vz = est.get("viewer") or {}

@@ -1,0 +1,30 @@
+[
+ {
+  "file": "gigasplat/scene.py",
+  "test": "tests/test_scene.py",
+  "kind": "E1: ${NAME} in a scene path not expanded",
+  "old": "    data = expand_paths(data)\n",
+  "new": "    data = dict(data)\n"
+ },
+ {
+  "file": "gigasplat/plan/estimate.py",
+  "test": "tests/test_estimate.py",
+  "kind": "E1: draft recon checked against the refined frame limit",
+  "old": "        key = \"recon_frames_refined\" if req.refine is not False else \"recon_frames_draft\"",
+  "new": "        key = \"recon_frames_refined\""
+ },
+ {
+  "file": "gigasplat/plan/batching.py",
+  "test": "tests/test_estimate.py",
+  "kind": "E1: recon quality not recorded on the request",
+  "old": "    req.refine = refine if req.task == \"posedImages2Splats\" else None",
+  "new": "    req.refine = None"
+ },
+ {
+  "file": "gigasplat/cli.py",
+  "test": "tests/test_estimate.py",
+  "kind": "E1: estimate --requests ignored",
+  "old": "format_estimate(est, requests=requests)",
+  "new": "format_estimate(est)"
+ }
+]
