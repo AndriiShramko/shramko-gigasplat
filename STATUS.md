@@ -115,6 +115,12 @@ the paid path, then live experiment E0 with one paid key (see Next).
       The output names the single next step: one paid World Labs key in `~/.gigasplat/profiles.toml`, then
       `python -X utf8 -m gigasplat doctor --profile main`. Not verified: 401 / 403 REGION_NOT_DECLARED / ok against the
       live API (no key here; covered by the mock tests only), U13 (GET reads free) needs a balance check with a key.
+- [x] 2026-12-20 E1 prepared, nothing paid (branch `live-e1`, `docs/experiments/E1-plan.md`): no local World Labs
+      world is Egypt, so L0 is generated from the photo; `examples/egypt-real/*.yaml` (photo via `${GIGASPLAT_E1_IMAGE}`,
+      scene paths expand env vars); `estimate --requests` lists the L0 block and flags the 40-frame draft recon
+      (limit 2-32); predicted rig on a photo-fitted relief 9 + 3 cameras, one batch, >= 1,100 credits (upper bound
+      >= 2,620); Blender preview `scripts/e1_rig_blender.py`. NEG OK x4 (`scripts/mutants/E1.json`). Blocker for the
+      paid step: `run` refuses `l0.source: generate` until the two-phase L0 is built.
 - [x] 2026-12-20 S10 paid-path fixes done (branch `review-paid-path`, lane `docs/wip/paid-path-fixes.md`): all review
       findings closed (B1, M1–M4, six minors), each with a test and NEG OK; default suite 346 passed, 2 skipped in
       36.3 s, `-m slow` 34 passed in 240.2 s.

@@ -101,3 +101,42 @@ def test_egypt_files():
     v = drone.detail.primitives[0]
     assert drone.preset == "drone-flight" and (v.box_min_m, v.box_max_m) == ((0, 9, -30), (200, 64, 30))
     assert (hero.g_min_scene_mm, ride.g_min_scene_mm, drone.g_min_scene_mm) == (2, 2, 10)
+
+
+def test_env_path_expanded(tmp_path, monkeypatch):
+    """E1: a public scene names a private file as ${NAME}; the variable's value is the path, relative to the scene."""
+    monkeypatch.setenv("GIGASPLAT_TEST_IMAGE", str(tmp_path / "photo.jpg"))
+    s = scene_from_dict(_base(l0={"source": "generate"}, inputs={"image": "${GIGASPLAT_TEST_IMAGE}"}),
+                        base_dir=ROOT)
+    assert s.inputs.image == (tmp_path / "photo.jpg").resolve()
+    monkeypatch.setenv("GIGASPLAT_TEST_DIR", "sub")
+    s = scene_from_dict(_base(l0={"source": "generate"}, inputs={"image": "${GIGASPLAT_TEST_DIR}/in.png"}),
+                        base_dir=tmp_path)
+    assert s.inputs.image == (tmp_path / "sub" / "in.png").resolve()
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_env_path_unset_is_an_error(monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv("GIGASPLAT_TEST_IMAGE", raising=False)
+    else:
+        monkeypatch.setenv("GIGASPLAT_TEST_IMAGE", value)
+    with pytest.raises(ValueError, match="inputs.image: environment variable GIGASPLAT_TEST_IMAGE is not set"):
+        scene_from_dict(_base(l0={"source": "generate"}, inputs={"image": "${GIGASPLAT_TEST_IMAGE}"}))
+
+
+def test_egypt_real_files(monkeypatch):
+    """E1 scenes: L0 generated from the photo named by GIGASPLAT_E1_IMAGE (no user folder in git), metres around the
+    posed input at the origin, scale_hint left to U1 until L0 exists."""
+    real = ROOT / "examples" / "egypt-real"
+    monkeypatch.setenv("GIGASPLAT_E1_IMAGE", str(ROOT / "work" / "photo.jpg"))
+    hero, ride, drone = (load_scene(real / f"{n}.yaml") for n in ("hero-boat", "canal-ride", "drone"))
+    for s in (hero, ride, drone):
+        assert s.project == "egypt-real" and s.l0.source == "generate" and s.l0.quality == "draft"
+        assert s.inputs.image == (ROOT / "work" / "photo.jpg").resolve() and s.water_plane_y_m == -2.0
+        assert s.scale_hint.factor is None and s.scale_hint.points is None
+    assert hero.preset == "hero-object" and hero.detail.primitives[0].at_m == (-4.0, -1.5, -12.0)
+    assert ride.preset == "boat-ride" and ride.detail.primitives[0].tiers[0].side == "both"
+    assert drone.preset == "drone-flight" and drone.detail.primitives[0].box_min_m == (-10, 0, -80)
+    text = "".join((real / f"{n}.yaml").read_text(encoding="utf-8") for n in ("hero-boat", "canal-ride", "drone"))
+    assert ":\\" not in text and ":/" not in text  # no absolute path in the public files
