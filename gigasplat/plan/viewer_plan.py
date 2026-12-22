@@ -1180,10 +1180,12 @@ class ViewerMould(mp.MouldPlanner):
     def area_seen(self, xy):
         return bool(self.cells_seen(np.atleast_2d(xy))[0])
 
-    def cells_seen(self, XY):
+    def cells_seen(self, XY, near_m=None):
         """S20 Z8b: an earlier view sees the zone cell at each XY: a known coverage cell (``known_prev``: hit by the
         photo or a committed view, the planner's own visibility) in its column, from one voxel under the zone ground
-        up to cam_height above it. Off the grid or without ground: seen (no exemption)."""
+        up to cam_height above it. Off the grid or without ground: seen (no exemption). Z13d decision 1 (``near_m``,
+        b_eff): only a view standing within ``near_m`` (XY) of the cell counts; seen from farther means seen without
+        the needed detail (vppd law)."""
         g = self.g
         XY = np.atleast_2d(np.asarray(XY, np.float64))[:, :2]
         z = g.walk_at(np.c_[XY, np.zeros(len(XY))])
@@ -1201,8 +1203,18 @@ class ViewerMould(mp.MouldPlanner):
         cs = g.cshape
         base = ((q[m, 0] // g.cell) * cs[1] + q[m, 1] // g.cell) * cs[2]
         seen = np.zeros(len(m), bool)
-        for o in range(int((k1 - k0).max()) + 1):
-            seen |= self.known_prev[base + np.minimum(k0 + o, k1)]
+        if near_m is None:
+            for o in range(int((k1 - k0).max()) + 1):
+                seen |= self.known_prev[base + np.minimum(k0 + o, k1)]
+        else:
+            for e in (e for n in self.nodes for e in n["views"] if "hu" in e):
+                idx = np.flatnonzero(np.hypot(*(XY[m] - np.asarray(e["o"], np.float64)[:2]).T) <= near_m)
+                idx = idx[~seen[idx]]
+                if not len(idx):
+                    continue
+                hs = np.asarray(e["hu"], np.int64)
+                for o in range(int((k1[idx] - k0[idx]).max()) + 1):
+                    seen[idx] |= np.isin(base[idx] + np.minimum(k0[idx] + o, k1[idx]), hs)
         out[m] = seen
         return out
 
@@ -1482,7 +1494,8 @@ class ViewerMould(mp.MouldPlanner):
                     break
             cells = descend(D, c, fr["E"])
             path = np.r_[pos[None, :2], self.chain_xy(cells[1:])]
-            unseen = gc[~self.cells_seen(gc)]             # Z13b: per goal cell, all of them (S21c: not the deep ones only)
+            # Z13b: per goal cell, all of them (S21c: not the deep ones only); Z13d 1: seen only from within b_eff
+            unseen = gc[~self.cells_seen(gc, near_m=b_eff if S.get("chain_seen_near", True) else None)]
             seg =np.linalg.norm(np.diff(path, axis=0), axis=1)
             arc = np.r_[0.0, np.cumsum(seg)]
 
@@ -1518,7 +1531,7 @@ class ViewerMould(mp.MouldPlanner):
                 cands += [(q, y % 360.0) for k, y in enumerate(yaws) if all(abs(_wrap(y - z)) > 0.5 for z in yaws[:k])]
             e = None
             for v in cands:
-                e = self.try_rung(C, node, par, v, unseen, cid, i, rec)
+                e = self.try_rung(C, node, par, v, unseen, cid, i, rec, goal=gc)
                 if e is not None:
                     break
             if e is None:
@@ -1578,7 +1591,7 @@ class ViewerMould(mp.MouldPlanner):
         a = (np.degrees(np.arctan2(d[:, 1], d[:, 0])) - yaw + 180.0) % 360.0 - 180.0
         return bool(((np.abs(a) <= 0.5 * fov) & (r <= float(self.S["max_dist"]))).any())
 
-    def try_rung(self, C, node, par, v, unseen, cid, i, rec):
+    def try_rung(self, C, node, par, v, unseen, cid, i, rec, goal=None, pitch=None, z=None):
         """Z13a / Z13b: one rung candidate, a move to a new station at the XY ``v[0]`` with the yaw ``v[1]`` (a rung
         never adds a view to an existing station), through the tests every view takes (try_emit: Z4, Z5, gain floor,
         known >= 0.30; the 0.85 upper bound and the second look do not apply to rungs; a new station: valid, node_ok,
@@ -1591,11 +1604,12 @@ class ViewerMould(mp.MouldPlanner):
             ref[k] = ref.get(k, 0) + 1
             return None
 
-        fov, pitch = float(S["fov_deg"]), float(par["pitch"])
+        fov = float(S["fov_deg"])
+        pitch = float(par["pitch"]) if pitch is None else float(pitch)
         live = [n for n in self.nodes if n["views"]]
         yaw = float(v[1])
         q = np.array([v[0][0], v[0][1], 0.0])
-        q[2] = self.g.walk_at(q[None])[0] + S["cam_height"]
+        q[2] = self.g.walk_at(q[None])[0] + (S["cam_height"] if z is None else float(z))   # z: the ring climb's hag
         if not np.isfinite(q[2]) or not (self.valid(q[None]) & self.node_ok(q[None], np.zeros(1, np.int64)))[0]:
             return no("invalid")
         geo = float(self.field.at(q[None])[0])
@@ -1623,7 +1637,8 @@ class ViewerMould(mp.MouldPlanner):
                     no(k)
             self.dead_st[s] = True
             return None
-        e.update(anchor=False, round_pick=1, chain=cid, rung=i, rung_kind="move")
+        e.update(anchor=False, round_pick=1, chain=cid, rung=i, rung_kind="move",
+                 goal_view=bool(goal is not None and self.faces(q, yaw, goal, fov)))   # Z13d 2: it sees its goal
         if wall:
             e["behind_wall"] = True
         self.number_band([e])
@@ -2026,13 +2041,54 @@ class ViewerMould(mp.MouldPlanner):
             ok = self.exact_gate_pass(gen, k)
             return all(ok[j] or not base[j] for j in ok)
 
+        # Z13d decision 2: rung views are never pruned one by one; a chain is kept or dropped as a whole
+        cj = [j for j, e in enumerate(gen) if e.get("chain")] if S.get("chain_prune_whole", True) else []
         kept, info = prune_viewer([e["tc"] for e in gen], [e["o"] for e in gen], self.tpos, self.tW,
-                                  S["prune_min_weight"], fixed=[j for j, e in enumerate(gen) if e["photo"]],
+                                  S["prune_min_weight"], fixed=[j for j, e in enumerate(gen) if e["photo"]] + cj,
                                   min_overlap=KNOWN_LO, gate_fn=gate_fn)
+        if cj:
+            info["chains"] = self.prune_chains(gen, kept)
         kept = self.exact_gate(gen, kept)
         self.prune_info.update(info, views_pruned=int((~kept).sum()), exact_gate_dropped=self.exact_gate_dropped,
                                seconds=round(time.perf_counter() - t0, 1))
         return kept
+
+    def prune_chains(self, gen, kept):
+        """Z13d decision 2 (lead): a chain (its rungs plus its goal views) is kept when its goal views add more needed
+        coverage per paid view than the worst kept non-chain view adds (its unique target weight among the kept
+        non-chain views, photo out); otherwise all its views are dropped (``kept`` is changed in place). Needed
+        coverage = target weight (``tW``) the goal views cover and no kept non-chain view covers. -> report"""
+        W = self.tW
+        ch = {}
+        for j, e in enumerate(gen):
+            if e.get("chain"):
+                ch.setdefault(int(e["chain"]), []).append(j)
+        base = [j for j in range(len(gen)) if kept[j] and not gen[j].get("chain")]
+        cnt = np.zeros(len(W), np.int64)
+        for j in base:
+            cnt[np.unique(gen[j]["tc"])] += 1
+        worst, wj = None, None
+        for j in base:
+            if gen[j]["photo"]:
+                continue
+            t = np.unique(gen[j]["tc"])
+            w = float(W[t[cnt[t] == 1]].sum())
+            if worst is None or w < worst:
+                worst, wj = w, j
+        worst = 0.0 if worst is None else worst
+        out = {"worst_view_w": round(worst, 6),
+               "worst_view": f"{gen[wj]['node']['id']}-{gen[wj]['dir']}" if wj is not None else None, "chains": []}
+        for cid, J in sorted(ch.items()):
+            gv = [j for j in J if gen[j].get("goal_view")]
+            T = np.unique(np.concatenate([np.asarray(gen[j]["tc"], np.int64) for j in gv])) if gv \
+                else np.zeros(0, np.int64)
+            add = float(W[T[cnt[T] == 0]].sum())
+            keep = add / len(J) > worst
+            if not keep:
+                kept[J] = False
+            out["chains"].append({"chain": cid, "views": len(J), "goal_views": len(gv), "added_w": round(add, 6),
+                                  "per_view_w": round(add / len(J), 6), "kept": bool(keep)})
+        return out
 
     def finalize_mould(self):
         super().finalize_mould()

@@ -98,7 +98,47 @@ The owner's idea (22.12.2026, kept verbatim in the vault brief): grow step by st
   edges) is connected to the source's cell; the dropped cells leave the zone, the targets' viewpoints, the empty
   share and the pictures (`viewer.zone.z13c.drop_ij`, read by s19_y7pics and s18_show).
 
+### Z13d (lead, 22.12.2026): the two S21c questions
+1. **A goal cell counts as unseen for the order-law waiver unless an earlier view saw it from within b_eff.** Seen only
+   from farther than b_eff is seen without the needed detail (vppd law). Built as `cells_seen(XY, near_m=b_eff)`: a
+   view counts only when its origin stands within b_eff (XY) of the cell and one of its hit cells (`hu`) lies in the
+   cell's column; `run_chain` uses it for `unseen` (setting `chain_seen_near`, default true).
+2. **A chain is pruned as a whole.** Rung views are never pruned one by one (they are `fixed` in `prune_viewer`). A
+   chain is kept when its goal views add more needed coverage per paid view (rungs plus goal views) than the planner's
+   worst kept non-chain view; otherwise all its views are dropped. Built as `prune_chains`: needed coverage = target
+   weight `tW` the chain's goal views cover and no kept non-chain view covers, divided by the chain's view count;
+   the worst view = the smallest unique `tW` weight among the kept non-chain views (photo out). A goal view is a chain
+   view that faces its goal's cells (`goal_view`; ring views are goal views). Report: `wave.prune.chains`; setting
+   `chain_prune_whole` (default true). The budget cut (`max_views`) still runs after pruning (chains count against
+   the cap, Z13b 1).
+
 ## Status
+- Stage S21d (planner worker, 22.12.2026), from 6a123d3.
+  - [x] 1 Z13d in code (`viewer_plan.cells_seen` near_m, `prune_chains`, `goal_view`). Tests `tests/test_z13d_s21.py`:
+    decision 1 (kitchen2 A cap 24, defaults, 24 s) **NEG OK against 6a123d3** (old: east yard chain `order` 9);
+    decision 2 (L corridor, prune on, `prune_min_weight` 0.01 kept whole, 0.03 dropped whole) **NEG OK against
+    6a123d3** (old keeps rungs 2 4 6 7 10 12 of 12). A first decision-1 test on kitchen2 with `z2b_photo_views` 0 was
+    NEG BAD (that plan already gets 2 rungs on old code), replaced. L test `test_chains_s21.py` passes.
+    Re-runs (`work/s21d/runs.sh k2 mex`, memguard 3 GB, no refusal; rows by `work/s21c/table.py`):
+
+    | R5 coverage x1 | mexica before | mexica Z13d | kitchen2 A 24 before | kitchen2 A 24 Z13d |
+    |---|---|---|---|---|
+    | empty share | 0.126 | 0.168 | 0.509 | 0.509 |
+    | coverage x1 | 0.7804 | 0.7846 | 0.479 | 0.479 |
+    | views; requests | 54; 5 | 58; 7 (2 check_gate, 1 view each) | 25; 3 | 25; 3 (0 check_gate) |
+    | rungs (kept) | 1 (0, pruned) | 2 (2, chains 1 and 5 kept whole: 0.00084, 0.00218 per view > worst 0.0) | 0 | 0 |
+    | R9 | pass 0.495 | pass 0.4913 | fail 0.2879 | fail 0.2879 |
+    | plan time | 54.5 s | 54.1 s | 22.5 s | 22.2 s |
+
+    - Refusals now: kitchen2 east yard chain `spacing` 9 (was `order` 9), west chain `spacing` 6 + `order` 3; mexica
+      `spacing`, `gain`, `known_lo`, `invalid`, chain 7 still "no station reaches the goal". The order law is no
+      longer what stops the chains; spacing (Y2 + Z1a) next to the start station is.
+    - mexica empty share rose 0.126 -> 0.168 with 4 more views: not explained (not verified; likely the fixed rungs
+      take unique targets from wave views, which per-view pruning then drops elsewhere: pruned 36 now, 39 before).
+    - Pictures (looked at): `work/s21d/mex/show/s18_top.png`: the **mexica south-arm bulb** (y -22..-35) still has no
+      station, the nearest is (-5, -20); the two rungs stand in the north ((-6, 32) and (14, 45)).
+      `work/s21d/k2/show/s18_top.png`: the **kitchen2 east yard** (x 6..12) still has no station east of (5.5, -10).
+  - [ ] 2 Goal ring. [ ] 3 plan-time profile.
 - Stage S21c (planner worker, 22.12.2026), from 8e7de1e.
   - [x] 1 Z13c test `tests/test_zone_reach_s21.py` (kitchen2 A cap 24, chains off, 24 s): passes; **NEG OK against
     2607429** (Z7a zone 218.81 m2 there, 186.32 now; 1444 cells / 32.49 m2 dropped: 1332 the passage and the north
