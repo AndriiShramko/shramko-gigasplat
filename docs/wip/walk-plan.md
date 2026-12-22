@@ -453,7 +453,10 @@ Lead decisions:
   (foot3 64): R9 **0.2083 without, 0.3078 with** his frames (`work/t2/n1f/r9_old_plan.log`; R9 needs 0.35, still
   fails). Test `test_w13_*`: NEG OK against 7a14a06 (`work/t2/n1f/neg_w13.log`).
 - [ ] 4 Re-sweep t2 foot3 / foot at 64 / 96 / 128 (W11 + W12 + W13), rows W12 off (`walk_path_views=1`), mexica
-  drone 64 identity, export to `work/t2/plan_f/`, pictures.
+  drone 64 identity, export to `work/t2/plan_f/`, pictures. Running: `sh work/t2/n1f/run.sh` (two streams, done
+  markers `work/t2/n1f/**.done`, `run.done` at the end; rerun skips finished runs). Then: `sweep/table.md`,
+  `ref/table.md`, `mex_cmp.log`, `tests_n1f.log`; elbow pick; `t2_run.py export <picked> work/t2/plan_f`;
+  system python `t2_run.py pics <picked> work/t2/plan_f/show`; push walk-plan.
 
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
