@@ -352,6 +352,18 @@ class MouldPlanner(tp._Planner):
         """Per-view refusal on the view's own full cast (the viewer planner: S20 Z4 sky, Z5 walls)."""
         return np.ones(len(np.atleast_1d(idx)), bool)
 
+    def trunk_extra_dirs(self, fov):
+        """S20 Z2b (viewer planner): further (relative yaw, pitch) wide trunk directions at the photo station."""
+        return []
+
+    def trunk_pick_ok(self, st, yaw, pitch, fov, kind):
+        """S20 Z2b (viewer planner): may the trunk add this extra view at the photo station? (yaw relative)"""
+        return True
+
+    def fill_hop(self, e, taken):
+        """S20 Z11 (viewer planner): a view under the gate may still fill by one hop from a taken view."""
+        return False
+
     def commit_known(self):
         """The cells of the views generated so far become 'known' for the gate of later views."""
         self.known_prev |= self.known
@@ -599,6 +611,9 @@ class MouldPlanner(tp._Planner):
         lay = [(0.0, pitch, hfov, "photo")]
         lay += [(j * 360.0 / ny, p, fill, "wide") for p in pitches for j in range(ny)]
         lay += [(s * j * turn, pitch, hfov, "narrow") for j in (1, 2) for s in (-1, 1)]
+        lay += [(y, p, fill, "wide") for y, p in self.trunk_extra_dirs(fill)    # S20 Z2b: off the 360 / ny grid
+                if not any(k0 == "wide" and abs((y - y0 + 180.0) % 360.0 - 180.0) < 1e-6 and abs(p - p0) < 1e-3
+                           for y0, p0, _, k0 in lay)]
         Rs = [tp.cam_rot(st["heading"] + y, p) for y, p, f, kd in lay]
         O = [st["pos"] + (0.0 if kd == "photo" else tp.OFFSET) * (-R[:, 2]) for R, (y, p, f, kd) in zip(Rs, lay)]
         A = self.cast_rays(O, Rs, [f for _, _, f, _ in lay], tp.RAYS_W, tp.RAYS_H)
@@ -631,6 +646,7 @@ class MouldPlanner(tp._Planner):
             kf, hits = self.known_frac(A, idx)
             gn = self.gains(A, idx)
             ok = self.admit(kf, gn, need) & self.view_ok(A, idx)
+            ok &= np.array([self.trunk_pick_ok(st, *lay[i]) for i in idx], bool)
             sc = self.score(gn, kf)
             wide = ok & (kind[idx] == "wide")
             if wide.any():
@@ -899,20 +915,22 @@ class MouldPlanner(tp._Planner):
                 vf.append(float(C["fov"][s]))
         return vst, vy, vp, vf
 
-    def spacing_at(self, p, b, band, gen=None):
+    def spacing_at(self, p, b, band, gen=None, ring_rule=True):
         """S2 / R7: no station that sees p is closer than 0.5 r (r = mean of the two). R3 and check_order (c): none
         that sees it within max(r, band width) is more than one band lower (the 26-neighbour geodesic field reads up
         to ~8 % long, so a pair just under a band width apart can fall two bands apart). F1: none that sees it within r
-        has a generation <= ``gen`` - 2 (``gen`` the generation it would join)."""
+        has a generation <= ``gen`` - 2 (``gen`` the generation it would join). S20 Z8b: ``ring_rule`` False (a
+        fallback station behind a wall) and stations flagged ``behind_wall`` are out of the ring clause ((c))."""
         others = [(n["pos"], n["b"], n["ring"]) for n in self.nodes if n.get("b") is not None]
         g0 = np.array([n.get("g0") or 0 for n in self.nodes if n.get("b") is not None])
         if not others:
             return True
+        wall = np.array([bool(n.get("behind_wall")) for n in self.nodes if n.get("b") is not None])
         Q = np.array([o for o, _, _ in others])
         bb = 0.5 * (np.array([x for _, x, _ in others]) + b)
         rg = np.array([x for _, _, x in others])
         d = np.linalg.norm(Q - p, axis=1)
-        far = (d < np.maximum(bb, self.band_w or 0.0)) & (rg < band - 1)
+        far = (d < np.maximum(bb, self.band_w or 0.0)) & (rg < band - 1) & ~wall & bool(ring_rule)
         if gen is not None:
             far |= (d < bb) & (self.phase(g0) <= self.phase(gen) - F1_GAP)
         close = np.flatnonzero((d < NN_MIN * bb) | far)
@@ -984,8 +1002,12 @@ class MouldPlanner(tp._Planner):
                 e["pruned_from"], e["order"], e["reason"] = e["order"], None, "pruned"
         kgen = [e for j, e in enumerate(gen) if kept[j]]
         cut = None
-        if S["max_views"] > 0 and len(kgen) > S["max_views"]:
-            mv = S["max_views"]
+        # S22 Z14 4: the viewer's goal ring counts against the cap but is kept whole (the wave gives way)
+        ring = [e for e in kgen if e.get("ring_goal")] if S["max_views"] > 0 else []
+        if ring:
+            kgen = [e for e in kgen if not e.get("ring_goal")]
+        mv = S["max_views"] - len(ring)
+        if S["max_views"] > 0 and len(kgen) > mv:
             unit = [e["g0"] for e in kgen]              # F2: generations as formed in growth
             n_keep = 0
             for j in range(1, len(kgen) + 1):            # the last whole generation (band, round) within the budget
@@ -1005,7 +1027,7 @@ class MouldPlanner(tp._Planner):
                 e = kgen[j]
                 hu, hcnt, nhit, ksky = self.fill_hits(e)
                 kf = ksky if nhit < sky else float(hcnt[known[hu]].sum()) / max(1, nhit)
-                if e["photo"] or kf >= self.known_lo - 1e-9:
+                if e["photo"] or kf >= self.known_lo - 1e-9 or self.fill_hop(e, [kgen[t] for t in take]):
                     take.append(j)
             take = set(take)
             e0 = kgen[n_keep]
@@ -1017,6 +1039,7 @@ class MouldPlanner(tp._Planner):
                     e["budget_from"], e["order"], e["reason"] = e["order"], None, "budget"
             kgen = stay
             self.stop = f"view budget {S['max_views']} (kept views): cut {cut}; plan stop: {self.stop}"
+        kgen = kgen + ring
         self.budget_cut = cut
         for o, e in enumerate(kgen, 1):
             e["order"] = o

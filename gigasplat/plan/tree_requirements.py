@@ -299,7 +299,8 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
     # S19 Y3 / Y4: known at its turn = against the views of earlier generations (a round is one request and sees
     # none of its own views); a tree without generations counts each view as its own generation (his set)
     seen = np.zeros(len(grid.surf), bool)
-    kfrac, sky, bad4, second, pend = [], 0, [], 0, []
+    kfrac, sky, bad4, second, pend, low = [], 0, [], 0, [], []
+    hop_on = bool((tree.get("settings") or {}).get("one_hop", False))   # S20 Z11 (older trees: no hop)
     gk = [v["gen"] if v.get("gen") is not None else ("order", v["order"]) for v in gen]
     for k in range(nv):
         if k and gk[k] != gk[k - 1]:
@@ -318,9 +319,21 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
             kfrac.append(float(seen[c[h]].mean()))
             hi = kfrac[-1] > KNOWN_HI + 1e-9
             second += int(hi and bool(gen[k].get("second_look")))
-            if kfrac[-1] < KNOWN_LO - 1e-9 or (hi and not gen[k].get("second_look")):
+            if kfrac[-1] < KNOWN_LO - 1e-9 and hop_on:
+                low.append(k)                      # S20 Z11: judged below, against its own generation
+            elif kfrac[-1] < KNOWN_LO - 1e-9 or (hi and not gen[k].get("second_look")):
                 bad4.append(gen[k]["id"])
         pend.append(c[h])
+    hops = []
+    for k in low:                                  # S20 Z11: one hop = overlap >= KNOWN_LO with a window view of the
+        a_ = [a for a in range(nv) if a != k and gk[a] == gk[k]     # same generation (request), never a chain
+              and KNOWN_LO - 1e-9 <= kfrac[a] <= KNOWN_HI + 1e-9]
+        ck = cell[k][cell[k] >= 0]
+        ov = max([float(np.isin(ck, cell[a][cell[a] >= 0]).mean()) for a in a_], default=0.0)
+        if ov >= KNOWN_LO - 1e-9:
+            hops.append([gen[k]["id"], round(kfrac[k], 3), round(ov, 3)])
+        else:
+            bad4.append(gen[k]["id"])
     kf = np.array(kfrac)
     med4 = float(np.median(kf[1:])) if nv > 1 else 0.5
     rows.append(_row("R4", not bad4 and KNOWN_MED[0] <= med4 <= KNOWN_MED[1],
@@ -328,7 +341,7 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
                       "views_above_hi": int((kf[1:] > KNOWN_HI + 1e-9).sum()), "second_looks_above_hi": second,
                       "min_known": round(float(kf[1:].min()), 3) if nv > 1 else None,
                       "max_known": round(float(kf[1:].max()), 3) if nv > 1 else None,
-                      "median_known": round(med4, 3),
+                      "median_known": round(med4, 3), "one_hop_views": len(hops), "one_hop": hops[:40],
                       "p10_known": round(float(np.percentile(kf[1:], 10)), 3) if nv > 1 else None,
                       "p90_known": round(float(np.percentile(kf[1:], 90)), 3) if nv > 1 else None, "sky_views": sky,
                       "examples": bad4[:6]},
@@ -491,6 +504,8 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
          "viewer_curve": None if vr is None else vr["curve"]}    # S19c: coverage after k views (Y8 sweep: at 65 / 120)
     gens = tree.get("generations") or []
     rs = [len(r) for g in gens for r in g["requests"]]
+    if tree.get("requests") is not None:                # S20 Z12: the requests formed at export
+        rs = [len(q["views"]) for q in tree["requests"]]
     M.update(generations=len(gens), requests=len(rs),
              request_size={"min": min(rs), "median": float(np.median(rs)), "max": max(rs),
                            "singletons": sum(1 for x in rs if x == 1)} if rs else None)

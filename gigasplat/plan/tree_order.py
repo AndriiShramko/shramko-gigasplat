@@ -267,7 +267,8 @@ def check_order(tree, grid, field=None, settings=None) -> dict:
             bad_a.append(nodes[k]["id"])
     rep["a"] = {"nodes_split": len(bad_a), "examples": bad_a[:8]}
     # (b) ring order: no view of a higher ring before a view of a lower ring
-    lb = np.array([bool(v.get("look_back")) for v in gen], bool)   # S19 Y5: the closing look-back round
+    lb = np.array([bool(v.get("look_back")) or bool(v.get("behind_wall")) for v in gen], bool)   # S19 Y5: the
+    # closing look-back round; S20 Z8b: a fallback view toward an area no earlier view saw (behind a wall)
     rv = np.where(lb, np.iinfo(np.int64).min, ring[vn])            # is not outward growth: out of (b)
     rings = np.unique(rv[~lb])
     first = {r: int(o[rv == r].min()) for r in rings}
@@ -292,6 +293,10 @@ def check_order(tree, grid, field=None, settings=None) -> dict:
     I, J = np.nonzero(np.triu(dd < ring_m, 1))
     vis = los_free(grid, pos[I], pos[J]) if len(I) else np.zeros(0, bool)
     I, J = I[vis], J[vis]
+    wall = np.array(sorted({idx[v["node"]] for v in gen if v.get("behind_wall")}), np.int64)   # S20 Z8b: out of (c)
+    keep = ~(np.isin(I, wall) | np.isin(J, wall))
+    n_wall = int((~keep).sum())
+    I, J = I[keep], J[keep]
     far = np.abs(ring[I] - ring[J]) > 1
     fo = {}
     for v in gen:
@@ -303,7 +308,7 @@ def check_order(tree, grid, field=None, settings=None) -> dict:
             i, j = [(i, j) for i, j in zip(I, J) if i in fo and j in fo][t]
             worst.append({"nodes": [nodes[i]["id"], nodes[j]["id"]], "first_orders": [fo[i], fo[j]],
                           "rings": [int(ring[i]), int(ring[j])], "dist_m": round(float(dd[i, j]), 2)})
-    rep["c"] = {"visible_close_pairs": int(len(I)), "ring_gap_gt_1": int(far.sum()),
+    rep["c"] = {"visible_close_pairs": int(len(I)), "ring_gap_gt_1": int(far.sum()), "behind_wall_pairs": n_wall,
                 "examples": [[nodes[i]["id"], nodes[j]["id"], int(ring[i]), int(ring[j])]
                              for i, j in zip(I[far][:8], J[far][:8])],
                 "max_first_order_gap": int(gaps.max()) if len(gaps) else 0, "worst_order_gaps": worst}

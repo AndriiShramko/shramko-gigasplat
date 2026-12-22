@@ -895,7 +895,47 @@ def settings_defaults() -> dict:
             "gsd_floor_mm": 0.0,
             # S20 Z10: switches of the S20 rules in the viewer planner (Z1 heaps, Z2 photo station, Z4 sky, Z5 walls),
             # for the regression split; all on by default
-            "z1_heaps": True, "z2_photo": True, "z4_sky": True, "z5_walls": True}
+            "z1_heaps": True, "z2_photo": True, "z4_sky": True, "z5_walls": True,
+            # S20 Z3 / Z11: requests of request_size_min..request_size_max views (only the last smaller); one hop
+            # inside a request; every new station in space the photo and earlier requests show as empty
+            "request_size_min": 6, "request_size_max": 12, "one_hop": True, "station_empty": True,
+            # S20 Z12: known share per generation ("generation", as S19c; requests are merged from consecutive
+            # generations at export) or per request ("request", S20c's Z3 / Z11, where request_size_min, one_hop and
+            # station_empty apply); Z2b: up to z2b_photo_views turned level views at the photo station (0 = Z2)
+            "anchor_mode": "generation", "z2b_photo_views": 3,
+            # S20 Z8 / Z8a: at the end of each band, step from the stations nearest the empty zone cells (farther than
+            # b) at 1/2, then 1/4 of the distance to their nearest empty cell
+            "frontier_fallback": True,
+            # S20 Z8b: a fallback station takes its source station's ring + 1; its views are out of the order law (b)
+            # and (c) when the empty cell it steps toward is unseen by every earlier view
+            "z8b_behind_wall": True,
+            # S20 Z7a: under a cap (max_views > 0) each station's spacing is b_eff_i = max(b_i, sqrt(A_zone / (2.6 cap))),
+            # cap = max_views - 1 (the photo is not planned)
+            "z7a_b_eff": True,
+            # S21 Z13a: after the wave, chains of one-view generations (rungs) along the shortest free-space path from
+            # the nearest station to each empty-zone cluster larger than b_eff^2; a rung moves <= 1/3 of the parent's
+            # median depth or turns <= 1/2 FOV; chain_rungs_max rungs per chain
+            # S22 Z14 4 (Z13e 1): chains are off by default (the paid test T2b showed no gain from rungs)
+            "chains": False, "chain_rungs_max": 24, "zone_reach": True,
+            # S21d Z13d: a goal cell is unseen for the order-law waiver unless seen from within b_eff; chains are
+            # pruned as a whole (kept when their goal views add more needed coverage per paid view than the worst view)
+            "chain_seen_near": True, "chain_prune_whole": True,
+            # S21 Z13a: an optional viewer-zone ring of goal_ring_n stations goal_ring_h m over the scene centre's
+            # ground, looking inward and down (off for a walking viewer)
+            "goal_ring": False, "goal_ring_h": 12.0, "goal_ring_n": 6,
+            # S22 Z14 4 (Z13e 2): the ring places its views directly at the ring stations; true = S21d's climb
+            "goal_ring_climb": False,
+            # S22 Z14 1: requests packed at export ("z14"): request_targets_max targets per request (the returnDepth
+            # limit), request 1 with the photo as context, each later one with the photo + request_context_max
+            # earlier views that overlap its targets most; "z12" = S20's per-generation forming
+            "request_packing": "z14", "request_targets_max": 32, "request_context_max": 10,
+            # S22 Z14 3 (T2b): copy check at export: a view is flagged when one context frame holds >= copy_known1 of
+            # its hits, or looks within copy_heading_deg of its heading from within 1/3 of the frame's median depth;
+            # copy_drop drops flagged views before export
+            "copy_known1": 0.5, "copy_heading_deg": 5.0, "copy_drop": True,
+            # S22b Z14b (lead): the known-share lower bound is off by default (0); None = tree_requirements.KNOWN_LO
+            # (0.30, S19 Y3), or any number to set it
+            "known_lo": 0.0}
 
 
 MIN_GAIN_SHARE, MIN_GAIN_FLOOR = 0.001, 50   # auto min_gain_cells = max(50, 0.1 % of the reachable cells)
@@ -912,8 +952,9 @@ def min_gain_cells(S, n_reach):
 MOULD_DEFAULTS = {"tiers_up": 3, "tier_density_up": 1.0, "tier_density_down": 1.0, "node_views_max": 3}
 # S18 V2: on the viewer objective the schedule is the photo, then 144 deg (the maintainer's reference frames)
 # S19 Y1 / Y2: one FOV (resolved from the photo in viewer_plan), one view per station, no narrow trunk views
+# S22 Z14 2: capped at 32 generated views (max_views counts the photo), so a world is one coherent request
 VIEWER_DEFAULTS = {"fov_schedule": "photo:1,144:*", "trunk_fill_fov": 144.0, "node_views_min": 1, "node_views_max": 1,
-                   "trunk_narrow": 0}
+                   "trunk_narrow": 0, "max_views": 33}
 STATION_ALIASES = (("views_per_station_min", "node_views_min"), ("views_per_station_max", "node_views_max"))
 
 
@@ -932,7 +973,8 @@ def normalize_settings(settings=None) -> dict:
     for k in ("overlap", "row_overlap", "skip_known", "cam_height", "min_node_gap", "min_new", "min_overlap",
               "target_coverage", "max_dist", "clearance_m", "open_min", "max_incidence", "trunk_search_m", "jump_m",
               "ring_m", "node_gap", "cand_step", "tier_dz_up", "tier_dz_down", "tier_density_up", "tier_density_down",
-              "trunk_fill_fov", "min_gain_weight", "prune_min_weight", "fov_deg", "fov_up", "fov_down", "gsd_floor_mm"):
+              "trunk_fill_fov", "min_gain_weight", "prune_min_weight", "fov_deg", "fov_up", "fov_down", "gsd_floor_mm",
+              "copy_known1", "copy_heading_deg"):
         S[k] = float(S[k])
     S["objective"] = str(S["objective"]).lower()
     if S["objective"] not in ("viewer", "reach") or not (0.0 <= S["min_gain_weight"] < 1.0
@@ -941,9 +983,13 @@ def normalize_settings(settings=None) -> dict:
     mg = S["min_gain_cells"]
     S["min_gain_cells"] = None if mg in (None, 0, "0", "auto", "") else int(float(mg))
     for k in ("max_depth", "max_nodes", "max_views", "render_w", "render_h", "min_new_cells", "tiers_up", "tiers_down",
-              "trunk_narrow", "node_views_min", "node_views_max", "prune_min_cells", "round_views_max", "round_anchors"):
+              "trunk_narrow", "node_views_min", "node_views_max", "prune_min_cells", "round_views_max", "round_anchors",
+              "request_size_min", "request_size_max", "z2b_photo_views", "chain_rungs_max", "goal_ring_n",
+              "request_targets_max", "request_context_max"):
         S[k] = int(S[k])
-    for k in ("prune", "ring_shrink", "trunk_widen", "z1_heaps", "z2_photo", "z4_sky", "z5_walls"):
+    for k in ("prune", "ring_shrink", "trunk_widen", "z1_heaps", "z2_photo", "z4_sky", "z5_walls", "one_hop",
+              "station_empty", "frontier_fallback", "z8b_behind_wall", "z7a_b_eff", "chains", "goal_ring", "zone_reach",
+              "chain_seen_near", "chain_prune_whole", "goal_ring_climb", "copy_drop"):
         if k == "prune" and str(S[k]).strip().lower() == "aggressive":
             S[k] = "aggressive"           # S17d F3: the mould prunes views under prune_min_cells too (lossy)
             continue
@@ -1928,7 +1974,7 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
                       "yaw_deg": round(float(v["yaw"]), 4), "pitch_deg": round(float(v["pitch"]), 4),
                       "covers": round(v["covers"], 4), "new_cells": int(v["new_cells"]), "res": v.get("res"),
                       "grown_order": v.get("grown"), "round": v.get("round"),
-                      **{k: v[k] for k in ("anchor", "round_pick", "second_look", "look_back", "sky_share", "near_share",
+                      **{k: v[k] for k in ("anchor", "round_pick", "second_look", "look_back", "behind_wall", "chain", "rung", "rung_kind", "goal_view", "ring_goal", "one_hop", "hop_overlap", "frontier", "req", "station_shown_empty", "sky_share", "near_share",
                                                    "depth_median_m") if k in v},
                       **({"gen": v.get("gen"), "request": v.get("request"), "gen_k": v.get("gen_k")}
                          if method == "mould" else {}),
@@ -1981,6 +2027,8 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
         tree["wave"] = P.info()
         if method == "mould":
             tree["generations"] = P.generations       # S17c E4: [{gen, band, round, views, requests: [[view ids]]}]
+            if getattr(P, "requests_out", None) is not None:
+                tree["requests"] = P.requests_out     # S20 Z12: the requests at export [{request, gens, views}]
         t1 = time.perf_counter()
         rep = check_order(tree, grid, field=P.field)
         tree["order_check"] = rep

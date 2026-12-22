@@ -36,6 +36,9 @@ def main():
     trunk = next(n for n in nodes if n["parent"] is None)
     src = ((t.get("viewer") or {}).get("zone") or {}).get("trunk") or trunk["position"]
     Z, zst = vc.viewer_zone(g, src)
+    drop = (((t.get("viewer") or {}).get("zone") or {}).get("z13c") or {}).get("drop_ij") or []
+    if drop:                                                # S21 Z13c: the planner's unreachable zone cells
+        Z[tuple(np.asarray(drop).T)] = np.nan
     r = pg.spacing(pg.station_depth(g, P, P[:, 2] - g.walk_at(P), S["cam_height"], S["max_dist"]),
                    [n["fov_h_deg"] for n in nodes])
     b = float(np.median(r))
