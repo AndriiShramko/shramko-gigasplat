@@ -40,10 +40,8 @@ def dir_ru(d: str) -> str:
 
 
 def caption(v: dict) -> str:
-    known = "фото" if v["order"] == 1 else f"известно {round(100 * v['known'])} %"
-    tier = f" · ярус {_nav().tier_mark(v['tier'])}" if v.get("tier") else ""
-    gk = f"{v['gen']}·{v['k']} · " if v.get("gen") is not None else ""  # C6: «gen·k» as on the label
-    return f"{gk}#{v['order']} · узел {v['node']} · {dir_ru(v['dir'])} · {known}{tier}"
+    """SH1: one formatter without bpy (``tree_nav.caption``): adds S20 request, sky and near shares."""
+    return _nav().caption(v)
 
 
 def gen_line(scene) -> str | None:

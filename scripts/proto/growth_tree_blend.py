@@ -632,7 +632,8 @@ def build_tree(scene, tree, root, d, yaw):
                          label=np.asarray(lp).round(4).tolist(), r=round(0.8 * size, 4), colors=cols, tier=tier,
                          ring=v.get("ring", nd.get("ring")), level=nd.get("level", nd.get("depth", 0)), text=body,
                          d=round(d, 5), fwd=(-c2w[:3, 2]).round(5).tolist(), cam=objs[0].name, mat=cm.name,
-                         ink=num.name, **(dict(gen=g[0], k=g[1], m=g[2], request=g[3]) if g else {})))
+                         ink=num.name, sky=v.get("sky_share"), near=v.get("near_share"),  # SH1: S20 shares
+                         **(dict(gen=g[0], k=g[1], m=g[2], request=g[3]) if g else dict(request=v.get("request")))))
     scene["gs_nodes"] = json.dumps({k: dict(parent=nd.get("parent"), tier=int(nd.get("tier") or 0),
                                             ring=nd.get("ring"), level=nd.get("level", nd.get("depth", 0)),
                                             gen=nd.get("gen"))
