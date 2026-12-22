@@ -235,7 +235,8 @@ def pics(d, outdir):
     Vf = np.array([-np.asarray(v["c2w"])[:3, 2] for v in V])
     Vq = np.array([req.get(v.get("id"), 0) for v in V])
     nq = max(1, len(t["requests"]))
-    cmap = plt.get_cmap("tab10")
+    req_col = ["#1f77b4", "#2ca02c", "#9467bd", "#e377c2", "#17becf", "#8c564b"]   # no orange: his colour
+    cmap = lambda i: req_col[i % len(req_col)]
     w9 = t.get("w9") or {}
     ex = t["viewer"].get("export") or {}
     m10 = t.get("w10_measure") or {}

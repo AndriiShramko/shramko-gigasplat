@@ -370,8 +370,40 @@ seen-occupied voxels of grid_known.npz; mexica and every scene without the setti
   (swapped by neg_control, `work/t2/n1e/mex_old`) and with the new code (`mex_new`): all 121 view entries (id, order,
   c2w to 1e-6) and the requests identical; coverage 0.8565, 65 views, pair 0.7061, 2 requests, cross 0.397, copy 0,
   fusion 129 in both. (The neg_control line in `mex_old.log` says "NEG BAD" only because the run exits 0.)
-- [ ] 2 t2 sweep with W10 (`work/t2/n1e/sweep/<variant>_c<cap>`, done markers `<dir>.done`).
-- [ ] 3 export + pictures.
+- [x] 2 **t2 sweep with W10, W7b, W8** (`work/t2/n1e/run.sh`; rows `work/t2/n1e/sweep/table.md`, `rows.json`; 149-157 s
+  per run, peak 1.55 GB). Corridor known = the viewer measure on seen-occupied targets within 15 m (also the R checks);
+  shell = share of the 2,606 shell targets (24 samples x 222 directions, 2,722 dropped as seen) in a view's frame;
+  objective = their mean; fusion = photo + his 10 + new (his 000 is the photo):
+
+  | run | corridor known | shell | objective | W9 mean / min | targets | requests | cross pairs | overlap (req 2) | copy flags (dropped) | copy vs his | R9 pair (corridor) | fusion | min m to his |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | foot 32 | 0.3265 | 0.5637 | 0.4451 | 0.238 / 0.000 | 27 | 1 | 0 | - | 5 (5) | 0 | 0.0758 fail | 38 | 0.63 |
+  | foot 64 (elbow) | 0.4382 | 0.7525 | 0.5953 | 0.407 / 0.000 | 49 | 2 | 0.4454 | 0.324 | 6 (6) | 0 | 0.1504 fail | 60 | 0.63 |
+  | foot 96 = 128 | same as 64 (49 targets) | | | | | | | | | | | | |
+  | foot3 32 | 0.3402 | 0.5445 | 0.4424 | 0.218 / 0.000 | 31 | 1 | 0 | - | 1 (1) | 0 | 0.0924 fail | 42 | 0.726 |
+  | **foot3 64 (elbow, picked)** | **0.4814** | **0.7548** | **0.6181** | **0.408 / 0.000** | 59 | 2 | 0.3638 | 0.34 | 5 (5) | 0 | 0.2083 fail | 70 | 0.63 |
+  | foot3 96 = 128 | 0.4971 | 0.7736 | 0.6353 | 0.435 / 0.000 | 62 | 2 | 0.3843 | 0.32 | 8 (8) | 0 | 0.2091 fail | 73 | 0.63 |
+  | foot3 64 without W8 (poses) | 0.4806 | 0.7249 | 0.6028 | 0.395 / 0.000 | 56 | 2 | 0.3490 | 0.26 | 8 (8) | 3 | 0.2032 fail | 67 | 0.627 |
+  | foot 32 without W10 (same code) | 0.3503 | 0.5349 | 0.4426 | 0.228 / 0.000 | 27 | 1 | 0 | - | 5 (5) | 0 | 0.0964 fail | 38 | 0.201 |
+
+  - Elbow on the objective: foot 64 (64 -> 96 adds 0.0000), foot3 64 (adds 0.0172). Picked **foot3 64** (higher
+    objective than foot 64, fewer copies). Credits: 59 new views x 40 + 5000 refined fusion = **7,360**.
+  - Caps above 64 are not filled: 65 reachable stations (s0 0.258 m) carry at most 49 / 62 targets.
+  - W9 rises 0.221 (N1d) / 0.228 (no W10, same code, cap 32) -> 0.238 at cap 32 and 0.408 at the picked cap; min stays
+    0.0: the worst 3 stations are the first three path samples (0.0, 1.2 and 2.4 m from the photo, at
+    (-0.05, 0.06), (-1.22, 1.67), (-2.38, 3.29)) with no view within 4 m. Why no station stands there is not
+    verified (the grid ends 2.0 m past his first camera, face y-; likely no ground under the start).
+  - Without W10, a view stood 0.201 m from one of his frames (422 risk); with W10 the nearest is 0.63 m.
+  - R9 (pair share on the corridor known targets) fails in every row, with and without W10.
+- [x] 3 Export of foot3 64 (`t2_run.py export` -> `work/t2/plan/tree.json`, `requests.json`, `fusion.json`): 2
+  requests, 31 + 28 new views, context 9 (photo + his 002-009) and 11 (photo + his 006-010 + 5 of our views),
+  patches spread 17.8 m, shared 0.025 / 0.34, fusion 70 (10 of his fusion-only). Pictures (system python):
+  `work/t2/plan/show/top.png`: the views follow his line from frame 003 to 010, request 1 (blue) in the first half,
+  request 2 (green) in the second, arrows point all ways; the first 6 m (000-003) have no view.
+  `work/t2/plan/show/side.png`: the views stand 1.5-7 m high along his rising line; the +3 m tier sits over it.
+- Open after N1e: (1) W9 min 0.0 at the path start (no station within 4 m of samples 0-2); (2) R9 fails on the
+  corridor measure in every row; (3) caps above 64 are not filled on t2 (65 stations); (4) the shell measure counts a
+  target in any view's frame (no pair rule for the shell); (5) full suite, browser - lead.
 
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
@@ -391,3 +423,4 @@ seen-occupied voxels of grid_known.npz; mexica and every scene without the setti
   memory in open_share, > 8 min in Z13c chain_free, his tree without nodes, no surface under his photo), each found
   only by a 1-8 min run; the harness moves waits over 180 s to the background. Cheaper: a 10 s smoke run of a new
   scene on a cropped grid (or a stack-dump wrapper like `work/t2/stackdump.py` from the start) before any sweep.
+- 2026-12-22, N1e (~45 calls, over the 30 aim): most turns went to the synthetic cone test (the planner's own `self.known` clashed with mine, `walk_height` silently dropped by normalize_settings, the N1d planner already looks back) and to one 13-min sweep lost to a KeyError in check_requirements after every plan. Cheaper: run one cheap end-to-end plan + measure + check on the real scene before a sweep, and an agent-map line that unregistered settings are dropped by normalize_settings.
