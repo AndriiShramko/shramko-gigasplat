@@ -18,9 +18,9 @@ sys.path.insert(0, str(HERE))
 import show_sh1  # noqa: E402
 from gigasplat.studio import tree_nav  # noqa: E402
 
-PLAN = pathlib.Path("C:/dev/gigasplat-wt/walk-plan/work/t2/plan")
+PLAN = pathlib.Path("C:/dev/gigasplat-wt/walk-plan/work/t2/plan_i")
 need = pytest.mark.skipif(not (PLAN / "tree.json").exists() or not (show_sh1.WEB_T2 / "tree_his.json").exists(),
-                          reason="walk-plan work/t2/plan or web-import work/web_t2 missing")
+                          reason="walk-plan work/t2/plan_i or web-import work/web_t2 missing")
 
 
 def test_request_colour_mode():
@@ -45,7 +45,7 @@ def test_t2_plan_by_request():
     reqs = json.loads((PLAN / "requests.json").read_text(encoding="utf-8"))
     assert per == {None: 1, **{q["request"]: len(q["views"]) for q in reqs}}  # the photo + the export's requests
     assert sum(len(q["views"]) for q in reqs) == len(views) - 1
-    assert "(plan)" in plans[0]["label"] and "запрос 1 из 2 синие · запрос 2 из 2 зелёные" in plans[0]["label"]
+    assert "(plan_i)" in plans[0]["label"] and "запрос 1 из 4 синие · запрос 2 из 4 зелёные" in plans[0]["label"]
 
 
 @need

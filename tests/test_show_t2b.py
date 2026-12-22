@@ -15,6 +15,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts" /
 import show_sh1  # noqa: E402
 from gigasplat.studio import label_layout as ll  # noqa: E402
 
+PLAN_I = pathlib.Path("C:/dev/gigasplat-wt/walk-plan/work/t2/plan_i")
 PLAN_F = pathlib.Path("C:/dev/gigasplat-wt/walk-plan/work/t2/plan_f")
 need = pytest.mark.skipif(not (PLAN_F / "tree.json").exists() or not (show_sh1.WEB_T2 / "tree_his.json").exists(),
                           reason="walk-plan work/t2/plan_f or web-import work/web_t2 missing")
@@ -81,18 +82,27 @@ def test_panel_draws_marks():
 
 
 @need
-def test_photo_label_only_on_the_photo(plan_f):
-    """Lead 22.12 (maintainer: «повернутая фотография первого кадра или ещё одно фото?»): at the path start the walk
-    plan's root view N0-F (no request) sits 2.18 m from his photo, same direction; it was labelled «фото» and drawn
-    photo-white. His 000 and the «Фото Андрея» camera are the photo pose itself (0 m, 0 deg)."""
-    tree = plan_f["tree"]
+def test_photo_label_only_on_the_photo():
+    """Lead 22.12 (maintainer: «повернутая фотография первого кадра или ещё одно фото?»): a view without a request is
+    «фото» only when it IS the photo (same place and direction), never when it merely stands near it (plan_f's root
+    view N0-F sat 2.18 m ahead and read as a second photo). Now on plan_i (SH-T2d), whose photo pose = his current
+    000; its root view N0-F stands exactly at the photo."""
+    old = show_sh1.T2_PLAN
+    show_sh1.set_plan(PLAN_I)
+    try:
+        tree = show_sh1.prepare("t2")[0]["tree"]
+        fr = show_sh1.his_frames(show_sh1.scenes()["t2"]["his"]["path"])
+    finally:
+        show_sh1.set_plan(old)
     photo = np.asarray(tree["photo_pose"]["c2w"], float)
     v0 = min((v for v in tree["views"] if not v["skipped"]), key=lambda v: v["order"])
-    assert v0["request"] is None and v0["id"] == "N0-F"
-    off = np.linalg.norm(np.asarray(v0["c2w"], float)[:3, 3] - photo[:3, 3])
-    assert 2.0 < off < 2.5 and not ll.at_photo(v0["c2w"], photo)
-    fr = show_sh1.his_frames(show_sh1.scenes()["t2"]["his"]["path"])
+    assert v0["id"] == "N0-F" and ll.at_photo(v0["c2w"], photo)
     assert ll.at_photo(fr[0]["c2w"], photo)                     # his 000 = the photo (position and direction)
+    away = np.asarray(v0["c2w"], float).copy()
+    away[:3, 3] += 2.18 * away[:3, 2] * -1                      # 2.18 m ahead, same direction (the old N0-F)
+    assert not ll.at_photo(away, photo)
     assert ll.short_texts([(1, None, False), (2, 1), (3, None, True)]) == ["0·1", "1·1", "фото"]
-    lay = ll.plan_labels([dict(v0, c2w=photo.tolist())], 0.9, photo_c2w=photo)
+    lay = ll.plan_labels([dict(v0, request=None)], 0.9, photo_c2w=photo)
     assert lay["texts"] == ["фото"]                             # a view at the photo keeps «фото»
+    lay = ll.plan_labels([dict(v0, request=None, c2w=away.tolist())], 0.9, photo_c2w=photo)
+    assert lay["texts"] == ["0·1"]                              # the same view 2.18 m away does not
