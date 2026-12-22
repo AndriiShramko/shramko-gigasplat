@@ -46,7 +46,9 @@
   "copy_sdir_min": 0.8,
   "copy_motion_min": 0.02,
   "ssim_win": 3,
-  "wide_hfov_deg": 100.0
+  "wide_hfov_deg": 100.0,
+  "far_k": 6.0,
+  "max_axis_deg": 60.0
  },
  "profiles": {
   "narrow": {
@@ -91,19 +93,19 @@
      "clean_fail_rate": 0.0
     },
     "freespace_share": {
-     "warn": 0.1243,
-     "fail": 0.1369,
+     "warn": 0.1174,
+     "fail": 0.1233,
      "bad": "high",
      "rule": "clean p99 (planted p10 not above it)",
      "planted_defect": "push",
-     "planted_fail_rate": 0.4,
-     "clean_fail_rate": 0.059
+     "planted_fail_rate": 0.7,
+     "clean_fail_rate": 0.0
     },
     "doubled_share": {
-     "warn": 0.0328,
-     "fail": 0.0355,
+     "warn": 0.0276,
+     "fail": 0.0347,
      "bad": "high",
-     "rule": "clean p99 (planted p10 not above it)",
+     "rule": "midpoint(clean p99, planted p10)",
      "planted_defect": "push",
      "planted_fail_rate": 0.9,
      "clean_fail_rate": 0.059
@@ -126,6 +128,26 @@
      "planted_fail_rate": 1.0,
      "clean_fail_rate": 0.0
     }
+   },
+   "pair_counts": {
+    "clean_pairs": 17,
+    "clean_fail_pairs": 2,
+    "clean_fail_by_detector": {
+     "geometry": 0,
+     "colour": 0,
+     "free_space": 0,
+     "doubled": 1,
+     "new_object": 1,
+     "copy": 0
+    },
+    "planted": {
+     "paste->new_object": "9/10",
+     "push->doubled": "9/10",
+     "push->free_space": "7/10",
+     "copy->copy": "10/10",
+     "turn30->geometry": "6/10",
+     "turn30->colour": "6/10"
+    }
    }
   },
   "wide": {
@@ -134,67 +156,67 @@
    ],
    "metrics": {
     "depth_med_rel": {
-     "warn": 0.1396,
-     "fail": 0.1926,
+     "warn": 0.1487,
+     "fail": 0.1856,
      "bad": "high",
-     "rule": "midpoint(clean p99, planted p10)",
+     "rule": "clean p99 (planted p10 not above it)",
      "planted_defect": "turn30",
-     "planted_fail_rate": 0.909,
-     "clean_fail_rate": 0.003
+     "planted_fail_rate": 0.667,
+     "clean_fail_rate": 0.011
     },
     "depth_share10": {
-     "warn": 0.6914,
-     "fail": 0.868,
+     "warn": 0.7299,
+     "fail": 0.8601,
      "bad": "high",
      "rule": "clean p99 (planted p10 not above it)",
      "planted_defect": "turn30",
-     "planted_fail_rate": 0.545,
-     "clean_fail_rate": 0.01
+     "planted_fail_rate": 0.417,
+     "clean_fail_rate": 0.011
     },
     "colour_l1": {
-     "warn": 0.1621,
-     "fail": 0.1798,
+     "warn": 0.1279,
+     "fail": 0.1477,
      "bad": "high",
      "rule": "clean p99 (planted p10 not above it)",
      "planted_defect": "turn30",
-     "planted_fail_rate": 0.091,
-     "clean_fail_rate": 0.01
+     "planted_fail_rate": 0.333,
+     "clean_fail_rate": 0.011
     },
     "ssim": {
-     "warn": 0.1074,
-     "fail": 0.0808,
+     "warn": 0.1604,
+     "fail": 0.1129,
      "bad": "low",
      "rule": "clean p1 (planted p90 not below it)",
      "planted_defect": "turn30",
-     "planted_fail_rate": 0.273,
-     "clean_fail_rate": 0.01
+     "planted_fail_rate": 0.667,
+     "clean_fail_rate": 0.011
     },
     "freespace_share": {
-     "warn": 0.1143,
-     "fail": 0.1517,
+     "warn": 0.0661,
+     "fail": 0.1534,
      "bad": "high",
-     "rule": "clean p99 (planted p10 not above it)",
+     "rule": "midpoint(clean p99, planted p10)",
      "planted_defect": "push",
-     "planted_fail_rate": 0.667,
-     "clean_fail_rate": 0.01
+     "planted_fail_rate": 0.917,
+     "clean_fail_rate": 0.002
     },
     "doubled_share": {
-     "warn": 0.0313,
-     "fail": 0.0474,
+     "warn": 0.01,
+     "fail": 0.0228,
      "bad": "high",
-     "rule": "clean p99 (planted p10 not above it)",
+     "rule": "midpoint(clean p99, planted p10)",
      "planted_defect": "push",
-     "planted_fail_rate": 0.5,
-     "clean_fail_rate": 0.01
+     "planted_fail_rate": 0.917,
+     "clean_fail_rate": 0.009
     },
     "new_share": {
-     "warn": 0.0168,
-     "fail": 0.0257,
+     "warn": 0.0057,
+     "fail": 0.0102,
      "bad": "high",
      "rule": "clean p99 (planted p10 not above it)",
      "planted_defect": "paste",
-     "planted_fail_rate": 0.25,
-     "clean_fail_rate": 0.01
+     "planted_fail_rate": 0.667,
+     "clean_fail_rate": 0.011
     },
     "copy_score": {
      "warn": 0.1737,
@@ -204,6 +226,26 @@
      "planted_defect": "copy",
      "planted_fail_rate": 1.0,
      "clean_fail_rate": 0.0
+    }
+   },
+   "pair_counts": {
+    "clean_pairs": 453,
+    "clean_fail_pairs": 21,
+    "clean_fail_by_detector": {
+     "geometry": 7,
+     "colour": 8,
+     "free_space": 1,
+     "doubled": 4,
+     "new_object": 5,
+     "copy": 0
+    },
+    "planted": {
+     "paste->new_object": "8/12",
+     "push->doubled": "10/12",
+     "push->free_space": "10/12",
+     "copy->copy": "12/12",
+     "turn30->geometry": "5/12",
+     "turn30->colour": "5/12"
     }
    }
   }
