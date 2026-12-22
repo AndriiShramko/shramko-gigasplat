@@ -56,9 +56,16 @@ def view_list(tree, his_only=False):
     return out
 
 
-def w9(lines, views):
+def w9(lines, views, frames=None):
+    """W9 (N1k W20: his frames ``frames`` count as views too, they are in the fusion)."""
     from gigasplat.plan import walk_plan as wp
-    return wp.direction_cover(wp.path_stations(lines, 2.0), views, 4.0, 60.0, 4000)
+    return wp.w9_cover(lines, views, frames)
+
+
+def sphere_views(tree):
+    """The photo sphere's views (W15 / W18: node N0, dir S<yaw>P<pitch>) as direction_cover dicts."""
+    sub = dict(tree, views=[v for v in tree["views"] if str(v.get("dir", "")).startswith("S") and v.get("node") == "N0"])
+    return view_list(sub)
 
 
 def check():
@@ -99,7 +106,9 @@ def plan(variant, cap, extra, out):
     tree["photo_pose"] = {k: (np.asarray(v).round(6).tolist() if isinstance(v, np.ndarray) else v)
                           for k, v in pose.items()}
     lines = [np.asarray(x) for x in ws["walks"]]
-    tree["w9"] = {k: v for k, v in w9(lines, view_list(tree)).items()}
+    tree["w9"] = {k: v for k, v in w9(lines, view_list(tree), ws["walk_frames"]).items()}   # N1k W20
+    tree["w9_own_views"] = {k: v for k, v in w9(lines, view_list(tree)).items() if k != "shares"}
+    tree["anchor"] = wp.anchor_share(grid, grid.known_occ, sphere_views(tree))                 # N1k W19
     (out / "tree.json").write_text(json.dumps(tree, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
     hm = dict(his, nodes=[{"id": v["id"], "position": np.asarray(v["c2w"])[:3, 3].tolist()} for v in his["views"]],
               views=[dict(v, node=v["id"]) for v in his["views"]])     # his 11 as a tree for tree_measure
@@ -111,7 +120,8 @@ def plan(variant, cap, extra, out):
         hr, ref = {"error": str(e)}, {"views_for_0.5": 11, "views_for_R5": 11}
     his_pos = [np.asarray(f["c2w"], np.float64)[:3, 3] for f in fr]
     # N1e: R checks on the corridor; N1f W13: his fusion-only frames count in the pair share (R9)
-    krep, w10 = wp.w10_measure(grid, grid.known_occ, tree, lines, his_pos, his_frames=ws["walk_frames"])
+    krep, w10 = wp.w10_measure(grid, grid.known_occ, tree, lines, his_pos, his_frames=ws["walk_frames"],
+                               nmv_at=wp.path_stations(lines, 2.0)[:4])                        # N1k W19 NMV
     tree["w10_measure"] = w10
     (out / "tree.json").write_text(json.dumps(tree, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
     rep = tr.check_requirements(tree, grid, ref=ref, viewer_report=krep)
@@ -120,6 +130,8 @@ def plan(variant, cap, extra, out):
     st.update(scene="t2", variant=variant, settings={k: v for k, v in S.items() if k not in ("walks", "walk_frames")},
               walk=tree["viewer"].get("walk"), his11_coverage=hr.get("coverage"), his11_pair_share=hr.get("pair_share"),
               w9={k: v for k, v in tree["w9"].items() if k != "shares"}, w10=w10,
+              w9_shares=tree["w9"]["shares"], w9_own_views=tree["w9_own_views"], anchor=tree["anchor"],
+              nmv=w10.get("nmv"), w15=(tree["viewer"].get("walk") or {}).get("w15"),
               total_s=round(time.perf_counter() - t0, 1))
     (out / "summary.json").write_text(json.dumps(st, indent=1, default=float), encoding="utf-8")
     print(json.dumps({k: st.get(k) for k in ("variant", "views", "coverage", "pair_share", "w9", "w10",
@@ -133,6 +145,11 @@ def _row(d):
     t = json.loads((d / "tree.json").read_text(encoding="utf-8"))
     r["w9_mean"], r["w9_min"] = s["w9"]["mean"], s["w9"]["min"]
     r["w9_worst"] = s["w9"]["worst"]
+    sh = s.get("w9_shares") or []                                   # N1k: stations 0-3 and 20-23, NMV, ANCHOR
+    r["w9_0_3"], r["w9_20_23"] = sh[:4], sh[20:24]
+    nm, an, w15 = s.get("nmv") or {}, s.get("anchor") or {}, s.get("w15") or {}
+    r["nmv2"], r["nmv3"], r["anchor_med"], r["anchor_min"] = nm.get("ge2"), nm.get("ge3"), an.get("median"), an.get("min")
+    r["sphere"], r["sphere_ring_to_w9"] = w15.get("views"), w15.get("ring_views_to_target")
     r["copy_vs_his"] = ((t["viewer"].get("walk") or {}).get("copy_vs_his") or {}).get("flagged")
     r["his_in_ctx"] = sum(c.startswith("his") for q in t["requests"] for c in q.get("context", []))
     w = s.get("w10") or {}

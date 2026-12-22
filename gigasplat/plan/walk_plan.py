@@ -54,6 +54,11 @@ PAD_M = 10.0                # N1g W14: a path scene's grid covers his path tube 
 SPHERE_R_M = (0.75, 1.0, 0.55)
 SPHERE_PITCH = (-50.0, -25.0, 0.0, 25.0, 50.0)
 SPHERE_YAW_DEG = 30.0
+# N1k W18: the outside-in sphere (camera at photo - R d, looking along d through the photo; the largest R that stands)
+SPHERE_OUT_R_M = (3.0, 2.5, 2.0, 1.5, 1.0, 0.5)
+GROUND_MIN_M = 0.3          # W18 / row C: a pulled camera stands at least this high over the seen ground
+PULL_R_M = (2.0, 1.5, 1.0, 0.5)   # row C: path views pulled back along their view (largest that stays in the tube)
+W9_NEAR_M = 4.0             # W9 / W20: views (and his frames) within this distance count for a station
 
 SAMPLE_M = 0.5              # line sampling step (m)
 CLIP = 3.0                  # station radius within [s0 / CLIP, s0 * CLIP]
@@ -66,7 +71,10 @@ WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk
                    # 3 raised t2 W9 at caps 96 / 128 but lowered foot3 64 and the cone's shell coverage (N1f)
                    "walk_path_views": 1,
                    # N1h W15: the photo view sphere in a path scene, until W9 at station 0 reaches walk_sphere_w9
-                   "walk_photo_sphere": True, "walk_sphere_w9": 0.9}
+                   "walk_photo_sphere": True, "walk_sphere_w9": 0.9,
+                   # N1k W18: "inside" (W15: cameras 0.55-1 m out along the view) or "outside" (cameras behind the
+                   # photo, looking through it); row C: path views pulled back along their view up to this (m)
+                   "walk_photo_sphere_mode": "inside", "walk_pullback_m": 0.0}
 
 
 # ---------------------------------------------------------------- his web walk -> the planner frame
@@ -189,10 +197,82 @@ def direction_cover(stations, views, near=4.0, elev=60.0, ndir=4000) -> dict:
             cov |= (f > 1e-9) & (np.abs(np.arctan2(dc[:, 0], f)) <= hh) & (np.abs(np.arctan2(dc[:, 1], f)) <= hv)
         sh[i] = cov.mean()
     w = np.argsort(sh, kind="stable")[:3]
-    return {"stations": int(len(S)), "near_m": near, "elev_deg": elev, "dirs": int(len(D)),
+    return {"stations": int(len(S)), "near_m": near, "elev_deg": elev, "dirs": int(len(D)), "views": int(len(C)),
             "mean": round(float(sh.mean()), 4) if len(S) else None, "min": round(float(sh.min()), 4) if len(S) else None,
             "worst": [[int(i), np.round(S[i], 2).tolist(), round(float(sh[i]), 4)] for i in w],
             "shares": np.round(sh, 4).tolist()}
+
+
+def his_w9_views(frames, w=None, h=None) -> list:
+    """N1k W20: his web frames (``walk_frames``: id, c2w, fov; the photo = his 000 included) as ``direction_cover``
+    views (Atlas aspect). They are in the fusion (N1c W5), so W9 counts them like R9 does (N1f W13)."""
+    out = []
+    for f in frames or []:
+        fh = float(f["fov"])
+        fv = math.degrees(2 * math.atan(math.tan(math.radians(fh) / 2) * float(h or vc.ATLAS_H) / float(w or vc.ATLAS_W)))
+        out.append({"c2w": np.asarray(f["c2w"], np.float64), "fov_h": fh, "fov_v": fv, "id": f"his-{int(f['id']):03d}"})
+    return out
+
+
+def w9_cover(lines, views, frames=None, step=2.0) -> dict:
+    """N1k W20: W9 over his path stations every ``step`` m, his frames counted as views (``his_w9_views``)."""
+    return direction_cover(path_stations(lines, step), list(views) + his_w9_views(frames), W9_NEAR_M, 60.0, 4000)
+
+
+# ---------------------------------------------------------------- N1k W19: comparison metrics
+def nmv_share(tpos, ci, si, cams, sel, deg=8.0) -> dict:
+    """W19 NMV over the targets ``sel``: the share seen by >= 2 (and >= 3) covering views whose viewing directions
+    (target -> camera) spread by >= ``deg`` (the largest pairwise angle). ``ci``, ``si``: covering (view, target)
+    pairs (``vc.cover_pairs``); ``cams``: view centres."""
+    sel = np.asarray(sel, np.int64)
+    if not len(sel):
+        return {"targets": 0, "ge2": None, "ge3": None, "deg": deg}
+    C = np.asarray(cams, np.float64).reshape(-1, 3)
+    m = np.isin(si, sel)
+    ci, si = np.asarray(ci)[m], np.asarray(si)[m]
+    o = np.lexsort((ci, si))
+    ci, si = ci[o], si[o]
+    st = np.flatnonzero(np.r_[True, si[1:] != si[:-1]]) if len(si) else np.zeros(0, np.int64)
+    en = np.r_[st[1:], len(si)]
+    cos_d = math.cos(math.radians(deg))
+    n2 = n3 = 0
+    for a, b in zip(st, en):
+        cc = np.unique(ci[a:b])
+        if len(cc) < 2:
+            continue
+        u = C[cc] - np.asarray(tpos[si[a]], np.float64)
+        u /= np.maximum(np.linalg.norm(u, axis=1, keepdims=True), 1e-12)
+        if float((u @ u.T).min()) <= cos_d + 1e-12:
+            n2 += 1
+            n3 += int(len(cc) >= 3)
+    n = len(sel)
+    return {"targets": int(n), "ge2": round(n2 / n, 4), "ge3": round(n3 / n, 4), "deg": deg}
+
+
+def anchor_share(g, kocc, views, w=32, h=18, tmax=300.0) -> dict:
+    """W19 ANCHOR: per view (``direction_cover`` dicts), the share of its ``w`` x ``h`` rays whose first hit is a
+    seen-occupied voxel (``kocc``: what the photo and his frames saw; unknown space is stored blocked, so a first hit
+    there or no hit is not anchored). -> {"per_view", "median", "min"}"""
+    kocc = np.asarray(kocc, bool)
+    per = []
+    for v in views:
+        m = np.asarray(v["c2w"], np.float64)
+        th = math.tan(math.radians(float(v["fov_h"])) / 2)
+        tv = math.tan(math.radians(float(v["fov_v"])) / 2)
+        xs = ((np.arange(w) + 0.5) / w * 2 - 1) * th
+        ys = ((np.arange(h) + 0.5) / h * 2 - 1) * tv
+        X, Y = np.meshgrid(xs, ys)
+        loc = np.stack([X.ravel(), Y.ravel(), -np.ones(X.size)], 1)
+        d = loc @ m[:3, :3].T
+        d /= np.linalg.norm(d, axis=1, keepdims=True)
+        hit, _ = g.march(np.repeat(m[:3, 3][None], len(d), 0), d, tmax=tmax)
+        hit = np.asarray(hit)
+        ok = hit >= 0
+        a = np.zeros(len(d), bool)
+        a[ok] = kocc[hit[ok]]
+        per.append(round(float(a.mean()), 4))
+    return {"per_view": per, "views": len(per), "rays": [w, h],
+            "median": round(float(np.median(per)), 4) if per else None, "min": round(float(min(per)), 4) if per else None}
 
 
 # ---------------------------------------------------------------- N1e W10: a path scene without a splat
@@ -394,7 +474,8 @@ def his_view_list(frames, w=None, h=None) -> list:
     return out
 
 
-def w10_measure(g, known, tree, lines, his_pos, corridor=CORRIDOR_M, max_targets=100_000, his_frames=None):
+def w10_measure(g, known, tree, lines, his_pos, corridor=CORRIDOR_M, max_targets=100_000, his_frames=None,
+                nmv_at=None, nmv_m=8.0):
     """The W10 row of a planned tree: corridor known coverage (the viewer measure's targets, tiers 3, on seen-occupied
     voxels within ``corridor`` m of his line; its report feeds the R checks), shell coverage, their mean (the
     objective), and how close the new views stand to his frames. N1f W13: his fusion-only frames (``his_frames``,
@@ -436,6 +517,13 @@ def w10_measure(g, known, tree, lines, his_pos, corridor=CORRIDOR_M, max_targets
            "shell": dict(sh.info, covered=int(scov.sum())),
            "views_within_his_min": int((dh < HIS_MIN_M).sum()),
            "min_dist_to_his_m": round(float(dh.min()), 3) if len(dh) else None}
+    if nmv_at is not None:                              # N1k W19: NMV near the given stations, all fusion views
+        A = np.asarray(nmv_at, np.float64).reshape(-1, 3)
+        near = np.linalg.norm(tg.pos[inside][:, None] - A[None], axis=2).min(1) <= nmv_m
+        sel = inside[near]
+        allv = views + hv
+        ci, si = vc.cover_pairs(g, tg, allv, targets=sel)
+        out["nmv"] = dict(nmv_share(tg.pos, ci, si, [v["c"] for v in allv], sel), near_m=nmv_m, views=len(allv))
     return rep, out
 
 
@@ -720,9 +808,18 @@ class WalkMould(ViewerMould):
         D = D[np.abs(D[:, 2]) <= math.sin(math.radians(60.0)) + 1e-12]
         lay = [(float(y), float(p)) for p in SPHERE_PITCH for y in np.arange(0.0, 360.0, SPHERE_YAW_DEG)]
         lay += [(0.0, 90.0), (0.0, -90.0)]
-        rep = {"candidates": len(lay), "blocked": 0, "his_min": 0, "copy": 0, "view_ok": 0, "target_w9": target}
+        mode = str(S.get("walk_photo_sphere_mode") or "inside").strip().lower()
+        if mode not in ("inside", "outside"):
+            raise ValueError(f"walk_photo_sphere_mode {mode!r}: inside or outside")
+        rep = {"mode": mode, "candidates": len(lay), "blocked": 0, "his_min": 0, "copy": 0, "view_ok": 0,
+               "target_w9": target}
+        ph = st["views"][0]
+        frames = [ph] + (self.his_views() if self.ctx_mode == "frames" else [])
+        k1, deg = float(S.get("copy_known1", 0.5)), float(S.get("copy_heading_deg", 5.0))
         keep, O, Rs = [], [], []
-        for y, p in lay:
+        if mode == "outside":                         # N1k W18
+            keep, O, Rs = self.outside_sphere(lay, p0, h0, fov, rep, frames, k1, deg)
+        for y, p in (lay if mode == "inside" else []):
             R = tp.cam_rot(h0 + y, p)
             o, why = None, "blocked"
             for r in SPHERE_R_M:
@@ -744,15 +841,9 @@ class WalkMould(ViewerMould):
             self.walk_info["w15"] = dict(rep, views=0)
             return
         A = self.cast_rays(O, Rs, [fov] * len(O), tp.RAYS_W, tp.RAYS_H)
-        ph = st["views"][0]
-        frames = [ph] + (self.his_views() if self.ctx_mode == "frames" else [])
-        k1, deg = float(S.get("copy_known1", 0.5)), float(S.get("copy_heading_deg", 5.0))
         ok = np.ones(len(keep), bool)
         for i, (y, p) in enumerate(keep):
-            c = np.asarray(A["c4"][i])
-            hu, hc = np.unique(c[c >= 0], return_counts=True)
-            e = {"hu4": hu, "hcnt4": hc, "nhit4": int((c >= 0).sum()), "yaw": h0 + y, "pitch": p, "o": O[i]}
-            if copy_flags(e, frames, k1, deg, lambda f: self.chain_step_m(f["node"], f)):
+            if self.sphere_copy(A, i, h0 + y, p, O[i], frames, k1, deg):
                 ok[i] = False
                 rep["copy"] += 1
             elif abs(p) >= 90.0 - 1e-9 and not self.sphere_pole_ok(A, i):
@@ -765,7 +856,17 @@ class WalkMould(ViewerMould):
             f = -dc[:, 2]
             M.append((f > 1e-9) & (np.abs(np.arctan2(dc[:, 0], f)) <= hh) & (np.abs(np.arctan2(dc[:, 1], f)) <= hv))
         ring = [i for i in range(len(keep)) if ok[i] and abs(keep[i][1]) < 90.0 - 1e-9]
+        # N1k W20: his frames within W9_NEAR_M of the photo (the photo = his 000 included) are in the fusion and count
+        # for W9 at station 0, so the sphere only adds the directions they miss
         cov, pick = np.zeros(len(D), bool), []
+        hv = [v for v in his_w9_views(S.get("walk_frames") or [])
+              if float(np.linalg.norm(v["c2w"][:3, 3] - p0)) <= W9_NEAR_M]
+        for v in hv:
+            dc = D @ v["c2w"][:3, :3]
+            f = -dc[:, 2]
+            a, b = math.radians(v["fov_h"]) / 2, math.radians(v["fov_v"]) / 2
+            cov |= (f > 1e-9) & (np.abs(np.arctan2(dc[:, 0], f)) <= a) & (np.abs(np.arctan2(dc[:, 1], f)) <= b)
+        rep.update(his_frames_near=len(hv), w9_station0_his=round(float(cov.mean()), 4))
         mv = int(S.get("max_views") or 0)             # the cap holds (the budget cut would drop the rest)
         room = max(0, mv - len(st["views"])) if mv > 0 else 10 ** 6
         while cov.mean() < target - 1e-12 and ring and len(pick) < room:
@@ -776,6 +877,7 @@ class WalkMould(ViewerMould):
             pick.append(ring.pop(j))
             cov |= M[pick[-1]]
         rep["w9_station0_sphere"] = round(float(cov.mean()), 4)
+        rep["ring_views_to_target"] = len(pick)
         pick.sort(key=lambda i: (keep[i][0] % 360.0, keep[i][1]))
         pick += [i for i in range(len(keep)) if ok[i] and abs(keep[i][1]) >= 90.0 - 1e-9][:max(0, room - len(pick))]
         g_new = self.gen_cnt + 1
@@ -820,6 +922,122 @@ class WalkMould(ViewerMould):
         if self.z5:
             ok &= float(near[0]) <= tr.NEAR_MAX + 1e-12 and float(med[0]) >= tr.DEPTH_MIN_M - 1e-12
         return bool(ok)
+
+    def emit(self, *a, **k):
+        e = super().emit(*a, **k)
+        if getattr(self, "_pull_o", None) is not None:   # row C: the view stands where its exact cast was made
+            e["o"] = self._pull_o.copy()
+        return e
+
+    def sphere_copy(self, A, i, yaw, pitch, o, frames, k1, deg):
+        """The export copy check of sphere view ``i`` of cast ``A`` against the photo (and his context frames)."""
+        c = np.asarray(A["c4"][i])
+        hu, hc = np.unique(c[c >= 0], return_counts=True)
+        e = {"hu4": hu, "hcnt4": hc, "nhit4": int((c >= 0).sum()), "yaw": yaw, "pitch": pitch, "o": o}
+        return bool(copy_flags(e, frames, k1, deg, lambda f: self.chain_step_m(f["node"], f)))
+
+    def outside_sphere(self, lay, p0, h0, fov, rep, frames, k1, deg):
+        """N1k W18: per direction d of ``lay`` the camera stands at p0 - R d and looks along d, through the photo.
+        R = the largest of SPHERE_OUT_R_M whose camera stands (``stand_ok``: free voxel = the tube or seen-free,
+        >= GROUND_MIN_M over the seen ground), is >= HIS_MIN_M from his frames and the photo, sees the photo over a
+        segment free of seen-occupied voxels, and passes the copy check (up / down: and ``sphere_pole_ok``).
+        All standing radii are cast in one batch. -> keep [(yaw, pitch)], O, Rs."""
+        cand, why_n = [], {}
+        for k, (y, p) in enumerate(lay):
+            R = tp.cam_rot(h0 + y, p)
+            d = -R[:, 2]
+            Q = p0[None] - np.asarray(SPHERE_OUT_R_M)[:, None] * d[None]
+            ok, why = self.stand_ok(Q), np.full(len(Q), "blocked", object)
+            ok &= self.seen_seg_free(Q, np.repeat(p0[None], len(Q), 0))
+            hm = self.his_dist(Q) < HIS_MIN_M
+            why[ok & hm] = "his_min"
+            ok &= ~hm
+            for j in np.flatnonzero(ok):
+                cand.append((k, R, Q[j], float(SPHERE_OUT_R_M[j])))
+            if not ok.any():
+                why_n[k] = str(why[-1])
+        for k, w in why_n.items():
+            rep[w] += 1
+        if not cand:
+            return [], [], []
+        A = self.cast_rays([c[2] for c in cand], [c[1] for c in cand], [fov] * len(cand), tp.RAYS_W, tp.RAYS_H)
+        keep, O, Rs, radius, done = [], [], [], [], set()
+        for i, (k, R, q, r) in enumerate(cand):       # radii descend within a direction: the first that passes
+            if k in done:
+                continue
+            y, p = lay[k]
+            if self.sphere_copy(A, i, h0 + y, p, q, frames, k1, deg):
+                continue
+            if abs(p) >= 90.0 - 1e-9 and not self.sphere_pole_ok(A, i):
+                continue
+            done.add(k)
+            keep.append((y, p))
+            O.append(q)
+            Rs.append(R)
+            radius.append(r)
+        left = {c[0] for c in cand} - done            # every standing radius a copy (or a refused pole)
+        rep["copy_or_pole_all_radii"] = len(left)
+        rep["radius_m"] = radius
+        return keep, O, Rs
+
+    def seen_ground(self, P, depth=30.0):
+        """Top of the first seen-occupied voxel under each point (within ``depth`` m); else the walk map; else the
+        ground under the photo (W16); else -inf."""
+        g, P = self.g, np.atleast_2d(np.asarray(P, np.float64))
+        nz = max(1, int(round(depth / float(g.vox))))
+        q = g.ijk(P)
+        Q = q[:, None, :] - np.array([0, 0, 1])[None, None, :] * np.arange(nz + 1)[None, :, None]
+        inb = g.inb(Q.reshape(-1, 3)).reshape(len(P), -1)
+        kn = np.zeros(inb.shape, bool)
+        kn[inb] = np.asarray(self.kocc)[g.flat(Q[inb])]
+        out = np.full(len(P), -np.inf)
+        has = kn.any(1)
+        k = np.argmax(kn, axis=1)
+        out[has] = g.origin[2] + (q[has, 2] - k[has] + 1) * float(g.vox)
+        wa = g.walk_at(P)
+        m = ~has & np.isfinite(wa)
+        out[m] = wa[m]
+        g0 = (self.walk_info.get("w16") or {}).get("ground_m")
+        if g0 is not None:
+            out[~has & ~np.isfinite(out)] = float(g0)
+        return out
+
+    def stand_ok(self, Q):
+        """N1k: may a pulled camera stand at Q: inside the grid, on a free voxel (the W10 tube or seen-free space),
+        >= GROUND_MIN_M over the ground (``seen_ground``)."""
+        g, Q = self.g, np.atleast_2d(np.asarray(Q, np.float64))
+        ok = g.inb(g.ijk(Q)) & ~g.occupied(Q)
+        return ok & (Q[:, 2] - self.seen_ground(Q) >= GROUND_MIN_M - 1e-9)
+
+    def seen_seg_free(self, A, B):
+        """True where the segment A[i] -> B[i] crosses no seen-occupied voxel (sampled every half voxel)."""
+        g = self.g
+        A, B = np.atleast_2d(A).astype(np.float64), np.atleast_2d(B).astype(np.float64)
+        out = np.ones(len(A), bool)
+        kocc = np.asarray(self.kocc)
+        for i in range(len(A)):
+            n = max(2, int(np.ceil(np.linalg.norm(B[i] - A[i]) / (0.5 * float(g.vox)))) + 1)
+            P = A[i][None] + np.linspace(0.0, 1.0, n)[:, None] * (B[i] - A[i])[None]
+            q = g.ijk(P)
+            m = g.inb(q)
+            out[i] = not kocc[g.flat(q[m])].any()
+        return out
+
+    def pull_back(self, O, R, pmax):
+        """Row C (N1k): a path view's camera moved back along its view by the largest of PULL_R_M (<= ``pmax``)
+        that stays in the W10 tube (TUBE_M of his line), stands (``stand_ok``) and sees its old origin over a
+        segment free of seen-occupied voxels. -> the new origin (or O)."""
+        O = np.asarray(O, np.float64)
+        d = -np.asarray(R, np.float64)[:, 2]
+        rs = [r for r in PULL_R_M if r <= pmax + 1e-9]
+        if not rs:
+            return O
+        Q = O[None] - np.asarray(rs)[:, None] * d[None]
+        ok = (seg_dist(Q, self.lines) <= TUBE_M) & self.stand_ok(Q)
+        for j in np.flatnonzero(ok):
+            if self.seen_seg_free(Q[j], O)[0]:
+                return Q[j]
+        return O
 
     def his_dist(self, P):
         """Distance of each point to the nearest of his frame positions (his line points without frames) and the
@@ -913,8 +1131,23 @@ class WalkMould(ViewerMould):
         (emitted or the refusal reason) in ``w10["emit_by_geo4"]``: where along his path views were refused, and why."""
         if not self.path:
             return super().try_emit(C, s, *a, **k)
+        pb = float(self.S.get("walk_pullback_m") or 0.0)
+        if pb > 0 and a:                              # row C (N1k): the exact cast and the view from the pulled camera
+            a = list(a)
+            a[0] = self.pull_back(a[0], a[1], pb)
+            self._pull_o = np.asarray(a[0], np.float64)
+            self.w10.setdefault("pullback", {"tested": 0, "max_m": pb})["tested"] += 1
         b0, h0 = dict(self.emit_refused), self.req_info.get("hop_refused", 0)
-        v = super().try_emit(C, s, *a, **k)
+        try:
+            v = super().try_emit(C, s, *a, **k)
+        finally:
+            self._pull_o = None
+        if pb > 0 and v is not None:
+            pl = self.w10["pullback"]
+            m = float(np.linalg.norm(np.asarray(v["o"]) - (np.asarray(v["node"]["pos"]) + tp.OFFSET * (-v["R"][:, 2]))))
+            pl["emitted"] = pl.get("emitted", 0) + 1
+            pl["emitted_moved"] = pl.get("emitted_moved", 0) + int(m > 1e-6)
+            pl.setdefault("moved_m", []).append(round(m, 2))
         why = "emitted" if v is not None else next((n for n in self.emit_refused if self.emit_refused[n] > b0[n]),
                                                    "hop" if self.req_info.get("hop_refused", 0) > h0 else "other")
         g = float(C["geo"][s])

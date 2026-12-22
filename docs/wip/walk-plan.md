@@ -159,8 +159,9 @@ fusion costs the same 5000 credits for 2-512 frames. N1b step 3 (mexica window) 
 Lead decisions:
 - **W4 The number of new views is not fixed at 32.** 32 is one request's limit (targets with depth). Bigger plans go
   in several requests packed by Z14 (request 1 up to 32 targets; each later request: photo + the 10 most-overlapping
-  planned views as context, up to 32 targets). The cap is chosen per scene by a local sweep over 32, 64, 96, 128: the
-  smallest cap after which the next +32 views add less than 0.02 coverage. Every row also reports the share of view
+  planned views as context, up to 32 targets). The cap is chosen per scene by a local sweep in +32 steps from 96
+  (96 / 128 / 160 / 192, and 224 once if 192 still adds >= 0.02; updated N1k, was 32-128): the smallest cap after
+  which the next +32 views add less than 0.02 objective (coverage). Every row also reports the share of view
   pairs that sit in different requests (cross-request pairs): views of different requests agree less (T2c).
 - **W5 The fusion gets every frame that already exists:** his web frames go into the export as fusion-only frames
   (never as context: N1 showed they make copies), plus all new views. Export check: fusion frames <= 512.
@@ -711,7 +712,82 @@ the true elbow, R9 analysis, export to `work/t2/plan_h/`. Scripts `work/t2/n1j/`
   st 20-23, R14 flags, emit by band, W4 elbow), `r9_split.py` (R9's corridor targets by xy distance, height, arc,
   covered-unpaired vs not covered; R9 already excludes shell, sky and targets beyond 15 m).
 
+## N1k
+
+Brief N1k (22.12.2026): «тест 2» — the maintainer asks why the first point's cameras are inside-out and not
+outside-in («как было бы правильно, чтобы получить максимально лучший результат с минимальным количеством камер»).
+Scripts and logs `work/t2/n1k/` (not in git).
+
+Lead decisions:
+- **W18 outside-in sphere** (`walk_photo_sphere_mode: inside | outside`, default inside until the pick): for each
+  W15 direction d (30 deg azimuths, elevations -50..+50, up, down) the camera stands at photo - R d and looks along d,
+  through the photo point. R = the largest of 3.0 / 2.5 / 2.0 / 1.5 / 1.0 / 0.5 m whose camera stands in allowed
+  space (the 1.5 m tube or seen-free), >= 0.3 m over the ground, sees the photo over a segment free of seen-occupied
+  voxels, and passes the copy check. Why: every frame holds the photo point's surroundings (shared content,
+  consistent generation), the near ground and objects are seen from many sides, backward frames rest on content the
+  photo knows, the viewer's own rays through the photo point are captured with near content, never a pure rotation
+  (no 422). Selection as W15 (W9 gain at station 0 until >= 0.9), first in request 1.
+- **W19 comparison metrics** (W9 alone cannot see the difference): NMV = share of the corridor targets within 8 m of
+  stations 0-3 seen (covering pair, `vc.cover_pairs`) by >= 2 views whose directions spread >= 8 deg (also >= 3
+  views); all fusion views count (ours, the photo, his frames). ANCHOR = per sphere view, the share of its 32 x 18 rays
+  whose first hit is a voxel the photo or his frames saw (= seen-occupied, `known_occ`: the t2 grid is built from his
+  11 depth maps; unknown is stored blocked, so a first hit there or no hit is not anchored); median and min.
+- **W20 W9 counts his frames** (camera within 4 m of the station, like R9 since W13; they are in the fusion). Also
+  in the sphere's stop rule: his frames within 4 m of the photo seed the W9 cover at station 0.
+- **W4 updated** (lead, 22.12.2026): the cap sweep runs +32 steps from 96 (96 / 128 / 160 / 192, 224 once if 192
+  still adds >= 0.02), the < 0.02 elbow rule (text in "W4" above).
+
+### Status
+- [x] 1 Code + tests. `walk_plan.py`: `WalkMould.outside_sphere` (W18; all standing radii of all directions cast in
+  one batch, per direction the largest that passes copy and, for up / down, `sphere_pole_ok`), `stand_ok`,
+  `seen_ground` (first seen-occupied voxel below, else walk map, else W16's ground), `seen_seg_free`; W20
+  `his_w9_views`, `w9_cover`, the sphere seeded by his frames (report `w15.his_frames_near`, `w9_station0_his`,
+  `ring_views_to_target`, `radius_m`); W19 `nmv_share`, `anchor_share`, `w10_measure(nmv_at=...)`; row C
+  `pull_back` + `try_emit` / `emit` (setting `walk_pullback_m`, report `w10.pullback`). Settings registered in
+  `tree_plan.VIEWER_DEFAULTS`. `t2_run.py plan`: W9 with his frames (`w9`; the old value as `w9_own_views`), `anchor`
+  (sphere views), `nmv` (stations 0-3) in summary.json; `_row` adds W9 st 0-3 / 20-23, NMV, ANCHOR, sphere size.
+  Tests `tests/test_walk_n1k.py` 6 passed (W18 cameras behind the photo along their view, R in the set, segment
+  free, >= 1.5 m used, W9 st 0 >= 0.9, first in request 1; W20 his frames in W9 and in the sphere seed; W19 NMV on
+  fake pairs, ANCHOR on a fake march; row C views stay in the tube); with n1h-n1j 11 passed
+  (`work/t2/n1k/tests_n1k.log`). NEG OK against 88b9eee for W18 (`neg_w18.log`) and W20 (`neg_w20.log`). Mexica
+  drone 64 (`walk_run.py plan drone --cap 65`, 77 s, peak 2.75 GB) identical to `work/t2/n1e/mex_new` (views and
+  requests identical, 121 entries, coverage 0.8565, pair 0.7061).
+- [x] W20 on the N1j tree `work/t2/n1j/diag_c128` (`work/t2/n1k/diag_end.py`, `diag_end.json`): W9 st 20-23
+  0.74 / 0.61 / 0.44 / 0.21 (was 0.70 / 0.55 / 0.38 / 0.15), st 0-3 0.95 / 0.97 / 0.74 / 0.63, mean / min 0.661 /
+  0.208. Stations 22-23 stay below 0.6, so **row D is needed** (below).
+- [x] The +3 m tier's early end is **not a rule defect** and not the tube: 3 m over his last 7 m the space is seen-free
+  (not unknown), but a seen-occupied layer hangs 3-4 m over his line there: clearance at +3 m 1.5 m (arc 30) ->
+  0.66 (38) -> 0.21 (39.5) -> 0 (41, a seen-occupied voxel) -> 0.16 (43) -> 0 (44.5); over arc > 39.5 free at
+  +3.0 m 9 of 12 samples, +3.5 m 7, +4.0 m 3. A station there would stand in or touching a seen surface
+  (`validate` clearance); no change.
+- [x] Dependency: web-import "## T3 world" is done (82d024f): web_t2 outputs unchanged; `work/t2/n1i/sha_check.py`
+  run again: grid_t2, grid_known, tree_his, cameras match `manifest_sha256.json` (t2_run.load reads them).
+- [ ] 2 A/B/C/D on t2 (not started, stopped at the reply budget). Runs, 2 at a time with `run_in_background` (a `&`
+  inside a normal Bash call dies with the call), done markers, under memguard 3 GB:
+  `t2_run.py plan foot3 --cap 128 --out work/t2/n1k/ab/<row> --set walk_path_views=3 [--set ...]` with
+  A: nothing extra (inside), B: `walk_photo_sphere_mode=outside`, C: B + `walk_pullback_m=2.0`, D: the better of
+  B / C + the relaxed second look. **Row D to build** (planner-wide, path scene, setting e.g. `walk_second_look:
+  pair | w9`): a view refused by the Y3 second-look rule (`try_emit`: known > KNOWN_HI and no near-pair gain) passes
+  when it adds >= 5 % of the W9 direction set at its own camera (directions not yet in the frustum of any emitted
+  view or his frame within 4 m). Why: the second-look rule counts new cells only, but the goal is every direction at
+  every station; at the path end the forward views see known cells yet are the only views facing forward there
+  (N1j: 27 of 29 refused in the last band). Hook: override `near_pair_gain` or check before `super().try_emit` in
+  `WalkMould.try_emit`; keep the emitted views' direction masks per camera. Table per row: sphere size (and
+  `ring_views_to_target` = the smallest sphere reaching W9 0.9 at the photo), W9 st 0-3 and 20-23, W9 mean / min,
+  NMV >= 2 / >= 3, ANCHOR median / min, objective, R9, cross pairs, copy flags, credits (new views x 40 + 5000);
+  `t2_run._row` already reads all of these from summary.json.
+- [ ] 3 Pick (B or C replaces A if W9 photo >= 0.9, NMV(0-3) +0.05, ANCHOR median higher, objective not lower by
+  > 0.01; else A stays, say why), make the winner the default (`walk_photo_sphere_mode` / `walk_pullback_m` in
+  `WALK_DEFAULTS` and `tree_plan.VIEWER_DEFAULTS`).
+- [ ] 4 Sweep the winner at caps 128 / 160 / 192 (W4; 224 once if 192 still adds >= 0.02), export the pick
+  `t2_run.py export DIR work/t2/plan_h`, pictures top, side and a close top view of the photo sphere (`t2_run.py
+  pics` with system python; the close view needs a crop option), commit, push walk-plan.
+
 ## Cost notes
+- 2026-12-22, N1k (~32 calls, step 1 of 4): most turns went to two avoidable reruns: a setting dropped because
+  `tree_plan.VIEWER_DEFAULTS` repeats the walk keys (adding to `WALK_DEFAULTS` alone is not enough), and a mexica run
+  started with `&` inside a Bash call that died with the call (and raced the NEG file swap). Cheaper: one
+  registration place for walk settings, and long runs only with `run_in_background`, never next to a NEG swap.
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
   rerun-after-crash cycles on the drone (extra keys in C, unreachable 48 m tier). Cheaper: a walk-style fixture with
   the ring and high tiers in the synthetic test from the start (the bridge drone test did not hit the ring's
