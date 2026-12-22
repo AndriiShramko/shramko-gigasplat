@@ -8,6 +8,7 @@ import pytest
 from test_order_zone_s18 import DECK_Z, bridge_points
 from test_tree_plan_s16 import make_grid
 
+from gigasplat.plan import heaps
 from gigasplat.plan import photogrammetry as pg
 from gigasplat.plan import tree_plan as tp
 from gigasplat.plan import tree_requirements as tr
@@ -74,13 +75,33 @@ def _z1(bridge, existing, cand, tier):
     return bool(pl.spacing_ok(C, 0, None, None))
 
 
-def test_z1_at_most_two_stations_in_a_half_b_xy_disk_the_second_on_another_tier(bridge):
-    # every 3D distance below is >= 0.5 b (2 m), so Y2 alone lets each candidate through
-    assert not _z1(bridge, [((0, 0, 0), 0)], (0.8, 0, 2.5), 0)                     # same tier over it
-    assert _z1(bridge, [((0, 0, 0), 0)], (0.8, 0, 2.5), 1)                         # the vertical pair: allowed
-    assert not _z1(bridge, [((0, 0, 0), 0), ((0, 0, 2.5), 1)], (0.5, 0, -2.5), -1)  # a third in the disk
-    assert not _z1(bridge, [((0, 0, 0), 0), ((1.5, 0, 2.5), 1)], (3.0, 0, 5.0), 2)  # a third in B's disk (chain)
+def test_z1a_a_station_is_refused_only_when_it_completes_a_heap(bridge):
+    # S20 Z1a: a heap is 3 stations pairwise closer than 0.5 max(b_i, b_j) in XY (here b 4 m: 2 m); every 3D
+    # distance below is >= 0.5 b (2 m), so Y2 alone lets each candidate through
+    assert _z1(bridge, [((0, 0, 0), 0)], (0.8, 0, 2.5), 0)                         # a pair, any tier: allowed
+    assert _z1(bridge, [((0, 0, 0), 0)], (0.8, 0, 2.5), 1)
+    assert not _z1(bridge, [((0, 0, 0), 0), ((0, 0, 2.5), 1)], (0.5, 0, -2.5), -1)  # the third of a heap
+    assert _z1(bridge, [((0, 0, 0), 0), ((1.5, 0, 2.5), 1)], (3.0, 0, 5.0), 2)      # a chain A-B-C is no heap
     assert _z1(bridge, [((0, 0, 0), 0)], (2.5, 0, 0.0), 0)                          # outside the disk
+
+
+def test_z1a_planner_and_picture_check_share_one_heap_rule(bridge):
+    """The planner's z_ok accepts a station exactly when the shared rule (heaps.completes_heap, which s19_y7pics
+    counts with heaps.heap_groups) says it completes no heap; local b per station, any tier."""
+    rng = np.random.default_rng(7)
+    n = 80
+    P, b, tier = rng.uniform(0.0, 8.0, (n, 2)), rng.uniform(0.8, 5.0, n), rng.integers(-1, 3, n)
+    pl = vp.ViewerMould(bridge, tp.normalize_settings(dict(BASE)))
+    acc = []
+    for k in range(n):
+        want = not heaps.completes_heap(P[acc], b[acc], P[k], b[k])
+        assert pl.z_ok(np.r_[P[k], 20.0], float(b[k]), int(tier[k]), None) == want, k
+        if want:
+            acc.append(k)
+            pl.nodes.append({"id": f"N{k}", "pos": np.r_[P[k], 20.0], "b": float(b[k]), "tier": int(tier[k])})
+    T, groups = heaps.heap_groups(P[acc], b[acc])
+    assert T == [] and groups == []
+    assert 20 <= len(acc) < n
 
 
 def test_z4_z5_no_view_into_the_sky_or_a_wall(bridge, tree):

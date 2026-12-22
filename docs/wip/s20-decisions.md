@@ -121,6 +121,47 @@
     passes `gsd_floor_m=vc.GSD_FLOOR_M` and checks the `_floor30` key at the default (re-run: 1 passed).
   - Left for the next stage: Z3, Z7, Z8, Z9; the mexica regression above (Z1 radius by the median b, split runs);
     Z5 has no negative control that isolates the near / depth refusal.
+- Stage S20b (planner worker, 22.12.2026): agent map, Z10 split, Z1a, the cause of the mexica regression.
+  - [x] 0 `docs/agent-map.md` (planner hooks, runs, test patterns), commit 7768a01.
+  - [x] 1 **Z10 split** (settings `z1_heaps`, `z2_photo`, `z4_sky`, `z5_walls`, default true; tree_plan settings,
+    read in `ViewerMould.__init__`; Z2 off = `trunk_extra` true and no first-request distance). mexica uncapped,
+    memguard 3 GB, outputs `work/s20/z10/<run>` (tree / req / summary / y7pics.json, show/).
+
+    | run | views | cov x1 | pair | R2 spearman gen | R9 consec. | rows failing | heaps (median b), largest | empty | refused sky; Z1 tier / three | trunk views |
+    |---|---|---|---|---|---|---|---|---|---|---|
+    | all on (S20a) | 30 | 0.4832 | 0.265 | 0.883 | 0.31 | R2 R5 R6 R8 R9 | 3, 4 | 0.300 | 37; 45 / 80 | 1 |
+    | Z1 off | 44 | 0.6125 | 0.367 | 0.911 | 0.21 | R2 R8 | 6, 3 | 0.321 | 60; - | 1 |
+    | Z2 off | 61 | 0.7749 | 0.432 | 0.982 | 0.28 | R8 | 0, 2 | 0.419 | 133; 68 / 141 | 6 |
+    | Z4 off | 30 | 0.4832 | 0.265 | 0.883 | 0.31 | as all on | 3, 4 | 0.300 | -; 45 / 80 | 1 |
+    | Z5 off | 30 | 0.4832 | 0.265 | 0.883 | 0.31 | as all on | 3, 4 | 0.300 | 37; 45 / 80 | 1 |
+    | all off | **59** | **0.8047** | 0.563 | 0.971 | 0.31 | R8 R13 | 7, 4 | 0.294 | -; - | 6 |
+    | all off, floor 30 | 59 | 0.8047 | 0.563 | 0.971 | 0.31 | R8 R13 | 7, 4 | 0.294 | -; - | 6 |
+
+    (R5old = the S18 0.85 row, fails everywhere, left out; near / depth refusals 0 in every run.)
+    - All off reproduces S19c exactly (59 views, 0.8047, rounds [8, 3, 12, ...]), with the floor at 0 and at 30:
+      Z6 does not change the mexica plan.
+    - Z4 and Z5 cost 0 (the plan is identical with each off: the 37 sky candidates also fail the gain or the window).
+    - **Z1 (old chain rule) costs 0.13**: 125 refusals (45 same tier, 80 "a partner already in the disk"); with it
+      off, bands 2-3 emit 30 + 21 views instead of 21 + 8 and the wave reaches the south arm. Z1a (step 2) drops the
+      same-tier and chain refusals.
+    - **Z2 costs 0.29**: with it on, the trunk keeps the photo alone (1 view instead of 6). Band 1 then has 33
+      candidates with coarse known >= 0.3 instead of 155 and emits 3 views instead of 7-11; bands 4-5 have 210 / 376
+      live candidates but emit 1 / 3. Station azimuths from the trunk (8 sectors of 45 deg from east): all off
+      [4, 2, **26**, 5, 2, 2, 7, 7], all on [3, 5, 2, 1, 0, 3, 6, 9]: the north-west arm (90-135 deg), where S19c
+      put 26 stations, is never entered. Why bands 4-5 refuse their live candidates: measured in step 3 (try_emit
+      refusal counts `emit_refused`, new in tree.json).
+    - Pictures (`work/s20/z10/montage_split.png`, top views of all off, Z1 off, Z2 off, all on): all off and Z2 off
+      fill the north-west arm with late stations (gen 14-25, several just west of the zone line) and leave the south
+      arm nearly empty; Z1 off fills the south arm (y -25 to -35) but not the north-west arm; all on keeps to the
+      centre and the east arm.
+  - [x] 2 **Z1a** `gigasplat/plan/heaps.py` (`close_matrix`, `completes_heap`, `heap_triples`, `heap_groups`): a heap
+    is 3 stations pairwise closer than 0.5 max(b_i, b_j) in XY, own b each, any tiers. `ViewerMould.z_ok` refuses a
+    station only when it completes one (no same-tier or chain refusal any more); `s19_y7pics.py` counts heaps with
+    `heap_groups` on the stations' own b (the median-b count stays as `heaps_median_b`). Tests
+    `test_viewer_plan_s20.py::test_z1a_a_station_is_refused_only_when_it_completes_a_heap` (replaces the S20a Z1
+    test) and `::test_z1a_planner_and_picture_check_share_one_heap_rule` (80 random stations, local b 0.8-5 m: the
+    planner accepts exactly what the shared rule accepts, and the accepted set has 0 heaps): 2 passed; **NEG OK**
+    against da1fefc (both fail on the old `z_ok`). The S20a mexica plan has 0 heaps by this rule (3 by the median b).
 
 ## Cost notes
 - S20a planner worker (about 50 calls): most turns went to reading viewer_plan / mould_plan by slices to find the trunk,

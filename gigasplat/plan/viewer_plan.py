@@ -71,6 +71,7 @@ import time
 
 import numpy as np
 
+from gigasplat.plan import heaps
 from gigasplat.plan import mould_plan as mp
 from gigasplat.plan import photogrammetry as pg
 from gigasplat.plan import tree_plan as tp
@@ -297,6 +298,9 @@ class ViewerMould(mp.MouldPlanner):
         self.trunk_extra = not self.z2                # S20 Z2: no generated view at the photo's station
         self.share_refused = {"sky": 0, "near": 0, "depth": 0}   # S20 Z4 / Z5
         self.z_refused = {"z1_tier": 0, "z1_three": 0, "z2_photo": 0}
+        # S20b Z10: why try_emit refused a candidate on its full cast (sky / wall, gain under the floor, known under
+        # KNOWN_LO, a second look above KNOWN_HI without a near pair)
+        self.emit_refused = {"shares": 0, "gain": 0, "known_lo": 0, "second": 0}
         self._xy = None                               # S20 Z1: XY disk counts of the stations so far
 
     # ---------------------------------------------------------------- S20 Z4 / Z5 sky and walls
@@ -324,22 +328,22 @@ class ViewerMould(mp.MouldPlanner):
         """Per station so far: XY position, b, tier and how many other stations stand in its Z1 disk (incremental)."""
         ns = [n for n in self.nodes if n.get("b") is not None]
         if self._xy is None:
-            self._xy = {"n": 0, "P": np.zeros((0, 2)), "b": np.zeros(0), "t": np.zeros(0, np.int64),
-                        "cnt": np.zeros(0, np.int64)}
+            self._xy = {"n": 0, "P": np.zeros((0, 2)), "b": np.zeros(0), "t": np.zeros(0, np.int64)}
         X = self._xy
-        for n in ns[X["n"]:]:
-            p, b = np.asarray(n["pos"], np.float64)[:2], float(n["b"])
-            inn = np.linalg.norm(X["P"] - p, axis=1) < 0.5 * np.maximum(X["b"], b)
-            X["cnt"] = np.r_[X["cnt"] + inn, int(inn.sum())]
-            X["P"], X["b"] = np.r_[X["P"], p[None]], np.r_[X["b"], b]
-            X["t"] = np.r_[X["t"], int(n.get("tier", 0))]
-            X["n"] += 1
+        if len(ns) > X["n"]:
+            new = ns[X["n"]:]
+            X["P"] = np.r_[X["P"], np.array([np.asarray(n["pos"], np.float64)[:2] for n in new])]
+            X["b"] = np.r_[X["b"], [float(n["b"]) for n in new]]
+            X["t"] = np.r_[X["t"], [int(n.get("tier", 0)) for n in new]]
+            X["n"] = len(ns)
+            X["M"] = heaps.close_matrix(X["P"], X["b"])          # S20 Z1a: close pairs (own b), for z_ok
         return X
 
     def z_ok(self, p, b, tier, gen):
-        """Z1: at most 2 stations in any station's XY disk of radius 0.5 b (b the larger of the two), all tiers
-        counted; the second must be on another tier. Z2: a station of the first request (generation 2; the photo is
-        1) stands >= 0.5 b (the larger of its and the photo station's) from the photo station in XY."""
+        """Z1a: refused only when the station would complete a heap (``heaps.completes_heap``: 3 stations pairwise
+        closer than 0.5 max(b_i, b_j) in XY, own b each, any tiers; the same rule s19_y7pics counts). Z2: a station
+        of the first request (generation 2; the photo is 1) stands >= 0.5 b (the larger of its and the photo
+        station's) from the photo station in XY."""
         X = self.xy_state()
         p = np.asarray(p, np.float64)
         if self.z2 and gen is not None and int(gen) <= 2 and self.nodes:
@@ -347,15 +351,9 @@ class ViewerMould(mp.MouldPlanner):
             if np.linalg.norm(p[:2] - np.asarray(t0["pos"], np.float64)[:2]) < 0.5 * max(b, float(t0.get("b") or 0)):
                 self.z_refused["z2_photo"] += 1
                 return False
-        if not self.z1 or not X["n"]:
+        if not self.z1 or X["n"] < 2:
             return True
-        inn = np.flatnonzero(np.linalg.norm(X["P"] - p[:2], axis=1) < 0.5 * np.maximum(X["b"], b))
-        if not len(inn):
-            return True
-        if (X["t"][inn] == int(tier)).any():
-            self.z_refused["z1_tier"] += 1
-            return False
-        if len(inn) >= 2 or (X["cnt"][inn] >= 1).any():
+        if heaps.completes_heap(X["P"], X["b"], p, b, X["M"]):    # S20 Z1a: the shared heap rule
             self.z_refused["z1_three"] += 1
             return False
         return True
@@ -780,14 +778,17 @@ class ViewerMould(mp.MouldPlanner):
             self.full_cache_hits += 1
         self.n_marched += 1
         if not self.view_ok(F, [0])[0]:               # S20 Z4 / Z5
+            self.emit_refused["shares"] += 1
             return None
         kfi, hits = self.known_frac(F, [0])
         k = float(kfi[0])
         gf = float(self.gains(F, [0])[0])
         if gf < need or k < KNOWN_LO - 1e-12:
+            self.emit_refused["gain" if gf < need else "known_lo"] += 1
             return None
         second = k > KNOWN_HI + 1e-12
         if second and self.near_pair_gain(F) < need:
+            self.emit_refused["second"] += 1
             return None
         if not self.real_st[s]:
             self.real_st[s] = True
@@ -1029,5 +1030,6 @@ class ViewerMould(mp.MouldPlanner):
                     full_cast_cache_hits=self.full_cache_hits, full_casts=self.n_marched,
                     round_sizes=list(self.round_sizes), look_back=dict(self.look_info), fov_deg=self.S.get("fov_deg"),
                     share_refused=dict(self.share_refused), z_refused=dict(self.z_refused),
+                    emit_refused=dict(self.emit_refused),
                     measure="planning approximation (station cube visibility, target sample); R5 / R8 / R9 use "
                             "viewer_cover.tree_measure")
