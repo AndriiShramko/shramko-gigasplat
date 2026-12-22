@@ -948,11 +948,40 @@ and the end sphere go first).
   0.808 < row B 0.8305, the sphere takes the last directions either way); `test_row_c_pullback_keeps_path_views_in_
   the_tube` leaves out `E` views (the end sphere's cameras stand up to 3 m behind the station by design). Walk tests
   (walk_plan, n1c-n1m) 46 passed 2 failed before the pins (`work/t2/n1m/tests3.log`), n1k 9 passed after
-  (`tests4.log`), n1l + n1m 3 passed (`tests5.log`). Mexica: see step 3 line.
-- [ ] 3 t2 C+W21 at budget 106: table full vs trimmed.
-- [ ] 4 Export `work/t2/plan_i/` + pictures top, side, sphere_top, end_top; push walk-plan.
+  (`tests4.log`), n1l + n1m 3 passed (`tests5.log`). Mexica drone 64 (`walk_run.py plan drone --cap 65`, 59 s) vs
+  `work/t2/n1k/mex_new`: views 121 / 121 identical, requests identical (`work/t2/n1m/same.log`).
+- [x] 3 t2 foot3 cap 160, `walk_path_views` 3, `walk_view_budget` 106, W21 by default (`work/t2/n1m/b106_pair`,
+  `b106_w9`; 365-369 s each, two at a time; `table.py`, `tp/table.md`, `tw/table.md`). Full = N1l `ab/C_W21`.
+  Credits = views x 40 + 5 000 refined + 500 draft; the 6 probe views add 240 (9 980 of 10 000 for the trimmed plan).
+
+  | plan | views [per request] | sphere start / end | objective | W9 mean / min | W9 st 0-3 | W9 st 20-23 | W9 last | NMV >=2 | R9 own / with his | copy (dropped) | credits |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | full | 124 [31 32 30 31] | 19 / 27 | 0.7698 | 0.707 / 0.487 | .96 .97 .81 .75 | .66 .80 .86 .86 | 0.86 | 0.754 | 0.357 / 0.377 pass | 13 | 10 460 |
+  | **trimmed (tie pair)** | 106 [28 29 22 27] | 17 / 20 | 0.7652 | 0.662 / 0.446 | .91 .96 .80 .71 | .66 .79 .83 .84 | 0.84 | 0.752 | 0.328 / 0.350 pass | 17 | 9 740 |
+  | trimmed (tie w9) | 106 [28 28 23 27] | 17 / 20 | 0.7646 | 0.668 / 0.467 | .91 .96 .80 .71 | .66 .79 .84 .84 | 0.84 | 0.744 | 0.331 / 0.354 pass | 16 | 9 740 |
+
+  Both reach 106 (tries [[106, 104], [108, 105], [109, 105], [110, 106]] pair; w9 three tries to 109 -> 106), not
+  blocked; floors 0.9 (station 0) and 0.8323 (last, 0.8623 - 0.03); planner W9 station 0 0.955 -> 0.907, last 0.862 ->
+  0.839. The planner objective stays 0.83133 (full recompute equal): every removed view had zero unique target weight,
+  so the tie-break chose the set; measured objective -0.0046. Failed R rows the same as full (R3-R7, R13, R14);
+  contexts [6 11 11 11]; the end sphere in request 4. **Kept: tie "pair"** (the default; w9: objective -0.0006, not
+  >= +0.005, NMV -0.008; it wins W9 min +0.021 and copy 16 vs 17). Removed by the trim (pair, 14): end sphere 7
+  (stations 22-23: E0P-90 down, E120P-25, E180P-50, E60P25, E60P-50, E120P25, E240P0), start sphere 2 ring (S210P0,
+  S90P25; stations 0-1), path 5 (N4-Y0P30 st 2, N34-Y225P0 st 7, N30-Y45P30 st 8, N54-Y315P30 st 13, N81-Y180P30
+  st 18); then the copy check on the trimmed set dropped 4 path views (N66-Y0P-90, N79-Y0P0, N81-Y315P30, N81-Y90P0).
+  The table's "sphere start" column of `t2_run._row` shows the w15 report (19); 17 are kept.
+- [x] 4 `work/t2/plan_i/` from `b106_pair` (`t2_run.py export`: 4 requests, 106 new views, fusion 117 frames, context
+  [6 11 11 11]); pictures `work/t2/plan_i/show/` (system python): top = 106 views in 4 colours along his path from the
+  photo to the end, the pink end sphere ring at (-27, 37), nothing off his line; side = path rising 0 -> 5 m, views at
+  his height, the end sphere radiating around the end; sphere_top = 17 sphere views looking through the photo, W9 0.9114
+  (title says "кадров 19": the w15 report, not the kept count); end_top = 20 end-sphere views around the last point,
+  W9 0.8386 (0.0727 before), his 010-006 in the last context (title clipped at both edges).
 
 ## Cost notes
+- 2026-12-22, N1m (~50 calls, all 4 steps): most turns went to waiting on t2 runs (240-370 s; the harness moves
+  waits over 180 s to the background, so each wait cost 2 calls) and to one extra pair of runs after the first trim
+  ended at 104 (the copy check after the trim drops views). Cheaper: let the trim own the copy check from the start
+  (repack in the loop), and a blocking wait helper that polls a done marker in one call under 180 s slices.
 - 2026-12-22, N1l (~70 calls, steps 1-3 of 4; 3b, the budget trim and the export left): most turns went to three t2
   passes of the W21 rows, each failing on something only the real scene shows (room 0 because emitted views are not
   kept views, then the node gate at his last camera, 0.48 m clearance) and to the synthetic W21 test (seed views
