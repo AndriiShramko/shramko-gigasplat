@@ -51,6 +51,10 @@ def stats(tree, rep):
             "generations": len(tree.get("generations") or []),
             "coverage": vw.get("coverage"), "pair_share": vw.get("pair_share"), "tops_share": vw.get("tops_share"),
             "views_for_0.5": vw.get("views_for_0.5"), "views_for_0.6": vw.get("views_for_0.6"),
+            "coverage_at_detail": vw.get("coverage_at_detail"), "vppd15_share_of_covered": vw.get("vppd15_share_of_covered"),
+            "vppd24_share_of_covered": vw.get("vppd24_share_of_covered"),
+            "round_sizes": (tree.get("viewer") or {}).get("round_sizes"),
+            "look_back": (tree.get("viewer") or {}).get("look_back"), "fov_deg": (tree.get("viewer") or {}).get("fov_deg"),
             "plan_s": (tree.get("summary") or {}).get("plan_s"), "check_s": rep.get("check_s") if rep else None,
             "stop": str(tree.get("stop_reason"))[:160], "prune": (tree.get("wave") or {}).get("prune"),
             "viewer_plan": {k: v for k, v in (tree.get("viewer") or {}).items() if k != "zone"},
@@ -107,6 +111,10 @@ def main():
         tree["photo_pose"] = {k: (np.asarray(v).round(6).tolist() if isinstance(v, np.ndarray) else v)
                               for k, v in pose.items()}
         (out / "tree.json").write_text(json.dumps(tree, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
+    if ref is not None and a.scene != "his":         # S19 Y6: R6 against his 65 on the same measure (need x 1)
+        hr = vc.tree_measure(grid, his)[0]
+        k = np.flatnonzero(np.asarray(hr["curve"]) >= tr.VIEWER_R5)
+        ref = {"views_for_0.5": hr["views_for_0.5"] or 65, "views_for_R5": int(k[0]) + 1 if len(k) else 65}
     rep = tr.check_requirements(tree, grid, ref=ref) if a.scene != "his" else None
     if rep is None:                                   # his set: the viewer rows only (no stations / generations of ours)
         vr = vc.tree_measure(grid, tree)[0]
@@ -114,6 +122,10 @@ def main():
                "check_s": vr["seconds"]}
     (out / "req.json").write_text(json.dumps(rep, indent=1, default=float), encoding="utf-8")
     st = stats(tree, rep)
+    x2 = vc.tree_measure(grid, tree, need_factor=vc.NEED_FACTOR_REF)[0]     # S19 Y6: x 2 for reference
+    st["need_x2"] = {k: x2.get(k) for k in ("coverage", "pair_share", "views_for_0.5", "views_for_0.6",
+                                            "coverage_at_detail", "vppd15_share_of_covered")}
+    st["ref_R6"] = ref
     st.update(scene=a.scene, settings=S, load_s=round(t_load, 1), total_s=round(time.perf_counter() - t0, 1))
     (out / "summary.json").write_text(json.dumps(st, indent=1, default=float), encoding="utf-8")
     print(json.dumps({k: v for k, v in st.items() if k not in ("prune", "viewer_plan")}, default=float), flush=True)

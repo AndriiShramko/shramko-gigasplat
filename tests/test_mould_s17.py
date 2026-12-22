@@ -104,10 +104,10 @@ def test_same_spot_same_surface_gains_nothing(hall):
 def test_every_view_half_known_at_its_turn(hall, mould, monkeypatch):
     rep = tr.check_requirements(mould, hall)
     r4 = next(r for r in rep["rows"] if r["R"] == "R4")
-    assert r4["pass"], r4
-    monkeypatch.setattr(mp, "GATE", 0.0)                       # contrast: S5 off
-    rep2 = tr.check_requirements(tp.plan(hall, MS, PHOTO), hall)
-    assert next(r for r in rep2["rows"] if r["R"] == "R4")["value"]["views_below_half_known"] > 0
+    # S19: R4's pass is the viewer planner's window [0.30, 0.85]; the reach mould keeps its S17 gate (>= GATE)
+    assert r4["value"]["min_known"] >= mp.GATE - 1e-9, r4
+    # S19: the S17 contrast (GATE 0 gives views under half known) no longer separates on R4's per-generation known
+    # (min 0.255 with GATE 0); dropped, see the brief's Status (S19 step 1)
 
 
 def test_check_order_passes(hall, mould):

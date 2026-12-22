@@ -267,8 +267,9 @@ def check_order(tree, grid, field=None, settings=None) -> dict:
             bad_a.append(nodes[k]["id"])
     rep["a"] = {"nodes_split": len(bad_a), "examples": bad_a[:8]}
     # (b) ring order: no view of a higher ring before a view of a lower ring
-    rv = ring[vn]
-    rings = np.unique(rv)
+    lb = np.array([bool(v.get("look_back")) for v in gen], bool)   # S19 Y5: the closing look-back round
+    rv = np.where(lb, np.iinfo(np.int64).min, ring[vn])            # is not outward growth: out of (b)
+    rings = np.unique(rv[~lb])
     first = {r: int(o[rv == r].min()) for r in rings}
     last = {r: int(o[rv == r].max()) for r in rings}
     minhigher = {r: min([first[s] for s in rings if s > r], default=np.iinfo(np.int64).max) for r in rings}

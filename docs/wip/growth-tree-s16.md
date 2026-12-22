@@ -484,6 +484,31 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
 
 **Time:** plan time ≤ 180 s.
 
+#### Y6 amendment (lead, 2026-12-21, from lane Q's findings on mexica; branch quality-study, docs/wip/quality-study.md "## Findings")
+- **The quality factor is vppd:** the best view's frame pixels per degree of the viewer's eye at the target. Display
+  blur ≈ 25.4 × vppd^−0.8.
+- **Off-axis pixel density** is f / cos^0.6 θ, measured, not the pinhole f / cos² θ.
+- **Thresholds:** a target counts as covered at detail when vppd ≥ 15 (blur ≤ 3 px); report ≥ 24 (blur ≤ 2 px) as
+  well; this replaces the provisional "≥ 8 px/deg".
+- **GSD floor:** do not reward GSD finer than 30 mm/px; gaussians stop shrinking at about 85 mm.
+- **Pairs:** one second view with ≥ 14° parallax at ≤ 2× the GSD of the best view gives 15–30 %. More views gain
+  nothing, so the pair gain stops at R = 2.
+- Use the vppd ≥ 15 share in the step 2–4 tables and in the Y8 FOV sweep, next to coverage at need ×1.
+
+#### Y8 Mode `trunk_widen` and the FOV sweep (lead, 2026-12-21, from the maintainer's question)
+- **Mode `trunk_widen`.** The first generated view stands at the photo's own position with FOV `fov_deg`. After it,
+  the photo is dropped from the known context and from the plan, so every later view uses `fov_deg`. This is his
+  workflow: from a 25 mm photo, generate a 120° frame in place, delete the photo, and continue at 120°.
+- **Sweep.** After step 4, on both scenes (mexica from his frame 0, and splats-1), run the uncapped plan for `fov_deg`
+  in {photo's FOV, 80, 100, 120}. Run 120 also with `trunk_widen` on. One table per scene:
+  - views to 0.5 and to 0.6 at need ×1 (and at ×2 for reference);
+  - coverage at 65 views (mexica) or 120 views (splats-1);
+  - the share of covered targets at ≥ 8 px/deg (by the Y6 amendment: vppd ≥ 15);
+  - plan time.
+- The question to answer with numbers: does a wider FOV reach the same coverage at the same detail with fewer views,
+  or only at coarser detail?
+- If calls run short, do the sweep in a follow-up stage, after the step 2–4 results are committed.
+
 ## Status
 - [x] Lead evidence and decisions
 - [x] P1 E1 up axis, with picture. Code: `gigasplat/plan/tree_plan.py` (`detect_up`, `frame_fix_from_up`, `check_up`, `UpAxisError`); CLI `scripts/proto/growth_tree_s16.py up` -> `work/tree/up.json`, `work/tree/show/s16_up.png`.
@@ -1449,8 +1474,203 @@ A gap is coverage's job (R5); evenness is about heaps. The maintainer rejected h
     - Left for the lead: R4's median known fails on splats-1 at both budgets (0.495 at b120, 0.431 uncapped) while
       every view clears the 0.25 gate; R2's Spearman fails only at b120 (0.930), where the budget cut keeps 2 of 8
       views of band 16 and drops later bands; W4 on mexica fails R7's X1 by 0.018 (ground layer CV 0.402).
+- Stage S19 (planner worker, 21.12.2026): Y1-Y6 (+ Y6 amendment, Y8 mode) in code, then mexica, splats-1, verdict.
+  - [~] 1 Y1-Y6 in code. Done (module notes in `viewer_plan.py`, "S19"):
+    - Y1: settings `fov_deg` (0 = the photo's FOV if in 60-110, else 80), `fov_up`, `fov_down` (0 = fov_deg);
+      `ViewerMould.resolve_fov` sets the trunk fill and the band schedule to it; `band_views` offers one FOV per
+      station (VIEW_FOVS no longer used); the trunk's yaw-0 wide view that repeats the photo is dropped;
+      `trunk_narrow` default 0 (validation now 0..4). Y8 `trunk_widen`: the photo pose takes `fov_deg`, so the first
+      view (order 1) is the in-place widened frame and the real photo is not in the plan.
+    - Y2: viewer defaults `node_views_min` / `node_views_max` 1 (aliases `views_per_station_min` / `_max`, max <= 3);
+      extra views of a station differ in yaw by >= FOV / 2 (`yaw_ok`); `ViewerMould.spacing_at` refuses any station
+      closer than 0.5 b (mean of the two) in 3D, any layer, seen or not, before E3 / F1. R7 now counts pairs closer
+      than 0.5 b in 3D without the visibility test and limits views per station to min(3, node_views_max).
+    - Y3: `admit` = known in [0.30, 0.85] and gain >= floor (trunk, steps, bands); `score` = gain x `prefer(known)`
+      (1 at 0.5, 0.6 at 0.3, 0.3 at 0.85); above 0.85 only as a flagged `second_look` whose good pairs on targets
+      nearer than the view's median depth reach the floor (`near_pair_gain`). Pruning's gate and the exact pass use
+      0.30. R4 redefined: every view in [0.30, 0.85] against the earlier generations (flagged second looks allowed
+      above), sky views fail, median in [0.40, 0.70].
+    - Y4: `grow_round`: a round of a band takes at most `round_views_max` (12) views, first `round_anchors` (6;
+      ours: the 6 of "6-12") anchors farthest-first (largest minimum 3D distance to every station so far), then by
+      gain; known against the earlier rounds only (commit after the round); the trunk views and the trunk steps are
+      gated in rounds too (`trunk_rounds`); one request per generation (`make_generations`). Rounds under 6 views
+      happen when a band has fewer passing views (reported in `viewer.round_sizes`).
+    - Y5: `look_back` after the bands: per 45 deg azimuth sector around the trunk, the band station farthest by
+      geodesic distance is the far end; a free station within 2 b of it (geo >= far geo - b, passing spacing) or,
+      with views_per_station_max > 1, the far end itself, looks at the trunk (pitch clamped -45..+30) if the view
+      passes Y3 and the floor. `check_order` (b) leaves `look_back` views out (the closing round is not outward).
+    - Y6: `viewer_cover.NEED_FACTOR` 1 (planner targets and R5 / R6 / R9), `NEED_FACTOR_REF` 2 reported by
+      `s18_run.py` as `need_x2`; Y6 amendment: `evaluate` reports `coverage_at_detail` (vppd >= 15),
+      `vppd15_share_of_covered`, `vppd24_share_of_covered`, vppd = f / cos^0.6 theta x (pi / 180) x viewer distance /
+      camera distance of the best covering view. Not done: the GSD floor (30 mm/px) and the pair gain stop at R = 2
+      in the planner's gain (the planner's pair gain already stops at the first good pair per target).
+    - `s18_run.py`: R6's reference is his 65 on the same measure (need x 1), computed live; summary adds round
+      sizes, look-back info, FOV, vppd shares and the x 2 reference.
+    - Tests `tests/test_viewer_plan_s19.py` (one bridge-deck plan, tiers_up 1, no pruning): Y1 every generated view
+      81 deg (the photo's), view_fov fallbacks; Y2 no station pair within 0.5 b (R7's b) in 3D over 2 layers, 1 view
+      per station; Y3 admit refuses 0.2 and 0.9, every view's known in the window; Y4 every view's known equals the
+      share against the earlier generations, anchors first in every round and each anchor's minimum distance >= that
+      of every later pick of its round. 4 passed; **NEG OK** against 65a16e9 (4 failed with the old six files
+      `mould_plan.py`, `viewer_plan.py`, `tree_plan.py`, `tree_requirements.py`, `viewer_cover.py`, `tree_order.py`).
+    - **OPEN Y5 test** (strict xfail): on the short deck every free station near the 2 far ends is used or ruled out
+      by spacing (`look_info` candidates 0), also with views_per_station_max 2. Next: a longer test scene, or check
+      on the real scenes first whether `look_back` places views (summary `look_back`).
+    - Old tests updated: `test_viewer_plan_s18.py::test_v2_the_144_candidate_is_chosen_when_it_covers_more` skipped
+      (S18 V2 superseded by Y1); `test_mould_s17.py::test_every_view_half_known_at_its_turn` now asserts the reach
+      mould's S17 gate on R4's min known (R4's pass is the S19 window); its GATE-0 contrast was dropped because on
+      R4's per-generation known the GATE-0 plan's min is 0.255 and did not separate (open: find a contrast). Suite
+      s19 + s18 + s18c + s18d + order_zone_s18 + viewer_cover + mould_s17 before these two edits: 34 passed,
+      2 failed (these two), 1 xfailed (81.6 s); after them the two files were rerun only by the two tests.
+  - [x] 1b (S19b worker) the gain finished:
+    - GSD floor `viewer_cover.GSD_FLOOR_M` 0.030: the measure's vppd = (pi / 180) x viewer distance / max(GSD at the
+      target, 30 mm), GSD = camera distance x cos^0.6 theta / f; so a viewer nearer than 25.8 m never reaches vppd 15.
+      In the planner the need is floored at 30 mm too (`tneed`, `tree_measure`), a guard only: the need at x 1 is
+      >= 80 mm/px (G_MIN 20 mm x 2^2 octaves), so the planner's coverage gain never rewarded finer GSD.
+    - Pair stop at R = 2 (`viewer_plan.PAIR_R`): the pair gain, the second look's `near_pair_gain` and the plan's
+      `tpair` count only a target's second covering view; a third view gains nothing. Not changed: R8's measured pair
+      share (`viewer_cover.pair_mask`, any pair among the first 48 views) and `prune_viewer`'s pair check (first 8).
+      The lane Q "<= 2 x the best view's GSD" clause of the pair is not in the gain.
+    - Test `tests/test_gain_s19.py::test_gsd_floor_and_pair_stop_at_r2` (hall: 2 cameras at ~2 mm/px cover 0.02+,
+      at detail 0; a 20 deg third view of a 2-view target gains 0 and sets no pair). 1 passed. **NEG OK** against
+      ffe0986 three ways: both files (at detail 0.0175 != 0), `viewer_cover.py` alone (same), `viewer_plan.py`
+      alone (gain 1.0 instead of 0.25 of the weight).
+    - `s18_compare.py`: R6's reference is his 65 measured live at need x 1 (as `s18_run.py`), and the rows carry
+      coverage at detail and the vppd 15 / 24 shares.
+    - Suite (gain_s19, mould_s17, order_zone_s18, planner_gate_s18c, r7_evenness_s18d, viewer_cover,
+      viewer_plan_s18, viewer_plan_s19; no Blender): **36 passed, 1 skipped, 1 xfailed in 66.8 s**.
+    Runs: `bash work/s19logs/runs.sh "name:scene:out[:key=value]" ...` (memguard 3 GB / 2 GB free, retries 15 min),
+    sequential for clean timings; logs `work/s19logs/<name>.log`; tables `scripts/proto/s19_table.py <dirs>`.
+  - [x] 1c (S19b) **prune / exact-gate cascade found and fixed** (commit 0fab083). First runs (pre-fix summaries in
+    `work/s19/pre_fix/`): mexica grew 106 views (plan coverage 0.866), pruning left 55 by its in-order cell model of
+    known, then the exact per-generation gate (Y4, R4) dropped 26 more in a cascade: 29 views, coverage x 1 0.606, R9
+    FAIL 0.30. splats-1 grew 449 (plan 0.919), pruned 248, the exact gate dropped 191: **10 views**, coverage 0.167.
+    Cause: `prune_viewer`'s gate counted views of the same generation as known. Fix: `prune_viewer(gate_fn=...)`, the
+    drop is allowed only if no kept view newly falls under 0.30 on `exact_gate_known`. mexica after the fix: exact
+    gate drops 0. Not verified by a test (no call budget left): a bridge-deck test with pruning on asserting
+    `exact_gate_dropped == 0`, with a negative control against 42db54d, is left.
+    Also `look_back` now counts why candidates fail (`below_floor`, `known_below`, `known_above`, `refused_exact`).
+  - [x] 2 mexica from his frame 0 (`work/s19/mexica`, `work/s19/mexica_b65`, his 65 `work/s19/his65`). The 65 cap does
+    not bind: both plans are the same 60 views.
+    - His 65 against ours (need x 1 unless said): coverage 0.3735 vs **0.8083**; x 2 0.7016 vs 0.8265; coverage at
+      vppd >= 15 0.0167 vs 0.0513; >= 15 share 0.0447 vs 0.0635; >= 24 share 0.0047 vs 0.0056; pair share 0.1253 vs
+      0.5465; views to 0.5 / 0.6 at x 1: his never (0.37 at 65) vs 23 / 32; at x 2: 46 / 47 vs 22 / 29. R6's
+      reference falls back to 65 because his set never reaches 0.5 or R5 at x 1.
+    - R-table (both runs): **R1 FAIL** (2 stations not above walkable ground; 0 occupied, min clearance 0.515 m),
+      R2 pass (Spearman ok, (a)-(d) 0), R3 pass (22 visible pairs closer than r, gen gaps 0), R4 pass (min 0.300,
+      max 0.841, median 0.482), R5 pass 0.808, R6 pass, R7 pass (0 pairs < 0.5 b in 3D, X1 CV 0.283, 1 view per
+      station), R8 reported FAIL (tops 0.726), R9 pass (pair 0.5465 >= 0.35).
+    - Stats: 60 views, 57 stations (56 x 1, the trunk x 4), 19 generations, 15 band rounds of 7, 4, 12, 12, 9, 1, 11,
+      8, 2, 12, 5, 2, 10, 3, 1 (before pruning; 99 band views + trunk); **look-back 0 views**: 8 far ends, 140
+      candidates, 88 under the gain floor, 12 known < 0.30, 40 refused by the exact cast, 1 above 0.85. FOV 81 x 60;
+      pitch -90 x 1, -45 x 28, 0 x 18, +6 x 4 (trunk), +30 x 9; plan 48.2 s (b65 53.9 s), check 11 s. Stop: bands
+      9..10 added no view (gain floor 0.001 and the window).
+  - [~] 3 splats-1 runs done after the fix (`work/tree_s19` 301 s, `work/tree_s19_b120` 342 s, memguard peak 1.69 GB;
+    both grew 449 views at plan coverage 0.919, pruning dropped 245, exact gate 0). FOV 60 (the photo's) on every view.
+    - Uncapped (204 views): R1 pass (0 not above walkable, min clearance 0.504 m), R2 pass (Spearman gen 0.997),
+      R3 pass (20 visible pairs closer than r, gen gaps 0), R4 pass (median 0.421, 2 flagged second looks above
+      0.85), R5 pass 0.7799, R6 pass (0.5 in 88, 0.6 in 121; no his reference), R7 pass (0 pairs < 0.5 b, X1 CV
+      0.261), R8 reported FAIL (tops 0.628), R9 pass (pair 0.5659). x 2: 0.7815. Coverage at vppd >= 15 0.0508; >= 15
+      share 0.0651, >= 24 share 0.0104.
+    - b120: R1-R4 pass (R3 9 pairs closer than r), **R5 FAIL 0.5983** (< 0.60 by 0.002), **R6 FAIL** (0.6 never
+      reached in 120), R7 pass (X1 CV 0.240), R8 reported FAIL (tops 0.453), R9 pass (0.3954). Coverage at vppd >= 15
+      0.0387; >= 15 share 0.0647, >= 24 share 0.0107. Budget cut after 114 views (whole generations) + 6 of 7 of band
+      14 round 1.
+    - Stats: uncapped 204 views at 204 stations (1 each), 53 generations; b120 120 at 120, 30 generations; 59 band
+      rounds before pruning (sizes 1-12, 449 grown); look-back **2 views** (8 far ends, 275 candidates: 186 under the
+      gain floor, 34 refused by the exact cast, 25 above 0.85 at the coarse cast); pitch uncapped -90 x 2, -45 x 74,
+      0 x 75, +30 x 53, b120 -90 x 1, -45 x 42, 0 x 46, +30 x 31; plan 177.6 s uncapped (<= 180, by 2.4 s), **217.3 s
+      b120 (> 180)**; check 71-74 s.
+    - Left: pictures (s18_show, system python, into `work/tree_s19/show/` and `work/tree_s19_b120/show/`) and the
+      one-sentence checks; then R1's 2 stations not above walkable on mexica (pruning used to drop them).
+  - [ ] 4 verdict (so far: mexica fails R1 only; Y5 places 0 look-back views on mexica, mostly under the gain floor),
+    [ ] 5 Y8 sweep.
+- Stage S19c (planner worker, 21.12.2026): pictures, pruning-fix test, R1 on mexica, b120 time, Y7 verdict, Y8 sweep.
+  - [x] 1 Pictures (no re-plan): `s18_show.py` into `work/tree_s19_b120/show/`, `work/tree_s19/show/`,
+    `work/s19/mexica/show/`; numbers by the new `scripts/proto/s19_y7pics.py <plan> <grid>` (system python: heaps =
+    XY clusters of >= 3 stations within 0.5 b, b = median R7 b; empty = zone share whose nearest station is > b away,
+    i.e. inside an empty disk wider than 2 b; R3 open pairs as s18_show).
+    - splats-1 b120 (b 2.54 m): no heap of the S18 kind (1 XY cluster of 3 stacked stations at (8.3, -9.3), the rest
+      single or vertical pairs), but the plan fills only the middle of the 7728 m2 zone: 83 % of the zone (6427 m2) is
+      farther than b from any station, worst 22.6 b at the south-west edge; 0 open pairs more than 1 generation apart
+      closer than r (9 within one).
+    - splats-1 uncapped (b 3.18 m): the same single 3-stack, the west and south now filled, yet 56 % of the zone
+      (4304 m2) is still farther than b, worst 9.6 b in the north arm (-11.4, 60.9); 0 open generation-gap pairs (20
+      within one).
+    - mexica uncapped (b 6.03 m): 8 XY stacks of 3-4 stations (layers on one spot, e.g. (12.2, 5.0), (2.6, -14.4)),
+      17 of 57 stations outside the zone (x -27 at y 9-15 and y 50-60), the south arm (y -15 to -38) empty: 18 % of
+      the zone (270 m2) farther than b, worst 4.5 b at (-19.4, -37.6); 0 open generation-gap pairs (22 within one).
+    - **Y7 "no empty area > 2 b" cannot hold on splats-1 by count:** covering 7728 m2 so that no point is farther than
+      b from a station needs >= area / (2.6 b^2) stations (hexagonal covering): 461 at b120's b, 294 at the uncapped
+      b, against 120 and 204. On mexica it needs 16 against 57, so its empty south arm is a planner gap.
+    - Clearest splats-1 b120 top view: `work/tree_s19_b120/show/s18_top_zoom.png` (the middle x -33..38, y -31..32 m of
+      `s18_top.png`, 2x, labels readable; legend and colour bar are in the full picture).
+  - [x] 2 Pruning-fix test `tests/test_prune_gate_s19c.py` (slow, `-m slow`; skipped without the s17-calib mexica
+    grid): mexica from his frame 0 at default settings, pruning drops > 0 views and `exact_gate_dropped == 0`.
+    1 passed in 55.7 s; **NEG OK** against 42db54d (`viewer_plan.py`: 106 grown, exact gate dropped 26). The bridge
+    deck could not serve: 8-10 views, old and new code both prune 0-4 and the exact gate drops 0 at
+    prune_min_weight 0.002-0.1.
+  - [~] 3 R1 on mexica. Cause: not stations but **camera origins** (R1 tests both): a view's origin is `tp.OFFSET`
+    0.3 m ahead of its station; N59 (tier -1, gen 13, yaw 90) stood just off the deck edge, its origin 1.3 m under the
+    deck (zone ground 9.14 m, origin 7.83 m); N97 (tier 2, gen 19, yaw 45 pitch -45) origin 4.8 m under a ledge
+    (34.89 vs 30.09 m). Fix: `ViewerMould.node_ok` also applies R1's test (above the zone ground, a missing walk fails)
+    at `viewer_plan.R1_PROBES` (the station, 0.3 m down, 8 points 0.3 m out and 0.3 m down). Test
+    `tests/test_r1_origin_s19c.py` (bridge deck: a tier -1 station 0.1 m off the deck edge is refused, 2.5 m off it
+    passes): 1 passed; **NEG OK** against 08f5e7d. s19 + gain_s19 + order_zone_s18: 6 passed, 1 xfailed.
+    - [x] Re-plan mexica uncapped into `work/s19/mexica` (old summary in `work/s19/pre_r1/`): **R1 pass** (0 not
+      above walkable), R1-R7, R9-R12 pass, R8 reported FAIL (tops 0.676). 59 views at 56 stations (55 x 1, the trunk
+      x 4), 19 generations, 17 band rounds; coverage x 1 **0.8047** (was 0.8083), x 2 0.8172; at vppd >= 15 0.0501,
+      >= 15 share 0.0623, >= 24 share 0.0054; pair 0.5631; views to 0.5 / 0.6: 21 / 30 (x 2: 20 / 29); R3 21 visible
+      pairs closer than r, gen gaps 0; R4 3 flagged second looks above 0.85; look-back **1 view** (117 candidates: 63
+      refused by the exact cast, 14 under the floor, 12 above 0.85); plan **51.2 s**, check 11.2 s, memguard peak
+      1.13 GB. The 65 cap still does not bind (59 < 65), so mexica_b65 was not re-run.
+    - The R1 fix also moves splats-1 (R1 already passed there): b120 re-planned with it (`work/tree_s19_b120`, old
+      summary `work/s19/pre_r1/b120_r1_summary.json` is the new one, the S19b numbers are in Status above) grew 454
+      (was 449), 28 generations (was 30), coverage x 1 **0.5768** (was 0.5983, -0.0215), plan 167.3 s. The probes are
+      conservative (0.3 m out AND 0.3 m down at once; a real origin is 0.3 m out at pitch 0, 0.21 / 0.21 at -45, 0.3 m
+      down at -90). Open: probes on the real pitch set may win part of the 0.02 back.
+  - [x] 4 Splats-1 b120 time. Profile (`s18_profile.py --scene splats1 --set max_views=120`, `work/s19/prof_b120/
+    profile.txt`, top 25 by cumulative and own time): plan 173.5 s under the profiler; own time `tree_plan.march`
+    64.7 s (7257 calls), `station_vis` 13.0 s, `clearance` 13.5 s, `builtins.sum` 10.6 s; cumulative `grow_bands`
+    114.6, `cast_rays` 60.2, `station_vis` 41.8, `band_views` 40.5, `try_emit` 33.1 (3116 calls), `place_trunk`
+    33.5, `viewer_zone` 18.9 s. The 217 s of S19b was not reproduced (167.3 s clean before the cut, same code as the
+    profile); it was probably other lanes' load.
+    - Cut: `try_emit` keeps each candidate's full cast (`ViewerMould.full_cache`, exact byte keys, FIFO 1500): a
+      candidate refused in one round is retried in later rounds with the same pose and its cast is geometry only.
+      mexica: 724 of 2003 full casts reused, **plan identical** (59 views, same positions, coverage 0.8047, 21 / 30),
+      plan 51.2 -> **39.2 s**. splats-1 b120 (`work/s19/b120_cache`): **identical** (120 views, 28 generations, plan
+      curve 67 / 94, coverage x 1 0.5768), plan 167.3 -> **133.2 s**, memguard peak 1.75 GB (was 1.69).
+    - **R5 at b120: 0.5768, does not reach 0.60** (R6 FAIL too: 0.6 never reached in 120; to 0.5 in 92).
+    - `tree_requirements` now also writes `measures.viewer_curve` (coverage after k views) for the Y8 sweep.
+  - [x] 5 **Y7 verdict: not met on either scene; the rows and the time pass, the pictures do not** (picture numbers by
+    `s19_y7pics.py` on the final trees `work/s19/mexica_cache`, `work/s19/b120_cache`).
+    - mexica uncapped (59 views at 56 stations; the 65 cap does not bind, so cap = uncapped): R1-R4 pass (R3 21
+      visible pairs < r, gen gaps 0; R4 min 0.301, median 0.432), R7 pass (0 pairs < 0.5 b in 3D, X1 CV 0.306 <=
+      0.35), R9 pass (0.563). Reported, ours vs his 65 at need x 1: R5 0.8047 vs 0.3735; R6 0.5 / 0.6 in 21 / 30 vs
+      never in 65; R8 FAIL tops 0.676 (his tops not measured here). Time 39.2 s. Pictures: generation gaps in the open
+      0 (pass); **heaps FAIL**: 7 XY stacks of 3-4 stations within 0.5 b (layers on one spot; Y2's 3D 0.5 b rule
+      lets vertical stacks through); **empty FAIL**: 29 % of the zone (448 m2) farther than b (5.6 m) from any
+      station, worst 5.5 b at the north-east arm tip (30.7, 50.6), the south arm unvisited.
+    - splats-1 b120: R1-R4 pass (R3 6, gen gaps 0; R4 min 0.300, median 0.423), R7 pass (0, X1 CV 0.238), R9 pass
+      (0.375). Reported: **R5 FAIL 0.5768**, R6 FAIL (0.5 in 92, 0.6 never), R8 tops 0.441; his 65 has no splats-1
+      reference. Time 133.2 s (pass). Pictures: generation gaps 0 (pass); heaps: 1 stack of 3; **empty FAIL**: 84 % of
+      the zone (6458 m2) farther than b (2.47 m), worst 24.8 b at the south-west edge.
+    - splats-1 uncapped: the sweep's `s60` run (step 6) is its fresh run; before the R1 fix: rows pass, 177.6 s, 56 %
+      of the zone farther than b.
+    - **Why the empty check cannot pass on splats-1 as written:** with N stations the smallest possible worst gap in
+      a 7728 m2 zone is about sqrt(7728 / (2.6 N)): 4.98 m at N = 120 (2.0 b) and 3.82 m at N = 204 (1.2 b), so
+      empty disks wider than 2 b are forced by the budget; the rule needs a budget-scaled radius (lead decision). On
+      mexica (16 stations would cover the zone) it is a real planner gap: the bands stop when the gain floor and the
+      Y3 window refuse the far arms (stop "bands 9..10 added no view").
 
 ## Cost notes
+- S19b planner worker (about 45 calls): most turns went to reading the gain and measure code by slices (5 reads) and
+  to the prune / exact-gate cascade, found only after the first full batch (killed and rerun). Checking
+  `prune.exact_gate_dropped` on the first finished plan before queuing the rest, and a docs/agent-map.md entry for the
+  viewer planner's gain / prune / gate hooks, would have saved 4-5 turns; splats-1, pictures, verdict and sweep left.
+- S19 planner worker (about 48 calls): most turns went to reading the mould planner and viewer planner by slices
+  (about 8 reads) before writing Y1-Y6, and to the Y5 test on the bridge deck, which has no free station near its far
+  ends. A docs/agent-map.md entry for the mould hooks and a larger synthetic test scene ready for plan-level tests
+  would have saved 5-6 turns; the runs (steps 2-4) and the Y8 sweep are left for the next worker.
 - S18d planner worker (about 45 calls): most turns went to waiting on background runs in 170 s foreground loops (the
   mexica re-check twice, because the lead's X2 amendment arrived after the first re-check had started, and the
   splats-1 plan, whose R check was lost when the session closed) and to redoing X2 after the amendment. Making

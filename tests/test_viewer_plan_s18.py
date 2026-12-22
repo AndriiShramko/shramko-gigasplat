@@ -38,6 +38,7 @@ def test_v1_a_far_wide_view_beats_a_near_narrow_one(planner):
     assert g_far > 1.5 * g_near > 0, (g_far, g_near)
 
 
+@pytest.mark.skip(reason="S18 V2 per-view FOV candidates superseded by S19 Y1 (test_viewer_plan_s19 Y1)")
 def test_v2_the_144_candidate_is_chosen_when_it_covers_more(planner):
     C = {"tier": np.array([0]), "fov": np.array([144.0])}
     vst, vy, vpi, vf = planner.band_views(C, [0])

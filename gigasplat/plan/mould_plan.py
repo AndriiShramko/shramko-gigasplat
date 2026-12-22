@@ -342,6 +342,9 @@ class MouldPlanner(tp._Planner):
         self.generations = []
         self.gen_cnt = 0                           # F1 / F2: generations formed so far in growth
         self.prefilter_spacing = False             # S18c W2 (viewer planner): rule spacing out before scoring
+        self.trunk_rounds = False                  # S19 Y4 (viewer planner): trunk views and steps gated per round
+        self.known_lo = GATE                       # the lower known bound of the E5 fill (S19 Y3 in the viewer planner)
+        self.round_max = REQ_MAX
 
     # ---------------------------------------------------------------- hooks (the viewer planner overrides them)
     def commit_known(self):
@@ -359,6 +362,13 @@ class MouldPlanner(tp._Planner):
     def fill_hits(self, e):
         """(cells, ray counts, rays hit, known of a view with too few hits) of view ``e`` for the E5 budget gate."""
         return e["hu"], e["hcnt"], e["nhit"], 1.0
+
+    def admit(self, kf, gain, need):
+        """D2 gate of the trunk and its steps (the viewer planner: the S19 Y3 window)."""
+        return admit(kf, gain, need)
+
+    def score(self, gain, kf):
+        return score(gain, kf)
 
     # ---------------------------------------------------------------- validity
     def valid(self, P):
@@ -596,13 +606,25 @@ class MouldPlanner(tp._Planner):
         D_photo = float(np.median(A["t"][0][hit0])) if hit0.sum() >= SKY_HITS * hit0.size else None
         left = np.ones(len(lay), bool)
         left[0] = False
+        for i, (y, p, f, kd) in enumerate(lay):    # S19 Y1: at fill = the photo's FOV the yaw-0 wide view repeats it
+            if i and kd == "wide" and abs(y) < 1e-9 and abs(p - pitch) < 1e-3 and abs(f - hfov) < 1e-6:
+                left[i] = False
         narrow = 1
+        rnd = []
+
+        def close():                                    # S19 Y4: a trunk round is one generation, gated as a whole
+            self.gen_cnt += 1
+            for x in rnd:
+                x["g0"] = self.gen_cnt
+            self.commit_known()
+            rnd.clear()
+
         while left.any() and len(st["views"]) < tp.MAX_VIEWS_SAFETY:
             idx = np.flatnonzero(left)
             kf, hits = self.known_frac(A, idx)
             gn = self.gains(A, idx)
-            ok = admit(kf, gn, need)
-            sc = score(gn, kf)
+            ok = self.admit(kf, gn, need)
+            sc = self.score(gn, kf)
             wide = ok & (kind[idx] == "wide")
             if wide.any():
                 j = int(np.flatnonzero(wide)[np.argmax(sc[wide])])
@@ -610,6 +632,9 @@ class MouldPlanner(tp._Planner):
                 nm = ok & (kind[idx] == "narrow")
                 j = int(np.flatnonzero(nm)[np.argmax(sc[nm])])
                 narrow += 1
+            elif rnd:
+                close()
+                continue
             else:
                 break
             i = int(idx[j])
@@ -617,10 +642,17 @@ class MouldPlanner(tp._Planner):
             y, p, f, kd = lay[i]
             e = self.emit(st, st["heading"] + y, p, f, A, i, float(gn[j]), float(kf[j]), float(hits[j]), 0)
             e["order"] = self.n_gen
+            e["dir"] = f"W{int(round(y)) % 360}P{int(round(p))}" if kd == "wide" else f"N{int(round(y)) % 360}"
+            if self.trunk_rounds:
+                rnd.append(e)
+                if len(rnd) >= self.round_max:
+                    close()
+                continue
             self.gen_cnt += 1
             e["g0"] = self.gen_cnt                      # F2: each gated trunk view its own generation
-            e["dir"] = f"W{int(round(y)) % 360}P{int(round(p))}" if kd == "wide" else f"N{int(round(y)) % 360}"
             self.commit_known()
+        if rnd:
+            close()
         st["generated"] = len(st["views"])
         self.trunk_info = {"trunk_views": len(st["views"]), "narrow": narrow, "photo_depth_m":
                            None if D_photo is None else round(D_photo, 2)}
@@ -662,16 +694,17 @@ class MouldPlanner(tp._Planner):
         sk = np.array([k for k, _, _ in lay])
         left = np.ones(len(lay), bool)
         done = np.zeros(len(P), bool)
+        g_steps, stepped = self.gen_cnt + 1, []
         while not done.all():
             idx = np.flatnonzero(left & ~done[sk])
             if not len(idx):
                 break
             kf, _ = self.known_frac(A, idx)
             gn = self.gains(A, idx)
-            ok = admit(kf, gn, need)
+            ok = self.admit(kf, gn, need)
             if not ok.any():
                 break
-            sc = score(gn, kf)
+            sc = self.score(gn, kf)
             k = int(sk[idx[np.flatnonzero(ok)[np.argmax(sc[ok])]]])
             done[k] = True
             if not self.spacing_at(P[k], float(bst[k]), 0, self.gen_cnt + 1):
@@ -683,10 +716,10 @@ class MouldPlanner(tp._Planner):
                     break
                 kf, hits = self.known_frac(A, ii)
                 gn = self.gains(A, ii)
-                ok = admit(kf, gn, need)
+                ok = self.admit(kf, gn, need)
                 if not ok.any():
                     break
-                sc = score(gn, kf)
+                sc = self.score(gn, kf)
                 j = int(np.flatnonzero(ok)[np.argmax(sc[ok])])
                 i = int(ii[j])
                 left[i] = False
@@ -698,9 +731,16 @@ class MouldPlanner(tp._Planner):
                     self.trunk_info["steps"] += 1
                 e = self.emit(nd, y, p, fill, A, i, float(gn[j]), float(kf[j]), float(hits[j]), 0)
                 e["order"] = self.n_gen
+                if self.trunk_rounds:                   # S19 Y4: the steps are one round against the trunk rounds
+                    e["g0"] = g_steps
+                    stepped.append(e)
+                    continue
                 self.gen_cnt += 1
                 e["g0"] = self.gen_cnt                  # F2
                 self.commit_known()
+        if stepped:
+            self.gen_cnt = g_steps
+            self.commit_known()
 
     # ---------------------------------------------------------------- S6 bands, D1 rounds
     def run(self, photo_pose):
@@ -951,14 +991,14 @@ class MouldPlanner(tp._Planner):
                 known[self.fill_hits(e)[0]] = True
             sky = SKY_HITS * tp.RAYS_W * tp.RAYS_H
             take = []
-            for j in sorted(part, key=lambda j: (not kgen[j]["photo"], -float(score(kgen[j]["new_cells"],
+            for j in sorted(part, key=lambda j: (not kgen[j]["photo"], -float(self.score(kgen[j]["new_cells"],
                                                                                      kgen[j]["overlap_frac"])), j)):
                 if n_keep + len(take) >= mv:
                     break
                 e = kgen[j]
                 hu, hcnt, nhit, ksky = self.fill_hits(e)
                 kf = ksky if nhit < sky else float(hcnt[known[hu]].sum()) / max(1, nhit)
-                if e["photo"] or kf >= GATE - 1e-9:
+                if e["photo"] or kf >= self.known_lo - 1e-9:
                     take.append(j)
             take = set(take)
             e0 = kgen[n_keep]

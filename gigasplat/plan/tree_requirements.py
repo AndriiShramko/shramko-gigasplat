@@ -30,7 +30,8 @@ TOP_MIN_M, TOP_MAX_M = 1.0, 30.0
 SKY_HITS = 0.05
 WEB_FRAMES = 65          # the maintainer's web world (web-import work/web/cameras.json)
 SPEARMAN_R2 = 0.95
-KNOWN_MIN, KNOWN_MEDIAN = 0.25, 0.5   # R4 after S17b D2: Atlas docs ~50 % shared, ~10 % floor; 0.25 is our L0 gate
+KNOWN_LO, KNOWN_HI = 0.30, 0.85       # S19 Y3 (P3): every view's known share in this window (second looks above it)
+KNOWN_MED = (0.40, 0.70)              # S19 Y3: the median known share
 # S18d X2 (amended by the lead, 2026-12-21): CV_MAX stays 0.35 on X1 from first principles (a Poisson-disk sample
 # gives about 0.1-0.2, uniform random points about 0.52: 0.35 means "more even than random"). His 65 is not a
 # reference; X1 of his 65 (0.355) and of the rejected S16w tree (0.006) are reported in the brief only.
@@ -261,29 +262,45 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
                      "tree has no generations)"))
 
     # ---------------------------------------------------------------- R4 Atlas: half known at its turn
+    # S19 Y3 / Y4: known at its turn = against the views of earlier generations (a round is one request and sees
+    # none of its own views); a tree without generations counts each view as its own generation (his set)
     seen = np.zeros(len(grid.surf), bool)
-    kfrac, sky, bad4 = [], 0, []
+    kfrac, sky, bad4, second, pend = [], 0, [], 0, []
+    gk = [v["gen"] if v.get("gen") is not None else ("order", v["order"]) for v in gen]
     for k in range(nv):
+        if k and gk[k] != gk[k - 1]:
+            for c in pend:
+                seen[c] = True
+            pend = []
         c = cell[k]
         h = c >= 0
-        if k == 0 or h.mean() < SKY_HITS:
-            sky += int(k > 0)
+        if k == 0:
             kfrac.append(1.0)
+        elif h.mean() < SKY_HITS:                  # mostly sky: no depth to share (P14), never in the window
+            sky += 1
+            kfrac.append(0.0)
+            bad4.append(gen[k]["id"])
         else:
             kfrac.append(float(seen[c[h]].mean()))
-            if kfrac[-1] < KNOWN_MIN:
+            hi = kfrac[-1] > KNOWN_HI + 1e-9
+            second += int(hi and bool(gen[k].get("second_look")))
+            if kfrac[-1] < KNOWN_LO - 1e-9 or (hi and not gen[k].get("second_look")):
                 bad4.append(gen[k]["id"])
-        seen[c[h]] = True
+        pend.append(c[h])
     kf = np.array(kfrac)
-    med4 = float(np.median(kf[1:])) if nv > 1 else 1.0
-    rows.append(_row("R4", not bad4 and med4 >= KNOWN_MEDIAN,
-                     {"views_below_gate": len(bad4), "views_below_half_known": int((kf < 0.5).sum()),
-                      "min_known": round(float(kf.min()), 3) if nv else None,
+    med4 = float(np.median(kf[1:])) if nv > 1 else 0.5
+    rows.append(_row("R4", not bad4 and KNOWN_MED[0] <= med4 <= KNOWN_MED[1],
+                     {"views_out_of_window": len(bad4), "views_below_lo": int((kf[1:] < KNOWN_LO - 1e-9).sum()),
+                      "views_above_hi": int((kf[1:] > KNOWN_HI + 1e-9).sum()), "second_looks_above_hi": second,
+                      "min_known": round(float(kf[1:].min()), 3) if nv > 1 else None,
+                      "max_known": round(float(kf[1:].max()), 3) if nv > 1 else None,
                       "median_known": round(med4, 3),
-                      "p10_known": round(float(np.percentile(kf, 10)), 3) if nv else None, "sky_views": sky,
+                      "p10_known": round(float(np.percentile(kf[1:], 10)), 3) if nv > 1 else None,
+                      "p90_known": round(float(np.percentile(kf[1:], 90)), 3) if nv > 1 else None, "sky_views": sky,
                       "examples": bad4[:6]},
-                     f"every view >= {KNOWN_MIN:.0%} known at its turn and the median >= {KNOWN_MEDIAN:.0%} (S17b D2; "
-                     "the photo view is the source and is left out of the median)"))
+                     f"every view known in [{KNOWN_LO}, {KNOWN_HI}] against the earlier generations (above only as a "
+                     f"flagged second look), median in [{KNOWN_MED[0]}, {KNOWN_MED[1]}] (S19 Y3; the photo is the "
+                     "source and is left out)"))
 
     # ---------------------------------------------------------------- R5 / R6 coverage
     LV = lattice_visible(grid, S)
@@ -310,7 +327,7 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
                      None if vr is None else {"coverage": vr["coverage"], "targets": vr["targets"],
                                               "targets_all": vr["targets_all"], "zone_m2": vr["zone_m2"],
                                               "capped": capped},
-                     f"viewer coverage >= {VIEWER_R5} (need x 2, frames 1,280 px, zone from the trunk, tiers 3)"))
+                     f"viewer coverage >= {VIEWER_R5} (need x {vc.NEED_FACTOR:g}, S19 Y6; frames 1,280 px, zone from the trunk, tiers 3)"))
     v5, vR = (None, None) if vr is None else (vr["views_for_0.5"], vr["views_for_R5"])
     ok6 = None if vr is None else (vR is not None if not ref else
                                     (v5 is not None and v5 <= ref["views_for_0.5"] and vR is not None
@@ -329,19 +346,20 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
     ratio = nn / np.maximum(b, 1e-6)
     cvr = float(ratio.std() / ratio.mean()) if len(SP) > 1 else 0.0
     x1, x1_layers = evenness_cv(SP, b, layer_st)           # S18d X1
-    I7, J7 = visible_pairs(dd < NN_MIN_B * bij)
+    I7, J7 = np.nonzero(np.triu(dd < NN_MIN_B * bij, 1))    # S19 Y2: in 3D, any layers, seen or not
     trunk_id = next(n["id"] for n in nodes if n.get("parent") is None)
     per_st = [st_gen[nodes[k]["id"]] for k in stations if nodes[k]["id"] != trunk_id]
     vmax = max(per_st) if per_st else 0
-    rows.append(_row("R7", len(I7) == 0 and r7_cv_ok(x1) and vmax <= VIEWS_PER_STATION_MAX,
-                     {"visible_pairs_closer_than_half_b": int(len(I7)),
+    vlim = min(VIEWS_PER_STATION_MAX, int(S["node_views_max"]))
+    rows.append(_row("R7", len(I7) == 0 and r7_cv_ok(x1) and vmax <= vlim,
+                     {"pairs_closer_than_half_b_3d": int(len(I7)), "views_per_station_limit": vlim,
                       "min_nn_over_b": round(float(ratio.min()), 3) if len(SP) > 1 else None,
                       "x1_cv": round(x1, 3), "x1_per_layer": x1_layers, "cv_max": CV_MAX,
                       "cv_nn_over_b_all": round(cvr, 3), "max_views_per_station": vmax,
                       "b_median_m": round(float(np.median(b)), 2) if len(b) else None},
-                     f"no visible station pair closer than {NN_MIN_B} b(D); X1 = CV of min(NN / b, {NN_CAP_B:g}) per "
+                     f"no station pair closer than {NN_MIN_B} b(D) in 3D (S19 Y2); X1 = CV of min(NN / b, {NN_CAP_B:g}) per "
                      f"layer (NN within the layer, weighted by stations) <= {CV_MAX} (S18d: more even than random); <= "
-                     f"{VIEWS_PER_STATION_MAX} views per station (trunk excepted)"))
+                     f"min({VIEWS_PER_STATION_MAX}, node_views_max) views per station (trunk excepted)"))
 
     # ---------------------------------------------------------------- R8 tops from above
     tops = top_cells(grid)
@@ -412,7 +430,8 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
          "views_for_0.5": vfor[0.5], "views_for_0.8": vfor[0.8],
          "D_median_m": round(float(np.median(Dst)), 2) if len(Dst) else None, "old_R8": old8, "old_R9": old9,
          "fov_mix": dict(sorted(Counter(round(f) for f in FOV).items())),
-         "viewer": None if vr is None else {k: v for k, v in vr.items() if k != "curve"}}
+         "viewer": None if vr is None else {k: v for k, v in vr.items() if k != "curve"},
+         "viewer_curve": None if vr is None else vr["curve"]}    # S19c: coverage after k views (Y8 sweep: at 65 / 120)
     gens = tree.get("generations") or []
     rs = [len(r) for g in gens for r in g["requests"]]
     M.update(generations=len(gens), requests=len(rs),
