@@ -144,6 +144,27 @@ def test_bought_batches_of_the_loop_are_added_once(tmp_path):
     assert sb.bought_folders(st) == [*sb.FIRST_BOUGHT, tmp_path / "op1"]
 
 
+def test_a_window_that_went_away_is_opened_again_once(monkeypatch):
+    from gigasplat.studio.client import BridgeError
+
+    calls = []
+
+    def in_window(work, **g):
+        calls.append(g)
+        if len(calls) == 1:
+            raise BridgeError("no answer")
+
+    monkeypatch.setattr(sb, "in_window", in_window)
+    monkeypatch.setattr(sb, "window", lambda work, blend: (dict(pid=2), True))
+    monkeypatch.setattr(sb, "alive", lambda pid: False)
+    assert sb.draw(dict(pid=1), False, "w", "b", SPEC="s") == (dict(pid=2), True) and len(calls) == 2
+    calls.clear()
+    monkeypatch.setattr(sb, "alive", lambda pid: True)                # busy, not gone: no second window
+    with pytest.raises(sb.BadInput, match="did not finish"):
+        sb.draw(dict(pid=1), False, "w", "b", SPEC="s")
+    assert len(calls) == 1
+
+
 @pytest.mark.parametrize("n, want", [(1, "1 вид"), (3, "3 вида"), (11, "11 видов"), (21, "21 вид"), (27, "27 видов"), (62, "62 вида")])
 def test_russian_plural(n, want):
     assert sb.n_views(n) == want

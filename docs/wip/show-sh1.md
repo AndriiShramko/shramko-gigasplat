@@ -696,8 +696,34 @@ Contract: scratchpad `loop_contract.md` (show plan, show result). BASE eabf84f. 
 - [x] 1 PLAN_L SHOTS READY: `work/show/t2/plan_l_top.png` (his whole path from above) and `work/show/t2/plan_l_start.png`
   (from behind his first frame): 27 planned views as solid pyramids coloured by operation in sending order (11 / 7 / 4 /
   3 / 2 views, 150 / 110 / 80 / 70 / 60, together 470 credits), one label per operation, the 48 accepted views small and
-  grey, 311,997 points from these 48 only. The window (pid 16132, saved) shows the same, every other collection hidden by
-  its eye icon; before: `work/show/t2/old_world/t2_before_l2.blend`.
-- [ ] 2 `scripts/proto/t2_show_batch.py` (+ `t2_show_batch_blend.py`): written, step 1 was made with it (10 s); rehearse
-  `--bought` (request 3 part 1), a second plan folder, a window that is not open.
-- [ ] 3 Tests with a negative control for the caption counts.
+  grey, 311,997 points from these 48 only (2 of them are holdouts). The window shows the same.
+- [x] 2 The command (loop contract, "show plan, show result"), venv python, no memguard needed:
+  `python -X utf8 scripts/proto/t2_show_batch.py --plan <dir> [--bought <operation folder> ...] --shots <dir> [--prefix x_]`
+  -> `top.png`, `start.png`, `list.json`; exit 0 right, 1 the window differs from the files, 2 bad input / no window /
+  drawing failed. `t2_show_batch_blend.py` is sent through the bridge: one collection «партия» replaces the last one;
+  pictures are off-screen renders of the 3D view (2000 x 1000), no sidebar trick, one bridge call.
+  - Bought batches: the first three + `"bought"` of `pilot-run/work/pilot/loop/state.json`. A folder belongs to a plan
+    by its plan.json (path and sha1 of requests.json); `--bought` of another plan is refused. Provisional requests are
+    only counted. Accepted = pass or warn of verdict_v2.json.
+  - Rehearsed in the live window: plan_k with `--bought .../t2_p3/p3_o2` (8 / 10 / 3, 7.7 s, `work/show/t2/batch/
+    rehearse_k_result/`), plan_k as a plan (10 views left, 7.4 s, `.../rehearse_k_plan/`), plan_l (4.6-12 s), window
+    closed before the call (12-15 s), forced save-and-reopen (13 s).
+  - Memory: the watchdog (quits below 1 GB available) closed the window twice in this work: pid 16132 at 22:51 during the
+    rehearsals (0.77 GB) and 15472 at 22:54 during a test run (0.94 GB). Nothing was lost (file saved before). Now: the
+    command saves and reopens a window over 2 GB when less than 1.5 GB is available, opens one that is gone, and
+    `t2.blend` no longer holds the layers of T2e-T2i (requests 1-3, draft splat, plans j and k): 96 -> 44 MB, about
+    0.3 GB less in the window. All of them are in `work/show/t2/old_world/t2_before_l2.blend` (open that file to see
+    them; the tests of T2f-T2i now read it). Window now: pid 17516.
+  - Still open: 7512 was gone at 22:59 too (during a test run; its log was overwritten by the reopening, cause not seen).
+    While the planner of walk-plan (1 GB) and another lane's tests run, 1.1-1.3 GB is available with the window open: the
+    watchdog may close it again. The next call of the command opens it in about 12 s. The threshold was not changed.
+- [x] 3 `tests/test_show_batch.py`: caption counts against requests.json and verdict_v2.json read raw (plan_l; request 3
+  part 1), controls inside (old verdict rule, a view less, a flipped verdict, another batch's dump), plan then result
+  built in one background Blender. NEG OK against eabf84f (new files absent there: collection error). T2f-T2i window
+  tests on the saved copy: 6 passed. Logs `work/show/t2/l2_{test,old_tests}.log`.
+- Not verified: `--bought` in the live window after the memory changes (the background test builds it); a loop
+  `state.json` made by the real loop (it does not exist yet).
+
+## Cost notes (L2)
+- Most turns: the window's memory (two closings by the watchdog, then measuring and slimming the file). Cheaper: check
+  available memory before the first rehearsal and rehearse on a slim copy, not on the maintainer's window.

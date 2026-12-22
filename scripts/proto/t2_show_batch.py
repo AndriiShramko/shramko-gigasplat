@@ -15,7 +15,7 @@ Accepted = pass or warn of verdict_v2.json. Provisional requests of a plan are c
 The bridge of the running window is used; a window that is not open is started on the same file, and one that leaves the
 machine too little memory is saved and opened again (its watchdog closes it below 1 GB available). World Labs is never
 called. Exit 0 = pictures written and the window holds exactly the plan and the verdicts; 1 = it does not (the
-differences are printed); 2 = bad input or no window. ``t2_show_batch_blend.py`` is the part that runs in Blender.
+differences are printed); 2 = bad input, no window, or the drawing failed. ``t2_show_batch_blend.py`` is the part that runs in Blender.
 """
 from __future__ import annotations
 
@@ -404,6 +404,20 @@ def in_window(work, limit_s: float = 100.0, **g) -> None:
         raise RuntimeError(f"the window: {r['status']} after {r['seconds']} s\n{r['output'][-1800:]}")
 
 
+def draw(session, started, work, blend, **g) -> tuple[dict, bool]:
+    """``in_window``; a window that went away meanwhile (its memory watchdog) is opened again, once."""
+    from gigasplat.studio import client
+
+    try:
+        in_window(work, **g)
+    except client.BridgeError as e:
+        if alive(session["pid"]):
+            raise BadInput(f"the window did not finish: {e}") from e
+        session, started = window(work, blend)
+        in_window(work, **g)
+    return session, started
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--plan", type=Path, required=True)
@@ -433,8 +447,12 @@ def main(argv=None) -> int:
     dump_json = OUT / "window.json"
     for f in (*raw.values(), dump_json):
         f.unlink(missing_ok=True)
-    in_window(a.work, SPEC=str(OUT / "spec.json"), OUT_JSON=str(dump_json), BLEND=str(a.blend.resolve()),
-              SHOTS={k: str(v) for k, v in raw.items()})
+    try:
+        session, started = draw(session, started, a.work, a.blend, SPEC=str(OUT / "spec.json"), OUT_JSON=str(dump_json),
+                                BLEND=str(a.blend.resolve()), SHOTS={k: str(v) for k, v in raw.items()})
+    except (RuntimeError, BadInput, OSError) as e:                  # BridgeError is a RuntimeError
+        print(f"t2_show_batch: {e}", file=sys.stderr)
+        return 2
     lap["blender"] = round(time.monotonic() - t0, 1)
     mem = dict(before=mem, after=memory(session["pid"]))
     bad = problems(jload(dump_json), s)
