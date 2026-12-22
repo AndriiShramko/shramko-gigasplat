@@ -8,8 +8,11 @@ and the overlap gen_checks measured with the returned depth.
   venv, under memguard, from the worktree root:
   ... t2_judges.py calib OUT     -> OUT/calib.json (one row per view and earlier frame), about a minute
   ... t2_judges.py score OUT     -> OUT/calib_score.json, prints the tables
+  ... t2_judges.py backtest OUT  -> OUT/backtest.json: requests 1-3 under the rule (predicted with what was known then)
+  ... t2_judges.py predict OUT PLAN -> PLAN/prediction.json: failures to expect from the batch, the count that separates
 """
 import json
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -29,7 +32,7 @@ VARIANTS = {"160": (160, 0), "160 filled": (160, 1), "80": (80, 0), "80 filled":
 def vid(name):
     """A gen_checks frame name -> the plan's id."""
     d, f = name.replace("\\", "/").split("/")[-2:]
-    return ("photo" if f == "000" else f"his-{f}") if d.startswith("web_t2") else f.split("_", 1)[1]
+    return ("photo" if f == "000" else f"his-{f}") if d.startswith("web") else f.split("_", 1)[1]
 
 
 def report_pairs(d):
@@ -153,5 +156,137 @@ def score(out):
     (Path(out) / "calib_score.json").write_text(json.dumps({"measures": res, "min_160": rows}, indent=1), encoding="utf-8")
 
 
+def partners(d):
+    """{failed view: the frames it fails against} by today's verdicts (the reasons name them), one-sided pairs too."""
+    from gigasplat.plan import walk_bought as wb
+    out = {}
+    for v in wb.read_verdict(d, **t2_run.states(d))["views"]:
+        if v["verdict"] == "fail":
+            out[v["view"]] = sorted({vid(x) for t in v["reasons"] for x in re.findall(r"^\w+ fail vs (\S+):", t)})
+    return out
+
+
+def backtest(out):
+    """What the rule would have done with requests 1-3: the operations it needs, and which failed views would have had
+    the frame they failed against in their context."""
+    from gigasplat.plan import walk_bought as wb
+    from gigasplat.plan import walk_context as wc
+    from gigasplat.plan import walk_judges as wj
+    R = _load(Path(out) / "calib.json")
+    res = {"requests": {}, "failed": []}
+    for q, (d, _) in enumerate(t2_run.BOUGHT_ALL, 1):
+        JD, blocked, full, sent = {}, {}, {}, set(_load(Path(d) / "plan.json")["context"])
+        for x in (x for x in R if x["request"] == q):
+            JD.setdefault(x["view"], []).append((x["frame"], min(x["pred"]["160"]), x["turn_pred"], x["pred"]["160"][0]))
+            blocked.setdefault(x["view"], [])
+            if x["near"] < 0.5:
+                blocked[x["view"]].append(x["frame"])
+            if x.get("checked"):
+                full.setdefault(x["view"], []).append(x["frame"])
+        JD = {t: sorted(j, key=lambda r: -r[1]) for t, j in JD.items()}
+        his = {f[0] for j in JD.values() for f in j if f[0].startswith("his-")}
+        row = {"views": len(JD), "sent_credits": wb.rate_card_credits(len(JD))}
+        for lim in (0.12, 0.15, 0.18, 0.20):
+            nd = {t: wj.need(j, his, blocked[t], lim) for t, j in JD.items()}
+            parts = wj.pack({t: x[0] for t, x in nd.items()}, blocked)
+            got = {t: set(wj.context(p, JD, blocked, his, lim)[0]) for p in parts for t in p}
+            row[f"limit {lim:.2f}"] = {"operations": [len(p) for p in parts], "credits": sum(wb.rate_card_credits(len(p)) for p in parts),
+                                      "judging_pairs_inside": sum(f in got[t] for t in full for f in full[t]),
+                                      "over_10": {t: len(x[1]) for t, x in nd.items() if x[1]}}
+            if lim == wj.CTX_LIMIT:
+                ctx = got
+        row["judging_pairs"] = {"all": sum(map(len, full.values())), "in_the_sent_context": sum(f in sent for t in full for f in full[t])}
+        res["requests"][q] = row
+        for v, fs in partners(d).items():
+            early = [f for f in fs if f in {j[0] for j in JD[v]}]
+            res["failed"].append(dict(view=v, request=q, against=fs, earlier=early, had=[f for f in early if f in sent],
+                                      would=[f for f in early if f in ctx[v]],
+                                      overlap={f: next(round(j[1], 3) for j in JD[v] if j[0] == f) for f in early}))
+    F = res["failed"]
+    E = [x for x in F if x["earlier"]]
+    res["summary"] = {"failed": len(F), "against_an_earlier_frame": len(E),
+                      "had_all": sum(x["had"] == x["earlier"] for x in E), "had_any": sum(bool(x["had"]) for x in E),
+                      "would_all": sum(x["would"] == x["earlier"] for x in E), "would_any": sum(bool(x["would"]) for x in E),
+                      "without_any_would_get_one": sum(not x["had"] and bool(x["would"]) for x in E),
+                      "without_any": sum(not x["had"] for x in E)}
+    (Path(out) / "backtest.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
+    for q, x in res["requests"].items():
+        print(q, json.dumps(x))
+    for x in F:
+        print(x["request"], x["view"], "against", x["against"], "| had", x["had"], "| would have", x["would"], x["overlap"])
+    print(res["summary"])
+
+
+P_CTX, P_NOT = 0.07, 0.19       # failed share of the full pairs: the judge was in the context / the context is not the reason
+VIEW_SD = 1.6                   # pairs of one view fail together (pilot-run t2_test1: logit-normal view effect)
+
+
+def rate(R):
+    """P(a full check happens | predicted overlap both ways), from the 77 known views in bins."""
+    e = np.array([0.02, 0.05, 0.08, 0.10, 0.12, 0.15, 0.18, 0.20, 0.25, 1.01])
+    p = np.array([min(x["pred"]["160"]) for x in R if "checked" in x])
+    y = np.array([x["checked"] for x in R if "checked" in x])
+    k = np.digitize(p, e) - 1
+    t = [[float(e[i]), int((k == i).sum()), int(y[k == i].sum())] for i in range(len(e) - 1)]
+    return (lambda v: 0.0 if v < e[0] else t[min(int(np.digitize(v, e)) - 1, len(t) - 1)][2] / max(t[min(int(np.digitize(v, e)) - 1, len(t) - 1)][1], 1)), t
+
+
+def separate(Q, n=40000, seed=1):
+    """Failed pairs (and views) of a batch under both explanations. ``Q``: per view the chances of its pairs. ->
+    dict with the count of failed pairs from which "the context is not the reason" is the better reading: the count with
+    the smallest larger error, pairs independent or failing together inside a view."""
+    rng, res = np.random.default_rng(seed), {}
+    x, w = np.polynomial.hermite_e.hermegauss(41)
+
+    def shift(p):                                         # the logit whose mean over the view effect is p
+        lo, hi = -12.0, 6.0
+        for _ in range(60):
+            m = 0.5 * (lo + hi)
+            lo, hi = (m, hi) if float((w / (1 + np.exp(-(m + VIEW_SD * x)))).sum() / w.sum()) < p else (lo, m)
+        return lo
+    q = [np.asarray(v, float) for v in Q]
+    for name in ("independent", "together"):
+        F, V, N = {}, {}, None
+        for h, p in (("context", P_CTX), ("not", P_NOT)):
+            tot, vs, npr = np.zeros(n, int), np.zeros(n, int), np.zeros(n, int)
+            for v in q:
+                k = (rng.random((n, len(v))) < v).sum(1)
+                pi = np.full(n, p) if name == "independent" else 1 / (1 + np.exp(-(shift(p) + VIEW_SD * rng.standard_normal(n))))
+                f = rng.binomial(k, pi)
+                tot, vs, npr = tot + f, vs + (f > 0), npr + k
+            F[h], V[h], N = tot, vs, npr
+        e = {}
+        for what, D in (("pairs", F), ("views", V)):
+            c = min(range(1, 60), key=lambda c: (max((D["context"] >= c).mean(), (D["not"] < c).mean()), c))
+            e[what] = dict(count=c, false_alarm=round(float((D["context"] >= c).mean()), 3), missed=round(float((D["not"] < c).mean()), 3),
+                           expected_context=round(float(D["context"].mean()), 2), expected_not=round(float(D["not"].mean()), 2),
+                           range_context=[int(a) for a in np.percentile(D["context"], (5, 95))], range_not=[int(a) for a in np.percentile(D["not"], (5, 95))])
+        res[name] = dict(e, pairs_expected=round(float(N.mean()), 1), pairs_range=[int(a) for a in np.percentile(N, (5, 95))])
+    return res
+
+
+def predict(out, plan):
+    from gigasplat.plan import walk_judges as wj
+    f, table = rate(_load(Path(out) / "calib.json"))
+    rows = {}
+    for x in _load(Path(out) / "options.json"):
+        rows[x["item"], x["best"][0], round(x["best"][1], 4), round(x["gain_now"], 5)] = x
+    B, q = _load(Path(plan) / "batch.json")["views"], _load(Path(plan) / "requests.json")[0]
+    J = {v: rows[b["stands_for"], b["best_judge"][0], round(b["best_judge"][1], 4), round(b["gain_now"], 5)]["judges"] for v, b in B.items()}
+    Q = {v: [f(j[1]) for j in J[v]] for v in J}
+    ins = {v: next(set(o["context"]) for o in q["operations"] if v in o["views"]) for v in J}
+    big = q["operations"][q["order"][0] - 1]["views"]
+    res = {"written_before_sending": True, "p_context": P_CTX, "p_not": P_NOT, "view_sd": VIEW_SD, "rate_by_predicted_overlap": table,
+           "pairs_expected_by_view": {v: round(sum(x), 2) for v, x in Q.items()},
+           "pairs_expected_outside_the_context": round(sum(f(j[1]) for v in J for j in J[v] if j[0] not in ins[v]), 2),
+           "pairs_expected_turned_over_60": round(sum(f(j[1]) for v in J for j in J[v] if j[2] > wj.TURN_PREFER_DEG), 2),
+           "batch": separate(list(Q.values())), "first_operation": separate([Q[v] for v in big]),
+           "counting": "full pairs (0.2 both ways) of the new views with frames accepted before the batch; a pair turned >= 60 deg that "
+                       "fails on colour alone is not counted (62-75 % colour false alarms on clean scan pairs above 90 deg, pilot-checks P0e)",
+           "reading": "failed pairs >= count: the context does not explain the failures; fewer: it does"}
+    (Path(plan) / "prediction.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps({k: v for k, v in res.items() if k not in ("counting", "reading")}, indent=None))
+
+
 if __name__ == "__main__":
-    {"calib": calib, "score": score}[sys.argv[1]](*sys.argv[2:])
+    {"calib": calib, "score": score, "backtest": backtest, "predict": predict}[sys.argv[1]](*sys.argv[2:])

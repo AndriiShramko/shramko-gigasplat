@@ -6,7 +6,9 @@ every accepted, checked frame that will judge a target (``gigasplat/plan/walk_ju
   venv, under memguard, from the worktree root; OUT = work/t2/n2 (stages), PLAN = work/t2/plan_l:
   ... t2_plan_l.py gains OUT            -> OUT/gains.json, cover.npz: what every wanted direction is worth, who judges it
   ... t2_plan_l.py moves OUT [i/n]      -> OUT/moves_<i>.json: moved / turned poses for the ones nobody can judge
-  ... t2_plan_l.py build OUT PLAN       -> PLAN/{requests,fusion,tree,prediction}.json, rows.json, table.md
+  ... t2_plan_l.py build OUT PLAN       -> PLAN/{requests,fusion,tree}.json, batch.json (seconds; no grid)
+  ... t2_plan_l.py measure PLAN         -> PLAN/rows.json: objective, W9, NMV, R9 (three times a minute)
+  ... t2_judges.py backtest OUT | predict OUT PLAN;  t2_plan_l.py table PLAN;  system python: t2_plan_l.py pics PLAN
 """
 import json
 import math
@@ -24,6 +26,11 @@ import t2_plan_k as pk  # noqa: E402
 import t2_run  # noqa: E402
 
 PLAN_K = t2_run.OUT / "plan_k"
+REQUEST = 4               # request 3 stays what was sent of it (its operation 2)
+VIEWS_MAX = 28            # with the probes
+PROBES = 3                # one of them the holdout
+FAR_JUDGE = 0.6           # an option whose only judge is turned > TURN_PREFER_DEG is worth this much of the same one
+SETTLE = 0.5              # a bought unchecked view an option would settle counts half its own gain (it may fail its check)
 _load = lambda p: json.loads(Path(p).read_text(encoding="utf-8"))
 _c2w = pk._c2w
 
@@ -319,5 +326,200 @@ def _unchecked_frames(w):
     return out
 
 
+# --------------------------------------------------------------------------------------------------- the batch
+def frame_poses(bought=None):
+    """{id: c2w} of his frames and of our accepted, checked ones (no grid needed)."""
+    from gigasplat.plan import walk_bought as wb
+    from gigasplat.plan import walk_plan as wp
+    his = _load(t2_run.T2 / "tree_his.json")
+    fr = wp.load_atlas_walk(t2_run.T2 / "cameras.json", his["frame_fix"])
+    out = {"photo" if int(f["id"]) == 0 else f"his-{int(f['id']):03d}": np.asarray(f["c2w"], np.float64) for f in fr}
+    for d, tree in bought or t2_run.BOUGHT_ALL:
+        a, _ = wb.accepted_views(d, _load(tree)["views"], **t2_run.states(d))
+        out.update({x["id"]: np.asarray(x["c2w"], np.float64) for x in a})
+    return out
+
+
+def pick(rows, gain, G, floor, room):
+    """The batch: per wanted direction its best option on top of what is already taken: the held views, the failed
+    directions, then replacements of unchecked views while there is room. Worth = the gain of the objective + SETTLE x the
+    gain of every unchecked bought view the option would settle, x FAR_JUDGE when its only judge is turned far.
+    ``gain(i, taken)``. -> (rows taken [(index, gain at that moment)], {item: why not})"""
+    from gigasplat.plan import walk_judges as wj
+    own = {g["id"]: g["gain_now"] for g in G}
+    items, why, taken, settled = {}, {}, [], set()
+    for i, x in enumerate(rows):
+        if x["group"] != "probe":
+            items.setdefault(x["item"], []).append(i)
+    for g in G:
+        if g["gain_now"] < floor:
+            why[g["id"]] = f"прирост {g['gain_now']:.4f} ниже порога планировщика {floor:g}"
+        elif g["id"] not in items:
+            why[g["id"]] = "рядом нет позы, которую мог бы проверить принятый кадр"
+
+    def worth(i):
+        x, g = rows[i], gain(i, [k for k, _ in taken])
+        w = g + SETTLE * sum(own.get(u, 0.0) for u, o in x["frees"] if o >= wj.JUDGE_MIN and u not in settled)
+        return w * (1.0 if x["best"][2] <= wj.TURN_PREFER_DEG else FAR_JUDGE), g
+
+    def take(k):
+        (w, g), i = max((worth(i), i) for i in items[k])
+        if g < floor:
+            why[k] = f"остальные кадры партии уже видят это место (прирост {g:.4f})"
+            return
+        taken.append((i, g))
+        settled.update(u for u, o in rows[i]["frees"] if o >= wj.JUDGE_MIN)
+
+    todo = lambda *grp: [g["id"] for g in G if g["id"] in items and g["group"].split()[0] in grp]
+    for k in todo("held") + sorted(todo("failed"), key=lambda k: -own[k]):
+        take(k)
+    left = todo("unchecked")
+    while left and len(taken) < room:
+        left = [k for k in left if k not in settled]
+        if not left:
+            break
+        k = max(left, key=lambda k: max(worth(i)[0] for i in items[k]))
+        left.remove(k)
+        take(k)
+    for k in left:
+        why[k] = "партия полна: в следующий запрос"
+    for k in todo("unchecked"):
+        if k in settled and k not in {rows[i]["item"] for i, _ in taken}:
+            why[k] = "сам купленный кадр получит полную пару с кадром партии"
+    return taken, why, settled
+
+
+def build(out, plan):
+    from gigasplat.plan import walk_bought as wb
+    from gigasplat.plan import walk_judges as wj
+    from gigasplat.plan import walk_plan as wp
+    out, plan = Path(out), Path(plan)
+    G, rows, z = _load(out / "gains.json")["rows"], _load(out / "options.json"), np.load(out / "options.npz")
+    tk = _load(PLAN_K / "tree.json")
+    nt, ns = map(int, z["n"])
+    W, B = z["W"], (np.unpackbits(z["base_t"], count=nt).astype(bool), np.unpackbits(z["base_s"], count=ns).astype(bool))
+    T, S = np.unpackbits(z["t"], 1, count=nt).astype(bool), np.unpackbits(z["s"], 1, count=ns).astype(bool)
+
+    def value(ids):
+        a, b = B
+        for i in ids:
+            a, b = a | T[i], b | S[i]
+        return 0.5 * (float(W[a].sum()) + float(b.mean()))
+    gain = lambda i, ids: value(list(ids) + [i]) - value(ids)
+    taken, why, settled = pick(rows, gain, G, tk["settings"]["min_gain_weight"], VIEWS_MAX - PROBES)
+    at = lambda i: _c2w(rows[i])
+    same = lambda a, b: np.linalg.norm(a[:3, 3] - b[:3, 3]) < 1.0 and wj.turn_deg(a[:3, :3], b[:3, :3]) < 20
+    probes = [i for i, x in enumerate(rows) if x["group"] == "probe" and not any(same(at(i), at(k)) for k, _ in taken)][:PROBES]
+    use = [i for i, _ in taken] + probes
+    hold = max(probes, key=lambda i: rows[i]["probe_share"])
+    # ---- names: L<station along his path>-Y<yaw>P<pitch>
+    use.sort(key=lambda i: rows[i]["arc_m"])
+    st, names = [], {}
+    for i in use:
+        n = next((k for k, p in enumerate(st, 1) if np.linalg.norm(p - at(i)[:3, 3]) < 0.3), None)
+        if n is None:
+            st.append(at(i)[:3, 3])
+            n = len(st)
+        names[i] = f"L{n}-Y{round(rows[i]['yaw_deg']) % 360}P{round(rows[i]['pitch_deg'])}"
+    if len(set(names.values())) != len(use):
+        raise SystemExit("two views of the batch have one name")
+    # ---- operations: every judge of every target in its context
+    poses = frame_poses()
+    his = [k for k in poses if k.startswith("his-")]
+    blocked = {names[i]: [k for k, M in poses.items() if np.linalg.norm(M[:3, 3] - at(i)[:3, 3]) < wp.HIS_MIN_M] for i in use}
+    JD = {names[i]: [tuple(j) for j in rows[i]["judges"]] for i in use}
+    needs, over = {}, {}
+    for t, J in JD.items():
+        needs[t], x = wj.need(J, his, blocked[t])
+        if x:
+            over[t] = x
+    new = {names[i]: (T[i] & ~B[0], S[i] & ~B[1]) for i in use}
+    links = {(a, b): 0.5 * (float(W[new[a][0] & new[b][0]].sum()) + float((new[a][1] & new[b][1]).mean()))
+             for k, a in enumerate(new) for b in list(new)[k + 1:]}
+    links = {k: x for k, x in links.items() if x > 0}
+    parts = wj.pack(needs, blocked, links)
+    by, g_at = {names[i]: rows[i] for i in use}, {names[i]: g for i, g in taken}
+    pid = [names[i] for i in probes]
+    ops = []
+    for p in parts:
+        ctx, n, left = wj.context(p, JD, blocked, his)
+        ops.append({"views": p, "context": ctx, "context_for_rule": n, "credits": wb.rate_card_credits(len(p)),
+                    "judges_left_out": left, "judges": {t: [list(j[:3]) for j in JD[t] if j[1] >= wj.CTX_LIMIT] for t in p}})
+    views = [x for o in ops for x in o["views"]]
+    req = {"request": REQUEST, "gens": [REQUEST], "views": views, "check_gate": False, "chain": [], "goal_ring": False,
+           "context": list(dict.fromkeys(x for o in ops for x in o["context"])), "context_rule": "judges", "probes": pid,
+           "probe_mode": "extra", "probe_share": {names[i]: rows[i]["probe_share"] for i in probes}, "holdout": [names[hold]],
+           "provisional": False, "context_unbought": [], "operations": ops, "credits": sum(o["credits"] for o in ops),
+           "order": sorted(range(1, len(ops) + 1), key=lambda k: (-len(ops[k - 1]["views"]), k)),
+           "supersedes": "plan_k request 3, operations 1 and 3 (never sent)"}
+    # ---- files
+    plan.mkdir(parents=True, exist_ok=True)
+    acc = [k for k in poses if k != "photo" and not k.startswith("his-")]
+    V = {}
+    for q, (_, tree) in enumerate(t2_run.BOUGHT_ALL, 1):
+        V.update({v["id"]: dict(v, request=q) for v in _load(tree)["views"] if v["id"] in acc and v["id"] not in V})
+    photo = next(v for v in tk["views"] if v.get("order") == 1)
+    vs = [photo] + [dict(V[x], order=2 + k, bought=True) for k, x in enumerate(acc)]
+    for k, x in enumerate(views):
+        v = by[x]
+        vs.append({"id": x, "node": x.split("-")[0], "dir": x.split("-")[1], "order": len(vs) + 1, "c2w": v["c2w"], "fov_h_deg": v["fov_h_deg"],
+                   "w": 480, "h": 270, "yaw_deg": v["yaw_deg"] % 360, "pitch_deg": v["pitch_deg"], "gen": REQUEST, "request": REQUEST,
+                   "depth_median_m": v["shares"][2], "sky_share": v["shares"][0], "near_share": v["shares"][1], "arc_m": v["arc_m"],
+                   "probe": x in pid, "holdout": x == names[hold], "stands_for": v["item"], "group": v["group"], "skipped": False,
+                   "skip_reason": None})
+    nodes = [n for n in tk["nodes"] if n["id"] == photo["node"]]
+    nodes += [{"id": f"L{k}", "position": p.tolist()} for k, p in enumerate(st, 1)]
+    bad, unc = [], []
+    for d, _ in t2_run.BOUGHT_ALL:
+        v = wb.read_verdict(d, **t2_run.states(d))
+        a, b, h = wb.verdict_parts(v)
+        bad, unc = bad + [(x, "failed") for x in b] + [(x, "holdout") for x in h], unc + wb.unchecked_views(v)
+    fus = {"frames": ["photo"] + his + acc + [x for x in views if x != names[hold]], "fusion_only": his + acc, "max": tk["fusion"].get("max"),
+           "bought": acc, "failed": [x for x, y in bad if y == "failed"], "unchecked": unc, "probes": pid,
+           "holdout": [x for x, y in bad if y == "holdout"] + [names[hold]]}
+    tree = dict({k: v for k, v in tk.items() if k not in ("plan_k", "w9", "w10_measure")}, views=vs, nodes=nodes, fusion=fus, requests=[
+        {"request": q, "bought": True, "views": [x for x in acc if V[x]["request"] == q], "context": [], "probes": [], "holdout": []}
+        for q in (1, 2, 3)] + [req])
+    vb = value([])
+    ids = [i for i, _ in taken] + [i for i in probes if i != hold]
+    batch = {"objective_bought": round(vb, 4), "objective_with_batch": round(value(ids), 4), "left_out": why, "settles": {}, "over": over, "views": {
+        x: {"stands_for": by[x]["item"], "group": by[x]["group"], "moved_m": by[x]["moved_m"], "turned": by[x]["turned"], "arc_m": by[x]["arc_m"],
+            "gain_now": by[x]["gain_now"], "gain_in_turn": round(g_at[x], 5) if x in g_at else None,
+            "best_judge": by[x]["best"], "judges": len(needs[x]), "operation": next(k for k, o in enumerate(ops, 1) if x in o["views"]),
+            "frees": by[x]["frees"], "probe_share": by[x].get("probe_share")} for x in views}}
+    for x in views:
+        for u, o in by[x]["frees"]:
+            batch["settles"].setdefault(u, []).append([x, o])
+    cut = {t: k for k, o in enumerate(ops) for t in o["views"]}
+    batch["shared_new_between_operations"] = round(sum(x for (a, b), x in links.items() if cut[a] != cut[b]) / max(sum(links.values()), 1e-12), 3)
+    for n, x in (("requests.json", [req]), ("fusion.json", fus), ("tree.json", tree), ("batch.json", batch)):
+        (plan / n).write_text(json.dumps(x, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
+    print(f"{len(views)} views in {len(ops)} operations {[len(o['views']) for o in ops]}, contexts {[(len(o['context']), o['context_for_rule']) for o in ops]}, "
+          f"{req['credits']} credits; objective {vb:.4f} -> {batch['objective_with_batch']:.4f}")
+    for x in views:
+        b = batch["views"][x]
+        print(f"  op {b['operation']} {x:13s} for {b['stands_for']:13s} {b['group']:10s} moved {b['moved_m']:.1f} {b['turned']} gain {b['gain_in_turn']} "
+              f"judges {b['judges']} best {b['best_judge'][:3]} settles {[u[0] for u in b['frees'] if u[1] >= wj.JUDGE_MIN]}")
+    print("settled at >= 0.25:", sorted(u for u, x in batch["settles"].items() if max(y for _, y in x) >= wj.JUDGE_MIN), "| at 0.20-0.25 only:",
+          sorted(u for u, x in batch["settles"].items() if max(y for _, y in x) < wj.JUDGE_MIN))
+    print("left out:", why, "\nover 10 judges:", over, "| left out of a context:", {t: x for o in ops for t, x in o["judges_left_out"].items()})
+
+
+def measure(plan):
+    """The planner's own measure of the bought set, plan_k's 10 held views and this batch, on today's grid."""
+    import t2_plan_j as pj
+    w = World(frames=False)
+    his_pos = [np.asarray(f["c2w"], np.float64)[:3, 3] for f in w.fr]
+    t = {v["id"]: v for v in _load(Path(plan) / "tree.json")["views"]}
+    q = _load(Path(plan) / "requests.json")[0]
+    held = [v for v, g in wanted(w) if g == "held"]
+    rows = {}
+    for n, vs in (("куплено и проверено", []), ("+ 10 отложенных plan_k", held), ("+ партия plan_l", [t[x] for x in q["views"] if x not in q["holdout"]])):
+        m = pj.measure(w.grid, w.ws, his_pos, w.photo, w.nodes, w.A + vs)
+        rows[n] = {k: v for k, v in m.items() if k != "w9_shares"}
+        print(n, rows[n], flush=True)
+    (Path(plan) / "rows.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
+
+
 if __name__ == "__main__":
-    {"gains": gains, "screen": screen, "moves": moves}[sys.argv[1]](*sys.argv[2:])
+    {"gains": gains, "screen": screen, "moves": moves, "build": build, "measure": measure}[sys.argv[1]](*sys.argv[2:])

@@ -14,6 +14,10 @@ frame of the request it probes, at most 11 frames, the photo always in. A failed
       --out: default PLAN/context_r<n>_after_o<k>[_o<k>..].json, with _2, _3 .. when that exists. An existing file is
              never overwritten; requests.json is never written.
 
+A plan whose request says ``context_rule: judges`` (N2, plan_l) is rebuilt by ``gigasplat/plan/walk_judges.py`` instead: every
+accepted, checked frame that will judge a target stands in its context; the verdicts are read as ``t2_run.states`` says, a view
+compared with nothing is no candidate and not known ground.
+
 The file: the plan's hash, the hash of every verdict it was made from (the runner ``t2_pn.py`` refuses a file whose
 hashes are not those of the verdicts on disk) and per operation the old and the new context.
 """
@@ -70,13 +74,13 @@ def finished_ops(ops_dir, n, ops):
 def bought_units(plan_dir, n, done):
     """Everything bought before the operations left: [(folder, its tree.json, request, operation or None)]."""
     out = []
-    for d, tree in t2_run.BOUGHT:
+    for d, tree in t2_run.BOUGHT_ALL:
         p = _load(Path(d) / "plan.json")
         if p["request"] < n:
             out.append((Path(d), Path(tree), p["request"], p.get("operation")))
     gone = sorted(set(range(1, n)) - {u[2] for u in out})
     if gone:
-        raise SystemExit(f"requests {gone} are not in t2_run.BOUGHT (folder and tree.json): add them first")
+        raise SystemExit(f"requests {gone} are not in t2_run.BOUGHT_ALL (folder and tree.json): add them first")
     return out + [(d, Path(plan_dir) / "tree.json", n, k) for k, d in done.items()]
 
 
@@ -97,7 +101,8 @@ def rebuild(plan_dir, n, ops_dir):
     units = bought_units(plan_dir, n, done)
     pairs = [(d, tree) for d, tree, _, _ in units]
     grid, his, _, fr = t2_run.load()
-    acc, ref, _ = t2_run.load_bought_n(grid, his, bought=pairs)
+    judged = q.get("context_rule") == "judges"
+    acc, ref, _ = t2_run.load_bought_n(grid, his, bought=pairs, now=judged)
     c = SimpleNamespace(grid=grid, fr=fr, acc=acc, ref=ref)
     real, src = pk.load_frames(c, pairs)
     ver = pk.verdicts(pairs)
@@ -110,16 +115,57 @@ def rebuild(plan_dir, n, ops_dir):
         o = ops[k - 1]
         views = [V[x] for x in o["views"]]
         pred = {v["id"]: wc.predicted_frame(grid, grid.known_occ, v["id"], pk._c2w(v), v["fov_h_deg"]) for v in views}
+        if judged:
+            rows.append(dict(operation=k, **judged_operation(views, pred, real, o, bad)))
+            continue
         rows.append(dict(operation=k, **one_operation(pk.Table(c, views, real, (), pred), o,
                                                       [x for x in q.get("probes") or [] if x in o["views"]], seam_ids, pref, bad)))
     return {"plan": str(plan_dir.resolve()), "plan_sha1": sha12(plan_dir / "requests.json"), "request": n,
             "made": time.strftime("%Y-%m-%dT%H:%M:%S"), "order": send_order(ops), "after": list(done),
             "bought": [{"request": r, "operation": k, "folder": str(d.resolve()), "verdict_sha1": sha12(d / "verdict.json"),
-                        **dict(zip(("accepted", "failed", "holdout"), wb.verdict_parts(_load(d / "verdict.json"))))}
-                       for d, _, r, k in units],
-            "rule": f"the {pk.DEEP} best-seeing accepted frames of every target, <= {wc.CTX_MAX} frames, the photo always "
+                        **_parts(wb, d, judged)} for d, _, r, k in units],
+            "rule": "every accepted, checked frame that will judge a target (walk_judges), <= 11 frames, the photo always in; targets "
+                    "unchanged; failed, unchecked and holdout views are no candidates" if judged else f"the {pk.DEEP} best-seeing accepted frames of every target, <= {wc.CTX_MAX} frames, the photo always "
                     "in; targets unchanged; failed and holdout views are no candidates",
             "operations": rows}
+
+
+def _parts(wb, d, judged):
+    v = wb.read_verdict(d, **t2_run.states(d)) if judged else _load(d / "verdict.json")
+    return dict(zip(("accepted", "failed", "holdout"), wb.verdict_parts(v)), **({"unchecked": wb.unchecked_views(v)} if judged else {}))
+
+
+def judged_operation(views, pred, real, o, bad):
+    """N2: the context of one operation by who will judge its targets, next to its old one (``one_operation``'s fields)."""
+    from gigasplat.plan import walk_context as wc
+    from gigasplat.plan import walk_judges as wj
+    from gigasplat.plan import walk_plan as wp
+    ids, his = {f.id for f in real}, [f.id for f in real if f.id.startswith("his-")]
+    T = {v["id"]: wc.splat_frame(pred[v["id"]], real) for v in views}
+    JD = {t: wj.judges(T[t], real) for t in T}
+    blocked = {t: [f.id for f in real if np.linalg.norm(f.p - T[t].p) < wp.HIS_MIN_M] for t in T}
+    old = list(o["context"])
+    new, need, left = wj.context(list(o["views"]), JD, blocked, his)
+    near = {f for x in blocked.values() for f in x}
+
+    def misses(ctx):
+        out = []
+        for t in o["views"]:
+            sc = {j[0]: j[1] for j in JD[t]}
+            gone = [(f, x) for f, x in sc.items() if x >= wj.CTX_LIMIT and f != "photo" and f not in ctx]
+            if gone:
+                best, got = max(sc.values()), max((sc.get(f, 0.0) for f in ctx), default=0.0)
+                out.append({"view": t, "best": round(best, 3), "got": round(got, 3), "short": round(max(0.0, best - got), 3), "rule": True,
+                            "frames": [{"frame": f, "overlap": round(x, 3), "why": "its camera is too close to another target"
+                                        if f in near else "no free slot"} for f, x in gone]})
+        return out
+    best = lambda ctx: [round(max((j[1] for j in JD[t] if j[0] in ctx), default=0.0), 3) for t in o["views"]]
+    return {"views": list(o["views"]), "old_context": old, "context": new, "added": [x for x in new if x not in old],
+            "removed": [x for x in old if x not in new], "context_for_rule": need, "satisfied": not left, "misses": misses(new),
+            "old_context_misses": misses(old), "old_context_lost": {x: bad.get(x, "not accepted") for x in old if x not in ids},
+            "best_overlap_old": best(old), "best_overlap_new": best(new),
+            "judges": {t: [list(j[:3]) for j in JD[t] if j[1] >= wj.CTX_LIMIT] for t in o["views"]},
+            "not_checkable": [t for t in o["views"] if not wj.checkable(JD[t])]}
 
 
 def one_operation(tb, o, probes, seam_ids, pref, bad):

@@ -22,7 +22,10 @@ import numpy as np
 from gigasplat.plan import walk_context as wc
 
 CHECK_OVERLAP = 0.20         # gen_checks PIX verdict_overlap: a full check needs this share both ways
-CTX_LIMIT = 0.12             # predicted overlap both ways from here: the frame goes into the context (161 of 163 judges)
+CTX_LIMIT = 0.18             # predicted overlap both ways from here: the frame must stand in the context (135 named, 122 judge);
+#                              weaker ones take the free slots, best first. Requests 2 + 3 (139 judging pairs, 76 inside as
+#                              sent for 570 credits): 127 inside for 690; 0.15: 135 for 930; 0.12: 136 for 1050
+FILL_MIN = 0.05              # a free slot goes to a weaker judge down to here, then to who sees most of the targets
 JUDGE_MIN = 0.25             # predicted overlap both ways a target needs with its best judge (0.20 is the check's limit)
 TURN_PREFER_DEG = 60.0       # a judge turned further is second choice (colour false alarms, pilot-checks P0e)
 
@@ -147,7 +150,7 @@ def context(targets, JD, blocked, his=(), limit=CTX_LIMIT, cmax=wc.CTX_MAX):
     rank = sorted(must, key=lambda f: (f not in his, -sc[f]))
     ctx = ["photo"] + rank[:cmax - 1]
     n = len(ctx)
-    for f in sorted((f for f in sc if f not in ctx), key=lambda f: (sc[f] < 0.05, -sc[f] if sc[f] >= 0.05 else -one[f])):
+    for f in sorted((f for f in sc if f not in ctx), key=lambda f: (sc[f] < FILL_MIN, -sc[f] if sc[f] >= FILL_MIN else -one[f])):
         if len(ctx) < cmax and one[f] >= 0.01:
             ctx.append(f)
     out = {t: [(r[0], r[1]) for r in JD[t] if r[1] >= limit and r[0] != "photo" and r[0] not in ctx] for t in targets}
