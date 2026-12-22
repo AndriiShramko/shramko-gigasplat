@@ -373,9 +373,55 @@
     stations_tried, views, refused_order_c, refused_spacing). Test
     `tests/test_kitchen2_s20e.py::test_z8a_fallback_stations_step_a_fraction_of_the_way_to_the_nearest_empty_cell`
     (kitchen2 A at 25): 1 passed, **NEG OK** against efe3c4b.
-  - [ ] 1b runs mexica uncapped / kitchen2 A at 24, before / after, pictures: in progress.
+  - [x] 1b **Runs** (all kept rules on + Z8a; memguard 3 GB, no refusal; `work/s20/runs_s20e.sh mex|k2`; outputs
+    `work/s20/s20e/{mex,k2}`; before = S20d step 3):
+
+    | | mexica before | mexica after | kitchen2 A 24 before | kitchen2 A 24 after |
+    |---|---|---|---|---|
+    | empty share (zone farther than b) | 0.156 | **0.156** (238 m2, worst 2.92 b at (-19.4, -37.6)) | 0.575 | **0.592** (130 m2, worst 11.91 b at (-8.9, 13.8)) |
+    | coverage x1, pair | 0.8117, 0.516 | **0.8117**, 0.516 | 0.4661, 0.2783 | **0.4757**, 0.2144 |
+    | views / stations / generations | 57 / 55 / 20 | 57 / 55 / 20 (same plan) | 25 / 22 / 9 | 25 / 23 / 10 |
+    | fallback views grown / kept; stations tried; refused by order (c) / by spacing | - | 0 / 0; 7; 386 / 29 | - | 6 / 1; 50; 277 / 19 |
+    | requests (export) | 6: 9, 10, 12, 11, 12, 2 | same | 3: 8, 8, 8 | 3: 10, 11, 3 |
+    | rows failing; heaps | none; 0 | none; 0 | R5 R6 R9; 0 | R5 R6 R9; 0 |
+    | plan / total time | 50.3 / 76.4 s | 55.5 / 90.0 s | 4.5 / 7.7 s | 8.7 / 12.1 s |
+
+    - mexica top view `work/s20/s20e/mex/show/s18_top.png`: the south arm (y -22 to -38) still holds only the one
+      station at (-5, -20); nothing was added there.
+    - kitchen2 top view `work/s20/s20e/k2/show/s18_top.png`: the north strip (the 5 m wide corridor x -8 to -2.5,
+      y -6 to 14) is still empty; the northmost station stands at (1.6, -8).
+    - **Z8a does not reach the empty areas. Why, measured** (`viewer.frontier.steps`: band, fraction, stations,
+      views, candidate views, first station XY, refusals): (1) the order law (c) (close, mutually visible nodes at
+      most one ring apart; ring_m = band width, 12 m on mexica) refuses a fallback station of ring k near any visible
+      node of ring <= k - 2, 386 times on mexica and 277 on kitchen2; a 1/2 step is always within ring_m of its
+      source, so a frontier can only be stepped from while the wave is within one ring of it. (2) Where (c) let it
+      through, the views fail the known window: mexica's one south-arm fallback station (band 3, (-5.9, -22.7)) had
+      24 candidate views and none had coarse known >= 0.30 with gain over the floor (no full cast was even tried);
+      kitchen2's late steps (bands 7-14, (5.6, -18.7), (10.4, -11.9)) fail on sky (5-6) and the second look (4).
+      Which cells the (c) refusals face (the kitchen2 corridor mouth?) is **not verified**.
+    - **Proposal for the lead (not made):** a fallback station takes the ring of its source station + 1 and its
+      views are exempt from (b) / (c) as the look-back views are from (b) (`look_back` flag), so a frontier can be
+      re-entered after the wave moved on; the known window stays. Without such a change Z8 cannot lower the empty
+      share on these two scenes.
+  - [x] 2 **kitchen2 R9 at 24: why it fails.** R9 is pair share >= 0.35 of all viewer targets; kitchen2 A after Z8a:
+    pair share 0.2144, pair share of the covered targets 0.4507, coverage 0.4757 (consecutive overlap >= 0.3:
+    0.0833). The pairs on what is covered are fine (0.45 > 0.35); R9 fails because coverage is under half: at the
+    covered share 0.45, R9 needs coverage >= 0.78. So R9 is the empty-share problem again (0.592 of the zone farther
+    than b, mostly the north corridor), not a pairing rule. No decided rule fixes it: Z8a is blocked as above; Z7 (b_eff,
+    step 3) spreads the 24 views and is the next candidate. **Not changed.**
+  - [ ] 3 Z7 kitchen2 at cap 24 both ways; [ ] 4 Z9 table; [ ] 5 S17-S20 suite: **not started** (call budget).
+  - Left for the next worker: steps 3-5. Z7: `b_eff = max(b, sqrt(A / (2.6 cap)))`; kitchen2 zone A 218.8 m2, cap
+    24 -> b_eff 1.873 m, under the median b 2.027 m, so with the scene's median b the spread run equals the plain
+    run; applied to each station's own b it raises 10 of the 23 kept stations (measured on `work/s20/s20e/k2`).
+    Decide that reading first (per station, in `candidates` / `spacing_b`, is the one that changes anything). The
+    suite must run again (Z8a changed the planner; only `test_kitchen2_s20e.py` was run).
 
 ## Cost notes
+- S20e planner worker (about 43 calls): most turns went to Z8a's first two shapes on kitchen2 (fallback at every
+  band over all far cells spent the budget on 0.9 m steps; the ring filter blocked everything) and to the test's node
+  ids (pruned nodes are not exported, ids are renumbered: record positions, not ids). Logging the refusal reason of
+  every fallback step from the first run, and knowing that the order law (c) is a hard station rule with ring_m = the
+  band width, would have shown in one run that Z8a cannot reach a frontier the wave has left.
 - S20d planner worker (about 42 calls): most turns went to understanding S20c's request code well enough to put it
   behind `anchor_mode` (one 500-line diff read paid off) and to the Z2b miss on mexica (a trunk-only probe found the
   40.0 vs 40.66 deg grid gap in one run). A trunk-only probe script kept in `scripts/proto` and a note in the agent
