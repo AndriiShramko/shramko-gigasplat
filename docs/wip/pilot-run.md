@@ -71,6 +71,27 @@ case (1900); old journal lines are not rewritten. t2_p1.py stays as it is (its q
   sent + cap 74 < 75 refused (mock). NEG OK for the failed-view refusal vs mutant 9f18577 (the check disabled; a
   dangling commit, not on a branch; `neg_failed_view.log`).
 
+## P3-R: a request of several operations, one at a time (`t2_pn.py --operation k`, outputs `work/pilot/t2_p<n>/p<n>_o<k>/`)
+Brief P3-R (22.12.2026), base 1cacf16; the context rebuild is walk-plan's `scripts/proto/t2_ops_context.py` (commit there).
+Operation numbers are 1-based as plan_k lists them; request 3 goes out in the order 2 (21 views), 1 (5), 3 (5).
+- [x] P3-1 `t2_pn.py --operation k` (build, mock, rehearse, send, after): own folder, journal (step `t2/p3/o<k>/..`), request
+  id `t2-p3-request3-op<k>`, seed, quote, cap (x 1.25), verdict; the checked operations count as bought for the contexts,
+  the target check and `after`'s earlier frames, and for later requests. Refused: such a request without `--operation`;
+  an operation while an earlier one has no verdict; an operation after the first without `--context-file`; a context file
+  whose verdict hashes are not those on disk (older than a check), of another requests.json or other targets; the same
+  again at send (a verdict or the file changed after the build). `plan.json` records the file's path and sha1. "Older" is
+  strict: operation 3 needs a file made after operation 1's verdict too, so the rebuild runs twice (free, 15-25 s).
+- [x] P3-2 Rehearsal of request 3 on the mock in the real order (`rehearse --chain`: the earlier operations are the
+  rehearsed ones, `rehearse_ops/`; logs `work/pilot/t2_p3/*.log`; lane journals absent: empty): 1 POST for each operation,
+  again refused, resume without POST, cap - 1 refused, no flag held: PASSED x 3; 250 + 90 + 90 = 430 credits by the rate
+  card (caps 312.5 + 112.5 + 112.5). Operation 1 without a file and operation 3 with the file made before operation 1's
+  verdict: refused. Rebuild after operation 2 (16 of 21 mock views accepted): 2 of 11 context frames of operation 1 and 4
+  of 11 of operation 3 changed (6 of 22); after operation 1 operation 3's stayed the same; the rule holds with 11 frames.
+  Whole chain 77 s, peak 1.27 GB. The mock's views are not Atlas's: the real numbers will differ.
+- [x] P3-3 `tests/test_pilot_t2_pn.py` 14 passed (6 new) + `test_pilot_t2_p1.py` 8. NEG OK against 1cacf16 (the 6 new fail,
+  the 8 old pass) and against six mutants of the gates (`neg_base.log`, `neg_mutants.log`). Plans without operations: the
+  base runner and this one write the same request.json / plan.json / quote.json for plan_j's and plan_test's request 2.
+
 ## For the lead (the paid steps; from `C:\dev\gigasplat-wt\pilot-run`, request 1 is built in work/pilot/t2_p1/p1)
 1. `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 --
    C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8 scripts/pilot/t2_p1.py send --paid-send --budget 1400`
@@ -84,7 +105,26 @@ case (1900); old journal lines are not rewritten. t2_p1.py stays as it is (its q
    `after` runs by itself: `p<n>/verdict.json`, `p<n>/report/report.html`). A context refusal at build goes back to the
    planner (plan_i request 2: N2-Y90P0 failed in request 1).
 
+4. Request 3 of plan_k = three operations (only `send --paid-send` costs: 250, 90, 90). In PowerShell:
+   `$V = "C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe"; $P = "C:\dev\gigasplat-wt\walk-plan\work\t2\plan_k"`
+   `function G { & $V -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- $V -X utf8 @args }`
+   a. `cd C:\dev\gigasplat-wt\pilot-run`
+      `G scripts/pilot/t2_pn.py build --request 3 --operation 2 --plan $P`
+      `G scripts/pilot/t2_pn.py send --request 3 --operation 2 --paid-send --budget 312.5` (`after` runs by itself)
+   b. `cd C:\dev\gigasplat-wt\walk-plan; G scripts/proto/t2_ops_context.py --plan $P --request 3`
+      -> `$P\context_r3_after_o2.json` (use the name it prints; read whether it says the rule is not satisfied)
+   c. `cd C:\dev\gigasplat-wt\pilot-run; $F = "$P\context_r3_after_o2.json"`
+      `G scripts/pilot/t2_pn.py rehearse --request 3 --operation 1 --plan $P --context-file $F` (mock, free)
+      `G scripts/pilot/t2_pn.py build --request 3 --operation 1 --plan $P --context-file $F`
+      `G scripts/pilot/t2_pn.py send --request 3 --operation 1 --paid-send --budget 112.5`
+   d. as b again -> `$P\context_r3_after_o2_o1.json`; then as c with that file and `--operation 3`.
+   When `after` stops half way: `G scripts/pilot/t2_pn.py after --request 3 --operation k` (free GETs). `requests.json` must
+   not change between a and d (the files carry its hash).
+
 ## Not verified (no real POST from this lane)
+- P3-R: a real answer for an operation; `t2_pn.py mock --operation k` was not run on the lane (nothing is built there; the
+  rehearsal and the tests ran the paid path); the runner does not refuse a context file that names rule misses, it prints
+  them (the lead decides); request 4 needs request 3's operation folders added to walk-plan's `t2_run.BOUGHT`.
 - P2-R: the plan_j schema of `probes` / `holdout` is assumed (per request lists of view ids or dicts with id / view, or
   flagged tree views, or a dict-form requests.json); `t2_pn.py mock` was not run on the lane (request 2 of plan_i is
   refused at build; its paid path is the one the rehearsal and the tests ran); the rate card numbers are the
@@ -105,3 +145,6 @@ case (1900); old journal lines are not rewritten. t2_p1.py stays as it is (its q
 - 2026-12-22, P2-R (~22 calls, all 3 steps): most turns went to reading t2_p1.py whole (1048 lines) to reuse its helpers;
   the mutant commit for the NEG of a new file took one call with a temp index. Cheaper: a short index of t2_p1's
   reusable functions at its top, and neg_control accepting a patch file for new-file mutants.
+- 2026-12-22, P3-R (~17 calls, all 5 steps, both lanes): most of the context went to reading `t2_pn.py`, `t2_plan_k.py` and
+  `walk_context.py` whole; the chain rehearsal in one script (77 s) and one edit script per file kept the calls low.
+  Cheaper: the agent map now has the paid path; a rebuild that reads only the operations left would not need them.

@@ -23,6 +23,13 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
 | cap spacing | `viewer_plan.py :: spacing_b`, `place_trunk` (`b_cap`) | S20 Z7a: b_eff_i = max(b_i, sqrt(A / (2.6 (max_views - 1)))) under a cap; `viewer.z7a` |
 | measures | `viewer_cover.py :: tree_measure` (~485), `evaluate` (~423); `tree_requirements.check_requirements` (R1-R14, R13/R14 ~459) | coverage x1, pair share, vppd |
 
+## The paid path (lane pilot-run, `scripts/pilot/`)
+- `t2_pn.py` (request n >= 2, `--operation k` for one of several): `stage_build` -> `operation_context` (order, verdicts,
+  context file) -> `build_body` -> `map_context` / `map_view` (refusals); `paid_stage` -> `send_gate` -> `run_paid` (journal,
+  budget guard, one POST); `stage_after` (request_report, verdict.json); `stage_rehearse` (mock transport, `--chain`).
+- `t2_p1.py` lends the helpers: `sent_line`, `spent`, `download`, `write_cameras`, `mock_factory`, `t2_splats`.
+- The contexts of the operations left: walk-plan `scripts/proto/t2_ops_context.py`. Tests: `tests/test_pilot_t2_pn.py`.
+
 ## Runs and pictures
 - Plan + rows: `scripts/proto/s18_run.py mexica|kitchen2|splats1 --out work/... --set key=value` (venv python, under
   `python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2`). Writes tree.json, req.json, summary.json.
