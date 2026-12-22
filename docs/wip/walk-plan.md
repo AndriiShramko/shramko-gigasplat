@@ -93,12 +93,70 @@ Lead decisions:
   show the measured numbers of the table, not the planner's internal coverage.
 
 ### Status
-- [ ] 1 W1 in code (setting `walk_reach`: "walk" default, "photo" = N1), synthetic two-deck test, NEG vs b9885d0.
-- [ ] 2 mexica cap 32 rerun, both variants, table + reach + arms; W3 pictures; push.
-- [ ] 3 growth-tree-360-blend merge, mexica_v2 rebuild, window swap, shots (status in show-sh1.md "## N1b").
+- [x] 1 W1 in code: setting `walk_reach` ("walk" default for walk plans, "photo" = the N1 field from the photo only),
+  in `WALK_DEFAULTS` and `tree_plan.VIEWER_DEFAULTS`. `tree_order.geo_field(..., seeds=(points, start distances))`:
+  extra sources, each in the nearest free band cell within 2 cells. `WalkMould.walk_reach` (called in `candidates`)
+  replaces the photo field by one seeded at the photo plus his cameras and the samples of his voxel-free segments
+  (`los_free` between consecutive cameras of a line), start distance = arc length along his walk from the photo (+ the
+  vertical drop); drone at his position (above the band: straight down to the band top when that path is free), foot
+  at eye height over the ground under the sample when the vertical path from his line down to it is free; columns
+  under his line without walk map take the ground under it (band holds the seeds). Report `walk.reach` (segments,
+  free, seeds, vertically blocked, seeds in band). Test `test_reach_follows_his_walk_across_the_air[foot|drone]`:
+  two floors parted by a closed 14.5 m wall (above the 13.8 m band, 6 m past the floor ends), his line flies over it;
+  candidate stations on both decks with walk reach, none on deck B with `walk_reach=photo`: 2 passed; NEG OK against
+  b9885d0 (2 failed; walk_plan.py, tree_order.py, tree_plan.py swapped; `work/walk/neg_n1b.log`).
+  `tests/test_walk_plan.py` + `test_order_zone_s18.py`: 11 passed (`work/walk/n1b_tests.log`).
+- [x] 2 mexica, cap 32 (`walk_run.py plan drone|foot`, default `walk_reach` walk; N1 trees kept in
+  `work/walk/n1_<variant>`; all steps in `work/walk/n1b_run.sh`, rows by growth-planner `work/s22/table.py`
+  -> `work/walk/n1b_table.log`; arms by `work/walk/n1b_arms.py`, candidates by `n1b_cands.py`):
+
+  | row | coverage x1 | empty share | views (targets) | requests | sky max | copy flags (dropped) | R9 pair share | eye pts reachable / 1287 | stations with views NE / S arm |
+  |---|---|---|---|---|---|---|---|---|---|
+  | S22b default | 0.7583 | 0.194 | 33 (32) | 1 | 0.2454 | 0 | 0.3747 pass | - | 0 / 4 |
+  | N1 walk foot (photo reach) | 0.6312 | 0.256 | 31 (30) | 1 | 0.2485 | 0 | 0.3997 pass | 593 | 0 / 1 |
+  | N1 walk drone (photo reach) | 0.7636 | 0.337 | 33 (32) | 1 | 0.1736 | 0 | 0.4777 pass | 593 | 0 / 4 |
+  | **N1b walk drone (W1, main)** | **0.7812** | 0.242 | 32 (31): eye 17, +3 m 1, +12 m 8, +48 m 6 (ring 1) | 1 | 0.2469 | 1 (1, copy of the photo) | **0.5021** pass | 693 | 0 / 2 |
+  | N1b walk foot (W1) | 0.5982 | 0.250 | 24 (23) | 1 | 0.1983 | 0 | 0.3015 **fail** | 697 | 0 / 2 |
+
+  - Reach (drone): segments 64, voxel-free 61; seeds 911 of 1238 points (327 vertically blocked), 910 in band;
+    80 walk-map columns added. Reachable per tier, photo -> walk: eye 593 -> 693, +3 m 644 -> 749, +12 m 755 -> 887,
+    +48 m 809 -> 960 (of 1287 with ground; 733 / 798 / 887 / 1123 pass the station tests). Foot: 785 seeds, eye 697.
+  - Arms (his cameras y > 40 and x > 20: 4 NE; y < -12: 5 S; a station within 6 m xy): candidate stations in the NE
+    arm exist with both reaches (walk: eye 3, +3 m 3, +12 m 2, +48 m 2; photo: 4 / 4 / 3 / 3), so NE was never a
+    reach problem: none of them wins a view under cap 32 (why not verified; likely the coverage targets, which stay
+    the photo's viewer zone after Z13c). S arm: 2 stations with views (N1 drone 4).
+  - +3 m tier: now 1 view (N1: 0); it stands 1.4 m over the eye tier, so the eye station next to it takes the gain.
+  - Ring: 1 view kept (goal at (12.8, 38.3), 23.4 m), 5 refused for `ring_gain` (their sphere is already covered by
+    the +12 / +48 m views).
+  - Foot fills only 23 of 32 targets and R9 fails (N1: 30, pass): with longer reachable lines s0 grows (eye tier
+    5.3 m vs 4.3 m) and views 18-24 drop to the low ground under his west and south-west chasm segments; reason for
+    the unfilled cap not verified.
+  - W3 maps (header = the measured row: coverage x1, empty share, requests, R9; his 36 lines drawn as branches):
+    `work/walk/drone/show/walk_map.png`: his lines branch from the photo as a tree; views spread along the central
+    and west branches, the +48 m row floats over the middle in the side view; the far NE arm and the long south-west
+    arm have no view. `work/walk/foot/show/walk_map.png`: views at deck level in the centre, 18-24 far below on the
+    west and south-west ground (side view); the NE arm empty.
+- [ ] 3 growth-tree-360-blend NOT started (stopped at the turn budget). What is left, exactly:
+  1. `git merge --no-ff walk-plan` in `C:\dev\gigasplat-wt\growth-tree-360-blend` (no rebase, no force).
+  2. `scripts/proto/show_sh1.py` scene `mexica_v2`: plans = walk drone main (`C:\dev\gigasplat-wt\walk-plan\work\walk\
+     drone\tree.json`, label e.g. «План по прогулке: дрон · кадров с фото: {n} · {req}», colour request), «План по
+     прогулке: пешком» (`...\walk\foot\tree.json`) hidden, Z14 S22b and S20d hidden; cams «Прогулка Андрея: 36 линий»
+     (cameras.json, white) VISIBLE (`args["visible"]`) with lines: pass `walk_plan.walk_lines` indices of the 65 raw
+     positions in the cams entry and draw `gb.lines` segments per line in `show_sh1_blend.py` (cams loop ~line 225,
+     same `Rp`); one frustum size, arrows, Russian labels (group, count, where they look).
+  3. Test (extend `tests/test_show_s22b.py`: main plan = walk drone, his collection visible with 36 line objects /
+     segments) + NEG against the merge parent; rebuild with the SH3 step-3 command (`rebuild mexica_v2`, memguard).
+  4. Only after build + check pass: close pid 11000 (CloseMainWindow), open the new blend under the soft guard
+     (`python -X utf8 -m gigasplat studio --work work/studio_show_mexica_v2 --blend work/show/mexica_v2.blend`),
+     `gigasplat blender exec work/show/s22b/shots.py --work ...` style shots top and side; leave pid 8640.
 
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
   rerun-after-crash cycles on the drone (extra keys in C, unreachable 48 m tier). Cheaper: a walk-style fixture with
   the ring and high tiers in the synthetic test from the start (the bridge drone test did not hit the ring's
   chain_station), and an agent-map line on which code extends C.
+- 2026-12-22, N1b (~50 calls, step 3 not reached): most turns went to the synthetic scene for W1 (a decks-only grid
+  has no walk map, a filled walk map bridges gaps, the grid margin lets the field go round a wall end, wall faces
+  out-weigh the floor in the ground-plane fit) and to reading the field / zone / validate chain. Cheaper: a ready
+  "two areas the photo field cannot join" fixture in tests, and an agent-map line: candidate filters are walk map
+  (validate) -> node_ok -> geo field, and the walk map is filled across gaps (WALK_FILL_M).
