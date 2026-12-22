@@ -373,6 +373,281 @@ def stage_mexica(out):
     jsave(out / "mexica.json", dict(res, rows=rows))
 
 
+# --- stage tables ---------------------------------------------------------------------------------------------------
+def auc(x, y):
+    """P(x of a failed view > x of a passed view), ties half."""
+    x, y = np.asarray(x, float), np.asarray(y, bool)
+    a, b = x[y], x[~y]
+    return float(((a[:, None] > b).sum() + 0.5 * (a[:, None] == b).sum()) / max(len(a) * len(b), 1))
+
+
+def perm_p(x, y, strata, n=5000):
+    """Two-sided permutation p of the AUC, failures shuffled inside each stratum (request)."""
+    x, y, strata = np.asarray(x, float), np.asarray(y, bool), np.asarray(strata)
+    r, idx = np.random.default_rng(RNG), [np.flatnonzero(strata == s) for s in sorted(set(strata))]
+    null = np.empty(n)
+    for k in range(n):
+        z = y.copy()
+        for i in idx:
+            z[i] = r.permutation(y[i])
+        null[k] = auc(x, z)
+    c, o = null.mean(), auc(x, y)
+    return round((1 + (np.abs(null - c) >= abs(o - c) - 1e-12).sum()) / (n + 1), 4)
+
+
+def fisher(a, b, c, d):
+    """Two-sided Fisher exact p of [[a, b], [c, d]]."""
+    r1, c1, n = a + b, a + c, a + b + c + d
+    pr = lambda k: math.comb(c1, k) * math.comb(n - c1, r1 - k) / math.comb(n, r1)  # noqa: E731
+    ks = range(max(0, r1 + c1 - n), min(r1, c1) + 1)
+    return round(sum(pr(k) for k in ks if pr(k) <= pr(a) * (1 + 1e-9)), 4)
+
+
+def spearman(x, y):
+    rk = lambda v: np.argsort(np.argsort(v)).astype(float)  # noqa: E731
+    return round(float(np.corrcoef(rk(np.asarray(x)), rk(np.asarray(y)))[0, 1]), 3)
+
+
+def q(v, d=3):
+    return [round(float(x), d) for x in np.percentile(v, [0, 25, 50, 75, 100])] if len(v) else None
+
+
+def pitch_deg(f):
+    return math.degrees(math.asin(max(-1.0, min(1.0, float((f.R @ np.array([0, 0, -1.0]))[1])))))
+
+
+def equal_partners(raw, sets, n=2000):
+    """Is the rising failure rate made by the check (a view fails on its worst pair, later requests have more earlier
+    frames)? Thresholds unchanged. ``subset_11``: every request judged against 11 random earlier frames (request 1 had
+    11), the blame rule applied anew on the pairs that are left. ``partners_m``: every view judged on m of its checked
+    pairs drawn at random (views with fewer than m left out; a failing pair counts when the full run blames the view)."""
+    r, out = np.random.default_rng(RNG), {}
+    for t, (mine, early) in sets.items():
+        P, V = raw[t]["pairs"], raw[t]["views"]
+        A = np.array([[mine.index(p["a"]) if p["a"] in mine else -1, mine.index(p["b"]) if p["b"] in mine else -1] for p in P])
+        E = np.array([next((early.index(x) for x in (p["a"], p["b"]) if x in early), -1) for p in P])
+        bad = np.array([p["verdict"] == "fail" for p in P])
+
+        def failed(keep):
+            """Failed views and failing / kept pairs on the kept earlier frames (bool per earlier frame)."""
+            on = (E < 0) | keep[E]
+            k, m = np.zeros(len(mine)), np.zeros(len(mine))
+            for s in (0, 1):
+                i = on & (A[:, s] >= 0)
+                np.add.at(m, A[i, s], 1); np.add.at(k, A[i, s], bad[i])
+            rate, f = k / np.maximum(m, 1), np.zeros(len(mine), bool)
+            for j in np.flatnonzero(on & bad):
+                a, b = A[j]
+                if E[j] >= 0:
+                    f[max(a, b)] = True
+                else:
+                    f[a] |= rate[a] >= rate[b]; f[b] |= rate[b] >= rate[a]
+            return int(f.sum()), int((bad & on).sum()), int(on.sum())
+        full = failed(np.ones(len(early), bool))
+        sub = []
+        for _ in range(n):
+            keep = np.zeros(len(early), bool)
+            keep[r.choice(len(early), 11, replace=False)] = True
+            sub.append(failed(keep))
+        sub = np.array(sub)
+        web = failed(np.array([e.startswith("web/") for e in early]))
+        nv, row = len(mine), {"views": len(mine), "earlier_frames": len(early)}
+        ck = [x["checked_pairs"] for x in V.values()]
+        row.update(checked_pairs_per_view={"mean": round(float(np.mean(ck)), 2), "median": float(np.median(ck)), "max": max(ck),
+                                           "views_with_none": sum(c == 0 for c in ck)},
+                   pair_fail=[int(bad.sum()), len(P), round(float(bad.mean()), 4)],
+                   pair_fail_against_earlier=[int(bad[E >= 0].sum()), int((E >= 0).sum())],
+                   pair_fail_inside_request=[int(bad[E < 0].sum()), int((E < 0).sum())],
+                   failed_views=full[0], view_rate=round(full[0] / nv, 3),
+                   subset_11={"failed_mean": round(float(sub[:, 0].mean()), 2), "rate": round(float(sub[:, 0].mean() / nv), 3),
+                              "p2.5_p97.5": [float(x) for x in np.percentile(sub[:, 0], [2.5, 97.5])],
+                              "pairs_mean": round(float(sub[:, 2].mean()), 1)},
+                   his_11_frames_only={"failed": web[0], "pairs": [web[1], web[2]]})
+        # m checked partners per view; bootstrap over the views for the interval
+        for m in (1, 2, 4):
+            pv = []
+            for v in V.values():
+                c, b = v["checked_pairs"], sum(x["checked"] for x in v["blamed"])
+                if c >= m:
+                    pv.append(1 - math.comb(c - b, m) / math.comb(c, m))
+            row[f"partners_{m}"] = {"views": len(pv), "rate": round(float(np.mean(pv)), 3) if pv else None,
+                                    "ci95": boot_ci(pv, stat=np.mean)}
+        out[t] = row
+    return out
+
+
+def stage_tables(out):
+    fr, S, C = load_all(), jload(out / "solve.json"), jload(out / "cf.json")
+    est, obs, ctx, th = S["est"], jload(out / "obs.json"), S["ctx"], g.load_thresholds(None, "narrow")
+    raw = C["variants"]["raw"]
+    dist = {n: float(np.linalg.norm(f.p - fr[PHOTO].p)) for n, f in fr.items()}
+    ours = [n for n in fr if n[0] == "p"]
+    failed = [n for t in REQ for n, x in raw[t]["views"].items() if x["verdict"] == "fail"]
+    solid = lambda n, k: n != PHOTO and est[n]["pairs_colour" if k == "gain" else "pairs"] >= 4 and \
+        est[n][f"sd_log_{k}"] <= 0.1  # noqa: E731
+    T = {"views": {}, "q1": {}, "q2": {}, "q3": {}, "q4": {}, "q5": {}}
+    # Q1 / Q2: level per group, per step, along his path
+    for k, Q in (("gain", "q1"), ("scale", "q2")):
+        for t in ("web", "p1", "p2", "p3"):
+            ns = [n for n in fr if n.startswith(t) and solid(n, k)]
+            v = [math.log(est[n][k]) for n in ns]
+            st = [S[f"step_{k}"][n]["direct"] for n in ns if n in S[f"step_{k}"]]
+            T[Q][t] = {"views": len(ns), "of": sum(n.startswith(t) and n != PHOTO for n in fr),
+                       k + "_min_q1_med_q3_max": q(np.exp(v)), "median_log": round(float(np.median(v)), 4),
+                       "median_log_ci95": boot_ci(v), "step_n": len(st), "step_log_median": round(float(np.median(st)), 4),
+                       "step_log_ci95": boot_ci(st), "step_log_q": q(st), "step_share_up": round(float(np.mean(np.array(st) > 0)), 2),
+                       "abs_log_median": round(float(np.median(np.abs(v))), 4)}
+            if k == "gain":
+                T[Q][t]["rgb_over_lum_median"] = [round(float(np.median([est[n]["gain_rgb"][c] / est[n]["gain"] for n in ns])), 3)
+                                                  for c in range(3)]
+        web = [f"web/{i:03d}" for i in range(1, 11)]
+        T[Q]["his_path"] = {"value": [round(est[n][k], 3) for n in web], "sd_log": [est[n][f"sd_log_{k}"] for n in web],
+                            "spearman_with_index": spearman(range(10), [est[n][k] for n in web])}
+        ns = [n for n in ours if solid(n, k)]
+        T[Q]["ours_vs_distance_spearman"] = spearman([dist[n] for n in ns], [est[n][k] for n in ns])
+        T[Q]["ours_by_pitch"] = {lab: {"n": len(v), "median": round(float(np.median(v)), 3) if v else None}
+                                 for lab, v in (("down", [est[n][k] for n in ns if pitch_deg(fr[n]) < -15]),
+                                                ("level", [est[n][k] for n in ns if abs(pitch_deg(fr[n])) <= 15]),
+                                                ("up", [est[n][k] for n in ns if pitch_deg(fr[n]) > 15]))}
+    # gain or black level? the dark and the bright half of every pair against the joint solution's prediction
+    lg = {n: math.log(e["gain"]) for n, e in est.items()}
+    co = [o for o in obs if o.get("n_col", 0) >= 500]
+    T["q1"]["raw_pair_abs_log"] = q([abs(o["lum"]) for o in co])
+    T["q1"]["residual_pair_abs_log"] = q([abs(o["lum"] - lg[o["b"]] + lg[o["a"]]) for o in co])
+    T["q1"]["dark_minus_bright_half_abs"] = q([abs(o["lum_dark"] - o["lum_bright"]) for o in co])
+    T["q1"]["beta_distance"] = round(S["beta_distance"], 4)
+    # Q3
+    V = {k: {n: x for t in REQ for n, x in C["variants"][k][t]["views"].items()} for k in C["variants"]}
+    lop = {}
+    for r in C["leave_pair_out"]:
+        lop.setdefault(r["view"], []).append(r)
+    T["q3"]["failed_views"] = {k: {t: sum(n.startswith(t) and x["verdict"] == "fail" for n, x in v.items()) for t in REQ}
+                               for k, v in V.items()}
+    T["q3"]["failing_pairs"] = {k: {t: [sum(p["verdict"] == "fail" for p in C["variants"][k][t]["pairs"]),
+                                        len(C["variants"][k][t]["pairs"])] for t in REQ} for k in V}
+    T["q3"]["metric_medians"] = {k: {m: {t: round(float(np.median([p["scores"][m] for p in C["variants"][k][t]["pairs"]
+                                                                   if p["scores"].get(m) is not None])), 4) for t in REQ}
+                                     for m in ("depth_med_rel", "colour_l1", "ssim", "freespace_share")} for k in V}
+    T["q3"]["new_failures"] = {k: sorted(n for n, x in v.items() if x["verdict"] == "fail" and n not in failed)
+                               for k, v in V.items() if k != "raw"}
+    T["q3"]["per_view"] = {n: {
+        "raw": [[b["other"], b["detectors"], b["overlap"], b["rot_deg"]] for b in V["raw"][n]["blamed"]],
+        **{k: V[k][n]["verdict"] for k in V if k != "raw"},
+        "both_blamed": [[b["other"], b["detectors"]] for b in V["both"][n]["blamed"]],
+        "without_the_pair": {k: all(not r[k] or r[k] == ["not checked"] for r in lop.get(n, [])) for k in ("colour", "depth", "both")},
+        "gain": round(est[n]["gain"], 3), "scale": round(est[n]["scale"], 3)} for n in failed}
+    # Q4: pairs. His frames among themselves + every request pair, with where they stand
+    web = [n for n in fr if n.startswith("web/")]
+    P = []
+    for i, a in enumerate(web):
+        for b in web[i + 1:]:
+            r, _ = g.check_pair(fr[a], fr[b])
+            if r["checked"]:
+                P.append(dict({k: r[k] for k in ("a", "b", "scores", "rot_deg", "dist", "overlap_ab", "overlap_ba")}, req="web",
+                              verdict=g.worst(g.verdicts(r["scores"], th).values())))
+    P += [dict(p, req=t) for t in REQ for p in raw[t]["pairs"]]
+    for p in P:
+        p["fail"], p["from_photo"] = p["verdict"] == "fail", max(dist[p["a"]], dist[p["b"]])
+        p["ov"] = min(p["overlap_ab"], p["overlap_ba"])
+        dz = [np.median(fr[x].depth[fr[x].valid]) for x in (p["a"], p["b"])]
+        p["base"] = p["dist"] / float(np.mean(dz))
+        kinds = sorted(x[:3].rstrip("/") for x in (p["a"], p["b"]))
+        p["kind"] = " x ".join("web" if k == "web" else k for k in kinds)
+    tab = lambda key, edges: [{"range": [lo, hi], "fail": sum(p["fail"] for p in P if lo <= p[key] < hi),  # noqa: E731
+                               "pairs": sum(lo <= p[key] < hi for p in P)} for lo, hi in zip(edges, edges[1:])]
+    T["q4"]["pairs_by_request"] = {t: [sum(p["fail"] for p in P if p["req"] == t), sum(p["req"] == t for p in P)] for t in ("web", *REQ)}
+    kinds = sorted({p["kind"] for p in P})
+    T["q4"]["pairs_by_kind"] = {k: [sum(p["fail"] for p in P if p["kind"] == k), sum(p["kind"] == k for p in P)] for k in kinds}
+    T["q4"]["by_distance_from_photo"] = tab("from_photo", [0, 4, 8, 12, 16, 20, 99])
+    T["q4"]["by_rotation"] = tab("rot_deg", [0, 15, 30, 45, 60, 181])
+    T["q4"]["by_overlap"] = tab("ov", [0.2, 0.3, 0.4, 0.5, 1.01])
+    T["q4"]["by_baseline_over_depth"] = tab("base", [0, 0.1, 0.25, 0.5, 1.0, 99])
+    O = [p for p in P if p["req"] != "web"]
+    T["q4"]["pair_level"] = {k: {"auc_fail": round(auc([p[k] for p in O], [p["fail"] for p in O]), 3),
+                                 "perm_p_within_request": perm_p([p[k] for p in O], [p["fail"] for p in O], [p["req"] for p in O]),
+                                 "median_by_request": {t: round(float(np.median([p[k] for p in O if p["req"] == t])), 3) for t in REQ}}
+                             for k in ("from_photo", "rot_deg", "ov", "base")}
+    T["q4"]["metric_medians"] = {m: {t: round(float(np.median([p["scores"][m] for p in P if p["req"] == t and p["scores"].get(m) is not None])), 4)
+                                     for t in ("web", *REQ)} for m in th}
+    T["q4"]["metric_over_fail"] = {m: {t: sum(g.level(p["scores"].get(m), th[m]) == "fail" for p in P if p["req"] == t)
+                                       for t in ("web", *REQ)} for m in th}
+    # partner accuracy: does the earlier partner fail elsewhere (this pair left out)?
+    hub = {}
+    for p in P:
+        for x in (p["a"], p["b"]):
+            hub.setdefault(x, []).append(p)
+    rows = []
+    for p in O:
+        for v, e in ((p["a"], p["b"]), (p["b"], p["a"])):
+            if v.startswith(p["req"]) and not e.startswith(p["req"]):
+                rest = [z for z in hub[e] if z is not p and v not in (z["a"], z["b"])]
+                rows.append((p["fail"], sum(z["fail"] for z in rest), len(rest)))
+    a = sum(f for f, k, n in rows if k); b = sum(not f for f, k, n in rows if k)
+    c = sum(f for f, k, n in rows if not k); d = sum(not f for f, k, n in rows if not k)
+    T["q4"]["partner"] = {"partner_fails_elsewhere": [a, a + b], "partner_never_fails_elsewhere": [c, c + d], "fisher_p": fisher(a, b, c, d)}
+    T["q4"]["partners_most_failing"] = sorted(([e, sum(z["fail"] for z in ps), len(ps)] for e, ps in hub.items()
+                                               if sum(z["fail"] for z in ps) >= 2), key=lambda x: -x[1])
+    # view level: how many failed views a constant pair rate would give, and views that cannot fail (nothing checked)
+    pool = sum(p["fail"] for p in O) / len(O)
+    T["q4"]["views"] = {t: {"views": len(raw[t]["views"]), "checkable": sum(x["checked_pairs"] > 0 for x in raw[t]["views"].values()),
+                            "failed": sum(x["verdict"] == "fail" for x in raw[t]["views"].values()),
+                            "checked_pairs_per_view_median": float(np.median([x["checked_pairs"] for x in raw[t]["views"].values()])),
+                            "expected_failed_at_pooled_pair_rate": round(sum(1 - (1 - pool) ** x["checked_pairs"] for x in raw[t]["views"].values()), 1)}
+                        for t in REQ}
+    T["q4"]["pooled_pair_rate"] = round(pool, 4)
+    T["q4"]["equal_partners"] = equal_partners(raw, request_sets(fr))
+    T["q4"]["failing_of_checked"] = {n: [len(raw[n[:2]]["views"][n]["blamed"]), raw[n[:2]]["views"][n]["checked_pairs"]] for n in failed}
+    # Q5
+    F, y, st = {}, [], []
+    for n in ours:
+        x = raw[n[:2]]["views"][n]
+        ov = {c: max(g.quick_overlap(fr[n], fr[c]), 0.0) for c in ctx[n]}
+        best = max(ov, key=ov.get)
+        w = np.array([ov[c] + 1e-6 for c in ctx[n]])
+        near = [c for c in ctx[n] if ov[c] > 0.1]
+        F[n] = {"best_context_overlap": ov[best], "context_frames_over_0.1": len(near),
+                "context_abs_log_gain": float((w * [abs(lg[c]) for c in ctx[n]]).sum() / w.sum()),
+                "context_log_gain": float((w * [lg[c] for c in ctx[n]]).sum() / w.sum()),
+                "context_abs_log_scale": float((w * [abs(math.log(est[c]["scale"])) for c in ctx[n]]).sum() / w.sum()),
+                "context_gain_spread": float(np.ptp([lg[c] for c in near])) if len(near) > 1 else 0.0,
+                "own_abs_log_gain": abs(lg[n]), "own_abs_log_scale": abs(math.log(est[n]["scale"])),
+                "checked_pairs": x["checked_pairs"], "distance_from_photo": dist[n], "looks_down": float(pitch_deg(fr[n]) < -15),
+                "best_context": best, "best_is_ours": float(best[0] == "p"), "rot_to_best": g.rot_deg(fr[n].R, fr[best].R)}
+        T["views"][n] = {k: (round(v, 4) if isinstance(v, float) else v) for k, v in F[n].items()}
+        T["views"][n]["verdict"] = x["verdict"]
+        y.append(n in failed); st.append(n[:2])
+    can = [i for i, n in enumerate(ours) if F[n]["checked_pairs"] > 0]
+    for k in next(iter(F.values())):
+        if k == "best_context":
+            continue
+        v = [F[ours[i]][k] for i in can]
+        yy, ss = [y[i] for i in can], [st[i] for i in can]
+        T["q5"][k] = {"median_failed": round(float(np.median([a for a, b in zip(v, yy) if b])), 3),
+                      "median_not_failed": round(float(np.median([a for a, b in zip(v, yy) if not b])), 3),
+                      "auc": round(auc(v, yy), 3), "p_within_request": perm_p(v, yy, ss), "p_pooled": perm_p(v, yy, [0] * len(yy))}
+    src = {}
+    for i in can:
+        b = F[ours[i]]["best_context"]
+        kind = "photo" if b == PHOTO else "his later frame" if b[0] == "w" else "our generation"
+        k, n = src.get((st[i], kind), (0, 0))
+        src[(st[i], kind)] = (k + y[i], n + 1)
+    T["q5"]["best_context_source"] = {f"{a}: {b}": list(v) for (a, b), v in sorted(src.items())}
+    tot = lambda own: [sum(v[j] for (a, b), v in src.items() if (b == "our generation") == own and a != "p1") for j in (0, 1)]  # noqa: E731
+    (a, m), (c, o) = tot(True), tot(False)
+    T["q5"]["ours_vs_his_p2_p3"] = {"our_generation": [a, m], "his_or_photo": [c, o], "fisher_p": fisher(a, m - a, c, o - c)}
+    T["q5"]["n"] = [sum(y[i] for i in can), len(can)]
+    for f in ("plants", "mexica"):
+        if (out / f"{f}.json").exists():
+            T[f] = {k: v for k, v in jload(out / f"{f}.json").items() if not k.endswith("rows")}
+    T["control"], T["control_max_leak_log"], T["reproduces"] = S["control"], S["control_max_leak_log"], C["reproduces"]
+    T["est"] = est
+    jsave(out / "drift.json", T)
+    for k in ("q1", "q2", "q3", "q4", "q5"):
+        print("==", k)
+        for a, b in T[k].items():
+            print(" ", a, json.dumps(b)) if a != "per_view" else [print("   ", n, json.dumps(x)) for n, x in b.items()]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stage", nargs="+", default=["solve", "cf", "plants", "tables", "page"])

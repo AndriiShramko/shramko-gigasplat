@@ -91,6 +91,56 @@ def test_apply_undoes_the_plant(walk):
     assert np.allclose(fixed.R, fr[i].R) and np.allclose(fixed.p, fr[i].p)
 
 
+# --- synthetic scene with occlusions: the ABSOLUTE scale (common to all generated views) must be right too -------------
+POSTS = [(1.1 * i - 6.0 + 0.4 * (j % 2), -3.6 - 0.8 * j, 0.18) for i in range(12) for j in range(9)]
+
+
+def _render(name, p, yaw_deg, w=160, h=90, f=110.0):
+    """Ground, back wall and a forest of posts, textured by world position; z-depth, rub camera (looks along -z)."""
+    t = math.radians(yaw_deg)
+    R = np.array([[math.cos(t), 0, math.sin(t)], [0, 1, 0], [-math.sin(t), 0, math.cos(t)]])
+    yy, xx = np.mgrid[0:h, 0:w]
+    d = np.stack(((xx + 0.5 - w / 2) / f, -(yy + 0.5 - h / 2) / f, -np.ones((h, w))), -1) @ R.T
+    p = np.asarray(p, float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        z = np.where(d[..., 1] < 0, -p[1] / d[..., 1], np.inf)                     # ground y = 0
+        wall = (-14.0 - p[2]) / d[..., 2]
+        z = np.minimum(z, np.where(wall > 0, wall, np.inf))
+        for cx, cz, r in POSTS:
+            a = d[..., 0] ** 2 + d[..., 2] ** 2
+            b = (p[0] - cx) * d[..., 0] + (p[2] - cz) * d[..., 2]
+            disc = b * b - a * ((p[0] - cx) ** 2 + (p[2] - cz) ** 2 - r * r)
+            hit = (-b - np.sqrt(np.maximum(disc, 0))) / a
+            z = np.where((disc > 0) & (hit > 0) & (hit < z), hit, z)
+    z = np.minimum(z, 60.0)
+    X = p + d * z[..., None]
+    # every generated view misplaces its surfaces a little, in its own smooth pattern (photo: exact)
+    s = sum(map(ord, name))
+    if name != "photo":
+        z = z * np.exp(0.04 * np.sin(xx / 11.0 + s) * np.cos(yy / 9.0 + 2.0 * s))
+    rgb = np.stack([0.45 + 0.25 * np.sin(1.7 * X[..., 0] + k) * np.cos(1.3 * X[..., 2] - k + X[..., 1]) for k in range(3)], -1)
+    k = {"fx": f, "fy": f, "cx": w / 2, "cy": h / 2, "width": w, "height": h}
+    return g.Frame(name, rgb.astype(np.float32), z.astype(np.float32), np.ones((h, w), np.float32), k, R, p)
+
+
+SYN = [("photo", (0, 1.6, 0), 0), ("v1", (0.4, 1.6, -0.8), 8), ("v2", (-0.5, 1.5, -1.6), -10), ("v3", (0.9, 1.7, -2.2), 15),
+       ("v4", (-1.0, 1.4, -0.6), -20), ("v5", (0.0, 1.8, -3.0), 0)]
+
+
+def _common_scale(planted):
+    fr = [_render(*s) for s in SYN]
+    fr = [f if f.name == "photo" else drift.apply(f, {"scale": 1 / planted, "gain_rgb": (1 / 1.1,) * 3}) for f in fr]
+    est, _, _ = drift.estimate(fr, ["photo"])
+    return [est[f.name]["scale"] / planted for f in fr[1:]], [est[f.name]["gain"] / 1.1 for f in fr[1:]]
+
+
+@pytest.mark.parametrize("planted", [1.0, 1.06])
+def test_common_scale_of_all_views_is_recovered_among_occlusions(planted):
+    s, gain = _common_scale(planted)
+    assert max(abs(x - 1) for x in s) < 0.015, s
+    assert max(abs(x - 1) for x in gain) < 0.03, gain
+
+
 def test_solver_ignores_a_lying_pair_and_keeps_the_photo_fixed():
     """Synthetic chain photo - v1 .. v5 with true log gains 0.1 k; one pair in ten lies by 1.0."""
     names = ["photo"] + [f"v{k}" for k in range(1, 6)]
