@@ -586,6 +586,10 @@ class WalkMould(ViewerMould):
             if self.path:                              # W10: no view within HIS_MIN_M of one of his frames (422)
                 k &= self.his_dist(P) >= HIS_MIN_M
             ti = {"tier": t, "height_m": h, "with_ground": q0, "valid": int(len(P)), "reachable": int(k.sum())}
+            if self.path and len(AR):                  # N1j step 2: how far along his line the stations reach
+                ti.update(arc_max_valid=round(float(AR.max()), 2),
+                          arc_max_reachable=round(float(AR[k].max()), 2) if k.any() else None,
+                          his_min_refused_last_6m=int((~(self.his_dist(P) >= HIS_MIN_M) & (AR > AR.max() - 6)).sum()))
             P, T, wt, li, geo, AR = P[k], T[k], wt[k], li[k], geo[k], AR[k]
             if not len(P):
                 info["tiers"].append(dict(ti, stations=0))
