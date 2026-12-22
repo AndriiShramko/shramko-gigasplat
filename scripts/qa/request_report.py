@@ -126,7 +126,15 @@ def build(frames, earlier, photo, out, pics=6, thresholds=None, notes=None, log=
                 if r["level"] == "fail":
                     r["level"] = "warn"
                     r["text"] += " -> warn: the partner fails with a larger share of its pairs (blamed there)"
-        sc = g.depth_scale(f, photo) if f.name != photo.name else None
+        # The photo's scale reading needs a real overlap (0.2 both ways, the rule of every pair): from metres away it shares a
+        # sliver of distant ground with the view and read 0.78 where 5 to 8 full pairs agreed within 4 %. It is skipped only
+        # for a view that a full pair ties to an earlier frame: views of one request could all be off by the same factor.
+        both = max((min(p["overlap_ab"], p["overlap_ba"]) for p in pairs if {p["a"], p["b"]} == {f.name, photo.name}
+                    and p.get("overlap_ab") is not None and p.get("overlap_ba") is not None), default=0.0)
+        tied = any(p["checked"] and p["verdict"] != "fail" and f.name in (p["a"], p["b"])
+                   and (p["b"] if p["a"] == f.name else p["a"]) in early for p in pairs)
+        skip = f.name == photo.name or tied and both < g.PIX["verdict_overlap"]
+        sc = None if skip else g.depth_scale(f, photo)
         lv_scale = "n/a"
         if sc and sc.get("scale"):
             ls = abs(math.log(sc["scale"]))
