@@ -167,7 +167,7 @@ def gains(out):
         rows.append(dict(id=v["id"], group=grp, arc_m=round(float(w.arc([v])[0]), 1), yaw=v.get("yaw_deg"), pitch=v.get("pitch_deg"),
                          gain_now=round(C.gain(v["id"], u), 5), shares=[round(x, 3) for x in shares(w.grid, _c2w(v), v["fov_h_deg"])],
                          near=[f.id for f in w.real if np.linalg.norm(f.p - T.p) < 0.5],
-                         judges=[j for j in J if j[1] >= 0.10], best=next((j for j in J if j[2] <= 60), None)))
+                         judges=[j for j in J if j[1] >= 0.10], best=wj.best_judge(J)))
         r = rows[-1]
         print(f"{r['id']:14s} {grp:10s} arc {r['arc_m']:5.1f} gain {r['gain_now']:.4f} judges {sum(j[1] >= 0.12 for j in J):2d} best <= 60 deg "
               f"{r['best'][0]} {r['best'][1]:.3f} at {r['best'][2]:.0f}; sky near med {r['shares']}", flush=True)
@@ -238,5 +238,91 @@ def screen(out, part="1/1", keep=12):
     (Path(out) / f"screen_{i}.json").write_text(json.dumps(res), encoding="utf-8")
 
 
+def probe_pool(w):
+    """Probe candidates: plan_k's views that were never sent (its requests 4-5, the planner's pruned ones) and K11-Y180P0 (held,
+    nothing new left to see), >= HIS_MIN_M from every bought camera and next to request 3's checked frames
+    (``t2_plan_k.seam_cands``). -> [(view, share on request 3's cells, best frame)] (``t2_plan_j.pick_probes``)."""
+    import t2_plan_j as pj
+    t = _load(PLAN_K / "tree.json")
+    sent = {v["view"] for d, _ in w.bought for v in _load(Path(d) / "plan.json")["views"]}
+    P = np.array([f.p for f in w.real] + [np.asarray(b["c2w"])[:3, 3] for b in w.ref])
+    cands = [v for v in t["views"] if v.get("c2w") and not v.get("photo") and not v.get("bought") and v["id"] not in sent
+             and "copy" not in str(v.get("skip_reason") or v.get("reason") or "")
+             and np.linalg.norm(P - _c2w(v)[:3, 3], axis=1).min() >= 0.5]
+    refs = [pk._as_view(b) for b in w.acc if b["request"] == 3]
+    rf = [f for f in w.real if f.id in {v["id"] for v in refs}]
+    cd = pk.seam_cands(w, cands, refs, rf, w.real, w.real)
+    return pj.pick_probes(w.grid, w.S, cd, pj.cast_cells(w.grid, w.S, refs), refs, set(), n=6), len(cands), len(cd)
+
+
+def moves(out):
+    """Every option of every wanted view judged again on the full raster and measured: OUT/options.json, options.npz (what
+    each option covers), the unchecked bought views it would make comparable (``frees``), and the probe candidates."""
+    from gigasplat.plan import walk_context as wc
+    from gigasplat.plan import walk_judges as wj
+    from gigasplat.plan import walk_bought as wb
+    t0, out = time.time(), Path(out)
+    G = _load(out / "gains.json")["rows"]
+    w = World()
+    scr = {}
+    for f in sorted(out.glob("screen_*.json")):
+        scr.update(_load(f))
+    un = _unchecked_frames(w, wb, wc)
+    opts = []
+    for (v, grp), r in zip(wanted(w), G):
+        if r["gain_now"] < w.S["min_gain_weight"]:
+            continue
+        ok = (r["best"] or [0, 0])[1] >= wj.JUDGE_MIN
+        opts += [dict(v, item=v["id"], group=grp, moved_m=0.0, turned=[0, 0])] if ok and grp != "unchecked" else [
+            dict(id=f"{v['id']}#{k}", item=v["id"], group=grp, c2w=x["c2w"], fov_h_deg=v["fov_h_deg"], yaw_deg=round(x["yaw"], 4),
+                 pitch_deg=x["pitch"], moved_m=x["moved_m"], turned=[round((x["yaw"] - v["yaw_deg"] + 180) % 360 - 180, 1),
+                                                                   round(x["pitch"] - v["pitch_deg"], 1)])
+            for k, x in enumerate(scr.get(v["id"], []))]
+    pr, n1, n2 = probe_pool(w)
+    print(f"{len(opts)} options; probes: {n1} candidates, {n2} with a seam, picked {[(v['id'], u, b) for v, u, b in pr]}, "
+          f"{time.time() - t0:.0f} s", flush=True)
+    opts += [dict(v, item=v["id"], group="probe", moved_m=0.0, turned=[0, 0], probe_share=u, probe_of=b) for v, u, b in pr]
+    good = []
+    for v in opts:
+        T = wc.splat_frame(wc.predicted_frame(w.grid, w.grid.known_occ, v["id"], _c2w(v), v["fov_h_deg"]), w.real)
+        J = judges(T, w.real)
+        v["judges"], v["best"] = [j for j in J if j[1] >= 0.05 or j[3] >= 0.1], wj.best_judge(J)
+        if v["best"] is None or v["best"][1] < wj.JUDGE_MIN:
+            continue
+        v["frees"] = [[u.id, round(min(wc.overlap(T, u), wc.overlap(u, T)), 3)] for u in un
+                      if wj.turn_deg(T.R, u.R) <= wj.TURN_MAX_DEG and min(wc.overlap(T, u), wc.overlap(u, T)) >= wj.JUDGE_MIN]
+        v["shares"] = [round(x, 3) for x in shares(w.grid, _c2w(v), v["fov_h_deg"])]
+        good.append(v)
+    print(f"{len(good)} of {len(opts)} options keep a judge on the full raster, {time.time() - t0:.0f} s", flush=True)
+    C = Cover(w)
+    C.add(w.A)
+    print(f"cover of the bought views, {time.time() - t0:.0f} s", flush=True)
+    C.add(good)
+    u = C.union([v["id"] for v in w.A])
+    keep = ("id", "item", "group", "c2w", "fov_h_deg", "yaw_deg", "pitch_deg", "moved_m", "turned", "judges", "best", "frees", "shares",
+            "probe_share", "probe_of", "node", "dir")
+    rows = [dict({k: v[k] for k in keep if k in v}, gain_now=round(C.gain(v["id"], u), 5), arc_m=round(float(a), 1))
+            for v, a in zip(good, w.arc(good))]
+    np.savez_compressed(out / "options.npz", W=C.W, base_t=np.packbits(u[0]), base_s=np.packbits(u[1]), n=[len(u[0]), len(u[1])],
+                        t=np.packbits(np.array([C.M[v["id"]][0] for v in good]), 1),
+                        s=np.packbits(np.array([C.M[v["id"]][1] for v in good]), 1))
+    (out / "options.json").write_text(json.dumps(rows), encoding="utf-8")
+    for r in rows:
+        print(f"{r['id']:17s} {r['group']:10s} gain {r['gain_now']:.4f} moved {r['moved_m']:.1f} m, turned {r['turned']} best {r['best'][:3]} "
+              f"frees {[x[0] for x in r['frees']]}")
+    print(f"{time.time() - t0:.0f} s")
+
+
+def _unchecked_frames(w, wb, wc):
+    """The bought views nobody compared, with their real depth (only to see what a new view would make comparable)."""
+    from gigasplat.plan import walk_judges as wj
+    out = []
+    for d, tree in w.bought:
+        a, _ = wb.accepted_views(d, _load(tree)["views"])
+        load = wb.file_loader(Path(d) / "real")
+        out += [wc.real_frame(x["id"], x["c2w"], x["fov"], *load(x)) for x in a if x["id"] in wj.UNCHECKED]
+    return out
+
+
 if __name__ == "__main__":
-    {"gains": gains, "screen": screen}[sys.argv[1]](*sys.argv[2:])
+    {"gains": gains, "screen": screen, "moves": moves}[sys.argv[1]](*sys.argv[2:])

@@ -30,6 +30,9 @@ UNCHECKED = (
     "N3-Y270P30", "N10-Y315P30", "N22-Y315P30",                                              # request 2
     "K32-Y315P30", "K38-Y270P30", "K36-Y180P-45", "K46-Y315P30",                             # request 3, operation 2
 )
+# accepted views whose only checked pairs are turned over TURN_MAX_DEG or are with UNCHECKED ones: they may stand in a
+# context and are known ground, but a planned view needs another judge than these
+WEAK = ("N0-S30P50", "N0-S0P-90", "N7-Y225P30", "N7-Y135P-45")
 
 
 def turn_deg(Ra, Rb):
@@ -57,3 +60,10 @@ def filled_frame(target, frames, times=1):
     M = np.eye(4)
     M[:3, :3], M[:3, 3] = target.R, target.p
     return wc.Frame(target.id, M, target.fov, np.where(got, z, np.nan), ~got & ~sky)
+
+
+def best_judge(J):
+    """The frame that will say whether a planned view is right, from ``J`` [(frame id, overlap both ways, turn, ..)]: the
+    largest overlap at <= TURN_MAX_DEG among frames that were compared themselves; None without one."""
+    ok = [j for j in J if j[2] <= TURN_MAX_DEG and j[0] not in WEAK and j[0] not in UNCHECKED]
+    return max(ok, key=lambda j: j[1], default=None)
