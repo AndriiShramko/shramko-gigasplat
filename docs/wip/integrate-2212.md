@@ -26,9 +26,19 @@ One branch with every finished lane on top of `origin/main` 7a054a1, for the lea
 - [x] 5 origin/main moved during the work (docs-2212, web-2212): 4d83a92 merged, no conflicts; the tests that read the
       changed data: 200 passed. The whole suite was not run again after this merge.
 - [x] 6 Pushed as `integrate-2212`.
+- [x] 7 (INT-2) quality-study d32744f and test-bed 4f49f0a pushed; merged `--no-ff`: pilot-checks 8795f95,
+      growth-tree-360-blend eabf84f, quality-study d32744f, test-bed 4f49f0a, origin/main (4 new commits, no conflicts).
+      One conflict: `t2_plan_k.py` (eabf84f) - walk-plan's file kept, the lane's change applied to `t2_window_k.py`.
+      `t2_req3*.py` import the window halves; `t2_req3_blend.py`, `show_t2i_shots.py` import code from their own tree.
+- [x] 8 Chat quotes of the maintainer in `docs/wip`, `docs/design` replaced by English paraphrases (24 places).
+- [x] 9 Whole default suite in two halves by file, one after the other (free RAM 2.3 GB, a training on the GPU),
+      memguard 3 GB: A 157 passed, 1 failed, 3 skipped; B 605 passed, 1 failed, 5 skipped, 5 xfailed, 1 xpassed.
+      Both reds (`test_panel_replan_rebuilds_tree_in_blender`, `test_speed_on_1_5m_voxels`: 5.09 s against < 5 s)
+      passed when rerun alone (2 passed): load of the machine, not the merge.
+- [x] 10 Scan on everything against origin/main: 0 tracked files in `work/`, 0 binaries. coop.py's three hits are the
+      known false positives; `gh_precheck.py` 37 word hits are names of variables, one docstring, mask words. Pushed.
 
-Not included: local-train (still running); the drift study on pilot-checks (e887197..8795f95) and whatever quality-study
-and test-bed got after the states above.
+Not included: local-train (still running); what lanes got after the states above.
 
 ## Conflicts and how each was resolved
 
@@ -44,3 +54,4 @@ and test-bed got after the states above.
 - Most turns went to waiting for the 22 min suite (each wait is cut at 3 min) and to finding that window scripts import
   code from a fixed worktree path. Cheaper: grep the lanes for `gigasplat-wt` in `sys.path` lines before the first merge,
   and copy the lanes' small `work/` data in before the suite, so nothing is skipped and rerun.
+- INT-2: most turns went to polling the 25 min suite and to rewriting quotes; a suite wrapper that blocks to the end would save them.
