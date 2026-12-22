@@ -229,7 +229,7 @@
       "total": "Total",
       "totalCredits": "about 1,390"
     },
-    "tableNote": "A warning counts as accepted. Credits are our sums from the World Labs rate card: the API answer does not report the charge. The journal calls these batches requests 1, 2 and 3.",
+    "tableNote": "A warning counts as passed. 13 of these 61 views (6, 3 and 4) had no neighbour close enough to be compared with, so we do not know yet how good they are. Credits are our sums from the World Labs rate card: the API answer does not report the charge. The journal calls these batches requests 1, 2 and 3.",
     "labels": {
       "problem": "Problem",
       "tried": "What we tried",
@@ -240,7 +240,7 @@
         "t": "Plan, show, then pay",
         "problem": "A generated view can look good alone and still contradict its neighbours: a wall that stands twice, an object no other view sees. One bad view spoils everything built on it.",
         "tried": "Cameras grow outward from the walked path in rounds. The plan is shown in Blender, and no paid batch goes out without an explicit yes from the maintainer. Every view that comes back is projected into its neighbours and compared: depth, colour, doubled surfaces, new objects, copies.",
-        "result": "61 of 77 views were accepted. A failed view goes neither into the next batch nor into the reconstruction, and the thresholds are not loosened afterwards to save it."
+        "result": "Of 77 views 48 passed, 16 failed, and 13 had no neighbour to be compared with. That was a gap in our check, and we are closing it. A failed view goes neither into the next batch nor into the reconstruction, and the thresholds are not loosened afterwards to save it."
       },
       {
         "t": "More views fail in every batch",
