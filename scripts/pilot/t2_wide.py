@@ -108,6 +108,23 @@ def rings(P, X, stations=5, fov=110.0, per=6, up=20.0, down=-15.0, zenith=2):
     return [dict(id=i, c2w=M.round(6).tolist(), fov_h_deg=fov, free=round(float(free(M[:3, 3])), 2)) for i, M in out]
 
 
+def between(P, X, stations=8, fov=85.0, per=8, up=12.0, down=-22.0, side=1.5):
+    """The second request: ``stations`` places between those of ``rings``, left and right of the walk in turn, ``per`` narrower
+    views around each. They show what stands hidden behind the near objects and give the detail the wide views lack."""
+    out = []
+    for s in range(stations):
+        c, y0 = along(P, (s + 0.5) / stations)
+        r = look(c, y0, 0)[:3, 0]
+        best = max((c + side * k * r for k in ((1, .5, 0, -.5, -1) if s % 2 else (-1, -.5, 0, .5, 1))),
+                   key=lambda q: min(np.linalg.norm(X - q, axis=1).min(), CLEAR + 0.5))
+        for k in range(per):
+            yaw = y0 + 360 / per * (k + 0.5 * (s % 2))
+            pos = best + 0.5 * look(best, yaw, 0)[:3, 2]
+            out.append(dict(id=f"M{s}-Y{round((yaw - y0) % 360):03d}", c2w=look(pos, yaw, up if (k + s) % 2 == 0 else down).round(6).tolist(),
+                            fov_h_deg=fov, free=round(float(np.linalg.norm(X - pos, axis=1).min()), 2)))
+    return out
+
+
 def coverage(views, P, X, viewers=12, n=1500, far=20.0):
     """Of what somebody on the walk can turn to, the share that at least 1 / 2 views show. The first surface on a ray: the walk's
     points where they know it, the ground, else ``far``; what stands before it in a view is not known and not counted."""
@@ -141,22 +158,45 @@ def use(d):
     p1.command = lambda kind, cap: f"{p1.PY} -X utf8 scripts/pilot/t2_wide.py send --out {d} --paid-send"
 
 
+def folder_points(d, step=4):
+    """The surface points of a bought folder, planner frame."""
+    X = []
+    for f in p1.g.load_frames(str(pathlib.Path(d) / "real"), 320):
+        h, w = f.depth.shape
+        v, u = np.mgrid[0:h:step, 0:w:step]
+        z = f.depth[v, u]
+        ok = f.valid[v, u] & np.isfinite(z) & (z < 60)
+        loc = np.stack(((u + .5 - f.k["cx"]) / f.k["fx"] * z, -(v + .5 - f.k["cy"]) / f.k["fy"] * z, -z), -1)[ok]
+        X.append((loc @ f.R.T + f.p) @ LEVEL.T)
+    return np.concatenate(X)
+
+
 def context(folders):
-    """The frames of the walk, then the accepted views of the given request folders."""
+    """The frames of the walk, then the accepted views of the given request folders. Failed and unchecked views stay out:
+    atlasGenerate refuses a maskAsset on a context frame (422, 23.12.2026), so their good pixels cannot be sent alone."""
     rows = [p1.his_record(k) for k in range(len(p1.his_manifest()))]
     for d in map(pathlib.Path, folders):
         ok = set(p1.jload(d / "verdict.json")["passing"])
-        rows += [dict(id=f"{d.name}/{r['name']}", image=d / "real" / r["image"], depth=d / "real" / r["depth"], camera=r["camera"],
-                      confidence=d / "real" / r["confidence"]) for r in p1.jload(d / "real" / "frames.json")["frames"] if r["name"] in ok]
+        for r in p1.jload(d / "real" / "frames.json")["frames"]:
+            row = dict(id=f"{d.name}/{r['name']}", image=d / "real" / r["image"], depth=d / "real" / r["depth"], camera=r["camera"],
+                       confidence=d / "real" / r["confidence"])
+            if r["name"] in ok:
+                rows.append(row)
     return rows
 
 
 def build(d, a):
     P, X = walk_points()
-    views = json.loads(a.views.read_text(encoding="utf-8")) if a.views else rings(P, X, a.stations, a.fov)
     ctx = context(a.context)
+    if a.views:
+        views = json.loads(a.views.read_text(encoding="utf-8"))
+    elif a.layout == "between":
+        X = np.concatenate([X] + [folder_points(x) for x in a.context])
+        views = between(P, X, a.stations, a.fov)
+    else:
+        views = rings(P, X, a.stations, a.fov)
     f, _ = p1.walk_fields()
-    entry = [{"imageAsset": p1.asset(r["image"]), "maskAsset": None, "camera": r["camera"],
+    entry = [{"imageAsset": p1.asset(r["image"]), "camera": r["camera"],
               "depth": {"confidenceAsset": p1.asset(r["confidence"]), "depthAsset": p1.asset(r["depth"])}} for r in ctx]
     body = {"webhookUrl": f["webhookUrl"], "purgeContentOnOperationCompletion": f["purgeContentOnOperationCompletion"],
             "base64Outputs": False, "contextFrames": entry, "targetCameras": [camera(np.asarray(v["c2w"]), v["fov_h_deg"]) for v in views],
@@ -184,6 +224,8 @@ def check(body, views):
         bad.append("all cameras in one place: no depth")
     if len({(x["camera"]["intrinsics"]["width"], x["camera"]["intrinsics"]["height"]) for x in c}) != 1:
         bad.append("context frames of two sizes")
+    if any(x.get("maskAsset") for x in c):
+        bad.append("a mask on a context frame: atlasGenerate refuses it")
     if any(abs(np.linalg.norm(x["extrinsics"]["quaternion"]) - 1) > 1e-4 for x in t):
         bad.append("a quaternion that is no rotation")
     if any(not str(x).startswith(p1.LOCAL) for x in p1.asset_ids(body)):
@@ -194,6 +236,17 @@ def check(body, views):
 def after(d):
     """Depth and colour of every returned view against the walk and against each other -> verdict.json, report/."""
     return p1.stage_after(d)
+
+
+def room(cap, limit=5000.0, spent=None):
+    """Views and drafts of this scene may cost ``limit`` credits together: stop when the worst case of this request does not fit."""
+    if spent is None:
+        import t2_pn
+
+        spent = t2_pn.lane_cost()[0]
+    if spent + cap > limit:
+        raise SystemExit(f"{spent:g} credits spent on views and drafts, this request may cost {cap:g}: over the limit of {limit:g}")
+    return limit - spent - cap
 
 
 def rehearse(d):
@@ -210,6 +263,7 @@ def main(argv=None):
     ap.add_argument("--stations", type=int, default=5)
     ap.add_argument("--seed", type=int, default=60)
     ap.add_argument("--context", nargs="*", default=[])
+    ap.add_argument("--layout", choices=["rings", "between"], default="rings")
     ap.add_argument("--views", type=pathlib.Path)
     ap.add_argument("--paid-send", action="store_true")
     ap.add_argument("--retry-failed", action="store_true")
@@ -224,6 +278,7 @@ def main(argv=None):
         rehearse(d)
     elif a.stage == "send":
         cap = p1.jload(d / "quote.json")["cap"]
+        room(cap)
         if a.paid_send and p1.sent_line(d / "journal.jsonl", request_id(d)) is None:
             import t2_draft
 

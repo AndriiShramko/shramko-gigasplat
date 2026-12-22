@@ -54,5 +54,23 @@ def test_the_body_check():
         t["extrinsics"]["position"] = [0, 0, 0]
     assert any("one place" in b for b in tw.check(one, v))
     assert any("one id" in b for b in tw.check(body, v + v[:1]))
+    assert any("mask" in b for b in tw.check(dict(body, contextFrames=[dict(ctx[0], maskAsset={"assetId": "local:m"})]), v))
     body["contextFrames"] = ctx + [{"camera": {"intrinsics": {"width": 640, "height": 360}}, "imageAsset": {"assetId": "local:b"}}]
     assert any("two sizes" in b for b in tw.check(body, v))
+
+
+def test_the_second_request_stands_between_the_first_and_beside_the_walk():
+    v = tw.between(P, X)
+    pos = np.array([np.asarray(x["c2w"])[:3, 3] for x in v])
+    assert len(v) == 64 == len({x["id"] for x in v}) and len({tuple(p.round(3)) for p in pos}) == 64
+    first = np.array([np.asarray(x["c2w"])[:3, 3] for x in tw.rings(P, X)])
+    assert min(np.linalg.norm(first - p, axis=1).min() for p in pos) > 0.5
+    side = [np.mean([p[0] for p in pos[8 * s:8 * s + 8]]) for s in range(8)]
+    assert all(a * b < 0 for a, b in zip(side, side[1:])), "left and right in turn"
+    assert tw.coverage(v, P, X)["once"] > 0.95
+
+
+def test_the_limit_for_views_and_drafts_holds():
+    assert tw.room(850, spent=2720) == 1430
+    with pytest.raises(SystemExit):
+        tw.room(850, spent=4200)

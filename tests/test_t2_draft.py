@@ -119,3 +119,12 @@ def test_files_go_up_once_whatever_the_number_of_threads(tmp_path):
     assert td.preupload(tmp_path, make) == 12 and td.preupload(tmp_path, make) == 0, "the second run finds them in the cache"
     lines = [json.loads(x) for x in (tmp_path / "assets.jsonl").read_text().splitlines()]
     assert len(lines) == 12 == len({x["sha256"] for x in lines})
+
+
+def test_a_draft_takes_32_frames_that_show_the_most():
+    assert td.FRAMES_MAX == 32
+    S = np.zeros((5, 10), bool)
+    S[0, :6], S[1, :6], S[2, 6:9], S[3, 9:], S[4, :2] = True, True, True, True, True
+    assert td.choose(S, 3) == [0, 1, 2] or td.choose(S, 3) == [0, 2, 3] or td.choose(S, 3) == [1, 2, 3]
+    assert set(td.choose(S, 4)) >= {2, 3} and len(set(td.choose(S, 4))) == 4
+    assert td.choose(S, 9) == [0, 1, 2, 3, 4]

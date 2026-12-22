@@ -1,10 +1,11 @@
-"""One draft splat of the whole scene «тест 2» from every frame that may go into the fusion: the frames of the walk and the
-accepted views of every bought batch. 500 credits per run at 2..512 frames. Unchecked and holdout views stay out. With
+"""One draft splat of the whole scene «тест 2» from frames that may go into the fusion: the frames of the walk and the accepted
+views of the bought batches. 500 credits per run at 2..32 frames (a refined run takes up to 512); of more frames the 32 that
+together show the most of the scene twice are taken. Unchecked and holdout views stay out. With
 ``--masked`` a failed view goes in without the pixels that an accepted frame contradicts (maskAsset; Atlas wants a mask on every
 frame then, so the others get an all-255 one). Local training on the same holdouts: 20.8 dB with the masked views, 20.5 without.
 
 Usage (from pilot-run, blender-panel venv, under memguard):
-  t2_draft.py build    [--out D] [--state S] [--masked] [--distrust BATCH/NAME ...]
+  t2_draft.py build    [--out D] [--state S | --only D1 D2 ...] [--masked] [--distrust BATCH/NAME ...]
                                                   request.json, plan.json, quote.json (free)
   t2_draft.py rehearse [--out D]                  the paid command on the mock transport with a dummy key (free)
   t2_draft.py send     [--out D] --paid-send      THE PAID STEP, only the lead runs it
@@ -27,7 +28,7 @@ import t2_p1 as p1  # noqa: E402
 
 FIRST = ("t2_p1/p1", "t2_p2/p2", "t2_p3/p3_o2")
 OUT = p1.ROOT / "work" / "pilot" / "t2_draft1"
-FRAMES_MAX = 512
+FRAMES_MAX = 32                                   # posedImages2Splats with refine false: more is a 422
 WORK_W = 320                                      # working width of the masks
 FREE, SAME, COL, GROW = 0.15, 0.10, 0.20, 2       # see through; same depth; colour difference there; grown by working pixels
 KEEP_MIN = 0.15                                   # a failed view with less of its picture left is not worth a frame
@@ -111,6 +112,40 @@ def masked(failed, trusted, d, workers=3):
     return out
 
 
+def choose(sees, n, twice=0.5):
+    """``n`` rows of the bool matrix ``sees`` (frame x scene point), greedily: a point's first view counts 1, its second ``twice``."""
+    left, out = np.asarray(sees, bool), []
+    hits = np.zeros(left.shape[1], int)
+    while len(out) < min(n, len(left)):
+        gain = left @ np.where(hits == 0, 1.0, np.where(hits == 1, twice, 0.02))
+        gain[out] = -1
+        k = int(np.argmax(gain))
+        out.append(k)
+        hits += left[k]
+    return sorted(out)
+
+
+def seen(F, per=300, tol=0.08):
+    """(frame x point) which of the surface points sampled from all frames each frame shows (its own depth agrees within ``tol``)."""
+    rng, X = np.random.default_rng(0), []
+    for f in F:
+        v, u = np.nonzero(f.valid & np.isfinite(f.depth))
+        k = rng.choice(len(v), min(per, len(v)), replace=False)
+        z, u, v = f.depth[v[k], u[k]], u[k], v[k]
+        X.append(np.stack(((u + .5 - f.k["cx"]) / f.k["fx"] * z, -(v + .5 - f.k["cy"]) / f.k["fy"] * z, -z), -1) @ f.R.T + f.p)
+    X, S = np.concatenate(X), []
+    for f in F:
+        q = (X - f.p) @ f.R
+        z = np.maximum(-q[:, 2], 1e-6)
+        u, v = f.k["fx"] * q[:, 0] / z + f.k["cx"], -f.k["fy"] * q[:, 1] / z + f.k["cy"]
+        h, w = f.depth.shape
+        inside = (q[:, 2] < -0.05) & (u >= 0) & (u < w) & (v >= 0) & (v < h)
+        i, j = np.clip(v.astype(int), 0, h - 1), np.clip(u.astype(int), 0, w - 1)
+        d = f.depth[i, j]
+        S.append(inside & f.valid[i, j] & np.isfinite(d) & (np.abs(d - z) < tol * z))
+    return np.array(S)
+
+
 def body_of(frames, ones=None):
     out = []
     for r in frames:
@@ -156,8 +191,8 @@ def use(d):
     p1.command = lambda kind, cap: f"{p1.PY} -X utf8 scripts/pilot/t2_draft.py send --out {d} --paid-send"
 
 
-def build(d, state=None, with_masks=False, distrust=()):
-    fs = folders(state)
+def build(d, state=None, with_masks=False, distrust=(), only=None):
+    fs = [pathlib.Path(x).resolve() for x in only] if only else folders(state)
     frames = [p1.his_record(k) for k in range(len(p1.his_manifest()))]
     per = {}
     for f in fs:
@@ -172,20 +207,29 @@ def build(d, state=None, with_masks=False, distrust=()):
     if with_masks:
         part = [dict(r, kind="masked") for r in odd] + [r for f in fs for r in accepted(f, failed=True)]
         part = masked(part, frames, d)
-    whole = len(frames) - len(p1.his_manifest())
     frames += part
+    total = len(frames)
+    if total > FRAMES_MAX:
+        S = seen(load(frames, d, "all"))
+        k = choose(S, FRAMES_MAX)
+        print(f"{FRAMES_MAX} of {total} frames show {S[k].any(0).mean():.1%} of the scene's points, twice {(S[k].sum(0) > 1).mean():.1%}; "
+              f"all {total} show {(S.sum(0) > 1).mean():.1%} twice")
+        frames = [frames[i] for i in k]
+    part = [r for r in frames if r["kind"] == "masked"]
+    walk = sum(r["kind"] not in ("masked", "view") for r in frames)
+    whole = len(frames) - walk - len(part)
     body = body_of(frames, d / "masks" if with_masks else None)
     bad = check(body, frames)
     if bad:
         raise SystemExit(f"draft body: {bad[:6]}")
     q = dict(normal=p1.DRAFT_PRICE, worst=p1.DRAFT_PRICE, estimate=p1.DRAFT_PRICE, cap=p1.DRAFT_CAP, known=True,
-             rule="posedImages2Splats draft: 500 per run (published), 2..512 frames")
+             rule="posedImages2Splats draft: 500 per run (published), 2..32 frames")
     p1.jdump(d / "request.json", body)
     p1.jdump(d / "quote.json", q)
     p1.jdump(d / "plan.json", dict(request_id=request_id(d), task="posedImages2Splats", refine=False, quote=q,
                                    frames=[dict(id=r["id"], kind=r["kind"], kept=r.get("kept", 1.0)) for r in frames], per_batch=per))
     size = sum(pathlib.Path(r[k]).stat().st_size for r in frames for k in ("image", "depth", "confidence"))
-    print(f"draft: {len(frames)} frames = {len(p1.his_manifest())} of the walk + {whole} accepted views {per} + "
+    print(f"draft: {len(frames)} frames = {walk} of the walk + {whole} accepted views {per} + "
           f"{len(part)} failed views with a mask (kept {np.median([r['kept'] for r in part]) if part else 0:.0%} of the picture in the "
           f"middle); "
           f"upload {size / 1e6:.0f} MB; quote {q['normal']:g} -> {d / 'request.json'}")
@@ -239,6 +283,7 @@ def main(argv=None):
     ap.add_argument("stage", choices=["build", "rehearse", "send", "after"])
     ap.add_argument("--out", type=pathlib.Path, default=OUT)
     ap.add_argument("--state")
+    ap.add_argument("--only", nargs="+", help="build: these request folders instead of the batches")
     ap.add_argument("--masked", action="store_true", help="build: the failed views too, without their contradicted pixels")
     ap.add_argument("--distrust", nargs="*", default=(), help="build: accepted views (folder/name) to treat like failed ones")
     ap.add_argument("--paid-send", action="store_true")
@@ -249,7 +294,7 @@ def main(argv=None):
     if a.stage == "build":
         if (d / "journal.jsonl").exists():
             raise SystemExit(f"{d} already has a journal: build the next draft into another folder")
-        build(d, a.state, a.masked, a.distrust)
+        build(d, a.state, a.masked, a.distrust, a.only)
     elif a.stage == "rehearse":
         rehearse(d)
     elif a.stage == "send":
