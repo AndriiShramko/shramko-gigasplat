@@ -142,8 +142,23 @@ Script: `scripts/proto/t_bed.py` (inv, look, grid, zone, photo, gt, sheet; syste
   - **Remake in one command** (about 30 s: it plans A, B and C, exports and draws the top views; run it from the worktree after S20 changes the planner):
     `cd C:/dev/gigasplat-wt/test-bed && PY=C:/dev/gigasplat-wt/blender-panel/.venv/Scripts/python.exe && PYTHONPATH=. $PY -X utf8 -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- $PY -X utf8 scripts/proto/t_plans.py remake --budget 18`
     The remake was checked: it gave the same stats for all three. The `--show-python` default is the system `python`, which has matplotlib. If S20 changes `grow_steps` or `look_back`, C's level patch stops with an error, and `t_plans.level_only` needs the new source strings.
-- [ ] T1c-3 T2 request export (`work/t_bed/plans/t2_requests.json`) and credits table.
+- [x] T1c-3 **T2 request export, with no World Labs call** (`t_plans.py export`, part of `remake`): `work/t_bed/plans/t2_requests.json`. Each request lists:
+  - its sources: the photo (`work/t_bed/photo/photo.png`, dropped after request 1 in B because of `trunk_widen`) plus every frame of the earlier requests, because Y4 makes known count against earlier rounds;
+  - its targets, as Atlas cameras (rub position and quaternion xyzw, fx = fy from the FOV, cx 640, cy 360), all at **1280 × 720**;
+  - its credits, at 40 per view.
+
+  The export stops if any request goes over the Atlas limit of 128 sources plus targets; the largest is C's last request, with 18 sources and 1 target. Every variant has more than one request, and each later request needs frames from the earlier ones, so **all three are sequential chains**.
+
+  | variant | requests | views | credits | sequential | most sources in one request |
+  |---|---|---|---|---|---|
+  | A | 10 | 18 | 720 | yes | 14 |
+  | B | 7 | 18 | 720 | yes | 16 |
+  | C | 18 | 18 | 720 | yes | 18 |
+  | all | 35 | 54 | **2160** | | |
+
+  **Not verified:** whether Atlas accepts generated frames as sources without depth, and what it charges for sources: the 40 credits per view count targets only. T2 still waits for the maintainer's yes in Blender.
 
 ## Cost notes
+- T1c worker (about 30 calls): most turns went to working out the planner's contract: how the photo is flagged, that a request is a generation (`generations[*].requests`, not the views' `request` field) and that level has no setting (pitch -45 is hard-coded in `grow_steps`). Cheaper next time: a brief that names the request unit and the settings per variant, or a planner `level` / `pitches` setting in S20 so the patch in `t_plans.level_only` can go.
 - T1b worker (about 30 calls): most turns went to memory under memguard, not rendering. Full SH on the GPU puts CUDA memory into the process commit (WDDM): the photo hit OOM, the GT hit a host OOM, and the self-test crashed with an access violation at 7.5 GB. Also, a duplicate run during the network outage left `views.json` out of step with the files. Cheaper next time: a brief that says "GPU full SH needs about 7 GB commit, keep the SH on the card only, render in tile-row strips", and one render process per output folder (a lock file).
 - T1 worker 1 (≈48 calls): most turns went to finding a renderable scan and to renderer memory. The `!scans` folders hold raw .xbin only; the trained LCC PLYs were found in Downloads. LOD0 (15 M splats) does not fit under 3 GB; LOD1 fits after a frustum pre-cull and strips. At 1280 × 720 the numpy EWA renderer takes 45–310 s per view, so GT and every compare run take hours. Cheaper next time: a brief that names the trained PLY paths, and an occlusion pre-cull (coarse opaque-depth pass) or a GPU rasteriser before T2.
