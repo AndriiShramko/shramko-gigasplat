@@ -16,7 +16,34 @@ All notable changes. Dates are UTC. No release has been published yet.
 - Contributor and agent files: CONTRIBUTING (DCO), AGENTS, AGENT_SETUP, llms.txt, SECURITY, warnings, issue
   forms, `level:` labels.
 
-### Phase 1: offline prototype
+### Phase 1: offline prototype (2026-12-20)
 
-- Being built: detail field, estimate, planner, mock pipeline, journal and budget guard, Blender preview, merge,
-  MCP server. Entries land here as stages are merged.
+- Detail field with six presets, free `estimate` and `plan`, camera planner with visibility, batching inside the API
+  limits, chunk planning.
+- Atlas API client and an in-process mock that checks every request against the official OpenAPI file. Journal written
+  before each send, idempotency keys, one budget cap per project.
+- Generation strategies: anchored batches, long rollout, depth-guided, restyle (all on the mock).
+- Blender 5.3.1 headless: preview, depth renders. Merge into a tiled PLY master with a manifest, export to SPZ, SOG and
+  RAD. MCP server. `gigasplat doctor`.
+- 360 tests and 58 negative controls, all offline.
+- Fixed after an independent review of the paid path: 1 blocker, 4 major and 6 minor findings (D25).
+- Added: Blender panel "Gigasplat Studio" and a file bridge for agents (D27), a memory limit for every Blender run.
+
+### Phase 2: first real generations (2026-12-21 and 2026-12-22)
+
+Code of this phase is on working branches that are being merged into `main` (lane table in `STATUS.md`).
+
+- Added: import of a World Labs web walk into Blender by free reads. Fixed: the photo's camera was turned by 36.87
+  degrees, because the web app turns the world before the walk starts.
+- Added: planner that grows cameras outward from the walked path (D29), scored by what a viewer can see. Changed: ladder
+  chains to far cameras are off by default after a test against ground truth.
+- Added: checks of every generated view against its neighbours, with thresholds calibrated on planted defects.
+- Added: runner for the batches with a rehearsal on the mock, a quote by the rate card and a hard cap.
+- Run: "test 2", 77 generated views in three batches (61 accepted, 16 failed) and one draft reconstruction of 524,288
+  splats, about 1,390 credits by the rate card.
+- Measured: per-frame masks are honoured by the draft reconstruction, and it does not remove a colour that only one view
+  shows.
+- Changed: price facts. A generated view with depth costs 50 credits for the first in an operation and 10 for each
+  further one. The earlier estimate was about four times too high.
+- Stopped: the failure rate rose with every batch, so the rest of request 3 was not sent (D35).
+- Docs: `docs/journal.md`, decisions D30 to D35, rate card in `docs/warnings.md`.

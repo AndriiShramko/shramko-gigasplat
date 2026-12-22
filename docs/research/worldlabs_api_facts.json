@@ -266,6 +266,21 @@
       "confidence": "high"
     },
     "official_rate_card": "per-task generation prices are only in the signed-in platform; docs say do not hard-code",
+    "rate_card_2026_12_22": {
+      "shown_in": "shown in the signed-in developer settings",
+      "source_url": "https://atlas.worldlabs.ai/settings/credits/developer",
+      "checked": "2026-12-22",
+      "confidence": "high (read on the page itself; it is not in the public docs)",
+      "unit": "credits",
+      "atlasGenerate_with_depth": {"first_output_frame_of_an_operation": 50, "each_further_output_frame": 10},
+      "atlasGenerate_colour_only": {"first_output_frame_of_an_operation": 40, "each_further_output_frame": 8},
+      "posedImages2Splats_draft": 500,
+      "posedImages2Splats_refined": 5000,
+      "splats2Mesh": 500,
+      "images2PosedRGBD_per_image": 2,
+      "example": "28 views with depth in one operation: 50 + 27 x 10 = 320",
+      "note": "The API answer does not report the charge of an operation. The older fields below are kept as they were on 2026-12-20, because tools/build_api_data.py reads them; where they say unpublished or UNVERIFIED, this card is newer."
+    },
     "posedImages2Splats_refined": {
       "credits": 5000,
       "usd": 5.0,
@@ -436,11 +451,11 @@
       "source_url": "https://docs.atlas.worldlabs.ai/api-reference.md"
     },
     "generation_40+8_credits_per_frame": {
-      "verdict": "PRESS-CONSISTENT ($0.04 + $0.008), not on any public official page",
+      "verdict": "CONFIRMED on 2026-12-22 by the rate card shown in the signed-in developer settings; not on any public official page (press: $0.04 + $0.008)",
       "source_url": "https://www.deeplearning.ai/the-batch/amds-world-model-arrives"
     },
     "with_depth_50+10": {
-      "verdict": "UNVERIFIABLE"
+      "verdict": "CONFIRMED on 2026-12-22 by the rate card shown in the signed-in developer settings (was UNVERIFIABLE on 2026-12-20)"
     },
     "free_10000_credits_monthly": {
       "verdict": "amount plausible ($10 API signup, press); MONTHLY not supported - looks one-time"
@@ -473,7 +488,7 @@
       "atlasGenerate slot formula with/without depth",
       "manual depth route beyond with-depth limits (only automatic separate depth step documented)",
       "whether regionOfInterest densifies",
-      "API price of enhancePrompt / atlasComposePrompt / atlasGenerate / atlasChisel / images2PosedRGBD per view or task",
+      "API price of enhancePrompt / atlasComposePrompt / atlasChisel per view or task (the others: pricing.rate_card_2026_12_22)",
       "@worldlabsai/client types, worldlabsai/skills and MCP server not inspected"
     ]
   }

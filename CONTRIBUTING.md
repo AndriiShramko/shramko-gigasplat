@@ -1,6 +1,7 @@
 # Contributing to Shramko Gigasplat
 
-Thank you for looking. The project is **early: the design is done and the first prototype is being built.**
+Thank you for looking. The project is **early: the offline prototype works on a mock, the first real runs are done, and there is no finished world yet.**
+What was tried and what failed: [docs/journal.md](docs/journal.md).
 That makes this a good moment to join: presets, examples, research, formats and docs shape the tool before
 the code sets hard.
 

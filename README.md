@@ -6,12 +6,14 @@ the first target, 200–500 million later. It plans where detail goes, which cam
 paid requests safely, and how to reconstruct and merge chunks, on top of the World Labs Atlas API, Blender and
 open splat formats (PLY, SPZ, streamed SOG, RAD).
 
-> **Status, December 2026: early. Design done, prototype being built.**
-> Public today: the architecture, 17 dated decisions, detail presets, a build spec and API research checked
-> against sources. The first offline prototype (detail field, cost estimate, camera planner, mock pipeline,
-> merge) is being written now. Nothing on this page is a working feature unless the table below says
-> **built**. No paid API call has been made by this project yet.
-> Progress: [STATUS.md](STATUS.md) · [decisions](docs/decisions.md) · [architecture](docs/architecture.md)
+> **Status, 22 December 2026: early, with the first real runs done.**
+> The offline prototype works end to end on a mock. On one real test scene we generated 77 views through the World
+> Labs API in three small batches and checked every one: 61 were accepted, 16 failed. The share of failed views rose
+> with each batch (1 of 28, 6 of 28, 9 of 21), so we stopped sending. The first finding: new views contradict
+> earlier frames that were not in their request. There is no finished large world yet. Nothing on this page is a
+> working feature unless the [table below](#what-exists-today) says so.
+> Read next: [what we did and what we learnt](docs/journal.md) · [STATUS.md](STATUS.md) ·
+> [decisions](docs/decisions.md) · [architecture](docs/architecture.md)
 
 **Build it with us.** The goal is 100 people who write code for this project. You do not have to be a
 programmer: if you pay for an AI coding agent, it can do the technical part with you.
@@ -23,7 +25,8 @@ programmer: if you pay for an AI coding agent, it can do the technical part with
 One World Labs reconstruction returns about 2 million splats (their documented example and a real run; the
 count is not a request field). Gigasplat's design splits the scene into chunks, reconstructs each chunk from
 posed views with a `regionOfInterest` box in one shared camera frame, and merges them: 25 chunks of 2 million
-give 50 million. Status: designed (decision [D15](docs/decisions.md)), being built.
+give 50 million. Status: chunk planning and merge are built and tested on a mock (decision
+[D15](docs/decisions.md)). No real chunk has been reconstructed yet.
 
 **How do I make one spot of a generated 3D world sharp enough to read an inscription, while the rest stays light?**
 Say it as a number: target millimetres of surface per image pixel (GSD). A focus point with 2 mm GSD near a
@@ -39,12 +42,16 @@ monitor. Presets `boat-ride` and `walkthrough` in [docs/detail-presets.md](docs/
 **Can I restyle an existing 3DGS scan (XGRIDS, SLAM, phone) into a different style with the same layout?**
 That is `mode: restyle` in the design: render depth from the scan at planned cameras, ask the model for new
 views in the new style with that depth, reconstruct. Whether sending the scan's colours helps or drags the old
-look back is the first experiment (E3), not a guess. Status: designed, not built.
+look back is an experiment (E3), not a guess. Status: the request code is tested on the mock, no real run yet.
 
 **How much will a 50M-splat world cost before I spend anything?**
-Unknown until measured. Atlas per-view prices are not public yet. The planned `gigasplat estimate` command is
-free: it prints views, requests, chunks, expected splats and credits per level, and prints `?` with the source
-note where a price is unknown. Early paper maths is in [docs/research](docs/research/).
+Nobody has built one with this tool yet, so there is no measured total. The prices are known now. The rate card
+shown in the signed-in World Labs developer settings on 22 December 2026 says: a generated view with depth costs 50
+credits for the first one in an operation and 10 for each further one, a draft reconstruction 500, a refined one
+5,000 (1,000 credits = $1). So 28 views in one operation cost 320 credits, and the refined reconstruction of 25
+chunks alone would cost 125,000. Our test scene has used about 1,390 credits so far. `gigasplat plan` and
+`gigasplat estimate` are free. `estimate` still uses an older upper bound for views with depth, so it prints too
+much. Full card: [docs/warnings.md](docs/warnings.md#2-a-paid-third-party-service).
 
 **Which file format should a huge splat scene be stored in, and how do I stream it with level of detail?**
 Master: tiled PLY in the standard INRIA layout plus `manifest.json` (one 100 GB PLY is not workable). Derived:
@@ -67,17 +74,28 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 
 | Part | State |
 |---|---|
-| Architecture, decisions D1–D24, detail presets v0.1, build spec v0.2 | **built** (documents) |
-| World Labs Atlas API facts, checked against the official docs on 2026-12-20 | **built** ([docs/research](docs/research/)) |
+| Architecture, decisions D1–D35, detail presets v0.1, build spec v0.2 | **built** (documents) |
+| World Labs Atlas API facts, checked against the official docs on 2026-12-20, rate card read on 2026-12-22 | **built** ([docs/research](docs/research/)) |
 | Blender 5.3.1 reads a 2,000,000-splat World Labs PLY headless in 0.2 s | **measured** on the maintainer's laptop |
 | Detail field, presets in YAML, free cost estimate | **built**, tested offline (Phase 1) |
 | Camera planner, batching within API slot limits, chunking | **built**, tested offline (Phase 1) |
 | Job journal with idempotency keys, hard budget cap, mock Atlas API checked against the official OpenAPI | **built**, tested offline (Phase 1) |
 | Blender preview and depth renders, merge into a tiled master, export PLY / SPZ / SOG / RAD, MCP server | **built**, tested offline (Phase 1) |
 | 360 tests and 58 negative controls, all offline; mock run of the Egypt "boat inscription" scene: 913,438 splats in 15 tiles, 82 s | **measured** (mock, not World Labs output) |
-| First live runs on paid credits (E0–E3), each with a hard credit cap | next |
+| Blender sidebar panel and a bridge for agents ([docs/studio.md](docs/studio.md)) | **built**, tested in background Blender |
+| Import of a World Labs web walk into Blender (frames, depth, cameras, splats; free reads) * | **run on real data**: walks of 65 and 11 frames |
+| Planner that grows cameras outward from a walked path * | **run on real generations**: one scene, 77 views |
+| Checks of every generated view against its neighbours * | **run on real generations**, calibrated with planted defects |
+| Draft reconstruction with per-frame masks * | **run once** on real generations: 524,288 splats |
+| Local training (gsplat) on generated frames * | in progress, no quality result yet |
+| Cause of the rising failure rate | first finding: earlier frames missing from the request; a paired test is being prepared ([journal](docs/journal.md)) |
+| Refined reconstruction, real chunks past about 2 million splats | next, never run on real data |
 | Web page with clicks on a splat viewer | later |
 | Local trainer backend for 200–500M splats (own or rented GPU) | later |
+
+Rows marked * come from working branches that are being merged into `main`; the
+[lane table](STATUS.md#lanes) says which branch holds what. The runs on the test scene used free credits, so their
+outputs are not published here ([why](docs/warnings.md#4-free-credits-make-non-commercial-outputs)).
 
 ## How it will work
 
@@ -99,7 +117,7 @@ flowchart LR
    guided by the geometry and renders of the previous level.
 3. **Cameras and batches.** Cameras are placed at the distance the target GSD needs, with side angles for
    parallax; requests stay inside the documented slot limits, and every batch carries already accepted
-   neighbouring views so batches agree.
+   neighbouring views. Each batch is checked before the next one is planned.
 4. **Money safety.** `plan` and `estimate` are free; every paid call goes through an append-only journal with
    an idempotency key and a hard budget cap, so a crash or retry never pays twice. Tests never touch the network.
 5. **Chunks and merge.** Dense chunks are reconstructed in one coordinate frame and merged by ownership with a
@@ -138,7 +156,8 @@ Never ask me for passwords, tokens or API keys, and never spend money on any API
 
 **Programmers.** Read [docs/architecture.md](docs/architecture.md) and [docs/decisions.md](docs/decisions.md)
 (decisions are not reopened silently: propose a change in an issue). Pick an issue by level, say
-"I'm taking it" in the issue, fork, and open a pull request with a DCO sign-off.
+"I'm taking it" in the issue, fork, and open a pull request with a DCO sign-off. Looking for a harder problem?
+The journal ends with [open questions](docs/journal.md#open-questions) you can test without credits.
 
 | Label | For whom | Typical task |
 |---|---|---|

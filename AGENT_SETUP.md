@@ -9,8 +9,8 @@ One sentence: an open-source planner that tells a world model (World Labs Atlas)
 Gaussian Splatting world, asks for the right close-up views in safe, budgeted batches, and merges dense chunks
 into one very large world (50 million splats first, 200–500 million later).
 
-Then the status, exactly: **early, December 2026. Design done, prototype being built. Nothing to install that
-makes a world yet. No paid API call has been made by the project.** Link: https://github.com/AndriiShramko/shramko-gigasplat
+Then the status, exactly: **early, December 2026. The offline prototype works on a mock and the first real
+generations were made and checked, but there is no finished world yet (docs/journal.md).** Link: https://github.com/AndriiShramko/shramko-gigasplat
 
 If the person wants a bigger World Labs world today, tell them honestly that Gigasplat cannot do it yet, and
 point them to the "Questions this answers" section of the README for what the design will do.

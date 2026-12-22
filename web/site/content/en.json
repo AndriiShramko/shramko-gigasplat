@@ -2,7 +2,7 @@
   "meta": {
     "siteName": "Shramko Gigasplat",
     "homeTitle": "Shramko Gigasplat: big Gaussian splat worlds, detail where people look",
-    "homeDescription": "Open-source (MIT) orchestrator that turns one image, a few photos or a 3DGS scan into a 50-million-splat world with detail you control. Early: design done, prototype being built.",
+    "homeDescription": "Open-source (MIT) orchestrator that turns one image, a few photos or a 3DGS scan into a 50-million-splat world with detail you control. Early: planner and checks run, no finished world yet.",
     "privacyTitle": "Privacy: Shramko Gigasplat",
     "privacyDescription": "What this site stores, what it counts, who gets your request and how to have it deleted.",
     "notFoundTitle": "Page not found: Shramko Gigasplat",
@@ -12,6 +12,7 @@
   },
   "nav": {
     "detail": "Detail control",
+    "learnt": "What we learnt",
     "who": "Who it is for",
     "build": "Build it with us",
     "faq": "Questions",
@@ -23,7 +24,7 @@
     "kicker": "Open source · MIT · Gaussian splatting",
     "title": "Detail where people look",
     "sub": "Shramko Gigasplat turns one image, a few photos or an existing 3D Gaussian splat scan into a very large splat world, and puts the detail where viewers will actually look: 50 million splats as the first target, 200–500 million later.",
-    "status": "Early, December 2026: design done, prototype being built. Nothing here is a working feature yet.",
+    "status": "22 December 2026: the planner, the checks and the Blender workflow run, the first test scene is in work, and no finished world is published yet.",
     "cta": "Request a world",
     "repo": "See the code on GitHub",
     "by": "Andrii Shramko, author",
@@ -36,7 +37,7 @@
     "title": "A generated world spends its splats evenly",
     "body": [
       "One World Labs reconstruction returns about **2 million splats** (their documented example and a real run). That budget is spread over the whole world, so the one place people walk up to, a boat, a doorway, a statue, is never sharp enough.",
-      "Gigasplat splits the scene into chunks, plans the cameras for each, reconstructs every chunk with its own region of interest in one shared frame and merges them: **25 chunks of 2 million give 50 million**. Where the extra splats go is your decision, written as numbers."
+      "Gigasplat's design splits the scene into chunks, plans the cameras for each, reconstructs every chunk with its own region of interest in one shared frame and merges them: **25 chunks of 2 million give 50 million**. Where the extra splats go is your decision, written as numbers. So far chunks and merge have run only on a mock."
     ],
     "evenAlt": "Diagram: the same canal and boat, with the same few dim dots everywhere.",
     "evenCaption": "One generation: the same detail everywhere.",
@@ -77,63 +78,99 @@
     "note": "Generated close-ups are invented by the model. They are not a record of a real object: do not use them for measurement, survey or evidence."
   },
   "how": {
-    "title": "How it will work",
+    "title": "How it works, and what is still planned",
     "steps": [
       {
         "t": "Detail field",
-        "d": "A focus point, a path or a uniform level, as a few numbers in YAML."
+        "d": "A focus point, a path or a uniform level, as a few numbers in YAML. The free estimate reads them before anything is paid."
       },
       {
         "t": "Draft, then a pyramid",
-        "d": "A light draft world first. Each next level halves the detail size only where the field asks for it."
+        "d": "A light draft reconstruction comes first; it has run once on real generations. Planned: each next level halves the detail size only where the field asks for it."
       },
       {
         "t": "Cameras and batches",
-        "d": "Cameras at the distance the target detail needs, with side angles for depth. Each batch carries accepted neighbouring views so batches agree."
+        "d": "Cameras grow outward from the known views in rounds, and the plan is shown in Blender. Each batch carries accepted neighbouring views and is checked before the next one is planned."
       },
       {
         "t": "Chunks and merge",
-        "d": "Chunks are reconstructed in one coordinate frame and merged with a feathered seam into a tiled PLY master."
+        "d": "Tested on a mock, planned for real generations: chunks are reconstructed in one coordinate frame and merged with a feathered seam into a tiled PLY master."
       },
       {
         "t": "Formats you can stream",
-        "d": "SPZ for exchange, streamed SOG and RAD with levels of detail for the web and headsets."
+        "d": "Export to SPZ, streamed SOG and RAD is tested offline. Planned: levels of detail on real worlds, for the web and headsets."
       }
     ],
     "money": "**Money safety.** Planning and the cost estimate are free and offline. Every paid call goes through a journal with an idempotency key and a hard budget cap, so a crash or a retry never pays twice."
   },
   "status": {
     "title": "What exists today",
-    "intro": "An honest table, kept the same as the repository. “Built” here means documents, not software.",
-    "caption": "State of the parts, 20 December 2026",
+    "intro": "An honest table, kept the same as the repository. “Tested offline” means on a mock of the World Labs API. “Real generations” means one test scene so far.",
+    "caption": "State of the parts, 22 December 2026",
     "cols": [
       "Part",
       "State"
     ],
     "rows": [
       [
-        "Architecture, 17 dated decisions, detail presets, build spec",
+        "Architecture, 35 dated decisions, detail presets, build spec",
         "built (documents)"
       ],
       [
-        "World Labs Atlas API facts, checked against the official docs",
+        "World Labs Atlas API facts, checked against the official docs on 20 December, rate card read on 22 December",
         "built (research)"
       ],
       [
-        "Blender 5.3.1 reads a 2,000,000-splat PLY headless in 0.2 s",
+        "Blender 5.3.1 reads a 2,000,000-splat PLY headless in 0.2 s",
         "measured"
       ],
       [
         "Detail field, presets, free cost estimate",
-        "being built"
+        "built, tested offline"
       ],
       [
-        "Camera planner, batching, chunking, job journal, budget cap",
-        "being built"
+        "Camera planner, batching, chunking, job journal, budget cap, mock of the Atlas API",
+        "built, tested offline"
       ],
       [
-        "First live runs on paid credits, each with a hard cap",
-        "next"
+        "Blender preview, merge into a tiled master, export to PLY, SPZ, SOG and RAD, MCP server for AI agents",
+        "built, tested offline"
+      ],
+      [
+        "360 tests and 58 negative controls; mock run of one synthetic scene: 913,438 splats in 15 tiles",
+        "measured on a mock"
+      ],
+      [
+        "Blender panel and a bridge for AI agents",
+        "built, tested in background Blender"
+      ],
+      [
+        "Import of a World Labs web walk into Blender: walks of 65 and 11 frames *",
+        "run on real data"
+      ],
+      [
+        "Planner that grows cameras outward from a walked path: one scene, 77 views *",
+        "run on real generations"
+      ],
+      [
+        "Checks of every generated view against its neighbours, calibrated with planted defects *",
+        "run on real generations"
+      ],
+      [
+        "Draft reconstruction with per-frame masks: 524,288 splats *",
+        "run once on real generations"
+      ],
+      [
+        "Local training on generated frames, no quality result yet *",
+        "in progress"
+      ],
+      [
+        "Cause of the rising failure rate, on data we already have",
+        "in progress"
+      ],
+      [
+        "Refined reconstruction, real chunks past about 2 million splats",
+        "next, never run on real data"
       ],
       [
         "Web page with a splat viewer; local trainer for 200–500 million splats",
@@ -145,11 +182,101 @@
       "done",
       "done",
       "done",
+      "done",
+      "done",
+      "done",
+      "done",
+      "done",
+      "done",
+      "done",
+      "done",
+      "done",
       "now",
       "now",
       "next",
       "later"
-    ]
+    ],
+    "note": "* From working branches that are being merged into main. STATUS.md says which branch holds what."
+  },
+  "learnt": {
+    "title": "What we did and what we learnt",
+    "intro": "One test scene: one photo and 10 frames made while walking forward in the World Labs web app. We add views around that path in small batches and check every view before we plan the next batch. What went wrong is listed here like any other result.",
+    "chart": {
+      "alt": "Bar chart of the three batches. Batch 1: 1 of 28 views failed. Batch 2: 6 of 28. Batch 3, part 1 of 3: 9 of 21.",
+      "caption": "One stripe is one view. Orange: failed. Blue-grey: passed, or passed with a warning. The thresholds were the same for all three batches. The first finding about the cause is in the second card below.",
+      "bars": [
+        "Batch 1",
+        "Batch 2",
+        "Batch 3"
+      ],
+      "part": "part 1 of 3",
+      "count": "{f} of {n}",
+      "share": "{p} failed"
+    },
+    "table": {
+      "caption": "Batches on the test scene",
+      "cols": [
+        "Batch",
+        "Views",
+        "Passed or warned",
+        "Failed",
+        "Credits"
+      ],
+      "batch1": "Batch 1",
+      "draft": "Draft reconstruction, 524,288 splats",
+      "batch2": "Batch 2",
+      "batch3": "Batch 3, part 1 of 3",
+      "total": "Total",
+      "totalCredits": "about 1,390"
+    },
+    "tableNote": "A warning counts as accepted. Credits are our sums from the World Labs rate card: the API answer does not report the charge. The journal calls these batches requests 1, 2 and 3.",
+    "labels": {
+      "problem": "Problem",
+      "tried": "What we tried",
+      "result": "Result"
+    },
+    "items": [
+      {
+        "t": "Plan, show, then pay",
+        "problem": "A generated view can look good alone and still contradict its neighbours: a wall that stands twice, an object no other view sees. One bad view spoils everything built on it.",
+        "tried": "Cameras grow outward from the walked path in rounds. The plan is shown in Blender, and no paid batch goes out without an explicit yes from the maintainer. Every view that comes back is projected into its neighbours and compared: depth, colour, doubled surfaces, new objects, copies.",
+        "result": "61 of 77 views were accepted. A failed view goes neither into the next batch nor into the reconstruction, and the thresholds are not loosened afterwards to save it."
+      },
+      {
+        "t": "More views fail in every batch",
+        "tag": "open question",
+        "problem": "1 of 28 views failed in the first batch, 6 of 28 in the second, 9 of 21 in the third.",
+        "tried": "We suspected poor context and gave every new view of the third batch the two known frames that should see its target best. Then we compared the same surfaces in all 88 frames.",
+        "result": "Two frames were not enough: 9 of 21 failed. Colour and depth drift are not the cause. New views contradict earlier frames that were missing from their request: 25% of such pairs fail, against 7% for frames that were in it. Next: a paired test."
+      },
+      {
+        "t": "Masks work, but nothing cleans up for us",
+        "problem": "Sometimes only a small region of a good view is wrong. Does the draft reconstruction average it away?",
+        "tried": "We painted a coloured disc on each of two frames and covered one of the discs with a per-frame mask.",
+        "result": "The disc without a mask stayed: 99% of its area was still coloured. The masked one was gone: 0%. So a local defect gets a mask. Tested on planted defects only."
+      },
+      {
+        "t": "Our cost estimate was four times too high",
+        "problem": "Prices per generated view are not in the public API docs. We had priced every view as if it were the first one in its operation.",
+        "tried": "We read the rate card shown in the signed-in developer settings on 22 December 2026.",
+        "result": "28 views in one operation cost 320 credits, not 1,400. Three batches and one draft reconstruction come to about 1,390 credits."
+      },
+      {
+        "t": "The first local training was unusable",
+        "problem": "The cloud run returns a fixed amount of detail. To control it, we want to train the splats ourselves.",
+        "tried": "gsplat with the MCMC strategy and 1 million splats on generated frames, on a laptop GPU with 8 GB of memory.",
+        "result": "31–59% of the splats flew far away from the scene. Training in a normalised world fixed that. There is no quality result yet."
+      },
+      {
+        "t": "The photo was turned by 37 degrees",
+        "problem": "In Blender the first frame looked to the side, although the walk goes straight ahead.",
+        "tried": "We measured the turn between the first two frames from the images alone and compared it with our imported cameras.",
+        "result": "The images said 3.1 degrees, our cameras 35.3. The web app turns the world of the photo by 36.87 degrees before the walk starts. The importer now takes the right camera, and a test guards it."
+      }
+    ],
+    "rights": "Why there is no picture of the scene: these runs used free credits, and by the World Labs terms such outputs are for personal, non-commercial use only. So this page shows numbers and our own diagrams.",
+    "journal": "The whole journal on GitHub",
+    "open": "Open questions you can test without credits"
   },
   "who": {
     "title": "Who it is for",
@@ -274,7 +401,7 @@
   "why": {
     "title": "Why this way",
     "intro": "Three ways to get a big splat world. Facts are dated; what nobody has measured yet says “unknown”.",
-    "caption": "Comparison, checked 20 December 2026",
+    "caption": "Comparison, checked 20 December 2026; Gigasplat column 22 December 2026",
     "cols": [
       "",
       "One World Labs generation",
@@ -304,19 +431,19 @@
         "Real example",
         "about 2 million splats per world (World Labs docs and a real run)",
         "about 20,000 photos, about 40 h on one RTX 4090, 106 million splats",
-        "none yet"
+        "no finished world yet; one test scene in work"
       ],
       [
         "Cost known before you pay",
         "credits per generation",
         "your time and hardware",
-        "free estimate; World Labs per-view price unknown (not public yet)"
+        "free estimate before any request; total for 50 million splats unknown"
       ],
       [
         "Works today",
         "yes",
         "yes",
-        "no: design done, prototype being built"
+        "in part: planner and checks run, no finished world yet"
       ]
     ],
     "note": "The 20,000-photo example is Andrii's own scan of an area of about 4 × 2 km."
@@ -327,7 +454,7 @@
       "World Labs is a paid third-party service. Each user brings their own key and account; there is no shared key and no key pooling.",
       "World Labs terms forbid getting around usage quotas, and outputs made on free credits are for personal, non-commercial use only.",
       "Generated close-ups are invented by a model: never measurement, survey or evidence.",
-      "Prices of the World Labs API per view are not public yet, so the real cost of a 50-million world is unknown until measured.",
+      "World Labs shows its prices per generated view in the signed-in developer settings, not in the public API docs. The real cost of a 50-million world is unknown until one is measured.",
       "Shramko Gigasplat is independent and not affiliated with or endorsed by World Labs."
     ],
     "warnings": "All warnings (docs/warnings.md)",
@@ -338,15 +465,19 @@
     "items": [
       {
         "q": "Can I use it today?",
-        "a": "Not yet. The design is done and public; the first offline prototype (detail field, free estimate, camera planner, mock pipeline, merge) is being written now. No paid API call has been made by this project yet."
+        "a": "In part. The offline prototype (detail field, free estimate, camera planner, mock run, merge, export) works on your own computer without an API key: see the [quick start](@quickstart). On real generations there is one test scene so far: 77 views checked, 61 accepted. There is no finished world yet."
       },
       {
         "q": "Is it free?",
         "a": "The code is free and open source under the MIT licence. Generation runs on World Labs, a paid service, with your own account and key, so running it will cost World Labs credits."
       },
       {
+        "q": "What does a batch of views cost?",
+        "a": "By the rate card shown in the signed-in developer settings on 22 December 2026, a generated view with depth costs 50 World Labs credits for the first one in an operation and 10 for each further one. So 28 views in one operation cost 320 credits. A draft reconstruction costs 500, a refined one 5,000; 1,000 credits are $1. Your card may differ: look at the same page before you spend."
+      },
+      {
         "q": "How do I get more than about 2 million splats from a World Labs world?",
-        "a": "Split the scene into chunks, reconstruct each chunk from planned views with its own region of interest in one shared frame, and merge: 25 chunks of 2 million give 50 million. This is the core of the design, being built now."
+        "a": "Split the scene into chunks, reconstruct each chunk from planned views with its own region of interest in one shared frame, and merge: 25 chunks of 2 million give 50 million. Chunk planning and merge are built and tested on a mock. No real chunk has been reconstructed yet."
       },
       {
         "q": "Can I order a finished world instead of running it myself?",
@@ -354,7 +485,7 @@
       },
       {
         "q": "Can I restyle my existing 3DGS scan?",
-        "a": "That is the restyle mode in the design: depth from your scan at planned cameras, new views in the new style, reconstruction. Whether the old colours help or drag the old look back is the first experiment, not a guess."
+        "a": "That is the restyle mode in the design: depth from your scan at planned cameras, new views in the new style, reconstruction. The request code is tested on a mock; there is no real run yet. Whether the old colours help or drag the old look back is a planned experiment, not a guess."
       },
       {
         "q": "I am not a programmer. How can I help?",

@@ -9,7 +9,7 @@ const LIVE = args.includes('--live');
 const BASE = (args.find((a) => !a.startsWith('--')) || 'http://127.0.0.1:8791').replace(/\/$/, '');
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const LANGS = ['en', 'es', 'pl', 'ru'];
-const WIDTHS = [375, 768, 1000, 1100, 1200, 1440];
+const WIDTHS = [375, 768, 1000, 1001, 1100, 1200, 1440]; // 1001: the first width that shows the navigation
 const results = [];
 const ok = (name, cond, info = '') => { results.push({ name, pass: !!cond, info }); if (!cond) console.log(`FAIL ${name} ${info}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

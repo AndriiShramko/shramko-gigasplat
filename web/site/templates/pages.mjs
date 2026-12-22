@@ -68,7 +68,7 @@ function langSwitch(ctx, page, cls) {
 function header(ctx, page) {
     const { c, lang } = ctx;
     const base = page === 'home' ? '' : `/${lang}/`;
-    const nav = [['#detail', c.nav.detail], ['#who', c.nav.who], ['#build', c.nav.build], ['#faq', c.nav.faq]];
+    const nav = [['#detail', c.nav.detail], ['#learnt', c.nav.learnt], ['#who', c.nav.who], ['#build', c.nav.build], ['#faq', c.nav.faq]];
     return `<a class="skip" href="#main">${esc(c.meta.skip)}</a>
 <header class="top">
   <a class="mark" href="/${lang}/" aria-label="${esc(c.meta.siteName)}"><svg class="mark-icon" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="#5b6f8c" stroke-width="2" stroke-dasharray="2 4"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="#f39a4c" stroke-width="2.4"/><circle cx="16" cy="16" r="3" fill="#ffd27f"/></svg><span>Gigasplat</span></a>
@@ -168,11 +168,19 @@ function table(caption, cols, rows, cls) {
     return `<div class="table-wrap" tabindex="0" role="region" aria-label="${esc(caption)}"><table class="${cls}"><caption>${esc(caption)}</caption><thead><tr>${cols.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x, i) => (i === 0 ? `<th scope="row">${esc(x)}</th>` : `<td>${esc(x)}</td>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
+// rows of the batch table: numbers from content/batches.json, labels of the language
+function batchRows(ctx) {
+    const { batches } = ctx;
+    const T = ctx.c.learnt.table;
+    const sum = (k) => batches.reduce((n, r) => n + (r[k] ?? 0), 0);
+    return [...batches.map((r) => [T[r.id], r.views ?? '–', r.accepted ?? '–', r.failed ?? '–', r.credits]), [T.total, sum('views'), sum('accepted'), sum('failed'), T.totalCredits]];
+}
+
 // ---------------------------------------------------------------- home
 
 export function homePage(ctx) {
     const { c, lang, links, F, agentPrompt } = ctx;
-    const H = c.hero, P = c.problem, D = c.detail, R = c.request, B = c.build;
+    const H = c.hero, P = c.problem, D = c.detail, R = c.request, B = c.build, L = c.learnt;
     const main = `
 <section class="hero" id="top" aria-labelledby="hero-title">
   <div class="hero-grid">
@@ -229,7 +237,24 @@ export function homePage(ctx) {
 <section class="status-sec" id="status" aria-labelledby="status-title">
   <div class="section-head"><h2 id="status-title">${esc(c.status.title)}</h2><p>${esc(c.status.intro)}</p></div>
   <div class="table-wrap" tabindex="0" role="region" aria-label="${esc(c.status.caption)}"><table class="t-status"><caption>${esc(c.status.caption)}</caption><thead><tr>${c.status.cols.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${c.status.rows.map(([p, s], i) => `<tr><th scope="row">${esc(p)}</th><td><span class="st st-${c.status.kinds[i]}">${esc(s)}</span></td></tr>`).join('')}</tbody></table></div>
+  <p class="small">${esc(c.status.note)}</p>
   <p>${a(links.statusFile, esc(c.status.link) + ' →', ' data-track="repo_click" data-where="status"')}</p>
+</section>
+
+<section class="learnt" id="learnt" aria-labelledby="learnt-title">
+  <div class="section-head"><h2 id="learnt-title">${esc(L.title)}</h2><p>${esc(L.intro)}</p></div>
+  <div class="learnt-top">
+    ${figure(`/img/failed-views-${lang}.svg`, 600, 420, L.chart.alt, esc(L.chart.caption))}
+    <div>
+      ${table(L.table.caption, L.table.cols, batchRows(ctx), 't-batches')}
+      <p class="small">${esc(L.tableNote)}</p>
+      <p class="small">${esc(L.rights)}</p>
+    </div>
+  </div>
+  <ul class="learn-grid">
+    ${L.items.map((it) => `<li class="lcard"><h3>${esc(it.t)}</h3>${it.tag ? `<p><span class="st st-now">${esc(it.tag)}</span></p>` : ''}<dl><dt>${esc(L.labels.problem)}</dt><dd>${esc(it.problem)}</dd><dt>${esc(L.labels.tried)}</dt><dd>${esc(it.tried)}</dd><dt>${esc(L.labels.result)}</dt><dd class="res">${esc(it.result)}</dd></dl></li>`).join('\n    ')}
+  </ul>
+  <p class="row-btns">${a(links.journal, esc(L.journal), ' class="btn" data-track="repo_click" data-where="journal"')} ${a(links.journalOpen, esc(L.open), ' class="btn" data-track="repo_click" data-where="journal-open"')}</p>
 </section>
 
 <section class="who band" id="who" aria-labelledby="who-title">
@@ -359,7 +384,7 @@ export function notFoundPage(ctx) {
 
 export function homeMd(ctx) {
     const { c, F, links, lang, site, agentPrompt } = ctx;
-    const tbl = (cols, rows) => [`| ${cols.join(' | ')} |`, `|${cols.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n');
+    const tbl = (cols, rows) => [`| ${cols.join(' | ')} |`, `|${cols.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ').replace(/\u00ad/g, '')} |`)].join('\n');
     const out = [`# ${c.meta.siteName}: ${c.hero.title}`, '', c.hero.sub, '', `Status: ${c.hero.status}`, '', `${c.hero.cta}: ${site}/${lang}/#request · Code (MIT): ${links.repo}`, '', F.md(c.hero.proof), ''];
     out.push(`## ${c.problem.title}`, '', ...c.problem.body.flatMap((p) => [F.md(p), '']));
     out.push(`## ${c.detail.title}`, '', c.detail.intro, '');
@@ -368,6 +393,11 @@ export function homeMd(ctx) {
     out.push(`## ${c.how.title}`, '');
     c.how.steps.forEach((s, i) => out.push(`${i + 1}. **${s.t}**: ${s.d}`));
     out.push('', F.md(c.how.money), '', `## ${c.status.title}`, '', c.status.intro, '', tbl(c.status.cols, c.status.rows), '', `${c.status.link}: ${links.statusFile}`, '');
+    const L = c.learnt;
+    out.splice(-2, 0, c.status.note, '');
+    out.push(`## ${L.title}`, '', L.intro, '', `${L.table.caption}:`, '', tbl(L.table.cols, batchRows(ctx)), '', L.tableNote, '', `${L.chart.alt} ${L.chart.caption.split('. ').slice(-2).join('. ')}`, '');
+    for (const it of L.items) out.push(`### ${it.t}${it.tag ? ` (${it.tag})` : ''}`, '', `- **${L.labels.problem}:** ${it.problem}`, `- **${L.labels.tried}:** ${it.tried}`, `- **${L.labels.result}:** ${it.result}`, '');
+    out.push(L.rights, '', `- ${L.journal}: ${links.journal}`, `- ${L.open}: ${links.journalOpen}`, '');
     out.push(`## ${c.who.title}`, '', c.who.intro, '');
     for (const w of c.who.items) out.push(`- **${w.t}.** ${w.d}`);
     out.push('', `## ${c.request.title}`, '', c.request.intro, '', `${site}/${lang}/#request`, '');

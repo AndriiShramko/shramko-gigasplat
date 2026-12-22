@@ -1,7 +1,7 @@
 {
   "meta": {
     "homeTitle": "Shramko Gigasplat: duże światy Gaussian splats, szczegół tam, gdzie patrzą ludzie",
-    "homeDescription": "Otwarty orkiestrator (MIT), który zamienia jeden obraz, kilka zdjęć lub skan 3DGS w świat 50 milionów splatów ze szczegółem, którym sterujesz. Wczesny etap: projekt gotowy, prototyp w budowie.",
+    "homeDescription": "Otwarty orkiestrator (MIT), który zamienia jeden obraz, kilka zdjęć lub skan 3DGS w świat 50 milionów splatów ze szczegółem, którym sterujesz. Wczesny etap: planer i kontrole działają, gotowego świata jeszcze nie ma.",
     "privacyTitle": "Prywatność: Shramko Gigasplat",
     "privacyDescription": "Co ta strona zapisuje, co liczy, kto dostaje twoje zgłoszenie i jak poprosić o usunięcie.",
     "notFoundTitle": "Nie znaleziono strony: Shramko Gigasplat",
@@ -11,6 +11,7 @@
   },
   "nav": {
     "detail": "Sterowanie szczegółem",
+    "learnt": "Wnioski",
     "who": "Dla kogo",
     "build": "Buduj z nami",
     "faq": "Pytania",
@@ -22,7 +23,7 @@
     "kicker": "Open source · MIT · Gaussian splatting",
     "title": "Szczegół tam, gdzie patrzą ludzie",
     "sub": "Shramko Gigasplat zamienia jeden obraz, kilka zdjęć albo istniejący skan 3D Gaussian splats w bardzo duży świat splatów i kładzie szczegół tam, gdzie widzowie naprawdę będą patrzeć: 50 milionów splatów jako pierwszy cel, później 200–500 milionów.",
-    "status": "Wczesny etap, grudzień 2026: projekt gotowy, prototyp w budowie. Nic tu jeszcze nie działa jako gotowa funkcja.",
+    "status": "22 grudnia 2026: planer, kontrole i praca w Blenderze już działają, pierwsza scena testowa jest w toku, a żaden gotowy świat nie został jeszcze opublikowany.",
     "cta": "Zamów świat",
     "repo": "Zobacz kod na GitHubie",
     "by": "Andrii Shramko, autor",
@@ -35,7 +36,7 @@
     "title": "Wygenerowany świat rozkłada splaty równo",
     "body": [
       "Jedna rekonstrukcja World Labs zwraca około **2 milionów splatów** (ich udokumentowany przykład i prawdziwe uruchomienie). Ten budżet rozkłada się na cały świat, więc jedyne miejsce, do którego ludzie podchodzą, łódź, drzwi, pomnik, nigdy nie jest dość ostre.",
-      "Gigasplat dzieli scenę na fragmenty, planuje kamery dla każdego, rekonstruuje każdy fragment z własnym obszarem zainteresowania we wspólnym układzie i łączy je: **25 fragmentów po 2 miliony daje 50 milionów**. Gdzie trafią dodatkowe splaty, decydujesz ty, liczbami."
+      "Projekt Gigasplat dzieli scenę na fragmenty, planuje kamery dla każdego, rekonstruuje każdy fragment z własnym obszarem zainteresowania we wspólnym układzie i łączy je: **25 fragmentów po 2 miliony daje 50 milionów**. Gdzie trafią dodatkowe splaty, decydujesz ty, liczbami. Na razie fragmenty i łączenie działały tylko na symulatorze."
     ],
     "evenAlt": "Schemat: ten sam kanał i ta sama łódź, wszędzie te same nieliczne, ciemne kropki.",
     "evenCaption": "Jedna generacja: wszędzie ten sam szczegół.",
@@ -76,41 +77,217 @@
     "note": "Wygenerowane zbliżenia wymyśla model. Nie są zapisem prawdziwego obiektu: nie używaj ich do pomiarów, geodezji ani jako dowodu."
   },
   "how": {
-    "title": "Jak to będzie działać",
+    "title": "Jak to działa i co jest dopiero w planach",
     "steps": [
-      { "t": "Pole szczegółu", "d": "Punkt skupienia, trasa albo równy poziom, zapisane kilkoma liczbami w YAML." },
-      { "t": "Szkic i piramida", "d": "Najpierw lekki świat szkicowy. Każdy kolejny poziom zmniejsza rozmiar szczegółu o połowę tylko tam, gdzie wymaga tego pole." },
-      { "t": "Kamery i partie", "d": "Kamery w odległości, jakiej wymaga szczegół, z bocznymi kątami dla głębi. Każda partia niesie już przyjęte sąsiednie widoki, żeby partie do siebie pasowały." },
-      { "t": "Fragmenty i łączenie", "d": "Fragmenty są rekonstruowane w jednym układzie współrzędnych i łączone z płynnym szwem w kafelkowy master PLY." },
-      { "t": "Formaty do streamingu", "d": "SPZ do wymiany, SOG do streamingu i RAD z poziomami szczegółu dla sieci i gogli." }
+      {
+        "t": "Pole szczegółu",
+        "d": "Punkt skupienia, trasa albo równy poziom, zapisane kilkoma liczbami w YAML. Darmowa wycena czyta je, zanim cokolwiek zostanie opłacone."
+      },
+      {
+        "t": "Szkic i piramida",
+        "d": "Najpierw lekka rekonstrukcja szkicowa; raz działała już na prawdziwych generacjach. W planach: każdy kolejny poziom zmniejsza rozmiar szczegółu o połowę tylko tam, gdzie wymaga tego pole."
+      },
+      {
+        "t": "Kamery i partie",
+        "d": "Kamery rozrastają się rundami na zewnątrz od znanych widoków, a plan widać w Blenderze. Każda partia niesie już przyjęte sąsiednie widoki i jest sprawdzana, zanim powstanie plan następnej."
+      },
+      {
+        "t": "Fragmenty i łączenie",
+        "d": "Sprawdzone na symulatorze, w planach na prawdziwych generacjach: fragmenty są rekonstruowane w jednym układzie współrzędnych i łączone z płynnym szwem w kafelkowy master PLY."
+      },
+      {
+        "t": "Formaty do streamingu",
+        "d": "Eksport do SPZ, SOG do streamingu i RAD jest sprawdzony offline. W planach: poziomy szczegółu na prawdziwych światach, dla sieci i gogli."
+      }
     ],
     "money": "**Bezpieczeństwo pieniędzy.** Planowanie i wycena kosztu są darmowe i offline. Każde płatne wywołanie przechodzi przez dziennik z kluczem idempotencji i twardym limitem budżetu, więc awaria czy ponowienie nigdy nie zapłaci dwa razy."
   },
   "status": {
     "title": "Co istnieje dziś",
-    "intro": "Uczciwa tabela, taka sama jak w repozytorium. „Gotowe” znaczy tu dokumenty, nie oprogramowanie.",
-    "caption": "Stan części, 20 grudnia 2026",
-    "cols": ["Część", "Stan"],
-    "rows": [
-      ["Architektura, 17 datowanych decyzji, presety szczegółu, specyfikacja budowy", "gotowe (dokumenty)"],
-      ["Fakty o API Atlas World Labs, sprawdzone z oficjalną dokumentacją", "gotowe (badanie)"],
-      ["Blender 5.3.1 wczytuje PLY z 2 000 000 splatów bez interfejsu w 0,2 s", "zmierzone"],
-      ["Pole szczegółu, presety, darmowa wycena kosztu", "w budowie"],
-      ["Planer kamer, partie, fragmenty, dziennik zadań, limit budżetu", "w budowie"],
-      ["Pierwsze prawdziwe uruchomienia na płatnych kredytach, każde z twardym limitem", "następne"],
-      ["Strona z przeglądarką splatów; lokalny trener dla 200–500 milionów splatów", "później"]
+    "intro": "Uczciwa tabela, taka sama jak w repozytorium. „Sprawdzone offline” znaczy: na symulatorze API World Labs. „Prawdziwe generacje” to na razie jedna scena testowa.",
+    "caption": "Stan części, 22 grudnia 2026",
+    "cols": [
+      "Część",
+      "Stan"
     ],
-    "link": "Na jakim etapie jest praca: STATUS.md"
+    "rows": [
+      [
+        "Architektura, 35 datowanych decyzji, presety szczegółu, specyfikacja budowy",
+        "gotowe (dokumenty)"
+      ],
+      [
+        "Fakty o API Atlas World Labs, sprawdzone z oficjalną dokumentacją 20 grudnia, cennik odczytany 22 grudnia",
+        "gotowe (badanie)"
+      ],
+      [
+        "Blender 5.3.1 wczytuje PLY z 2 000 000 splatów bez interfejsu w 0,2 s",
+        "zmierzone"
+      ],
+      [
+        "Pole szczegółu, presety, darmowa wycena kosztu",
+        "gotowe, sprawdzone offline"
+      ],
+      [
+        "Planer kamer, partie, fragmenty, dziennik zadań, limit budżetu, symulator API Atlas",
+        "gotowe, sprawdzone offline"
+      ],
+      [
+        "Podgląd w Blenderze, łączenie w kafelkowy master, eksport do PLY, SPZ, SOG i RAD, serwer MCP dla agentów AI",
+        "gotowe, sprawdzone offline"
+      ],
+      [
+        "360 testów i 58 kontroli negatywnych; symulowany przebieg jednej syntetycznej sceny: 913 438 splatów w 15 kafelkach",
+        "zmierzone na symulatorze"
+      ],
+      [
+        "Panel w Blenderze i most dla agentów AI",
+        "gotowe, sprawdzone w Blenderze w tle"
+      ],
+      [
+        "Import spaceru z aplikacji webowej World Labs do Blendera: spacery po 65 i 11 klatek *",
+        "działało na prawdziwych danych"
+      ],
+      [
+        "Planer, który rozbudowuje kamery na zewnątrz od trasy spaceru: jedna scena, 77 widoków *",
+        "działało na prawdziwych generacjach"
+      ],
+      [
+        "Kontrola każdego wygenerowanego widoku względem sąsiadów, skalibrowana na podłożonych defektach *",
+        "działało na prawdziwych generacjach"
+      ],
+      [
+        "Rekonstrukcja szkicowa z maskami dla poszczególnych klatek: 524 288 splatów *",
+        "działało raz na prawdziwych generacjach"
+      ],
+      [
+        "Lokalny trening na wygenerowanych klatkach, jeszcze bez wyniku jakości *",
+        "w toku"
+      ],
+      [
+        "Przyczyna rosnącego odsetka odrzuceń, na danych, które już mamy",
+        "w toku"
+      ],
+      [
+        "Rekonstrukcja dokładna, prawdziwe fragmenty powyżej około 2 milionów splatów",
+        "następne, nigdy nie działało na prawdziwych danych"
+      ],
+      [
+        "Strona z przeglądarką splatów; lokalny trener dla 200–500 milionów splatów",
+        "później"
+      ]
+    ],
+    "link": "Na jakim etapie jest praca: STATUS.md",
+    "note": "* Na gałęziach roboczych, które są właśnie włączane do main. STATUS.md mówi, co jest na której gałęzi."
+  },
+  "learnt": {
+    "title": "Co zrobiliśmy i czego się nauczyliśmy",
+    "intro": "Jedna scena testowa: jedno zdjęcie i 10 klatek zrobionych podczas spaceru do przodu w aplikacji webowej World Labs. Wokół tej trasy dokładamy widoki małymi partiami i sprawdzamy każdy, zanim zaplanujemy następną partię. To, co się nie udało, jest tu tak samo jak każdy inny wynik.",
+    "chart": {
+      "alt": "Wykres słupkowy trzech partii. Partia 1: odrzucony 1 z 28 widoków. Partia 2: 6 z 28. Partia 3, część 1 z 3: 9 z 21.",
+      "caption": "Jeden pasek to jeden widok. Pomarańczowy: odrzucony. Niebieskoszary: zaliczony albo zaliczony z ostrzeżeniem. Progi były takie same we wszystkich trzech partiach. Pierwsze ustalenie o przyczynie jest na drugiej karcie poniżej.",
+      "bars": [
+        "Partia 1",
+        "Partia 2",
+        "Partia 3"
+      ],
+      "part": "część 1 z 3",
+      "count": "{f} z {n}",
+      "share": "{p} odrzuconych"
+    },
+    "table": {
+      "caption": "Partie na scenie testowej",
+      "cols": [
+        "Partia",
+        "Widoki",
+        "Przyjęte",
+        "Odrzucone",
+        "Kredyty"
+      ],
+      "batch1": "Partia 1",
+      "draft": "Rekon­strukcja szkicowa, 524 288 splatów",
+      "batch2": "Partia 2",
+      "batch3": "Partia 3, część 1 z 3",
+      "total": "Razem",
+      "totalCredits": "około 1390"
+    },
+    "tableNote": "Widok z ostrzeżeniem liczy się jako przyjęty. Kredyty policzyliśmy sami z cennika World Labs: odpowiedź API nie podaje, ile pobrano. W dzienniku te partie nazywają się „requests” 1, 2 i 3.",
+    "labels": {
+      "problem": "Problem",
+      "tried": "Co sprawdziliśmy",
+      "result": "Wynik"
+    },
+    "items": [
+      {
+        "t": "Zaplanować, pokazać, dopiero potem zapłacić",
+        "problem": "Wygenerowany widok może sam wyglądać dobrze, a mimo to przeczyć sąsiadom: ściana stoi dwa razy, pojawia się obiekt, którego nie widzi żaden inny widok. Jeden zły widok psuje wszystko, co na nim zbudujemy.",
+        "tried": "Kamery rozrastają się rundami na zewnątrz od trasy spaceru. Plan widać w Blenderze i żadna płatna partia nie wychodzi bez wyraźnej zgody opiekuna projektu. Każdy widok, który wraca, rzutujemy na sąsiednie i porównujemy: głębię, kolor, podwójne powierzchnie, nowe obiekty, kopie.",
+        "result": "Przyjęliśmy 61 z 77 widoków. Odrzucony widok nie trafia ani do następnej partii, ani do rekonstrukcji, a progów nie luzujemy po fakcie, żeby go uratować."
+      },
+      {
+        "t": "W każdej partii odpada więcej widoków",
+        "tag": "otwarte pytanie",
+        "problem": "W pierwszej partii odpadł 1 z 28 widoków, w drugiej 6 z 28, w trzeciej 9 z 21.",
+        "tried": "Podejrzewaliśmy zbyt ubogi kontekst i każdemu nowemu widokowi z trzeciej partii daliśmy dwie znane klatki, które powinny najlepiej widzieć jego cel. Potem porównaliśmy te same powierzchnie na wszystkich 88 klatkach.",
+        "result": "Dwie klatki nie wystarczyły: odpadło 9 z 21. Przyczyną nie jest dryf koloru ani głębi. Nowe widoki są sprzeczne z wcześniejszymi klatkami, których nie było w ich zapytaniu: nie zgadza się 25% takich par, a 7% z klatkami, które w nim były. Następny krok: test porównawczy w parach."
+      },
+      {
+        "t": "Maski działają, ale nikt za nas nie posprząta",
+        "problem": "Czasem w dobrym widoku zły jest tylko mały obszar. Czy rekonstrukcja szkicowa sama go uśredni i usunie?",
+        "tried": "Namalowaliśmy kolorowy krążek na dwóch klatkach i jeden z krążków zakryliśmy maską tej klatki.",
+        "result": "Krążek bez maski został: 99% jego powierzchni nadal miało kolor. Krążek pod maską zniknął: 0%. Miejscowy defekt dostaje więc maskę. Sprawdzone tylko na podłożonych defektach."
+      },
+      {
+        "t": "Nasza wycena była cztery razy za wysoka",
+        "problem": "Cen za wygenerowany widok nie ma w publicznej dokumentacji API. Liczyliśmy każdy widok tak, jakby był pierwszy w swojej operacji.",
+        "tried": "Odczytaliśmy cennik pokazany w ustawieniach dewelopera po zalogowaniu, 22 grudnia 2026.",
+        "result": "28 widoków w jednej operacji kosztuje 320 kredytów, a nie 1400. Trzy partie i jedna rekonstrukcja szkicowa to razem około 1390 kredytów."
+      },
+      {
+        "t": "Pierwszy lokalny trening nie nadawał się do użytku",
+        "problem": "Chmura zwraca stałą ilość szczegółu. Żeby nią sterować, chcemy trenować splaty sami.",
+        "tried": "gsplat ze strategią MCMC i 1 milionem splatów na wygenerowanych klatkach, na laptopowej karcie graficznej z 8 GB pamięci.",
+        "result": "31–59% splatów odleciało daleko od sceny. Pomógł trening w znormalizowanym świecie. Wyniku jakości jeszcze nie ma."
+      },
+      {
+        "t": "Zdjęcie było obrócone o 37 stopni",
+        "problem": "W Blenderze pierwsza klatka patrzyła w bok, chociaż spacer prowadzi prosto przed siebie.",
+        "tried": "Zmierzyliśmy obrót między dwiema pierwszymi klatkami z samych obrazów i porównaliśmy go z zaimportowanymi kamerami.",
+        "result": "Obrazy mówiły 3,1 stopnia, nasze kamery 35,3. Aplikacja webowa obraca świat zdjęcia o 36,87 stopnia, zanim zacznie się spacer. Importer bierze teraz właściwą kamerę i pilnuje tego test."
+      }
+    ],
+    "rights": "Dlaczego nie ma tu obrazu sceny: te przebiegi korzystały z darmowych kredytów, a według regulaminu World Labs takie wyniki są tylko do użytku osobistego, niekomercyjnego. Dlatego strona pokazuje liczby i nasze własne schematy.",
+    "journal": "Cały dziennik na GitHubie (po angielsku)",
+    "open": "Otwarte pytania, które sprawdzisz bez kredytów"
   },
   "who": {
     "title": "Dla kogo to jest",
     "intro": "Jeśli rozpoznajesz się w którymś z nich, napisz, co byś zbudował. Zgłoszenia decydują, co testujemy najpierw.",
     "items": [
-      { "id": "production", "t": "Ściany LED i produkcja wirtualna", "d": "Świat w tle, który wytrzymuje tam, gdzie idzie kamera: ostry w strefie zdjęciowej, lekki za nią." },
-      { "id": "studio", "t": "Studia i VFX", "d": "Duże sety ze splatów z grafiki koncepcyjnej albo kilku zdjęć, ze szczegółem wycelowanym w ujęcie i plikami do streamingu." },
-      { "id": "archviz", "t": "Architektura, nieruchomości, scenografia", "d": "Spacery i restyle przestrzeni: trasa ostra po obu stronach, reszta na tyle lekka, by działała w przeglądarce." },
-      { "id": "museum", "t": "VR, muzea i dziedzictwo", "d": "Światy do zwiedzania w goglach, gdzie eksponat czyta się wyraźnie, a sala wokół ładuje się szybko." },
-      { "id": "restyle", "t": "Właściciele skanów, którzy chcą restyle", "d": "Zachowaj układ swojego skanu 3DGS (XGRIDS, SLAM, telefon) i poproś o nowy styl. Zaprojektowane, pierwszy eksperyment zaplanowany." }
+      {
+        "id": "production",
+        "t": "Ściany LED i produkcja wirtualna",
+        "d": "Świat w tle, który wytrzymuje tam, gdzie idzie kamera: ostry w strefie zdjęciowej, lekki za nią."
+      },
+      {
+        "id": "studio",
+        "t": "Studia i VFX",
+        "d": "Duże sety ze splatów z grafiki koncepcyjnej albo kilku zdjęć, ze szczegółem wycelowanym w ujęcie i plikami do streamingu."
+      },
+      {
+        "id": "archviz",
+        "t": "Architektura, nieruchomości, scenografia",
+        "d": "Spacery i restyle przestrzeni: trasa ostra po obu stronach, reszta na tyle lekka, by działała w przeglądarce."
+      },
+      {
+        "id": "museum",
+        "t": "VR, muzea i dziedzictwo",
+        "d": "Światy do zwiedzania w goglach, gdzie eksponat czyta się wyraźnie, a sala wokół ładuje się szybko."
+      },
+      {
+        "id": "restyle",
+        "t": "Właściciele skanów, którzy chcą restyle",
+        "d": "Zachowaj układ swojego skanu 3DGS (XGRIDS, SLAM, telefon) i poproś o nowy styl. Zaprojektowane, pierwszy eksperyment zaplanowany."
+      }
     ],
     "button": "Zamów to"
   },
@@ -170,12 +347,32 @@
     "proTitle": "Programiści",
     "proText": "Przeczytaj architekturę i decyzje (nie są po cichu otwierane na nowo: zaproponuj zmianę w issue). Wybierz issue według poziomu, napisz „I'm taking it”, zrób fork i otwórz pull request z podpisem DCO.",
     "levelsCaption": "Etykiety issue według poziomu",
-    "levelsCols": ["Etykieta", "Dla kogo", "Typowe zadanie"],
+    "levelsCols": [
+      "Etykieta",
+      "Dla kogo",
+      "Typowe zadanie"
+    ],
     "levels": [
-      ["level: 20$-chat", "dowolny czat AI, bez kodowania", "badanie ze źródłami, propozycja presetu, dokumentacja, tłumaczenie"],
-      ["level: agent-100", "agent do kodowania na średnim planie", "małe narzędzie, test, notatka o formacie ze sprawdzeniem"],
-      ["level: agent-200", "mocny agent do kodowania", "strona przeglądarki, adapter, funkcja z testami"],
-      ["level: pro", "znasz dobrze 3DGS, rendering albo formaty", "projekt formatu, metryki szwów, rekonstrukcja"]
+      [
+        "level: 20$-chat",
+        "dowolny czat AI, bez kodowania",
+        "badanie ze źródłami, propozycja presetu, dokumentacja, tłumaczenie"
+      ],
+      [
+        "level: agent-100",
+        "agent do kodowania na średnim planie",
+        "małe narzędzie, test, notatka o formacie ze sprawdzeniem"
+      ],
+      [
+        "level: agent-200",
+        "mocny agent do kodowania",
+        "strona przeglądarki, adapter, funkcja z testami"
+      ],
+      [
+        "level: pro",
+        "znasz dobrze 3DGS, rendering albo formaty",
+        "projekt formatu, metryki szwów, rekonstrukcja"
+      ]
     ],
     "forAgents": "Dla twojego agenta AI",
     "credit": "Każdy przyjęty wkład trafia do CONTRIBUTORS.md. Gwiazdka na GitHubie pomaga innym znaleźć projekt.",
@@ -185,17 +382,52 @@
   "why": {
     "title": "Dlaczego tak",
     "intro": "Trzy sposoby na duży świat splatów. Fakty mają daty; to, czego nikt jeszcze nie zmierzył, ma dopisek „nieznane”.",
-    "caption": "Porównanie, sprawdzone 20 grudnia 2026",
-    "cols": ["", "Jedna generacja World Labs", "Nagrać i wytrenować samemu", "Shramko Gigasplat (planowany)"],
-    "rows": [
-      ["Splaty w jednym świecie", "około 2 milionów", "tyle, ile pozwolą zdjęcia i GPU", "najpierw 50 milionów, później 200–500 milionów"],
-      ["Gdzie trafia szczegół", "równo", "tam, gdzie zrobiono zdjęcia", "tam, gdzie wskażesz: punkt, trasa, równo"],
-      ["Od czego zaczynasz", "tekst, obraz lub kilka obrazów", "od setek do tysięcy zdjęć", "obraz, kilka zdjęć lub istniejący skan 3DGS"],
-      ["Prawdziwy przykład", "około 2 milionów splatów na świat (dokumentacja World Labs i prawdziwe uruchomienie)", "około 20 000 zdjęć, około 40 h na jednej RTX 4090, 106 milionów splatów", "jeszcze brak"],
-      ["Koszt znany przed zapłatą", "kredyty za generację", "twój czas i sprzęt", "darmowa wycena; cena World Labs za widok nieznana (jeszcze niepubliczna)"],
-      ["Działa dziś", "tak", "tak", "nie: projekt gotowy, prototyp w budowie"]
+    "caption": "Porównanie, sprawdzone 20 grudnia 2026; kolumna Gigasplat 22 grudnia 2026",
+    "cols": [
+      "",
+      "Jedna generacja World Labs",
+      "Nagrać i wytrenować samemu",
+      "Shramko Gigasplat (planowany)"
     ],
-    "note": "Przykład z 20 000 zdjęć to własny skan Andrija obszaru około 4 × 2 km."
+    "rows": [
+      [
+        "Splaty w jednym świecie",
+        "około 2 milionów",
+        "tyle, ile pozwolą zdjęcia i GPU",
+        "najpierw 50 milionów, później 200–500 milionów"
+      ],
+      [
+        "Gdzie trafia szczegół",
+        "równo",
+        "tam, gdzie zrobiono zdjęcia",
+        "tam, gdzie wskażesz: punkt, trasa, równo"
+      ],
+      [
+        "Od czego zaczynasz",
+        "tekst, obraz lub kilka obrazów",
+        "od setek do tysięcy zdjęć",
+        "obraz, kilka zdjęć lub istniejący skan 3DGS"
+      ],
+      [
+        "Prawdziwy przykład",
+        "około 2 milionów splatów na świat (dokumentacja World Labs i prawdziwe uruchomienie)",
+        "około 20 000 zdjęć, około 40 h na jednej RTX 4090, 106 milionów splatów",
+        "gotowego świata jeszcze brak; jedna scena testowa w toku"
+      ],
+      [
+        "Koszt znany przed zapłatą",
+        "kredyty za generację",
+        "twój czas i sprzęt",
+        "darmowa wycena przed każdym zapytaniem; suma dla 50 milionów splatów nieznana"
+      ],
+      [
+        "Działa dziś",
+        "tak",
+        "tak",
+        "częściowo: planer i kontrole działają, gotowego świata jeszcze nie ma"
+      ]
+    ],
+    "note": "Przykład z 20 000 zdjęć to własny skan Andrija obszaru około 4 × 2 km."
   },
   "risks": {
     "title": "Ryzyka i ograniczenia: przeczytaj przed planowaniem",
@@ -203,7 +435,7 @@
       "World Labs to płatna usługa zewnętrzna. Każdy użytkownik używa własnego klucza i konta; nie ma wspólnego klucza ani łączenia kluczy.",
       "Regulamin World Labs zabrania obchodzenia limitów użycia, a wyniki z darmowych kredytów są tylko do użytku osobistego, niekomercyjnego.",
       "Wygenerowane zbliżenia wymyśla model: to nigdy nie jest pomiar, geodezja ani dowód.",
-      "Ceny API World Labs za widok nie są jeszcze publiczne, więc prawdziwy koszt świata 50 milionów jest nieznany, dopóki go nie zmierzymy.",
+      "World Labs pokazuje ceny za wygenerowany widok w ustawieniach dewelopera po zalogowaniu, a nie w publicznej dokumentacji API. Prawdziwy koszt świata 50 milionów pozostaje nieznany, dopóki nikt go nie zmierzy.",
       "Shramko Gigasplat jest niezależny i nie jest powiązany z World Labs ani przez nią wspierany."
     ],
     "warnings": "Wszystkie ostrzeżenia (docs/warnings.md)",
@@ -212,13 +444,38 @@
   "faq": {
     "title": "Pytania",
     "items": [
-      { "q": "Czy mogę tego użyć dziś?", "a": "Jeszcze nie. Projekt jest gotowy i publiczny; pierwszy prototyp offline (pole szczegółu, darmowa wycena, planer kamer, symulowany pipeline, łączenie) jest teraz pisany. Ten projekt nie wykonał jeszcze żadnego płatnego wywołania API." },
-      { "q": "Czy to jest darmowe?", "a": "Kod jest wolny i otwarty na licencji MIT. Generacja odbywa się w World Labs, płatnej usłudze, na twoim własnym koncie i kluczu, więc uruchomienie będzie kosztować kredyty World Labs." },
-      { "q": "Jak uzyskać więcej niż około 2 miliony splatów ze świata World Labs?", "a": "Podziel scenę na fragmenty, zrekonstruuj każdy z zaplanowanych widoków z własnym obszarem zainteresowania we wspólnym układzie i połącz je: 25 fragmentów po 2 miliony daje 50 milionów. To rdzeń projektu, teraz w budowie." },
-      { "q": "Czy mogę zamówić gotowy świat zamiast uruchamiać to sam?", "a": "Tak, użyj formularza zgłoszenia. Odpowiadam osobiście. Na stronie nie ma cen: najpierw uzgadniamy zakres, potem dostajesz ofertę na piśmie." },
-      { "q": "Czy mogę zrobić restyle mojego skanu 3DGS?", "a": "To tryb restyle w projekcie: głębia z twojego skanu w zaplanowanych kamerach, nowe widoki w nowym stylu, potem rekonstrukcja. Czy stare kolory pomagają, czy przeciągają dawny wygląd, to pierwszy eksperyment, nie założenie." },
-      { "q": "Nie jestem programistą. Jak mogę pomóc?", "a": "Skopiuj prompt z sekcji „Buduj z nami” do swojego agenta AI. Szukaj issue z etykietą „level: 20$-chat”: badania ze źródłami, presety, dokumentacja i tłumaczenia nie wymagają kodu." },
-      { "q": "Czy to produkt World Labs?", "a": "Nie. Shramko Gigasplat to niezależny projekt open source, niepowiązany z World Labs ani przez nią niewspierany. Korzysta z jej publicznego API jak każdy inny klient." }
+      {
+        "q": "Czy mogę tego użyć dziś?",
+        "a": "Częściowo. Prototyp offline (pole szczegółu, darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działa na twoim komputerze bez klucza API: zobacz [szybki start](@quickstart). Na prawdziwych generacjach jest na razie jedna scena testowa: 77 sprawdzonych widoków, 61 przyjętych. Gotowego świata jeszcze nie ma."
+      },
+      {
+        "q": "Czy to jest darmowe?",
+        "a": "Kod jest wolny i otwarty na licencji MIT. Generacja odbywa się w World Labs, płatnej usłudze, na twoim własnym koncie i kluczu, więc uruchomienie będzie kosztować kredyty World Labs."
+      },
+      {
+        "q": "Ile kosztuje partia widoków?",
+        "a": "Według cennika pokazanego w ustawieniach dewelopera po zalogowaniu, stan na 22 grudnia 2026, wygenerowany widok z głębią kosztuje 50 kredytów World Labs za pierwszy w operacji i 10 za każdy następny. Czyli 28 widoków w jednej operacji kosztuje 320 kredytów. Rekonstrukcja szkicowa kosztuje 500, dokładna 5000; 1000 kredytów to 1 dolar. Twój cennik może być inny: zajrzyj na tę samą stronę, zanim coś wydasz."
+      },
+      {
+        "q": "Jak uzyskać więcej niż około 2 miliony splatów ze świata World Labs?",
+        "a": "Podziel scenę na fragmenty, zrekonstruuj każdy z zaplanowanych widoków z własnym obszarem zainteresowania we wspólnym układzie i połącz je: 25 fragmentów po 2 miliony daje 50 milionów. Planowanie fragmentów i łączenie są gotowe i sprawdzone na symulatorze. Żaden prawdziwy fragment nie został jeszcze zrekonstruowany."
+      },
+      {
+        "q": "Czy mogę zamówić gotowy świat zamiast uruchamiać to sam?",
+        "a": "Tak, użyj formularza zgłoszenia. Odpowiadam osobiście. Na stronie nie ma cen: najpierw uzgadniamy zakres, potem dostajesz ofertę na piśmie."
+      },
+      {
+        "q": "Czy mogę zrobić restyle mojego skanu 3DGS?",
+        "a": "To tryb restyle w projekcie: głębia z twojego skanu w zaplanowanych kamerach, nowe widoki w nowym stylu, potem rekonstrukcja. Kod zapytań jest sprawdzony na symulatorze; prawdziwego uruchomienia jeszcze nie było. Czy stare kolory pomagają, czy przeciągają dawny wygląd, pokaże zaplanowany eksperyment, a nie założenie."
+      },
+      {
+        "q": "Nie jestem programistą. Jak mogę pomóc?",
+        "a": "Skopiuj prompt z sekcji „Buduj z nami” do swojego agenta AI. Szukaj issue z etykietą „level: 20$-chat”: badania ze źródłami, presety, dokumentacja i tłumaczenia nie wymagają kodu."
+      },
+      {
+        "q": "Czy to produkt World Labs?",
+        "a": "Nie. Shramko Gigasplat to niezależny projekt open source, niepowiązany z World Labs i przez nią niewspierany. Korzysta z jej publicznego API jak każdy inny klient."
+      }
     ]
   },
   "people": {
@@ -273,15 +530,42 @@
     "back": "Wróć do strony głównej",
     "lead": "W skrócie: bez ciasteczek śledzących, bez Google Analytics, bez śledzenia między stronami. To, co wysyłasz celowo, przechowuję, dopóki nie poprosisz o usunięcie.",
     "sections": [
-      { "t": "Kto odpowiada", "p": "Andrii Shramko, Bydgoszcz, Polska: zmei116@gmail.com." },
-      { "t": "Jedyne ciasteczko", "p": "Jeśli wybierzesz język, ciasteczko gigasplat_lang zapamięta go na rok, żeby adres bez języka otwierał się w twoim. Zawiera tylko kod języka. Inne ciasteczka nie są używane, dlatego nie ma banera zgody." },
-      { "t": "Co liczy nasz serwer", "p": "Dzienne sumy kilku zdarzeń: wejścia według języka, kliknięcia przycisków zgłoszenia i linków do GitHuba, kopiowania promptu dla agenta, otwarcia okna opinii, wysłane zgłoszenia według rodzaju i zmiany języka. Bez ciasteczek, bez adresów IP, bez identyfikatora użytkownika, bez wiersza na odwiedzającego: tylko jedna liczba na zdarzenie i dzień." },
-      { "t": "Co zostaje w twojej przeglądarce", "p": "Gdy wypełniasz formularz zgłoszenia, to, co wpisujesz, jest trzymane w pamięci sesji tej karty, żeby odświeżenie go nie skasowało. Nie opuszcza przeglądarki, dopóki nie naciśniesz Wyślij, i znika po zamknięciu karty albo po wysłaniu zgłoszenia." },
-      { "t": "Co wysyłasz celowo", "p": "Formularz zgłoszenia (co cię opisuje, od czego zaczynasz, twój e-mail, imię, jeśli je podasz, twoja wiadomość) i opinie (błąd, pomysł, kontakt, jeśli go podasz). Dane techniczne są dołączane do zgłoszenia błędu tylko wtedy, gdy zaznaczysz pole; lista wysyłanych danych jest obok niego, a te dane są usuwane automatycznie po 180 dniach. Podstawa prawna: twoja zgoda dla zgłoszeń (art. 6 ust. 1 lit. a RODO) i mój prawnie uzasadniony interes w odpowiedzi i naprawie strony dla opinii (art. 6 ust. 1 lit. f)." },
-      { "t": "Dokąd to trafia", "p": "Oryginał jest przechowywany na naszym serwerze w Unii Europejskiej (Hetzner). Kopia tekstu zgłoszenia lub opinii z twoim kontaktem trafia do mnie przez prywatnego bota Telegram, żebym szybko ją zobaczył. Telegram (Telegram FZ-LLC, Dubaj) jest poza Europejskim Obszarem Gospodarczym; żadna inna usługa nie dostaje twoich danych." },
-      { "t": "Jak długo", "p": "Zgłoszenia, wiadomości i podane kontakty są przechowywane bez stałego terminu, dopóki nie poprosisz o usunięcie, nie zgłosisz sprzeciwu albo nie wycofasz zgody, żebym mógł się z tobą skontaktować później. Służą tylko do odpowiedzi i ulepszania projektu. Jak każdy serwer WWW, nasz przechowuje techniczne logi dostępu (czas, żądany adres, adres IP, przeglądarka) najwyżej przez kilka tygodni, dla bezpieczeństwa i szukania błędów." },
-      { "t": "Strony zewnętrzne", "p": "Linki do GitHuba, LinkedIn, Kalendarza Google, SuperSplat, World Labs i innych otwierają się w nowej karcie; to, co robią te strony, podlega ich własnym zasadom prywatności." },
-      { "t": "Twoje prawa", "p": "Możesz poprosić o kopię, sprostowanie lub usunięcie danych, ograniczyć ich użycie lub się mu sprzeciwić i w każdej chwili wycofać zgodę: napisz na zmei116@gmail.com, a zajmę się tym w ciągu miesiąca. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (UODO, uodo.gov.pl)." }
+      {
+        "t": "Kto odpowiada",
+        "p": "Andrii Shramko, Bydgoszcz, Polska: zmei116@gmail.com."
+      },
+      {
+        "t": "Jedyne ciasteczko",
+        "p": "Jeśli wybierzesz język, ciasteczko gigasplat_lang zapamięta go na rok, żeby adres bez języka otwierał się w twoim. Zawiera tylko kod języka. Inne ciasteczka nie są używane, dlatego nie ma banera zgody."
+      },
+      {
+        "t": "Co liczy nasz serwer",
+        "p": "Dzienne sumy kilku zdarzeń: wejścia według języka, kliknięcia przycisków zgłoszenia i linków do GitHuba, kopiowania promptu dla agenta, otwarcia okna opinii, wysłane zgłoszenia według rodzaju i zmiany języka. Bez ciasteczek, bez adresów IP, bez identyfikatora użytkownika, bez wiersza na odwiedzającego: tylko jedna liczba na zdarzenie i dzień."
+      },
+      {
+        "t": "Co zostaje w twojej przeglądarce",
+        "p": "Gdy wypełniasz formularz zgłoszenia, to, co wpisujesz, jest trzymane w pamięci sesji tej karty, żeby odświeżenie go nie skasowało. Nie opuszcza przeglądarki, dopóki nie naciśniesz Wyślij, i znika po zamknięciu karty albo po wysłaniu zgłoszenia."
+      },
+      {
+        "t": "Co wysyłasz celowo",
+        "p": "Formularz zgłoszenia (co cię opisuje, od czego zaczynasz, twój e-mail, imię, jeśli je podasz, twoja wiadomość) i opinie (błąd, pomysł, kontakt, jeśli go podasz). Dane techniczne są dołączane do zgłoszenia błędu tylko wtedy, gdy zaznaczysz pole; lista wysyłanych danych jest obok niego, a te dane są usuwane automatycznie po 180 dniach. Podstawa prawna: twoja zgoda dla zgłoszeń (art. 6 ust. 1 lit. a RODO) i mój prawnie uzasadniony interes w odpowiedzi i naprawie strony dla opinii (art. 6 ust. 1 lit. f)."
+      },
+      {
+        "t": "Dokąd to trafia",
+        "p": "Oryginał jest przechowywany na naszym serwerze w Unii Europejskiej (Hetzner). Kopia tekstu zgłoszenia lub opinii z twoim kontaktem trafia do mnie przez prywatnego bota Telegram, żebym szybko ją zobaczył. Telegram (Telegram FZ-LLC, Dubaj) jest poza Europejskim Obszarem Gospodarczym; żadna inna usługa nie dostaje twoich danych."
+      },
+      {
+        "t": "Jak długo",
+        "p": "Zgłoszenia, wiadomości i podane kontakty są przechowywane bez stałego terminu, dopóki nie poprosisz o usunięcie, nie zgłosisz sprzeciwu albo nie wycofasz zgody, żebym mógł się z tobą skontaktować później. Służą tylko do odpowiedzi i ulepszania projektu. Jak każdy serwer WWW, nasz przechowuje techniczne logi dostępu (czas, żądany adres, adres IP, przeglądarka) najwyżej przez kilka tygodni, dla bezpieczeństwa i szukania błędów."
+      },
+      {
+        "t": "Strony zewnętrzne",
+        "p": "Linki do GitHuba, LinkedIn, Kalendarza Google, SuperSplat, World Labs i innych otwierają się w nowej karcie; to, co robią te strony, podlega ich własnym zasadom prywatności."
+      },
+      {
+        "t": "Twoje prawa",
+        "p": "Możesz poprosić o kopię, sprostowanie lub usunięcie danych, ograniczyć ich użycie lub się mu sprzeciwić i w każdej chwili wycofać zgodę: napisz na zmei116@gmail.com, a zajmę się tym w ciągu miesiąca. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (UODO, uodo.gov.pl)."
+      }
     ],
     "updated": "Ostatnia aktualizacja: 20 grudnia 2026."
   },

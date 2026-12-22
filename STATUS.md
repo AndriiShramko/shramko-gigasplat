@@ -5,10 +5,65 @@ then the stage you continue. Update this file in the same commit as your step.
 
 ## Now
 
-Phase 0 (research and design) and Phase 1 (offline prototype) are done and merged into `main` on 2026-12-20:
-360 tests pass offline (333 default in ~42 s, 27 `slow`), 58 negative controls, no paid call made. `gigasplat doctor`
-without a key: Atlas health 200, outcome "no key, endpoints reachable". Next: an independent money-safety review of
-the paid path, then live experiment E0 with one paid key (see Next).
+22 December 2026. The offline prototype (Phase 1) is in `main`. The first real generations are done on one scene,
+"test 2": one photo plus 10 frames made while walking forward in the World Labs web app. The goal is a scene that is
+good along that path in all directions. It is built in small batches, and each batch is checked before the next one is
+planned.
+
+| Batch | Views | Pass or warn | Fail | Credits by the rate card |
+|---|---|---|---|---|
+| Request 1 | 28 | 27 | 1 | 320 |
+| Draft reconstruction (524,288 splats) | - | - | - | 500 |
+| Request 2 | 28 | 22 | 6 | 320 |
+| Request 3, part 1 of 3 | 21 | 12 | 9 | 250 |
+
+- **Stopped.** The share of failed views rose in every batch, so parts 2 and 3 of request 3 were not sent (D35).
+- **Running, free of credits.** (a) Preparing a paired test of the diagnosis: failed cameras again, once with the old
+  context and once with the earlier frames that judge them. The diagnosis cleared colour and depth drift: pairs fail 16 of 63
+  times when the earlier frame was not in the context and 7 of 104 when it was. (b) Local training of the scene with gsplat, 1 million
+  splats on an 8 GB laptop GPU. No quality result yet.
+- **Not done.** Refined reconstruction, chunks past about 2 million splats, any measured 50-million-splat scene, any
+  published world.
+
+What was tried, what failed and what follows: [docs/journal.md](docs/journal.md).
+
+## Lanes
+
+State on 22 December 2026. The merge of the finished lanes into `main` is in progress. Each lane keeps its own status
+file in `docs/wip/` on its branch.
+
+| Branch | What it holds | State |
+|---|---|---|
+| `web-import` | Web walk to Blender by free reads, camera and depth checks | done for two walks |
+| `growth-planner` | Growth in rounds, viewer coverage measure, packing into requests | done, base of `walk-plan` |
+| `walk-plan` | Plan along the walked path, context per target, rebuild of the context after a check | in use on "test 2" |
+| `pilot-checks` | Checks of generated views, calibration with planted defects, report page | in use; failure diagnosis done |
+| `pilot-run` | Runner for the batches: rehearsal on the mock, quote, cap, one send, check | in use; sending stopped |
+| `growth-tree-360-blend` | Plans, bought views and checks shown in Blender | in use |
+| `test-bed` | A scene with a scan as ground truth; joint request against chained requests | done; the variants left were not needed |
+| local training | gsplat on generated frames | running, no public branch yet |
+| `quality-study` | What makes a generated world sharp or blurry | started |
+| `view-planning-v2`, `view-planning-v2b`, `view-planning-budget` | Design notes and prototypes of earlier planners | done, ideas used in `growth-planner` |
+| `live-e1` | Experiment E1 on the Egypt image, prepared with an estimate | not run |
+
+## Next
+
+In this order:
+
+- [ ] 1. Paired test: does the judging frame in the context fix the failure? Needs the maintainer's yes (D26).
+- [ ] 2. Decide from it: change the context rule of the planner, then send the rest of request 3.
+- [ ] 3. First quality numbers of the locally trained scene on views held out of the training.
+- [ ] 4. Finish the merge of the lanes into `main`, with the whole test suite.
+- [ ] 5. Put the rate card into the price data that `gigasplat estimate` reads (D14).
+- [ ] 6. Complete "test 2" along the whole path, then reconstruct it.
+- [ ] 7. First real chunk with `regionOfInterest`: splat count against the estimate, calibrates `k` (E2).
+- [ ] 8. Restyle test: a scan rendered from planned cameras, depth only against depth plus colour (E3).
+
+Every step that spends credits needs the plan shown in Blender and an explicit yes from the maintainer (D26).
+
+## Blockers
+
+No technical blocker. New batches wait for step 1.
 
 ## Done
 
@@ -29,8 +84,19 @@ the paid path, then live experiment E0 with one paid key (see Next).
 - [x] 2026-12-20 Public surface merged (branch `public-launch`): README (SEO/GEO), NOTICE, CITATION.cff,
       CONTRIBUTING (DCO), AGENTS.md, AGENT_SETUP.md, llms.txt, SECURITY.md, `docs/warnings.md`, issue forms,
       `level:` labels, 18 topics, first issues #1–#12 (#12 "Start here").
+- [x] Phase 0 (research and design) and Phase 1 (offline prototype) are done and merged into `main` on 2026-12-20:
+      360 tests pass offline (333 default in ~42 s, 27 `slow`), 58 negative controls, no paid call made.
+      `gigasplat doctor` without a key: Atlas health 200, outcome "no key, endpoints reachable".
+- [x] 2026-12-20 Independent review of the paid path: 1 blocker, 4 major, 6 minor, all fixed with tests and negative
+      controls (S10), rules in D25.
+- [x] 2026-12-20 Project page <https://gigasplat.flyreelstudio.eu> (source in `web/`).
+- [x] 2026-12-21 Import of a 65-frame web walk into Blender; two rounds of four generated views, 3 of 8 kept; planner
+      changed from known share to viewer coverage (journal, 21 December).
+- [x] 2026-12-22 One joint request against chained requests on a scene with ground truth; ladder chains off by default.
+- [x] 2026-12-22 Checks of generated views calibrated with planted defects; first three batches and one draft
+      reconstruction on "test 2"; masks proved to work in the draft; rate card read.
 
-## In progress
+## Phase 1 log (all steps done)
 
 - [x] 2026-12-20 Phase 1 build (branch build-v01, merged into main; lane file `docs/wip/build-v01.md`): S1–S9 plus lead-fix rounds S4c and S7b.
 - [x] 2026-12-20 S1 skeleton: package, CLI stubs, `units.py`, `tools/build_api_data.py` → `gigasplat/data/worldlabs_api.json`
@@ -124,7 +190,7 @@ the paid path, then live experiment E0 with one paid key (see Next).
 - [x] 2026-12-20 S10 paid-path fixes done (branch `review-paid-path`, lane `docs/wip/paid-path-fixes.md`): all review
       findings closed (B1, M1–M4, six minors), each with a test and NEG OK; default suite 346 passed, 2 skipped in
       36.3 s, `-m slow` 34 passed in 240.2 s.
-- [x] 2026-12-20 S11 Blender panel "Gigasplat Studio" (branch `blender-panel`, lane `docs/wip/blender-panel.md`, not
+- [x] 2026-12-20 S11 Blender panel "Gigasplat Studio" (branch `blender-panel`, lane `docs/wip/blender-panel.md`,
       merged): `gigasplat studio [scene]` opens Blender with the sidebar tab (Scene, World, Detail, Plan, Run, Export),
       `--install-addon`, `export --to ply`; buttons run the CLI commands in background processes. `tests/test_studio.py`
       7 default passed in 2.9 s, 2 slow passed (estimate = CLI on hero-boat, install); 5 NEG OK; default suite 353
@@ -148,21 +214,6 @@ the paid path, then live experiment E0 with one paid key (see Next).
   (splat quads give a Z pass, plane z within 2e-3, voxel fallback tested); U16 docs only.
 - Open for contributors: run E0–E2 with a capped paid key (prices U2–U4, `k` U6, ROI U5/U7, axes U8); planner timing
   on `GIGASPLAT_SAMPLE_PLY`; Linux and macOS check of the quickstart; Blender Lab MCP URL (U16); `local` backend.
-
-## Next
-
-- [x] 2026-12-20 Independent review of the paid path: 1 blocker, 4 major, 6 minor, all fixed with tests and negative controls (S10, branch `review-paid-path`), rules in D25.
-- [ ] Live experiments, run by the lead with the maintainer's paid credits, each with a hard credit cap:
-      - E0 health + auth (free);
-      - E1 Egypt image → L0 draft world, then one focus point (boat inscription) with each generation strategy
-        (D16), same cameras, compare consistency and readable detail;
-      - E2 one chunk reconstructed with `regionOfInterest`, splat count vs. estimate (calibrates `k`);
-      - E3 restyle: a scan rendered from planned cameras, depth-only vs. depth + RGB context.
-- [x] 2026-12-20 Project page <https://gigasplat.flyreelstudio.eu> (source in `web/`).
-
-## Blockers
-
-None for Phase 1. Live experiments E1–E3 need a World Labs key with paid credits (decision D11).
 
 ## Cost notes
 
