@@ -1251,6 +1251,6 @@ Loop contract (22.12.2026, evening): `scripts/proto/t2_plan_next.py`, the plan_l
 Tests that follow the live pilot data, then the integration branch.
 
 - [x] 1 tests/test_walk_judges.py reads the state plan_l was made from (kept verdicts, the three batches, no turn limit): 11 passed, 76 s. Speed left as is (two loads of 37 s).
-- [ ] 2 pilot-run test_pilot_t2_test.py
+- [x] 2 pilot-run test_pilot_t2_test.py: first batches only, kept verdicts, no turn limit: 11 passed; the other check/pilot test files 115 passed; pushed 05d500c.
 - [ ] 3 integrate-2212: merge + public text check
 - [ ] 4 whole suite in two halves
