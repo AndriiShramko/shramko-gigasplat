@@ -109,7 +109,10 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   the air between the decks, 7.5-46.5 m high in the tree frame. Moving them down to eye height would be a guess that
   the pictures contradict (frame 027 and 055 lose the match), so no transform can bring them to eye height and stay
   true to his frames.
-- [ ] 2 S20d (57 views) the main plan, S19 hidden.
+- [x] 2 S20d the main plan: `show_sh1.py` scene `mexica_v2` = S20d (`growth-planner/work/s20/s20d/mex/tree.json`,
+  57 views of 99, 55 nodes; coverage x1 0.8117 per s20-decisions.md, the file's coverage_total says 0.8516) active with
+  the slider and the 12 keys, S19 (59) hidden, His 65 hidden. Caption test parametrized over s20c and s20d: 5 passed,
+  NEG OK against 05efb54 (both real-plan cases failed).
 - [ ] 3 Build work/show/mexica_v2.blend, check, look.
 - [ ] 4 Swap the window.
 

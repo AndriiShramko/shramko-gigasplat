@@ -37,9 +37,14 @@ def test_caption_request_without_generations():
     assert "запрос 2" in c and "·" not in c.split("#")[0]
 
 
-@pytest.mark.skipif(not S20_MEX.is_file(), reason="S20 mexica plan of growth-planner not on this machine")
-def test_caption_on_the_real_s20_plan():
-    tree = json.loads(S20_MEX.read_text(encoding="utf-8"))
+S20D_MEX = S20_MEX.parents[2] / "s20d/mex/tree.json"  # SH2: the main mexica plan of the show
+
+
+@pytest.mark.parametrize("plan", [S20_MEX, S20D_MEX], ids=["s20c", "s20d"])
+def test_caption_on_the_real_s20_plan(plan):
+    if not plan.is_file():
+        pytest.skip("S20 mexica plan of growth-planner not on this machine")
+    tree = json.loads(plan.read_text(encoding="utf-8"))
     views = [v for v in tree["views"] if not v["skipped"]]
     assert all("sky_share" in v and "near_share" in v and "request" in v for v in views)
     for v in views:

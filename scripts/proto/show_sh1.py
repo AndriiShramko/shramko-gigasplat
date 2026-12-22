@@ -51,6 +51,15 @@ def scenes():
                      .as_posix())] if s20 else []),
             cams=[dict(label="His 65", path=pathlib.Path("C:/dev/gigasplat-wt/web-import/work/web/cameras.json"))],
             dome=True),  # World Labs closed sphere world: the oblique proof render stays inside
+        # SH2: the S20d plan (57 views, coverage x1 0.8117 in s20-decisions.md, all rules on) is the main plan with the
+        # slider and the 12 keys; S19 and His 65 hidden (His 65 frame proven, but his cameras fly over the decks:
+        # docs/wip/show-sh1.md SH2 step 1).
+        "mexica_v2": dict(
+            ply=r"C:\!AndriiShramko\work\!scans\!Worldlabs-worlds\v02\best\mexica-splats-1 (2).ply",
+            plans=[dict(label="S20d plan, {n} views", short="S20d", tree=GP / "s20/s20d/mex/tree.json"),
+                   dict(label="S19 plan, {n} views", short="S19", tree=GP / "s19/mexica_cache/tree.json")],
+            cams=[dict(label="His 65", path=pathlib.Path("C:/dev/gigasplat-wt/web-import/work/web/cameras.json"))],
+            dome=True),
         "kitchen2": dict(
             ply=r"C:\Users\andri\Downloads\TUTOR\LCC_PLY_USDZ\PLY\point_cloud\iteration_100\point_cloud_1.ply",
             plans=[dict(label=f"Plan {k}, {{n}} views", short=k, tree=TB / f"plans/{k}/tree.json") for k in "ABC"],
