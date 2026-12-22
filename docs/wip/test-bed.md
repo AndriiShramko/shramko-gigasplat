@@ -284,6 +284,17 @@ Script: `scripts/proto/t_bed.py` (inv, look, grid, zone, photo, gt, sheet; syste
   - Context depth: the photo is a render of the scan, so its depth is the scan's z-depth (`photo_depth.npy` written as EXR, 1463 NaN pixels kept as NaN, as Atlas's own depth has NaN sky). **A real photo would need estimated depth.**
   - Cameras: the export is rub c2w in the scan's z-up frame; Atlas's world is y-up, so every camera is sent as `A4.T @ c2w` (as rounds 1–2), and the returned cameras are stored with `c2w_grid = A4 @ c2w`.
   - **Rehearsal** on the mock transport (dummy key, OpenAPI-validated bodies, `work/t_bed/t2_mock`, log `work/t_bed/t2_mock_rehearse.log`): A 3/3, E 1/1, C 1–11 done, C 12 held by the ceiling (bound 5760 + 480 > 6200), 15 POSTs; the second run added **0** POSTs.
+- [x] T2a-2 **variant A paid, 3/3 requests done** (log `work/t_bed/t2_send_A.log`, 241 s, memguard peak 0.57 GB). The free account check passed first: the key sees round 2's operation, owner `acct_9d149e8d…`, and every A operation has the same owner.
+
+  | req | op | targets | context (photo + generated) | slots | bound | frames (with depth) | order kept | s |
+  |---|---|---|---|---|---|---|---|---|
+  | 1 | 2f706991 | 8 | 1 | 9 | 360 | 8 (8) | yes | 45 |
+  | 2 | ba86f7e5 | 6 | 9 (1 + 8) | 15 | 600 | 6 (6) | yes | 87 |
+  | 3 | 50c340f0 | 10 | 11 (1 + 10 of 14 by overlap) | 21 | 840 | 10 (10) | yes | 107 |
+
+  - **Atlas keeps the order of targets** inside a request: every returned camera equals the sent one (pose difference 0.0), so the T1f "not verified" on order is closed. It also accepts generated frames as context (requests 2 and 3).
+  - A bound 1800 (targets only 960). The real charge is unknown (no charge field in the operation, no balance route).
+  - Contact sheet `work/t_bed/t2/A/contact.png`: 24 sharp, plausible daylight views of the courtyard garden (plants, paving, the house facade with balconies, wooden doors); the same wooden French door recurs consistently across N4, N25 and N28.
 
 ## Cost notes
 - T1f worker (about 25 calls): the merge was clean and cheap. Most turns went to the new export check: it found B's lone widened request, which meant a code fix, a test with a negative control and a second remake (210 s, it went to the background). A further turn went to finding where the "empty share" is computed (`s19_y7pics.py`, not in `summary.json`). Cheaper next time: put the empty share into `variant_stats`, and add the check to the export before the remake runs, so that it needs one remake.
