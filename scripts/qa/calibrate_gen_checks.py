@@ -63,13 +63,35 @@ def plant_all(a, b):
     return row
 
 
-def plants_for(frames, pairs, n, excluded):
+def plants_for(frames, pairs, n, excluded, fixed=None):
+    """Plant pairs: ``fixed`` [(a, b)] (an earlier calibration's, for a before / after comparison on the same
+    pairs) or up to n pairs spread over the checked pairs with mutual overlap >= 0.3."""
     by = {f.name: f for f in frames}
+    if fixed:
+        return [plant_all(by[a], by[b]) for a, b in fixed if a in by and b in by]
     ok = [p for p in pairs if p["checked"] and min(p["overlap_ab"], p["overlap_ba"]) >= 0.3
           and p["a"] not in excluded and p["b"] not in excluded]
     ok.sort(key=lambda p: (p["a"], p["b"]))
     pick = [ok[int(i * len(ok) / n)] for i in range(min(n, len(ok)))] if ok else []
     return [plant_all(by[p["a"]], by[p["b"]]) for p in pick]
+
+
+# planted defect -> the detectors that must fail on it (pair-level detection share)
+PLANT_DETECTORS = {"paste": ["new_object"], "push": ["doubled", "free_space"], "copy": ["copy"],
+                   "turn30": ["geometry", "colour"]}
+
+
+def pair_counts(clean_scores, plant_rows, th):
+    """Pair-level numbers under thresholds th: clean checked pairs failing (any detector, per detector) and the
+    share of planted pairs whose target detector fails."""
+    cv = [g.verdicts(s, th, True) for s in clean_scores]
+    out = {"clean_pairs": len(cv), "clean_fail_pairs": sum(g.worst(v.values()) == "fail" for v in cv),
+           "clean_fail_by_detector": {d: sum(v[d] == "fail" for v in cv) for d in g.DETECTORS}, "planted": {}}
+    for kind, dets in PLANT_DETECTORS.items():
+        for d in dets:
+            vs = [g.verdicts(r[kind]["scores"], th, r[kind]["checked"])[d] for r in plant_rows]
+            out["planted"][f"{kind}->{d}"] = f"{sum(x == 'fail' for x in vs)}/{len(vs)}"
+    return out
 
 
 def rule(clean, planted, bad):
@@ -111,6 +133,14 @@ def main(argv):
     out = ROOT / (arg_list(argv, "--out") or ["work/qa/calibration"])[0]
     write = arg_list(argv, "--write")
     nplants = int((arg_list(argv, "--plants") or ["12"])[0])
+    for kv in arg_list(argv, "--set"):                  # detector parameter overrides, e.g. far_k=6, max_axis_deg=none
+        k, v = kv.split("=", 1)
+        g.PIX[k] = None if v.lower() == "none" else float(v)
+    plant_dir = arg_list(argv, "--plant-pairs")         # reuse an earlier calibration's plant pairs
+    watch = {}                                          # --watch t2:009,010 -> scores of that pair
+    for w_ in arg_list(argv, "--watch"):
+        sc, ab = w_.split(":", 1)
+        watch.setdefault(sc, []).append(ab.split(","))
     out.mkdir(parents=True, exist_ok=True)
     report = {"date": time.strftime("%Y-%m-%d"), "scenes": {}, "params": g.PIX,
               "plants": {"paste": [PASTE_BOX, PASTE_DEPTH], "push": [PUSH_BOX, PUSH_FACTOR], "turn_deg": 30}}
@@ -123,12 +153,21 @@ def main(argv):
         chk = [p for p in res["pairs"] if p["checked"]]
         cl = [p for p in chk if p["a"] not in excl and p["b"] not in excl]
         known = [p for p in chk if p["a"] in excl or p["b"] in excl]
-        pl = plants_for(frames, res["pairs"], nplants, excl)
+        fixed = None
+        if plant_dir:
+            fixed = [(r["a"], r["b"]) for r in json.loads((ROOT / plant_dir[0] / f"{tag}_plants.json")
+                                                          .read_text(encoding="utf-8"))]
+        pl = plants_for(frames, res["pairs"], nplants, excl, fixed)
         (out / f"{tag}_plants.json").write_text(json.dumps(pl, indent=1), encoding="utf-8")
         prof = per_profile.setdefault(res["profile"], {"scenes": [], "clean": {m: [] for m in METRICS},
-                                                       "planted": {m: [] for m in METRICS}, "known": []})
+                                                       "planted": {m: [] for m in METRICS}, "known": [],
+                                                       "clean_scores": [], "plant_rows": [], "watch": []})
         prof["scenes"].append(tag)
         prof["known"] += [(tag, p) for p in known]
+        prof["clean_scores"] += [p["scores"] for p in cl]
+        prof["plant_rows"] += pl
+        by_pair = {(p["a"].rsplit("/", 1)[-1], p["b"].rsplit("/", 1)[-1]): p for p in res["pairs"]}
+        prof["watch"] += [(tag, by_pair[(a, b)]) for a, b in watch.get(tag, []) if (a, b) in by_pair]
         for m in METRICS:
             prof["clean"][m] += [p["scores"].get(m) for p in cl]
             prof["planted"][m] += [r[PLANT_METRICS[m]]["scores"].get(m) for r in pl]
@@ -164,7 +203,17 @@ def main(argv):
             for tag in {t for t, _ in prof["known"]}:
                 report["scenes"][tag]["known_defect_verdicts"] = kv
             print(f"  known-defect pairs verdicts: {kv}")
-        profiles[name] = {"scenes": prof["scenes"], "metrics": th}
+        pc = pair_counts(prof["clean_scores"], prof["plant_rows"], th)
+        print(f"  pairs: clean fail {pc['clean_fail_pairs']}/{pc['clean_pairs']} {pc['clean_fail_by_detector']}; "
+              f"planted detected {pc['planted']}")
+        for tag, p in prof["watch"]:
+            v = g.verdicts(p["scores"], th, p["checked"])
+            print(f"  watch {tag} {p['a']} x {p['b']}: checked {p['checked']} "
+                  f"{ {k: p['scores'].get(k) for k in ('freespace_share', 'doubled_share', 'new_share')} } "
+                  f"-> {g.worst(v.values())} { {d: x for d, x in v.items() if x != 'pass'} }")
+        profiles[name] = {"scenes": prof["scenes"], "metrics": th, "pair_counts": pc,
+                          "watch": [{"scene": t, "a": p["a"], "b": p["b"], "checked": p["checked"],
+                                     "scores": p["scores"]} for t, p in prof["watch"]]}
     report["profiles"] = profiles
     (out / "calibration.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     if write:
@@ -175,7 +224,8 @@ def main(argv):
                "plants": report["plants"], "params": g.PIX,
                "profiles": {n: {"scenes": p["scenes"], "metrics": {m: {k: v for k, v in t.items()
                                                                       if k not in ("clean", "planted")}
-                                                                  for m, t in p["metrics"].items()}}
+                                                                  for m, t in p["metrics"].items()},
+                                 "pair_counts": p["pair_counts"]}
                             for n, p in profiles.items()}}
         pathlib.Path(write[0]).write_text(json.dumps(doc, indent=1), encoding="utf-8")
         print("written", write[0])

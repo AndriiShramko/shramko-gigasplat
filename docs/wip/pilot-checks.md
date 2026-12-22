@@ -8,6 +8,14 @@ heavy runs under `-m gigasplat.memguard --limit-gb 3 --min-free-gb 2`.
 
 ## Status
 
+P0c (22.12, noise filters; brief: far / sky limit, angle cap, recalibration, self-contained report):
+- [x] 1. Far limit in gen_checks (PIX far_k: free space / doubled / new objects skip source pixels deeper than
+      far_k x the frame's median confident depth). t2 sweep far_k none / 4 / 6 / 8 / 10 (`work/qa/sweep_t2.log`):
+      6 chosen (see "Noise filters").
+- [ ] 2. Angle cap (PIX max_axis_deg, both frames, every detector): code in, mexica sweep running.
+- [ ] 3. Recalibrate t2 + mexica with the plants, re-run both reports, tests + NEG.
+- [ ] 4. Self-contained report page; commit, push.
+
 Open (for the lead; the lane's steps are done):
 - [ ] Separators from the review, not built: leave the far / sky layer out of free_space and doubled (t2 009 x 010),
       an off-axis cap for wide frames (mexica 008 x 051, regions on the 144 deg border).

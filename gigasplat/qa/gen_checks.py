@@ -41,7 +41,12 @@ THRESH_FILE = pathlib.Path(__file__).with_name("gen_thresholds.json")
 # pixel-level parameters of the detectors (part of their definition, not calibrated per request)
 PIX = {"conf_min": 0.3, "hidden_rel": 0.2, "front_k": 4.0, "front_min": 0.1, "front_max": 0.3, "col_new": 0.12,
        "col_k": 2.0, "min_region": 0.002, "min_overlap": 0.10, "verdict_overlap": 0.2, "copy_sdir_min": 0.8,
-       "copy_motion_min": 0.02, "ssim_win": 3, "wide_hfov_deg": 100.0}
+       "copy_motion_min": 0.02, "ssim_win": 3, "wide_hfov_deg": 100.0,
+       # noise filters (P0c, calibrated in docs/wip/pilot-checks.md): free space / doubled / new objects skip source
+       # pixels deeper than far_k x the frame's median confident depth (generated sky depth follows the camera);
+       # no detector tests a pixel further than max_axis_deg from the optical axis in either frame (the border of
+       # 144 deg frames). None switches a filter off.
+       "far_k": 6.0, "max_axis_deg": 60.0}
 
 # verdict thresholds before calibration (gen_thresholds.json overrides them); "bad": which side is bad
 DEFAULT_THRESHOLDS = {
@@ -87,6 +92,7 @@ class Frame:
     def derive(self):
         d = self.depth
         self.valid = np.isfinite(d) & (d > 0) & (self.conf >= PIX["conf_min"])
+        self.med_depth = float(np.median(d[self.valid])) if self.valid.any() else float("inf")
         self.grey = self.rgb @ np.array([0.299, 0.587, 0.114], np.float32)
         h, w = self.grey.shape
         s = max(1, w // 80)
@@ -261,13 +267,34 @@ def regions(mask, min_px):
     return out
 
 
+def in_cone(f, x, y):
+    """True where pixel (x, y) of frame f (pixel centres at i + 0.5, x / y may be fractional indices) lies within
+    PIX["max_axis_deg"] of the optical axis (all True when the cap is None)."""
+    cap = PIX.get("max_axis_deg")
+    if not cap:
+        return np.ones(np.shape(x), bool)
+    k = f.k
+    t2 = ((np.asarray(x) + 0.5 - k["cx"]) / k["fx"]) ** 2 + ((np.asarray(y) + 0.5 - k["cy"]) / k["fy"]) ** 2
+    return t2 <= math.tan(math.radians(cap)) ** 2
+
+
+def far_limit(f):
+    """Depth beyond which f's pixels are not tested by free space / doubled / new objects (inf when off)."""
+    k = PIX.get("far_k")
+    return k * f.med_depth if k else float("inf")
+
+
 def check_direction(src, ref, keep_maps=False):
-    """src's confident pixels against ref. Returns stats, regions (in src's grid) and optionally full maps."""
+    """src's confident pixels against ref. Returns stats, regions (in src's grid) and optionally full maps.
+    Tested: confident src pixels inside the cone (max_axis_deg) that land inside ref's cone in front of it;
+    free space / doubled / new objects test only those not deeper than far_limit(src)."""
     ys, xs, X = _lift(src)
+    cone = in_cone(src, xs, ys)
+    ys, xs, X = ys[cone], xs[cone], X[cone]
     u, v, z = _project(X, ref)
     h, w = ref.depth.shape
     ui, vi = np.rint(u), np.rint(v)
-    ins = (z > 1e-6) & (ui >= 0) & (vi >= 0) & (ui < w) & (vi < h)
+    ins = (z > 1e-6) & (ui >= 0) & (vi >= 0) & (ui < w) & (vi < h) & in_cone(ref, u, v)
     ui, vi = np.where(ins, ui, 0).astype(int), np.where(ins, vi, 0).astype(int)
     ov = ins & ref.valid[vi, ui]
     n_valid = len(xs)
@@ -294,10 +321,15 @@ def check_direction(src, ref, keep_maps=False):
     col_map[ys, xs] = cdiff
     gref = np.zeros((hs, ws), np.float32)
     gref[ys, xs] = _bilinear(ref.grey, u, v)
+    # the far layer (sky, haze) is left out of the free-space tests: its generated depth follows the camera
+    near = src.depth[ys, xs] <= far_limit(src)
+    near_map = np.zeros((hs, ws), bool)
+    near_map[ys[near], xs[near]] = True
     # thresholds adapt to this direction's own noise floor (generated frames only roughly agree)
-    front_thr = float(np.clip(PIX["front_k"] * np.median(np.abs(rel)), PIX["front_min"], PIX["front_max"]))
+    rel_near = rel[near] if near.sum() >= 50 else rel
+    front_thr = float(np.clip(PIX["front_k"] * np.median(np.abs(rel_near)), PIX["front_min"], PIX["front_max"]))
     col_thr = max(PIX["col_new"], PIX["col_k"] * float(np.median(cdiff)))
-    front = _open(mov & (rel_map < -front_thr))
+    front = _open(near_map & (rel_map < -front_thr))
     new_m = np.zeros((hs, ws), bool)
     dbl_m = np.zeros((hs, ws), bool)
     min_px = max(20, int(PIX["min_region"] * hs * ws))
@@ -319,7 +351,8 @@ def check_direction(src, ref, keep_maps=False):
         "depth_share10": float((np.abs(rel) > 0.1).mean()),
         "colour_l1": float(cdiff.mean()),
         "ssim": masked_ssim(src.grey, gref, mov, PIX["ssim_win"]),
-        "freespace_share": float((rel < -front_thr).mean()),
+        "freespace_share": float((rel[near] < -front_thr).mean()) if near.any() else 0.0,
+        "far_skipped": float(1.0 - near.mean()),
         "doubled_share": float(sum(r["px"] for r in regs if r["kind"] == "doubled") / n_valid),
         "new_share": float(sum(r["px"] for r in regs if r["kind"] == "new_object") / n_valid),
         "ncc_warp": _ncc(src.grey[ys, xs], gref[ys, xs]),
