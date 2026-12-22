@@ -12,14 +12,15 @@ One branch with every finished lane on top of `origin/main` 7a054a1, for the lea
 - [x] 3 Public scan: `work/` has 0 tracked files, no binary added, 0 user-folder paths, no key or token (three scanner
       hits read by eye: a rule range, a picture path, an HTML colour; 36 word hits are variable and class names). The
       account id in `t2a_run.py` is now the variable `GIGASPLAT_T2A_ACCOUNT` (unset = the paid run refuses).
-- [x] 4 Whole default suite, one run under memguard 3 GB (`work/suite.log`, on 4ccce8b): 725 passed, 10 failed, 1 error,
+- [x] 4 Whole default suite, one run under memguard 3 GB (`work/suite.log`, started on 01bcc17): 725 passed, 10 failed, 1 error,
       38 skipped, 1 xfailed, 1 xpassed in 1296 s. Every red one:
   - 5 from the merge, fixed: `test_show_t2f` (2), `test_show_t2h` (3). The window scripts imported code from the lane's
     worktree, where the renamed `t2_window_j` does not exist; they now import from the tree they stand in.
   - 6 red on walk-plan 783d6bc too (rerun there; five of them also on growth-planner 19d834e). Two fixed: `test_v1`
     (`viewer_plan._nearest` asked for 1.1 GB in one chunk, now ~100 MB, same results) and `test_w8` (the test's bare
     object lacked `path`). Four are `xfail(strict=True)`, see `known-issues.md`.
-  - After the fixes the reruns are green: `work/merged.log`, `work/final.log` (28 passed, 1 skipped, 5 xfailed).
+  - Reruns after the fixes: `work/merged.log` 56 passed, 1 skipped, 2 failed (`test_show_t2g`, only because `build.json`
+    was not copied yet); with it `work/final.log` 28 passed, 1 skipped, 5 xfailed, 0 failed.
   - The tests skipped for missing lane data (request 2 window, plan_j, plan_k, test-bed grid) were run with copies of the
     lanes' `work/` data: passed. Not run: Spark build-lod, splat-transform, live API, the `slow` tests.
 - [x] 5 origin/main moved during the work (docs-2212, web-2212): 4d83a92 merged, no conflicts; the tests that read the
