@@ -187,8 +187,39 @@ def align(k=4) -> dict:
             Image.fromarray(td.to_u8(rgb)).save(out / f"{tag}_render.png")
             o = overlay(out / f"{tag}_render.png", src["image"], out / f"{tag}_overlay.png", cam["fov_h"])
             res[name][f"{t:+.0f}"] = [o["grad_ncc_at_0"], o["shift_px"], o["covered"]]
+        if name.startswith("his "):                 # the control of the measure itself: his own points from his frame
+            Q, qc = (np.load(OUT / "points.npz")[q] for q in "PC")
+            d = np.linalg.norm(Q - c2w[:3, 3], axis=1)
+            rgb, _, _ = td.ewa_render(r2.gaussians(Q, qc, np.maximum(0.004 * d, 0.01)), c2w, td.scaled(src["intr"], k))
+            f = out / f"{name.replace(' ', '')}_own_render.png"
+            Image.fromarray(td.to_u8(rgb)).save(f)
+            o = overlay(f, src["image"], f.with_name(f.name.replace("render", "overlay")), cam["fov_h"])
+            res[name]["his own points"] = [o["grad_ncc_at_0"], o["shift_px"], o["covered"]]
+            res[name]["in front"] = in_front(Q, P, V, names, c2w, src["intr"])
     (REQ / "align.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     return res
+
+
+def in_front(own, P, V, names, c2w, intr, cells=64, nearer=0.7) -> dict:
+    """{view: [its points nearer than ``nearer`` x his nearest surface in the same cell of his frame, in his frame]}:
+    accepted points that stand where his frame looks through. ``cells`` columns across the frame."""
+    k = intr["width"] / cells
+
+    def proj(Q):
+        q = (np.asarray(Q, float) - c2w[:3, 3]) @ c2w[:3, :3]
+        d = np.where(-q[:, 2] > 0.1, -q[:, 2], np.nan)
+        u, v = q[:, 0] / d * intr["fx"] + intr["cx"], -q[:, 1] / d * intr["fy"] + intr["cy"]
+        ok = (u >= 0) & (u < intr["width"]) & (v >= 0) & (v < intr["height"])
+        return (u[ok] // k).astype(int), (v[ok] // k).astype(int), d[ok], np.nonzero(ok)[0]
+
+    near = np.full((int(intr["height"] // k) + 1, cells + 1), np.nan)
+    u, v, d, _ = proj(own)
+    order = np.argsort(-d)                                       # the nearest is written last
+    near[v[order], u[order]] = d[order]
+    u, v, d, idx = proj(P)
+    front = d < nearer * near[v, u]
+    return {names[j]: [int((front & (V[idx] == j)).sum()), int((V[idx] == j).sum())] for j in range(len(names))
+            if (V[idx] == j).any()}
 
 
 def legend_rows(vs, lines) -> list:
@@ -196,29 +227,30 @@ def legend_rows(vs, lines) -> list:
     n = {k: sum(v["verdict"] == k for v in vs) for k in td.VERDICT_RGB}
     m = {k: sum(x["kind"] == k for x in lines) for k in KIND_RGB}
     return ([(f"{td.VERDICT_RU[k]}: {n[k]}", td.VERDICT_RGB[k]) for k in n]
-            + [(f"белая рамка: контроль ({sum(v['holdout'] for v in vs)}), точек не даёт", pj.HOLD_RGB)]
+            + [("белая рамка: контроль " + ", ".join(v["label"] for v in vs if v["holdout"]) + ", точек не даёт", pj.HOLD_RGB)]
             + [(f"{KIND_RU[k]}: {m[k]}", KIND_RGB[k]) for k in m]
-            + [("части 2 и 3: не отправлено", pk.RGB["B"])])
+            + [("синие и фиолетовые: части 2 и 3, не отправлено", pk.RGB["B"])])
 
 
 def caption_rows(kind: str, dump: dict) -> list:
     info = json.loads(VIEWS_JSON.read_text(encoding="utf-8"))
     rows = legend_rows(info["views"], info["lines"])
-    total = f"{dump['points']:,}".replace(",", " ")
     n_ok = sum(1 for c in dump["points_per_view"].values() if c)
+    here, before = (f"{x:,}".replace(",", " ") for x in (dump["points"], dump["clouds"][r2.POINTS_OBJ]))
+    pts = f"точки: {here} из глубины {n_ok} принятых видов части 1 и {before} запроса 2"
     title = dict(top="Запрос 3, часть 1 (21 вид) по вердикту, вид сверху: путь 000–008 и споры непрошедших видов",
-                 start="Запрос 3, часть 1, вид от начала пути: из-за его фото (кадр 000) вперёд",
+                 start="Запрос 3, часть 1, вид от начала пути (от кадра 000, слева и сверху) вперёд",
                  red="Два красных вида 3·09 и 3·13 и их линии к его кадру 006 (остальные камеры в этом снимке скрыты)")[kind]
     if kind == "red":
         return [title, [("не прошёл: 3·09 (K33-Y135P30) и 3·13 (K37-Y135P30)", td.VERDICT_RGB["fail"]),
                         ("его кадр 006", (1.0, 0.55, 0.1))],
                 [("оба спорят с кадром 006, которого не было в контексте части 1", KIND_RGB["orange"])],
-                f"точки: глубина {n_ok} принятых видов части 1, {total}; эти два вида точек не дают"]
+                f"{pts}; сами 3·09 и 3·13 точек не дают"]
     return [title, rows[:4], rows[4:6], rows[6:7] + [("часть 2: не отправлено", pk.RGB["B"]),
                                                      ("часть 3: не отправлено", pk.RGB["C"]),
                                                      ("его путь", (1.0, 0.55, 0.1))],
-            f"линия с шариком идёт от непрошедшего вида к кадру, с которым он спорит · номера 3·01–3·21 · "
-            f"точки: глубина {n_ok} принятых видов, {total}"]
+            "линия идёт от непрошедшего вида к кадру, с которым он спорит (шарик); 3·NN: вид части 1, 1·NN и 2·NN: запросы 1 и 2",
+            pts]
 
 
 if __name__ == "__main__":

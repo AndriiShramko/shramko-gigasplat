@@ -41,7 +41,7 @@ OUT_JSON = Path(globals().get("OUT_JSON", str(r3.WINDOW_JSON)))
 POINTS_NPZ = str(globals().get("POINTS_NPZ", r3.NPZ))
 FAIL_AFTER = globals().get("FAIL_AFTER")          # the test: raise after this step
 D, THICK, TEXT = 0.95, 0.028, 0.46                # frustum depth, line radius per depth, number size (m)
-LINE_R, BALL_R = 0.022, 0.09
+LINE_R, BALL_R = 0.026, 0.1
 BOW = (0.2, 0.29)                                 # sideways bow of a long line, share of its length
 HIDE_TAG = "SH-T2i: часть 1 отправлена"
 sc = bpy.context.scene
@@ -95,7 +95,7 @@ def build_views(info, parent, theta):
             num.append((bpy.data.objects[f"{r3.PARENT} {v['label']} номер"], mat, sub))
     # numbers apart in the ground plane (his numbers fixed), with a thin leader where one moved
     at = np.asarray([o.location for o, _, _ in num])
-    X = ll.spread(at[:, :2], 0.36)
+    X = ll.spread(at[:, :2], 0.45)
     for (o, mat, sub), a, x in zip(num, at, X):
         o.location = (x[0], x[1], a[2])
         o.show_in_front = True
@@ -128,6 +128,7 @@ def partner_camera(x):
 
 def build_lines(info, parent, theta):
     coll = bl.collection(r3.LINES, parent)
+    white = gb.colour_mat(f"{r3.PARENT} спор текст", (1.0, 1.0, 1.0))
     mats = {k: gb.colour_mat(f"{r3.PARENT} спор {k} цвет", rgb) for k, rgb in r3.KIND_RGB.items()}
     _, _, left, up = path_axes()
     k_of = {}
@@ -150,30 +151,35 @@ def build_lines(info, parent, theta):
         if ball is not None:
             ball.show_in_front = True
         if L > 4.0:
-            m = p[len(p) // 2] + 0.35 * np.sign(np.dot(bow, left)) * left
-            gb.text(f"{name} подпись", f"{x['label']} → {x['partner_label']}", m, theta, 0.42, mats[x["kind"]],
-                    coll).show_in_front = True
+            m = p[len(p) // 2]                       # white text on a plate of the line's colour: read on any background
+            tx = gb.text(f"{name} подпись", f"{x['label']} → {x['partner_label']}", m, theta, 0.55, white, coll)
+            me = bpy.data.meshes.new(f"{name} подпись фон")
+            me.from_pydata([(-1.75, -0.32, -0.03), (1.75, -0.32, -0.03), (1.75, 0.32, -0.03), (-1.75, 0.32, -0.03)], [],
+                           [(0, 1, 2, 3)])
+            me.materials.append(mats[x["kind"]])
+            plate = bl.add_object(me.name, me, coll)
+            plate.location, plate.rotation_euler = tx.location, tx.rotation_euler
+            tx.show_in_front = plate.show_in_front = True
 
 
 def build_legend(info, parent, theta):
-    """Eight rows in two columns on a dark plate, right of the path (below it in the top view)."""
+    """A title and eight rows in two columns on a dark plate, right of the path (below it in the top view)."""
     coll = bl.collection(r3.LEGEND, parent)
     o, u, left, up = path_axes()
     white = gb.colour_mat(f"{r3.PARENT} легенда текст", (0.95, 0.95, 0.95))
     dark = gb.colour_mat(f"{r3.PARENT} легенда фон", (0.07, 0.07, 0.07))
     size, step, z = 0.62, 1.0, 5.0
     rows = [(f"Запрос 3, часть 1: {len(info['views'])} вид по вердикту", None)] + r3.legend_rows(info["views"], info["lines"])
-    rows = [rows[0]] + rows[1:]
     at = lambda s, w, dz=0.0: o + s * u + w * left + (z + dz) * up            # noqa: E731
     x0, w0 = 0.6, -5.4
-    c = [at(x0 - 0.5, w0 + 0.9, -0.05), at(x0 + 28.6, w0 + 0.9, -0.05), at(x0 + 28.6, w0 - 4.8, -0.05), at(x0 - 0.5, w0 - 4.8, -0.05)]
+    c = [at(s, w, -0.05) for s, w in ((x0 - 0.5, w0 + 0.9), (x0 + 31.4, w0 + 0.9), (x0 + 31.4, w0 - 4.8), (x0 - 0.5, w0 - 4.8))]
     me = bpy.data.meshes.new(f"{r3.PARENT} легенда фон")
     me.from_pydata([p.tolist() for p in c], [], [(3, 2, 1, 0)])
     me.materials.append(dark)
     bl.add_object(f"{r3.PARENT} легенда фон", me, coll).show_in_front = True
     for k, (body, rgb) in enumerate(rows):
         col, line = (0, 0) if k == 0 else ((k - 1) // 4, 1 + (k - 1) % 4)
-        p = at(x0 + 11.2 * col, w0 - step * line)
+        p = at(x0 + 14.3 * col, w0 - step * line)
         if rgb is not None:
             sq = gb.text(f"{r3.PARENT} легенда знак {k}", "■", p + 0.25 * u, theta, 1.3 * size,
                          gb.colour_mat(f"{r3.PARENT} легенда знак {k}", rgb), coll)
@@ -199,10 +205,11 @@ def mark_plan_k():
             continue
         if not c.name.endswith(r3.NOT_SENT):
             c.name += r3.NOT_SENT
-        for o in c.objects:                                       # planned: thinner than the bought part 1
-            if o.type == "CURVE":
-                o["gs_size0"] = o.get("gs_size0", float(o.data.bevel_depth))
-                o.data.bevel_depth = 0.45 * o["gs_size0"]
+        for o in c.objects:                                       # planned: thinner, smaller than the bought part 1
+            field, k = {"CURVE": ("bevel_depth", 0.45), "FONT": ("size", 0.7)}.get(o.type, (None, None))
+            if field:
+                o["gs_size0"] = o.get("gs_size0", float(getattr(o.data, field)))
+                setattr(o.data, field, k * o["gs_size0"])
 
 
 def build():

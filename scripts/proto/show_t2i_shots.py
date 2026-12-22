@@ -8,7 +8,7 @@
 # other camera hidden for the shot), «through» = THROUGH the window camera of 3·10 with its picture half transparent over
 # the points (the frame convention seen by eye). For «start» and «red» the numbers face the eye. Afterwards layers,
 # objects, background and lens are restored and the window is left in the top view. Optional globals (a file that sets
-# them and runs this one): ONLY, BG, TOP_FILL, START_K, START_UP, START_AHEAD, START_LENS, RED_SIDE, RED_UP, RED_ALONG,
+# them and runs this one): ONLY, BG, TOP_FILL, START_K, START_UP, START_AHEAD, START_LENS, START_LEFT, START_SIZE, RED_SIDE, RED_UP, RED_ALONG,
 # RED_FILL, THROUGH.
 import importlib
 import json
@@ -24,6 +24,7 @@ if str(ROOT / "scripts" / "proto") not in sys.path:
 import t2_window as tw  # noqa: E402
 
 importlib.reload(tw)
+from gigasplat.studio import label_layout as ll  # noqa: E402
 G = globals()
 out = ROOT / "work" / "show" / "t2"
 R3 = "запрос 3 · часть 1"
@@ -45,7 +46,10 @@ def box(pred):
     for o in bpy.data.objects:
         if o.type in ("CURVE", "FONT", "MESH") and pred(o.name):
             M = np.asarray(o.matrix_world)
-            P += [M[:3, :3] @ np.asarray(c) + M[:3, 3] for c in o.bound_box]
+            # real points: the world box of a line along his diagonal path is far wider than the line
+            Q = ([p.co[:3] for s in o.data.splines for p in s.points] if o.type == "CURVE" else
+                 [v.co for v in o.data.vertices] if o.type == "MESH" and len(o.data.vertices) < 1000 else o.bound_box)
+            P += [M[:3, :3] @ np.asarray(c) + M[:3, 3] for c in Q]
     return np.asarray(P)
 
 
@@ -67,14 +71,25 @@ def hide(pred):
             hidden.append(o)
 
 
-def face_eye():
-    """The flat numbers of request 3 turned to the eye (restored afterwards)."""
+def face_eye(size, r_px):
+    """The flat numbers of request 3 turned to the eye, ``size`` times their size, pushed apart on the screen by about
+    ``r_px`` (his numbers, drawn there by the panel, stay); all restored afterwards."""
     rv3d.update()
     q = rv3d.view_rotation.to_euler()
-    for o in bpy.data.collections[R3].all_objects:
-        if o.type == "FONT" and "легенда" not in o.name:
-            turned_obs.append((o, o.rotation_euler.copy()))
-            o.rotation_euler = q
+    R, U = rv3d.view_rotation @ Vector((1.0, 0.0, 0.0)), rv3d.view_rotation @ Vector((0.0, 1.0, 0.0))
+    every = [o for o in bpy.data.collections[R3].all_objects if not o.hide_get()]
+    obs = [o for o in every if o.type == "FONT" and o.name.endswith("номер")]
+    tags = [o for o in every if "подпись" in o.name]                       # the lines' labels and their plates
+    at = view.proj([o.location for o in obs])
+    X = ll.spread(at, r_px, view.proj([his(f"{k:03d}") for k in range(3, 11)]), r_px) if r_px else at
+    for o in tags:
+        turned_obs.append((o, o.rotation_euler.copy(), o.location.copy(), o.scale.copy()))
+        o.rotation_euler, o.scale = q, (0.8,) * 3
+    for o, a, x in zip(obs, at, X):
+        turned_obs.append((o, o.rotation_euler.copy(), o.location.copy(), o.scale.copy()))
+        ppm = float(np.linalg.norm(np.diff(view.proj([o.location, o.location + R]), axis=0)))
+        o.location = o.location + R * float((x - a)[0] / ppm) + U * float((x - a)[1] / ppm)
+        o.rotation_euler, o.scale = q, (size,) * 3
 
 
 def top():
@@ -90,12 +105,13 @@ def top():
 
 
 def start():
-    u, _, up = axes()
+    u, left, up = axes()
     p = his("000")
-    hide(lambda n: n.startswith(R3 + " легенда"))            # it lies flat: edge-on from here, the strip repeats it
+    hide(lambda n: n.startswith(R3 + " легенда") or n.startswith(R3) and n.endswith("выноска"))    # edge-on from here
     space.lens = G.get("START_LENS", 40.0)
-    view.look(p - G.get("START_K", 5.0) * u + G.get("START_UP", 7.0) * up, p + G.get("START_AHEAD", 20.0) * u + 2.0 * up)
-    face_eye()
+    view.look(p - G.get("START_K", 1.0) * u + G.get("START_LEFT", 7.0) * left + G.get("START_UP", 11.0) * up,
+              p + G.get("START_AHEAD", 16.0) * u + 1.5 * up)
+    face_eye(G.get("START_SIZE", 1.0), 24.0)
     P = box(lambda n: n.startswith(R3) and n.endswith("рамка"))
     return view.inside(P), len(P)
 
@@ -104,13 +120,14 @@ def red():
     u, left, up = axes()
     two = ("3·09", "3·13")
     hide(lambda n: n.startswith(R3) and "точки" not in n and not any(f"{R3} {t} " in n or f"спор {t} " in n for t in two))
-    hide(lambda n: n.startswith(HIS) and not n.startswith(HIS + "006") and "линия" not in n)
+    hide(lambda n: n.startswith("Путь Андрея") and not n.startswith(HIS + "006"))     # his path line too: also orange
+    hide(lambda n: n.startswith(R3) and n.endswith("выноска"))
     P = box(lambda n: any(n.startswith((f"{R3} {t} ", f"{R3} спор {t} ")) for t in two) or n == f"{HIS}006 рамка")
     c = (P.min(0) + P.max(0)) / 2
     space.lens = 50.0
     view.look(c + 8.0 * (G.get("RED_SIDE", -1.0) * left + G.get("RED_UP", 0.55) * up + G.get("RED_ALONG", 0.0) * u), c)
     r = view.fit(P, G.get("RED_FILL", 0.7))
-    face_eye()
+    face_eye(0.55, 0.0)
     return r, view.inside(P), len(P)
 
 
@@ -129,8 +146,8 @@ def through():
 def restore_objects():
     for o in hidden:
         o.hide_set(False)
-    for o, e in turned_obs:
-        o.rotation_euler = e
+    for o, e, at, s in turned_obs:
+        o.rotation_euler, o.location, o.scale = e, at, s
     hidden.clear()
     turned_obs.clear()
     for o in bpy.data.collections[R3].all_objects:
