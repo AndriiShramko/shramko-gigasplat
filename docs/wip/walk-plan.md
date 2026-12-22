@@ -1033,6 +1033,8 @@ and the end sphere go first).
 - 2026-12-22, N1h (~35 calls, steps 1-2 done, step 3 skipped by the lead): most turns went to reading the trunk / zone / spacing / prune / pack chain to place the sphere (5 files), and to one 3-min test run that showed the old cap-13 path fixtures starving under the sphere. Cheaper: an agent-map line for path-scene hooks (place_trunk -> zone_source, path_ground, photo_sphere, exact_gate / prune fixed) and a fixture cap that leaves room for the trunk's own views.
 - 2026-12-22, P3-R (one worker for both lanes, walk-plan part ~5 calls): most of it was reading `t2_plan_k.py` whole to
   reuse `Table` / `load_frames`. Cheaper: the agent map line now names the rebuild command and `fixed_context`.
+- N2 + N3: most turns went into two changes of the rules after the calibration had run (turn limit, verdict states) and into speed; a profile of one full
+  run at the start would have shown that one flood fill took half of the time.
 
 ## N1n
 - [x] 1 Picture titles (`t2_run.sphere_title` / `end_title`): the count is the views drawn (17, was the planner's 19 before the
@@ -1180,3 +1182,72 @@ every target, plan_k (`work/t2/plan_k/`, not in git). Scripts and logs `work/t2/
 - The runner sends one operation at a time (`t2_pn.py --operation k`, pilot-run P3-R); nothing was sent yet.
 - Depth of the bought views is used as delivered (request 2's scale against the photo 0.83-1.11), not rescaled.
 - Full suite and browser checks not run (lead).
+
+## N2
+Brief N2 (22.12.2026): the unsent rest of request 3 again, with contexts that hold every frame that will judge a target.
+BASE 783d6bc. Code `gigasplat/plan/walk_judges.py`, `scripts/proto/t2_judges.py`, `t2_plan_l.py`; outputs `work/t2/n2/`, `work/t2/plan_l/`.
+
+### Status
+- [x] 1 Which measure predicts judging (`t2_judges.py calib | score`: 77 bought views x the frames accepted and checked before
+  their request, 2254 pairs, 163 full checks at any turn): the overlap both ways (min of the two shares) wins: average precision
+  0.936 (target seen by the frame 0.438, frame seen by the target 0.559); hole filling or a coarser raster do not help. Predicted
+  values run lower than measured ones: predicted >= 0.18 names 135 frames, 122 of them judge (>= 0.15: 200 / 151; >= 0.12: 263 / 161).
+  Best predicted judge >= 0.25: 30 of 30 views got a full check (>= 0.20: 39 of 40).
+- [x] 2 The rules (`gigasplat/plan/walk_judges.py`): `CTX_LIMIT` 0.18 (weaker judges take the free slots, best first), `JUDGE_MIN` 0.25 at
+  any turn (<= 60 deg preferred), `pack` (fewest operations, random restarts). The check never had a turn limit; "unchecked" is a state
+  of its own (`walk_bought.read_verdict(compared=True)`: verdict_v2.json; neither known ground nor refused). Limits on requests 2 + 3
+  (139 judging pairs, 76 inside as sent for 570 credits): 0.18: 127 inside, 690; 0.15: 135, 930; 0.12: 136, 1050.
+- [x] 3 Targets (`t2_plan_l.py gains | screen | moves | build`): every wanted direction measured alone (planner's objective, one view at a
+  time: `Cover`, equal to `w10_measure` to 4 decimals); those without a judge get poses up to 3 m / 45 deg / 30 deg away that have one.
+  `work/t2/plan_l/`: request 3 again (the runner's batch "l"), 27 views (24 + 2 probes + the holdout L13-Y45P30), operations 11 + 7 + 4 +
+  3 + 2, contexts of 11, 470 credits, every judge >= 0.18 inside, objective 0.426 -> 0.659 (plan_k's 10 held views: 0.557), W9 mean
+  0.346 -> 0.470, NMV 0.413 -> 0.545. It would settle 2 of the 12 unchecked views (N10-Y315P30, N22-Y315P30). Left out: 13 directions
+  under the planner's 0.001 (alone or after the rest of the batch).
+- [x] 4 Backtest (`t2_judges.py backtest`): 17 failed views today, 15 of them against an earlier frame; 5 had it in their context, the rule
+  gives it to 14 (0.15: 15); the 10 that had none all get one. Requests 2 / 3 op 2 under the rule: 3 operations, 400 credits (sent: 320) /
+  2 operations, 290 (250). `prediction.json`: 108 full pairs expected; 7.5 failed if the context explains it (7 %), 20.4 if not (19 %);
+  13 or more = it does not; errors 9 % / 8 % with pairs of one view failing together. The 19 % is 12 of 63: without the 4 pairs turned
+  >= 60 deg that fail on colour alone; the runner's count does not subtract such pairs and about 30 are expected in this batch.
+- [x] 5 `t2_ops_context.py` rebuilds by the judges rule when requests.json says `context_rule: judges`, counts plan_k's operation as bought,
+  `--ops` or by itself `t2_p3_l`. The runner (pilot-run ece36b2) on a copy of its output folder (`work/t2/n2/runner`, driver
+  `run_pn.py`, no send): build and mock of operation 1 pass, rehearse 1 -> context rebuild -> rehearse 2 pass.
+- [x] 6 `tests/test_walk_judges.py` 8 passed (98 s; judges computed again from the bought depth; plan_k's held operations break both
+  rules: the negative control). Table, top.png, operations.png in `plan_l/`.
+
+### Open
+- 3 accepted views were compared only at turns >= 60 deg (N0-S30P50, N0-S0P-90, N7-Y225P30), 19 of 48 only inside their own request
+  (pilot-checks); they stand as judges like the others.
+- Colour at turns >= 60 deg: 4 of 13 such pairs failed on colour alone; with ~30 expected here some views will fail for that reason.
+- Full suite and browser checks not run (lead).
+
+## N3
+Loop contract (22.12.2026, evening): `scripts/proto/t2_plan_next.py`, the plan_l rules as one command for any state of bought batches.
+
+### Status
+- [x] 1 `t2_plan_next.py --out DIR [--max-views 27] [--state state.json]`: exit 0 = plan_l's files + `timing.json`; exit 3 = nothing worth
+  buying. Pool: plan_k's requests 3-5 not bought yet, failed, unchecked; best worth first. Dropped: a direction with two failures, counted
+  over its stand-ins and over views within 3 m / 20 deg. At most 3 operations: when the judges do not fit, only the stronger ones are sure
+  of a slot (0.18 -> 0.20 -> 0.25 -> the best judge of each target). `t2_state.py`: bought list (three folders + the loop's state.json),
+  what a folder writes into the grid cached by content in `work/t2/cache`. `viewer_zone` 63 s -> 3 s, same zone.
+  Faster judging than plan_l's (largest difference of an overlap 0.0033 on 29 poses); the pose search uses every third pixel and kept 49
+  of 61 of plan_l's poses on 8 directions: another choice among equals, every pose is judged again on the full raster.
+- [x] 2 `work/t2/plan_m` from the real state after plan_l (8 folders, 59 accepted, 30 failed, 13 unchecked): request 4, 27 views, 2 operations
+  (18 + 9), 350 credits, objective 0.574 -> 0.770, exit 0, 214 s with a training and the loop's rehearsal running. Runner build + mock of
+  operation 1 pass in the copy. Cache equal to a fresh computation. 7 mutants caught by the tests (exit 3, twice failed, cache key).
+
+### Open
+- plan_l came back 13 / 13 / 1: failed checks with earlier frames {'in_context': [19, 79], 'not_in_context': [5, 15], 'same_request': [2, 18]}; 8 of them colour only at >= 60 deg. The count is above 13: the
+  context does not explain the failures.
+- plan_m: only 57 of 125 expected checks have their judge in the context (plan_l: 93 of 108): the relaxation went to "best" and stopped at 2
+  operations; a third one (+40) would hold more judges.
+- `gains` of plan_k's end sphere (K81) carry half of plan_m's worth; exit 3 has been seen in a test only, not on a real state.
+- The command ran on two real states: before plan_l (3 folders, 380 s, before it was made faster) and after it (8 folders, 214 s). Not run:
+  on a made-up batch; from the loop itself (the pilot-run rehearsal of 23:06 used a stand-in planner, its views are plan_l's); full suite.
+
+## T1
+Tests that follow the live pilot data, then the integration branch.
+
+- [x] 1 tests/test_walk_judges.py reads the state plan_l was made from (kept verdicts, the three batches, no turn limit): 11 passed, 76 s. Speed left as is (two loads of 37 s).
+- [x] 2 pilot-run test_pilot_t2_test.py: first batches only, kept verdicts, no turn limit: 11 passed; the other check/pilot test files 115 passed; pushed 05d500c.
+- [ ] 3 integrate-2212: merge + public text check
+- [ ] 4 whole suite in two halves

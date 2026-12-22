@@ -14,6 +14,10 @@ frame of the request it probes, at most 11 frames, the photo always in. A failed
       --out: default PLAN/context_r<n>_after_o<k>[_o<k>..].json, with _2, _3 .. when that exists. An existing file is
              never overwritten; requests.json is never written.
 
+A plan whose request says ``context_rule: judges`` (N2, plan_l) is rebuilt by ``gigasplat/plan/walk_judges.py`` instead: every
+accepted, checked frame that will judge a target stands in its context; the verdicts are read with the state unchecked
+(verdict_v2.json where a folder has one): a view compared with nothing is no candidate and not known ground.
+
 The file: the plan's hash, the hash of every verdict it was made from (the runner ``t2_pn.py`` refuses a file whose
 hashes are not those of the verdicts on disk) and per operation the old and the new context.
 """
@@ -32,6 +36,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts" / "proto"))
 import t2_plan_k as pk  # noqa: E402
 import t2_run  # noqa: E402
+import t2_state as ts  # noqa: E402
 
 PILOT = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot")
 _load = lambda p: json.loads(Path(p).read_text(encoding="utf-8"))
@@ -67,20 +72,21 @@ def finished_ops(ops_dir, n, ops):
     return done
 
 
-def bought_units(plan_dir, n, done):
+def bought_units(plan_dir, n, done, state=None):
     """Everything bought before the operations left: [(folder, its tree.json, request, operation or None)]."""
     out = []
-    for d, tree in t2_run.BOUGHT:
+    for d, tree in ts.bought_now(state):                      # N3: the known folders and what the loop lists
         p = _load(Path(d) / "plan.json")
-        if p["request"] < n:
+        other = p["request"] == n and p.get("plan_sha1") != sha12(Path(plan_dir) / "requests.json")
+        if p["request"] < n or other:                         # N2: also what was sent of request n from another plan
             out.append((Path(d), Path(tree), p["request"], p.get("operation")))
     gone = sorted(set(range(1, n)) - {u[2] for u in out})
     if gone:
-        raise SystemExit(f"requests {gone} are not in t2_run.BOUGHT (folder and tree.json): add them first")
+        raise SystemExit(f"requests {gone} are neither in t2_run.BOUGHT_ALL nor in the loop's state.json: add them first")
     return out + [(d, Path(plan_dir) / "tree.json", n, k) for k, d in done.items()]
 
 
-def rebuild(plan_dir, n, ops_dir):
+def rebuild(plan_dir, n, ops_dir, state=None):
     """-> the dict of the context file."""
     from gigasplat.plan import walk_bought as wb
     from gigasplat.plan import walk_context as wc
@@ -94,12 +100,17 @@ def rebuild(plan_dir, n, ops_dir):
     left = [k for k in send_order(ops) if k not in done]
     if not left:
         raise SystemExit(f"every operation of request {n} is checked: nothing to rebuild")
-    units = bought_units(plan_dir, n, done)
+    units = bought_units(plan_dir, n, done, state)
     pairs = [(d, tree) for d, tree, _, _ in units]
-    grid, his, _, fr = t2_run.load()
-    acc, ref, _ = t2_run.load_bought_n(grid, his, bought=pairs)
-    c = SimpleNamespace(grid=grid, fr=fr, acc=acc, ref=ref)
-    real, src = pk.load_frames(c, pairs)
+    judged = q.get("context_rule") == "judges"
+    if judged:                                                # N3: from the cache what did not change
+        c = ts.load(pairs)
+        grid, acc, ref, real, src = c.grid, c.acc, c.ref, c.real, c.src
+    else:
+        grid, his, _, fr = t2_run.load()
+        acc, ref, _ = t2_run.load_bought_n(grid, his, bought=pairs)
+        c = SimpleNamespace(grid=grid, fr=fr, acc=acc, ref=ref)
+        real, src = pk.load_frames(c, pairs)
     ver = pk.verdicts(pairs)
     pref = [2.0 if s == 0 else 1.0 if ver.get(f.id) == "pass" else 0.0 for f, s in zip(real, src)]
     seam_ids = {b["id"] for b in acc if units[b["request"] - 1][2] == n - 1}
@@ -110,16 +121,63 @@ def rebuild(plan_dir, n, ops_dir):
         o = ops[k - 1]
         views = [V[x] for x in o["views"]]
         pred = {v["id"]: wc.predicted_frame(grid, grid.known_occ, v["id"], pk._c2w(v), v["fov_h_deg"]) for v in views}
+        if judged:
+            rows.append(dict(operation=k, **judged_operation(views, pred, real, o, bad)))
+            continue
         rows.append(dict(operation=k, **one_operation(pk.Table(c, views, real, (), pred), o,
                                                       [x for x in q.get("probes") or [] if x in o["views"]], seam_ids, pref, bad)))
     return {"plan": str(plan_dir.resolve()), "plan_sha1": sha12(plan_dir / "requests.json"), "request": n,
             "made": time.strftime("%Y-%m-%dT%H:%M:%S"), "order": send_order(ops), "after": list(done),
-            "bought": [{"request": r, "operation": k, "folder": str(d.resolve()), "verdict_sha1": sha12(d / "verdict.json"),
-                        **dict(zip(("accepted", "failed", "holdout"), wb.verdict_parts(_load(d / "verdict.json"))))}
-                       for d, _, r, k in units],
-            "rule": f"the {pk.DEEP} best-seeing accepted frames of every target, <= {wc.CTX_MAX} frames, the photo always "
+            "bought": [{"request": r, "operation": k, "folder": str(d.resolve()), "verdict_sha1": sha12(_verdict_file(d, judged)),
+                        **_parts(wb, d, judged)} for d, _, r, k in units],
+            "rule": "every accepted, checked frame that will judge a target (walk_judges), <= 11 frames, the photo always in; targets "
+                    "unchanged; failed, unchecked and holdout views are no candidates" if judged else f"the {pk.DEEP} best-seeing accepted frames of every target, <= {wc.CTX_MAX} frames, the photo always "
                     "in; targets unchanged; failed and holdout views are no candidates",
             "operations": rows}
+
+
+def _verdict_file(d, judged):
+    """The file the states were read from (the runner takes the hash of either one)."""
+    v2 = Path(d) / "verdict_v2.json"
+    return v2 if judged and v2.exists() else Path(d) / "verdict.json"
+
+
+def _parts(wb, d, judged):
+    v = wb.read_verdict(d, compared=judged)
+    return dict(zip(("accepted", "failed", "holdout"), wb.verdict_parts(v)), **({"unchecked": wb.unchecked_views(v)} if judged else {}))
+
+
+def judged_operation(views, pred, real, o, bad):
+    """N2: the context of one operation by who will judge its targets, next to its old one (``one_operation``'s fields)."""
+    from gigasplat.plan import walk_context as wc
+    from gigasplat.plan import walk_judges as wj
+    from gigasplat.plan import walk_plan as wp
+    ids, his = {f.id for f in real}, [f.id for f in real if f.id.startswith("his-")]
+    T = {v["id"]: wc.splat_frame(pred[v["id"]], real) for v in views}
+    JD = {t: wj.judges(T[t], real) for t in T}
+    blocked = {t: [f.id for f in real if np.linalg.norm(f.p - T[t].p) < wp.HIS_MIN_M] for t in T}
+    old = list(o["context"])
+    new, need, left = wj.context(list(o["views"]), JD, blocked, his)
+    near = {f for x in blocked.values() for f in x}
+
+    def misses(ctx):
+        out = []
+        for t in o["views"]:
+            sc = {j[0]: j[1] for j in JD[t]}
+            gone = [(f, x) for f, x in sc.items() if x >= wj.CTX_LIMIT and f != "photo" and f not in ctx]
+            if gone:
+                best, got = max(sc.values()), max((sc.get(f, 0.0) for f in ctx), default=0.0)
+                out.append({"view": t, "best": round(best, 3), "got": round(got, 3), "short": round(max(0.0, best - got), 3), "rule": True,
+                            "frames": [{"frame": f, "overlap": round(x, 3), "why": "its camera is too close to another target"
+                                        if f in near else "no free slot"} for f, x in gone]})
+        return out
+    best = lambda ctx: [round(max((j[1] for j in JD[t] if j[0] in ctx), default=0.0), 3) for t in o["views"]]
+    return {"views": list(o["views"]), "old_context": old, "context": new, "added": [x for x in new if x not in old],
+            "removed": [x for x in old if x not in new], "context_for_rule": need, "satisfied": not left, "misses": misses(new),
+            "old_context_misses": misses(old), "old_context_lost": {x: bad.get(x, "not accepted") for x in old if x not in ids},
+            "best_overlap_old": best(old), "best_overlap_new": best(new),
+            "judges": {t: [list(j[:3]) for j in JD[t] if j[1] >= wj.CTX_LIMIT] for t in o["views"]},
+            "not_checkable": [t for t in o["views"] if not wj.checkable(JD[t])]}
 
 
 def one_operation(tb, o, probes, seam_ids, pref, bad):
@@ -163,6 +221,15 @@ def free_name(plan_dir, n, after):
     return p
 
 
+def default_ops(plan_dir, n, state=None):
+    """The runner's folder for this plan's operations: t2_p<n>, or t2_p<n>_<name> when request n was sent from another
+    plan before (its batch folder: the plan folder's name without "plan_")."""
+    sent = [_load(Path(d) / "plan.json") for d, _ in ts.bought_now(state)]
+    if any(p["request"] == n and p.get("plan_sha1") != sha12(Path(plan_dir) / "requests.json") for p in sent):
+        return PILOT / f"t2_p{n}_{Path(plan_dir).resolve().name.lower().removeprefix('plan_')}"
+    return PILOT / f"t2_p{n}"
+
+
 def show(res, out):
     b = "; ".join(f"request {u['request']}" + (f" operation {u['operation']}" if u["operation"] else "") +
                   f": {len(u['accepted'])} accepted, {len(u['failed'])} failed, {len(u['holdout'])} holdout" for u in res["bought"])
@@ -187,10 +254,11 @@ def main(argv=None):
     ap.add_argument("--request", type=int, required=True)
     ap.add_argument("--ops")
     ap.add_argument("--out")
+    ap.add_argument("--state", help="the loop's state.json (default: the runner's, when it exists)")
     a = ap.parse_args(argv)
     if a.out and Path(a.out).exists():
         raise SystemExit(f"{a.out} exists: not overwritten")
-    res = rebuild(a.plan, a.request, a.ops or PILOT / f"t2_p{a.request}")
+    res = rebuild(a.plan, a.request, a.ops or default_ops(a.plan, a.request, a.state), a.state)
     out = Path(a.out) if a.out else free_name(a.plan, a.request, res["after"])
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "x", encoding="utf-8") as f:
