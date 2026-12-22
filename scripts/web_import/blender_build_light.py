@@ -48,7 +48,7 @@ if bpy.app.online_access:
     print("note: Blender online access is on; this script makes no Atlas call either way")
 
 sc = bpy.context.scene
-sc.name = "web"
+sc.name = TAG
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o, do_unlink=True)
 store = ROOT / "atlas_store_light"
@@ -83,41 +83,46 @@ print("imported", len(res.get("frameIds", [])), "frames in", round(time.time() -
 
 cams = sorted((o for o in sc.objects if o.type == "CAMERA" and o.atlas_frame.id), key=lambda o: o.atlas_frame.order)
 owned = next(c for c in sc.collection.children if c.get("atlas_scene_id") == sc.atlas.scene_id)
-owned.name = "web cameras (Atlas)"
+owned.name = f"{TAG} cameras (Atlas)"
 n_points = 0
 for k, cam in enumerate(cams):
-    cam.name, cam.data.name = f"web {k:03d}", f"web {k:03d} lens"
+    cam.name, cam.data.name = f"{TAG} {k:03d}", f"{TAG} {k:03d} lens"
     cam.data.display_size = 0.6
+    cam.show_name = len(cams) <= 20          # a short walk: the numbers along the path stay readable
     if cam.atlas_frame.cloud is not None:
-        cam.atlas_frame.cloud.name = f"web {k:03d} points"
+        cam.atlas_frame.cloud.name = f"{TAG} {k:03d} points"
         n_points += len(cam.atlas_frame.cloud.data.points)
 for k, e in enumerate(o for o in owned.objects if o.type == "EMPTY"):
-    e.name = f"web capture {k + 1}"
+    e.name = f"{TAG} capture {k + 1}"
 
-path_coll = bpy.data.collections.new("web path")
+path_coll = bpy.data.collections.new(f"{TAG} path")
 sc.collection.children.link(path_coll)
-curve = bpy.data.curves.new("web path", "CURVE")
+curve = bpy.data.curves.new(f"{TAG} path", "CURVE")
 curve.dimensions, curve.bevel_depth = "3D", 0.15
 spl = curve.splines.new("POLY")
 spl.points.add(len(cams) - 1)
 for p, cam in zip(spl.points, cams):
     p.co = (*cam.matrix_world.translation, 1.0)
-mat = bpy.data.materials.new("web path")
+mat = bpy.data.materials.new(f"{TAG} path")
 mat.diffuse_color = (1.0, 0.45, 0.0, 1.0)
 curve.materials.append(mat)
-path_coll.objects.link(bpy.data.objects.new("web path", curve))
+path_coll.objects.link(bpy.data.objects.new(f"{TAG} path", curve))
 
-splat_coll = bpy.data.collections.new("web splats")
-sc.collection.children.link(splat_coll)
-before = set(bpy.data.objects)
-bpy.ops.wm.spz_import(filepath=str(ROOT / "splats" / plan["splats_file"]))
-for o in set(bpy.data.objects) - before:
-    for c in list(o.users_collection):
-        c.objects.unlink(o)
-    splat_coll.objects.link(o)
-    o.name = "web splats (display 500k)"
-splat = next(iter(splat_coll.objects))
-n_splats = len(splat.data.attributes["position"].data)
+if plan.get("splats_file"):
+    splat_coll = bpy.data.collections.new(f"{TAG} splats")
+    sc.collection.children.link(splat_coll)
+    before = set(bpy.data.objects)
+    bpy.ops.wm.spz_import(filepath=str(ROOT / "splats" / plan["splats_file"]))
+    for o in set(bpy.data.objects) - before:
+        for c in list(o.users_collection):
+            c.objects.unlink(o)
+        splat_coll.objects.link(o)
+        o.name = f"{TAG} splats (display 500k)"
+    splat = next(iter(splat_coll.objects))
+    n_splats = len(splat.data.attributes["position"].data)
+else:
+    splat, n_splats = None, 0               # no splats run: the frames' depth clouds above are the scene
+    print("no splats in this walk: the scene is drawn by the depth points of the frames")
 memguard_points = n_points + n_splats
 
 
@@ -133,21 +138,22 @@ def world_positions(obj, k=None):
 
 
 # alignment of the splats with the frames' point clouds: nearest neighbours, as imported and for the y-down trap
-pts = np.concatenate([world_positions(c.atlas_frame.cloud, 3000) for c in cams if c.atlas_frame.cloud])
-tree = kdtree.KDTree(len(pts))
-for i, p in enumerate(pts):
-    tree.insert(p, i)
-tree.balance()
-s = world_positions(splat, 20000)
-cams_c = np.array([c.matrix_world.translation for c in cams])
-near = np.linalg.norm(s[:, None] - cams_c[None], axis=2).min(1) < 40
 align = {}
-for name, rot in (("as imported", np.eye(3)), ("turned 180 about X", np.diag([1.0, -1, -1])),
-                  ("turned 180 about Z", np.diag([-1.0, -1, 1]))):
-    d = np.array([tree.find(v)[2] for v in s[near] @ rot.T])
-    align[name] = {"median": float(np.median(d)), "p90": float(np.percentile(d, 90))}
-print("alignment (splats within 40 of a camera -> nearest frame point):",
-      {k: {kk: round(vv, 2) for kk, vv in v.items()} for k, v in align.items()})
+if splat is not None:
+    pts = np.concatenate([world_positions(c.atlas_frame.cloud, 3000) for c in cams if c.atlas_frame.cloud])
+    tree = kdtree.KDTree(len(pts))
+    for i, p in enumerate(pts):
+        tree.insert(p, i)
+    tree.balance()
+    s = world_positions(splat, 20000)
+    cams_c = np.array([c.matrix_world.translation for c in cams])
+    near = np.linalg.norm(s[:, None] - cams_c[None], axis=2).min(1) < 40
+    for name, rot in (("as imported", np.eye(3)), ("turned 180 about X", np.diag([1.0, -1, -1])),
+                      ("turned 180 about Z", np.diag([-1.0, -1, 1]))):
+        d = np.array([tree.find(v)[2] for v in s[near] @ rot.T])
+        align[name] = {"median": float(np.median(d)), "p90": float(np.percentile(d, 90))}
+    print("alignment (splats within 40 of a camera -> nearest frame point):",
+          {k: {kk: round(vv, 2) for kk, vv in v.items()} for k, v in align.items()})
 
 for scr in bpy.data.screens:
     for area in scr.areas:
@@ -156,7 +162,7 @@ for scr in bpy.data.screens:
             sh.type, sh.color_type = "SOLID", "VERTEX"
             area.spaces.active.clip_end = 5000
 sc.camera = cams[0]
-out = ROOT / "web_light.blend"
+out = ROOT / f"{TAG}_light.blend"
 bpy.ops.wm.save_as_mainfile(filepath=str(out), compress=True)
 (ROOT / "build_light.json").write_text(json.dumps({"cameras": len(cams), "points": n_points, "splats": n_splats,
                                                    "alignment": align, "seconds": round(time.time() - t0, 1)},

@@ -4,8 +4,9 @@
 
 Needs frames.json, cameras.json, frames/ and source/ from download.py. The up axis is measured, not assumed: a
 RANSAC plane through the points of the lower third of every frame, its normal turned toward the cameras; the
-planner frame is walk_plan's chain frame_fix @ (x, -z, y) of the Atlas "rub" world, with frame_fix the smallest
-rotation that takes the measured normal to +Z. Writes <out>/:
+planner frame is F @ (x, -z, y) of the Atlas "rub" world, F the smallest rotation that takes the measured normal
+to +Z. walk_plan.rub_to_plan applies frame_fix @ (x, z, -y) (its PLY-flip chain), so the stored frame_fix is
+F @ diag(1, -1, -1) (mexica's is close to diag(1, -1, -1) too). Writes <out>/:
 - path_report.json: up check, heights over the ground plane and the local surface, steps, turns, FOV, length,
   lines, frame 000 against the posed photo;
 - points.npz: P (float32, planner frame) and C (uint8 RGB) of the confident depth points (walk_run's POINTS format);
@@ -121,7 +122,7 @@ else:
     vx = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
     F = np.eye(3) + vx + vx @ vx / (1 + cth)
 frame_fix = np.eye(4)
-frame_fix[:3, :3] = F
+frame_fix[:3, :3] = F @ np.diag([1.0, -1.0, -1.0])                # walk_plan chain: frame_fix @ (x, z, -y)
 P_all, Pc, Rs = P_all @ F.T, Pc @ F.T, np.einsum("ij,njk->nik", F, Rs)
 g0 = float((cen @ F.T)[2])                                         # ground plane height in the planner frame
 

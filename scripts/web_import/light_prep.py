@@ -94,7 +94,18 @@ for n in (0, 1, len(plan) - 1):
               f"max |conf - extension| {np.abs(a['conf'] - b['conf']).max():.3f}, "
               f"max |c2w - extension| {np.abs(a['c2w'] - b['c2w']).max():.2e}")
 
-src = next((W / "splats").glob("refined_*.spz"))
+src = next((W / "splats").glob("refined_*.spz"), None)
+pts_total = sum(p["points"] for p in plan)
+if src is None:
+    # no splats run in this walk: the frames' depth clouds are the whole scene (blender_build_light draws only them)
+    pre = memguard.preflight(pts_total, 0)
+    (W / "display_plan.json").write_text(json.dumps({"per_frame": plan, "splats_file": None, "splats": 0,
+                                                     "splats_source": 0, "preflight": pre, "conf_min": CONF},
+                                                    indent=1), encoding="utf-8")
+    print(f"display plan: {len(plan)} frames, {pts_total:,} points (strides {min(p['stride'] for p in plan)}-"
+          f"{max(p['stride'] for p in plan)}), no splats (depth points only); "
+          f"estimate {pre['estimate_bytes'] / memguard.GB:.2f} GB")
+    raise SystemExit(0)
 sp = read_spz(src)
 n = len(sp.pos)
 opa = 1 / (1 + np.exp(-sp.logit_opacity.reshape(-1).astype(np.float64)))
@@ -102,7 +113,6 @@ idx = np.sort(np.random.default_rng(0).choice(n, size=min(SPLATS, n), replace=Fa
 disp = W / "splats" / f"display_{len(idx) // 1000}k.spz"
 write_spz(disp, sp.take(idx))
 np.save(W / "splats" / "display_index.npy", idx)
-pts_total = sum(p["points"] for p in plan)
 pre = memguard.preflight(pts_total, len(idx))
 (W / "display_plan.json").write_text(json.dumps({"per_frame": plan, "splats_file": disp.name, "splats": len(idx),
                                                  "splats_source": n, "preflight": pre, "conf_min": CONF},
