@@ -908,7 +908,10 @@ def settings_defaults() -> dict:
             "frontier_fallback": True,
             # S20 Z8b: a fallback station takes its source station's ring + 1; its views are out of the order law (b)
             # and (c) when the empty cell it steps toward is unseen by every earlier view
-            "z8b_behind_wall": True}
+            "z8b_behind_wall": True,
+            # S20 Z7a: under a cap (max_views > 0) each station's spacing is b_eff_i = max(b_i, sqrt(A_zone / (2.6 cap))),
+            # cap = max_views - 1 (the photo is not planned)
+            "z7a_b_eff": True}
 
 
 MIN_GAIN_SHARE, MIN_GAIN_FLOOR = 0.001, 50   # auto min_gain_cells = max(50, 0.1 % of the reachable cells)
@@ -958,7 +961,7 @@ def normalize_settings(settings=None) -> dict:
               "request_size_min", "request_size_max", "z2b_photo_views"):
         S[k] = int(S[k])
     for k in ("prune", "ring_shrink", "trunk_widen", "z1_heaps", "z2_photo", "z4_sky", "z5_walls", "one_hop",
-              "station_empty", "frontier_fallback", "z8b_behind_wall"):
+              "station_empty", "frontier_fallback", "z8b_behind_wall", "z7a_b_eff"):
         if k == "prune" and str(S[k]).strip().lower() == "aggressive":
             S[k] = "aggressive"           # S17d F3: the mould prunes views under prune_min_cells too (lossy)
             continue

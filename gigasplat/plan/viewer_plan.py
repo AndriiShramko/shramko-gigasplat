@@ -100,6 +100,7 @@ KNOWN_LO, KNOWN_HI, KNOWN_PREF = tr.KNOWN_LO, tr.KNOWN_HI, 0.5    # S19 Y3 (P3)
 FOV_RANGE, FOV_FALLBACK = (60.0, 110.0), 80.0                    # S19 Y1 (P1)
 REQ_MIN = 6                                                      # S20 Z3: a request holds 6-12 views
 EMPTY_MARGIN_M = 0.5                                             # S20 Z11: a station stands >= 0.5 m before a hit
+Z7_K = 2.6                                                       # S20 Z7: b_eff = sqrt(A_zone / (2.6 cap))
 Z8_STEPS = (0.5, 0.25)                                           # S20 Z8a: fractions of station -> nearest empty cell
 LOOK_SECTORS = 8                                                # S19 Y5: the outermost clusters, 45 deg sectors (ours)
 LOOK_REACH_B = 2.0                                               # S19 Y5: a look-back station within 2 b of the far end
@@ -336,6 +337,7 @@ class ViewerMould(mp.MouldPlanner):
         self.zone_xy = None                           # XY of the viewer-zone cells (place_trunk)
         self.z8_src, self.z8_keys = {}, {}            # fallback station -> [source position, fraction, distance]
         self.z8_info = {"steps": [], "stations_tried": 0, "views": 0, "refused_order_c": 0, "refused_spacing": 0}
+        self.z7a, self.b_cap = on("z7a_b_eff"), 0.0   # S20 Z7a: b_eff_i = max(b_i, sqrt(A / (2.6 cap)))
         self.z8b = on("z8b_behind_wall")              # S20 Z8b: ring = source + 1; behind a wall out of (b) / (c)
         self.z8_ring, self.z8_wall = {}, {}           # fallback station -> its ring; -> its target is unseen
         if self.z8b:
@@ -595,7 +597,8 @@ class ViewerMould(mp.MouldPlanner):
         G = self.g0
         P = np.atleast_2d(np.asarray(P, np.float64))
         D = pg.station_depth(G, P, P[:, 2] - G.walk_at(P), self.S["cam_height"], self.S["max_dist"])
-        return pg.spacing(D, fov)
+        b = pg.spacing(D, fov)
+        return np.maximum(b, self.b_cap) if self.b_cap > 0 else b   # S20 Z7a: b_eff_i under a cap
 
     def node_ok(self, P, T):
         """The mould's test on the zone ground, and the node test ``tp.plan`` makes afterwards (``check_up`` on the
@@ -707,6 +710,12 @@ class ViewerMould(mp.MouldPlanner):
         g.walk = np.where(fin, Z, g.walk).astype(g.walk.dtype)
         ii, jj = np.nonzero(fin)                      # S20 Z8: the zone cells, as s19_y7pics counts the empty share
         self.zone_xy = np.c_[g.origin[0] + (ii + 0.5) * g.vox, g.origin[1] + (jj + 0.5) * g.vox]
+        cap = int(self.S.get("max_views") or 0) - 1   # S20 Z7a: the generated views under a cap (the photo is not)
+        area = float(len(ii)) * g.vox ** 2
+        if self.z7a and cap > 0:
+            self.b_cap = math.sqrt(area / (Z7_K * cap))
+        self.vinfo["z7a"] = {"on": bool(self.z7a), "cap": max(cap, 0), "zone_m2": round(area, 2),
+                             "b_cap_m": round(self.b_cap, 4)}
         zst.update(source=how)
         self.vinfo["zone"] = zst
         res = super().place_trunk(p0)

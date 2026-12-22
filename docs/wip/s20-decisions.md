@@ -459,6 +459,51 @@
       are far, only 431 are seen, yet only 2 distinct unseen targets ever reached the order test: a straight 1/2 or
       1/4 step from a yard station toward a corridor cell lands in or beside the wall between them (fails `valid` /
       `node_ok` / the field). Z8a's straight step cannot go around a wall; a step along the geodesic field would.
+  - [x] 2 **Z7a** (setting `z7a_b_eff`, default true; on only when `max_views` > 0): `ViewerMould.spacing_b` returns
+    max(b_i, b_cap) per station, b_cap = sqrt(A_zone / (2.6 cap)), cap = max_views - 1 (the photo is not planned),
+    A_zone from `place_trunk` (zone cells x vox^2); every user of the station b sees it (candidates, trunk steps,
+    fallback stations, Y2, Z1a); `viewer.z7a` {on, cap, zone_m2, b_cap_m}. Test
+    `tests/test_kitchen2_s20f_z7a.py::test_z7a_stations_keep_y2_spacing_by_b_eff_under_a_cap` (kitchen2 A at 25: >= 3
+    kept stations have own b under the floor; every kept pair keeps Y2 with b_eff; the report): 1 passed, **NEG OK**
+    against 113c42c, but only through the missing report: the Y2-by-b_eff assertion also holds on the old plan
+    (behaviour NEG BAD). The Z8b test passes with Z7a on (its fixture is the default).
+
+    | kitchen2 A at 24 (max_views 25), Z8b on | Z7a off (`work/s20/s20f/k2z7off`) | Z7a on (`work/s20/s20f/k2z7`, default) |
+    |---|---|---|
+    | views / stations / generations; requests | 25 / 23 / 9; 10 7 7 | 25 / 24 / 9; 8 6 10 |
+    | coverage x1, pair | 0.4694, 0.2583 | **0.4872**, 0.2872 |
+    | empty share (zone farther than b, median own b) | 0.601 | **0.545** |
+    | R9 (pair share >= 0.35) | fail, 0.2583 | fail, 0.2872 (of covered 0.5894) |
+    | b_cap | - | 1.8726 m (A 218.81 m2, cap 24) |
+
+    - R9 still fails: at 0.5894 pairs on what is covered it needs coverage >= 0.594; Z7a gives 0.4872. The empty
+      share by 2 b_eff (Z7's picture check) was not computed (`s19_y7pics` uses the median own b).
+  - [x] 3 **Z9 acceptance** (default settings: Z1a, Z2b, Z4, Z5, Z8a + Z8b, Z7a under a cap; numbers by
+    `work/s20/s20f/z9.py` from req.json / summary.json / y7pics.json):
+
+    | Z9 item | mexica uncapped (`s20f/mex`) | kitchen2 A at 24 (`s20f/k2z7`) |
+    |---|---|---|
+    | R1 | pass (0 inside, min clearance 0.515 m) | pass (0.525 m) |
+    | R2 | pass ((b) late 0, (c) gap 0, Spearman gen 0.9657) | pass (0, 0, 0.9751) |
+    | R3 | pass (0 of 26 close visible pairs > 1 gen apart) | pass (0 of 5) |
+    | R4 | pass (0 views out of the window, min known 0.301) | pass (0, 0.314) |
+    | R7 | pass (0 pairs < 0.5 b, min nn / b 0.391) | pass (0, 0.503) |
+    | R9 | pass (pair share 0.516) | **fail** (0.2872 < 0.35) |
+    | R13 | pass (0 over, sky max 0.1489) | pass (0, 0.2338) |
+    | R14 | pass (0 over, min median depth 2.1 m) | pass (0, 1.05 m) |
+    | heaps | pass (0) | pass (0) |
+    | empty share <= 0.05 | **fail** (0.156, worst 2.92 b) | **fail** (0.545, worst 11.81 b) |
+    | requests: 2-3, each >= 6 but the last | not judged (uncapped; 6: 9 10 12 11 12 2) | pass (3: 8, 6, 10) |
+    | plan time <= 180 s | pass (38.5 s, total 62.4 s) | pass (6.0 s, total 9.0 s) |
+
+    - Fails: empty share on both (mexica: south arm blocked by the known window at its mouth; kitchen2: the north
+      corridor behind a wall that straight Z8a steps cannot pass), and kitchen2 R9 (follows from the empty share).
+    - **The two coverage numbers.** 0.8516 is the planner's own estimate (`viewer.coverage_plan` in tree.json, the
+      same as summary `coverage_plan`, `coverage_after`, `weight_covered_after`): the weighted share (`tW`) of its
+      30,000-target plan sample (of 381,800) that its 48 x 27-ray casts covered while planning. 0.8117 is R5's
+      coverage x1 (`viewer_cover.tree_measure`, summary `coverage`): the exported tree re-measured on 100,000 uniformly
+      sampled targets (seed 0) at 3 tiers, need x 1, every frame at 1280 x 720. Every Status table reports the second;
+      the planner's coarse rays and weighted sample read it 0.04 high on mexica (kitchen2: 0.534 against 0.4872).
 ## Cost notes
 - S20e planner worker (about 43 calls): most turns went to Z8a's first two shapes on kitchen2 (fallback at every
   band over all far cells spent the budget on 0.9 m steps; the ring filter blocked everything) and to the test's node
