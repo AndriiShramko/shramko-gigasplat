@@ -113,7 +113,17 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
   57 views of 99, 55 nodes; coverage x1 0.8117 per s20-decisions.md, the file's coverage_total says 0.8516) active with
   the slider and the 12 keys, S19 (59) hidden, His 65 hidden. Caption test parametrized over s20c and s20d: 5 passed,
   NEG OK against 05efb54 (both real-plan cases failed).
-- [ ] 3 Build work/show/mexica_v2.blend, check, look.
+- [x] 3 `show_sh1.py build mexica_v2` (cached 1.5 M splats and points.npz copied from work/show/mexica; dome cut at
+  35.44 m) and `check mexica_v2` (`work/show/mexica_v2/check.json`, logs `work/show/build_mexica_v2.log`,
+  `check_mexica_v2.log`): 1 500 000 splats; «S20d plan, 57 views» 57 cameras, 20 generations, visible, active, slider
+  57/57, 55 nodes, heights over the splats p10/p50/p90 1.99 / 3.17 / 19.68 m; «S19 plan, 59 views» 59 / 19 gens,
+  hidden; «His 65» 65, hidden. Captions «1·1 · #1 · узел N0 · смотрит вперёд · фото · запрос 1 · небо 10 % · близко
+  0 %», «2·1 · #2 · узел N0 · W41P0 · известно 46 % · …», «3·1 · … 59 % …».
+  - `work/show/mexica_v2_top.png`: right side up (decks, towers and the orange path from above, chasms between),
+    frusta in generation colours; gen·k numbers too small to read at the whole-plan scale (a 3x crop shows labels
+    but not legible), as in SH1b; readable in the window when zoomed.
+  - `work/show/mexica_v2_oblique.png`: right side up (skull building upright, bridges over the chasms), frusta on the
+    decks, foreground numbers readable («5·2 ↑3», «7·2», «8·2» in a crop).
 - [ ] 4 Swap the window.
 
 ## Cost notes
