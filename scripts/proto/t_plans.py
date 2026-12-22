@@ -158,6 +158,13 @@ def requests_of(tree, pose):
             T = [by_id[i] for i in q["views"] if i in by_id and not is_photo(by_id[i], pose)]
             if T:
                 out.append((list(q.get("gens", [])), T))
+        # trunk_widen (B): the planner flags its widened view at the photo pose as the photo and leaves it out of the
+        # export, but Atlas has to generate it, from the photo, before the rest: its own first request
+        sent = {v["id"] for _, T in out for v in T}
+        miss = [v for v in by_id.values() if not is_photo(v, pose) and v["id"] not in sent]
+        if miss:
+            assert all(int(v["gen"]) == 1 for v in miss), [v["id"] for v in miss]
+            out.insert(0, ([1], miss))
     else:
         for g in tree["generations"]:
             for ids in g["requests"]:
@@ -383,10 +390,13 @@ def measure(grid, tree, floor):
     return vc.tree_measure(grid, tree, gsd_floor_m=floor)[0]
 
 
-def photo_spot_views(gv, pose, r=0.1):
-    """Views (the photo included) standing within ``r`` m (xy) of the photo spot."""
+def photo_spot_views(gv, pose, r=1.0):
+    """(views on the photo's station, the photo included; views standing within ``r`` m (xy) of the photo spot). The
+    planner's photo-station views stand about 0.3 m from the exact photo position (on the station's node)."""
     p = np.asarray(pose["position"], np.float64)[:2]
-    return sum(float(np.linalg.norm(np.asarray(v["c2w"])[:2, 3] - p)) < r for v in gv)
+    d = np.array([float(np.linalg.norm(np.asarray(v["c2w"])[:2, 3] - p)) for v in gv])
+    node0 = gv[int(d.argmin())]["node"]
+    return sum(v["node"] == node0 for v in gv), int((d < r).sum())
 
 
 def variant_stats(grid, tree, pose, V):
@@ -402,7 +412,9 @@ def variant_stats(grid, tree, pose, V):
     sky, near, med = view_shares(grid, [np.asarray(v["c2w"])[:3, 3] for v in T],
                                  [np.asarray(v["c2w"])[:3, :3] for v in T], [float(v["fov_h_deg"]) for v in T])
     st = {"variant": V, "views": len(gv), "targets": len(T), "photo_in_plan": len(gv) > len(T),
-          "stations": len({v["node"] for v in gv}), "photo_spot_views": photo_spot_views(gv, pose), "requests": len(reqs), "views_per_request": [len(t) for _, t in reqs],
+          "stations": len({v["node"] for v in gv}),
+          "photo_spot_views": photo_spot_views(gv, pose)[0], "views_within_1m_of_photo": photo_spot_views(gv, pose)[1],
+          "requests": len(reqs), "views_per_request": [len(t) for _, t in reqs],
           "fov_mix": dict(sorted(Counter(int(round(float(v["fov_h_deg"]))) for v in gv).items())),
           "pitch_mix": dict(sorted(Counter(int(round(float(v.get("pitch_deg", 0.0)))) for v in gv).items())),
           "coverage_x1": m["coverage"], "views_for_0.5": m["views_for_0.5"], "pair_share": m["pair_share"],
