@@ -141,7 +141,7 @@ Script: `scripts/proto/t_bed.py` (inv, look, grid, zone, photo, gt, sheet; syste
     - Views into walls are **not measured**: the tree has no per-view near-depth share. The sky shares are the planner's `empty` share of rays.
   - **Remake in one command** (about 30 s: it plans A, B and C, exports and draws the top views; run it from the worktree after S20 changes the planner):
     `cd C:/dev/gigasplat-wt/test-bed && PY=C:/dev/gigasplat-wt/blender-panel/.venv/Scripts/python.exe && PYTHONPATH=. $PY -X utf8 -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- $PY -X utf8 scripts/proto/t_plans.py remake --budget 18`
-    The remake was checked: it gave the same stats for all three. The `--show-python` default is the system `python`, which has matplotlib. If S20 changes `grow_steps` or `look_back`, C's level patch stops with an error, and `t_plans.level_only` needs the new source strings.
+    Since T1d, `remake` plans all six variants by default; add `A B C` to plan only these. The remake was checked: it gave the same stats for all three. The `--show-python` default is the system `python`, which has matplotlib. If S20 changes `grow_steps` or `look_back`, C's level patch stops with an error, and `t_plans.level_only` needs the new source strings.
 - [x] T1c-3 **T2 request export, with no World Labs call** (`t_plans.py export`, part of `remake`): `work/t_bed/plans/t2_requests.json`. Each request lists:
   - its sources: the photo (`work/t_bed/photo/photo.png`, dropped after request 1 in B because of `trunk_widen`) plus every frame of the earlier requests, because Y4 makes known count against earlier rounds;
   - its targets, as Atlas cameras (rub position and quaternion xyzw, fx = fy from the FOV, cx 640, cy 360), all at **1280 × 720**;
@@ -157,9 +157,50 @@ Script: `scripts/proto/t_bed.py` (inv, look, grid, zone, photo, gt, sheet; syste
   | all | 35 | 54 | **2160** | | |
 
   **Not verified:** whether Atlas accepts generated frames as sources without depth, and what it charges for sources: the 40 credits per view count targets only. T2 still waits for the maintainer's yes in Blender.
-- [ ] T1d-1 **variants D, D-wide, E in `t_plans.py`** (code done; D planned once at 24: 29 s, peak 0.85 GB, coverage ×1 0.539). Next: `remake --budget 24` for all six, pictures, Status table.
+- [x] T1d-1 **variants D, D-wide and E in `t_plans.py`**, built from the planner's primitives without editing the planner: `vc.viewer_zone` / `zone_viewpoints` / `Targets` / `cover_pairs` (the viewer coverage measure), the S20 Z4/Z5 sky and near shares (a copy of growth-planner's `tree_requirements.view_shares` / `shares_ok`, used from `tr` once merged: sky ≤ 0.25, near ≤ 0.30 within 0.5 m, median depth ≥ 1 m), and R7's b (`pg.spacing` at `pg.station_depth`) with Y2's 0.5·mean b rule.
+  - **D: skeleton first.** Candidate stations: eye height (1.6 m) over the zone ground on a 1 m lattice, clearance ≥ 0.5 m (187 stations). Request 1: 12 stations by farthest-point sampling (xy, seeded with the photo spot) over the stations that have a yaw within the limits; each takes 72°, pitch 0 and, of the 12 yaws (30° steps) within the limits, the one covering the most viewer-target weight. Request 2: 12 fill-in views at 72° (yaws ×12, pitches 0 / -45 / +30, the planner's ground-layer set), greedy by coverage gain at need ×1 on a 30k target sample (seed 1; the measure uses 100k, seed 0) with the photo and the skeleton counted as covered, each a new station ≥ 0.5·mean b from every station, within the limits.
+  - **D-wide:** D's 12 skeleton stations at 120° (yaw re-picked at 120° under the same limits; all 12 found one), `context_only: true` on the view and in the export. **Decision:** its fill-in counts only the photo as covered, because the skeleton is not fused; counting it would steer the fill away from what only the unfused skeleton sees. Spacing still counts the skeleton stations.
+  - **E:** A planned at 24 by the current planner (merged 433380e), with all 24 targets moved into one request after the photo.
+  - **ORACLE caveat:** D and D-wide place stations, and pick yaws by the shares, using the scan's free space and surfaces. From one photo the far free space is unknown, so a real plan cannot do this. D and D-wide also optimise the coverage measure directly (on another sample), while A, B and C use the planner's own gain. Their coverage lead is an upper bound, not a fair win.
+- [x] T1d-2 **six variants at 24 views** (`remake --budget 24`, 99 s, peak 0.85 GB, log `work/t_bed/plans/t1d_remake.log`). The A, B and C plans in `work/t_bed/plans/` are now at 24 too; the T1c table above stays as the 18-view record, and `remake --budget 18 A B C` brings it back. Stats per variant are in `summary.json` (the measure sees no context-only frame):
+
+  | | A (72°) | B (120°, widen) | C (144°, level, chain) | D (skeleton 72°) | D-wide (skeleton 120°, context only) | E (A in one request) |
+  |---|---|---|---|---|---|---|
+  | views (targets) | 25 (24) | 24 (24, photo replaced) | 19 (18: no stations beyond band 15) | 25 (24) | 25 (24, 12 context only) | 25 (24) |
+  | stations | 16 (10 views at the photo spot) | 22 | 19 | 25 | 25 | 16 (as A) |
+  | requests (views each) | 11 (2,2,1,2,1,1,1,1,2,5,6) | 9 (1,2,1,2,6,4,2,3,3) | 18 × 1 | 2 (12, 12) | 2 (12, 12) | **1 (24)** |
+  | FOV | 72 | 120 | 144 (+ the 72 photo) | 72 | 120 × 12, 72 × 13 | 72 |
+  | pitch mix (with the photo) | -45: 9, 0: 11, +30: 5 | -90: 1, -45: 15, 0: 4, +30: 4 | 0: 19 | -45: 4, 0: 18, +30: 3 | -45: 3, 0: 21, +30: 1 | as A |
+  | coverage ×1 | 0.434 | **0.601** | 0.512 | 0.539 | 0.429 fused (0.578 with the context frames) | 0.434 |
+  | views to 0.5 / pair share | – / 0.207 | 13 / 0.496 | 18 / 0.353 | 20 / 0.256 | – / 0.125 | – / 0.207 |
+  | vppd ≥ 15 share, floor 0 (floor 30 mm) | **0.222** (0.0001) | 0.048 (0.0001) | 0.031 (0.0001) | 0.194 (0.0001) | 0.168 (0.0001) | 0.222 (0.0001) |
+  | max sky / max near (targets) | 0.686 / 0 | 0.522 / 0.088 | 0.338 / 0 | 0.245 / 0 | 0.226 / 0 | 0.686 / 0 |
+  | targets over the sky / near limits | 2 | 6 | 12 | 0 | 0 | 2 |
+
+  - The floor explains T1c's open question: with the 30 mm GSD floor, vppd ≥ 15 needs a viewer about 26 m from the target, so every variant reads 0.0001. At floor 0, the 72° variants lead (A/E 0.22, D 0.19) and the wide ones trail (B 0.05, C 0.03). Coverage ×1 is the same at both floors.
+  - **Pictures** (`work/t_bed/plans/<V>/show/s18_top.png`, s18_show, system Python):
+    - D: the skeleton (gen 2) spans the whole zone, from the north tip (y 13.7) down the west strip (y 8, 1) to the east edge and the south corner. Several skeleton stations sit on the zone border (farthest-point sampling pushes to the extremes). The fill (gen 3) goes mostly into the south yard, plus three in the strip (y 1.8, 2.8, 12). There are no heaps, but the strip has gaps at y -5..0 and 3..7.
+    - D-wide: the same skeleton. With only the photo counted as known, 11 of the 12 fill stations go to the south and east yard (the 12th is at y 6.9, next to a skeleton station), so the fused set leaves the north strip almost empty: 4 of its 25 stations are north of y -5.
+    - E: the same stations as A: a heap at the photo spot (10 of 25 views, the 2·1..2·9 label run), the other 15 stations within about 7 m of it (x -4.3 to 3.5, y -17.7 to -8), and the north strip and the east yard empty.
+- [x] T1d-3 **T2 export for all six** (`work/t_bed/plans/t2_requests.json`, no World Labs call). Credits are 40 per generated target; context-only frames are generated too, so they cost the same. "Sequential" means a request needs frames from an earlier request.
+
+  | variant | requests | views | credits | sequential | most sources in one request | context-only frames |
+  |---|---|---|---|---|---|---|
+  | A | 11 | 24 | 960 | yes | 19 | none |
+  | B | 9 | 24 | 960 | yes | 21 | none |
+  | C | 18 | 18 | 720 | yes | 18 | none |
+  | D | 2 | 24 | 960 | yes (request 2 takes the photo + 12 skeleton frames) | 13 | none |
+  | D-wide | 2 | 24 | 960 | yes (as D) | 13 | the 12 skeleton frames S1..S12 (sent in request 2, not fused) |
+  | E | 1 | 24 | 960 | **no** | 1 (the photo) | none |
+  | all | 43 | 138 | **5520** | | | |
+
+  **Remake in one command** (about 100 s: plans all six, stats, export, top views):
+  `cd C:/dev/gigasplat-wt/test-bed && PY=C:/dev/gigasplat-wt/blender-panel/.venv/Scripts/python.exe && PYTHONPATH=. $PY -X utf8 -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- $PY -X utf8 scripts/proto/t_plans.py remake --budget 24`
+  - **Not verified:** whether Atlas takes 24 targets in one request in the order given or reorders them (the docs allow about 1,500 targets with 8 context frames); whether it accepts generated frames as sources; and what it charges for sources.
+  - **Left for the lead:** pick which variants go to T2 (all six cost 5520 credits). The six plans can be shown in Blender from `work/t_bed/plans/<V>/tree.json`.
 
 ## Cost notes
+- T1d worker (about 20 calls): most turns went to finding the primitives' contracts (tree.json fields that s18_show, tree_measure and the export read; the S20 near share exists only on growth-planner, so `t_plans` carries a copy). Cheaper next time: docs/agent-map.md merged into test-bed (it is on growth-planner only), and a brief that says whether the fill-in of a context-only skeleton counts it as known.
 - T1c worker (about 30 calls): most turns went to working out the planner's contract: how the photo is flagged, that a request is a generation (`generations[*].requests`, not the views' `request` field) and that level has no setting (pitch -45 is hard-coded in `grow_steps`). Cheaper next time: a brief that names the request unit and the settings per variant, or a planner `level` / `pitches` setting in S20 so the patch in `t_plans.level_only` can go.
 - T1b worker (about 30 calls): most turns went to memory under memguard, not rendering. Full SH on the GPU puts CUDA memory into the process commit (WDDM): the photo hit OOM, the GT hit a host OOM, and the self-test crashed with an access violation at 7.5 GB. Also, a duplicate run during the network outage left `views.json` out of step with the files. Cheaper next time: a brief that says "GPU full SH needs about 7 GB commit, keep the SH on the card only, render in tile-row strips", and one render process per output folder (a lock file).
 - T1 worker 1 (≈48 calls): most turns went to finding a renderable scan and to renderer memory. The `!scans` folders hold raw .xbin only; the trained LCC PLYs were found in Downloads. LOD0 (15 M splats) does not fit under 3 GB; LOD1 fits after a frustum pre-cull and strips. At 1280 × 720 the numpy EWA renderer takes 45–310 s per view, so GT and every compare run take hours. Cheaper next time: a brief that names the trained PLY paths, and an occlusion pre-cull (coarse opaque-depth pass) or a GPU rasteriser before T2.
