@@ -74,7 +74,17 @@ def view_shares(grid, O, R, FOV, w=None, h=None):
     o = np.repeat(np.asarray(O, np.float64).reshape(-1, 3), w * h, 0)
     hit, t = grid.march(o, d, tmax=SHARE_TMAX, maxit=tp.MARCH_MAXIT)
     n = len(O)
-    return ray_shares((hit >= 0).reshape(n, -1), np.asarray(t, np.float64).reshape(n, -1), d[:, 2].reshape(n, -1))
+    h = (hit >= 0).reshape(n, -1)
+    t = np.asarray(t, np.float64).reshape(n, -1)
+    sky, near, med = ray_shares(h, t, d[:, 2].reshape(n, -1))
+    kocc = getattr(grid, "known_occ", None)
+    if kocc is not None:
+        # N1j W17: a path scene's grid carries ``known_occ``; unknown space is stored blocked (the W10 tube wall), and
+        # is not a wall: near share and median depth count seen-occupied hits only. Sky keeps every hit (unknown is
+        # not open sky, W10).
+        seen = h & np.asarray(kocc, bool)[np.where(hit >= 0, hit, 0)].reshape(n, -1)
+        _, near, med = ray_shares(seen, t, d[:, 2].reshape(n, -1))
+    return sky, near, med
 
 
 def _row(r, ok, value, how):
@@ -486,7 +496,9 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
                       "examples": [[ids[i], round(float(near[i]), 3), round(float(med[i]), 2)]
                                    for i in np.flatnonzero(s14)[:5]]},
                      f"every view's near share (hits within {NEAR_M} m) <= {NEAR_MAX} and median hit depth >= "
-                     f"{DEPTH_MIN_M} m; the photo reported"))
+                     f"{DEPTH_MIN_M} m; the photo reported"
+                     + ("; seen-occupied hits only (W17: path scene)" if getattr(grid, "known_occ", None) is not None
+                        else "")))
 
     # ---------------------------------------------------------------- measures
     tiers = Counter(int(nodes[k].get("tier", 0)) for k in stations)

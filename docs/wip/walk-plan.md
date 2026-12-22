@@ -665,6 +665,32 @@ along the straight path, turn 000->001 1.2 deg, was 35): one check run, the 4-ro
   `t2_run.py r9 DIR` printed NaN on the pre-fix tree (the plan's own `w10_measure` in summary.json is used); (6) full
   suite and browser checks (lead).
 
+## N1j
+
+Brief N1j (22.12.2026): «тест 2» — R14 on seen hits (W17), the thin path end, sweep v3 at caps 128 / 160 / 192 for
+the true elbow, R9 analysis, export to `work/t2/plan_h/`. Scripts `work/t2/n1j/` (not in git).
+
+- **W17 (lead):** in a path scene every depth / wall rule (R14 and any other check that reads depth along a view)
+  counts only seen-occupied hits, as N1i did for the sphere poles: the unknown tube wall is not a wall. The
+  maintainer's goal for this scene: «сгенерировать 3DG-сцену с хорошим качеством вдоль этого пути во всех
+  направлениях»; the path end matters as much as the middle.
+
+### Status
+- [x] 1 W17. `tree_requirements.view_shares` (R14): when the grid carries `known_occ` (path scene), near share and
+  median depth count seen-occupied hits only; sky (R13) keeps every hit (unknown is not open sky). Planner Z5
+  (`WalkMould.cast_rays`, path scene): `near` / `dmed` of every full cast on seen-occupied hits (was: only the sphere
+  poles via `sphere_pole_ok`). Depth readers checked: R14 (fixed), planner Z5 `view_ok` (fixed), sphere poles
+  (`sphere_pole_ok`, N1i, already), `pg.station_depth` / `local_depth` (R3 / R7 b and the planner's spacing D: reads
+  unknown space too, but it is a station's spacing depth, not a wall rule along a view; in the walk mould b = 2 r
+  comes from the line sampling; not changed). Test `tests/test_walk_n1j.py` (2 passed: unknown roof 0.6 m over the
+  camera is no wall and no sky; a seen wall 0.45 m ahead still is); NEG OK against 3ed6362
+  (`work/t2/n1j/neg_n1j.log`); n1e-n1i 13 passed (`work/t2/n1j/tests_reg.log`).
+- [ ] 2 Thin end diagnosis (`work/t2/n1j/diag_end.py`; `w10.emit_by_geo4` counts every exact view test by 4 m
+  geodesic band and outcome).
+- [ ] 3 Sweep v3 caps 128 / 160 / 192 (`work/t2/n1j/run3.sh`, `table.py`).
+- [ ] 4 R9 analysis on the pick.
+- [ ] 5 Export `work/t2/plan_h/` with pictures.
+
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
   rerun-after-crash cycles on the drone (extra keys in C, unreachable 48 m tier). Cheaper: a walk-style fixture with

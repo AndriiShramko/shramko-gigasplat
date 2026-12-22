@@ -890,7 +890,33 @@ class WalkMould(ViewerMould):
             top = self.g.origin[2] + self.g.shape[2] * self.g.vox
             hit = (np.asarray(A["c"]) >= 0) | (end_z < top - 2.0 * self.g.vox)
             A["sky"] = tr.ray_shares(hit, A["t"], d[..., 2])[0]
+            if getattr(self, "kocc", None) is not None and "near" in A:
+                # N1j W17: Z5 (near share, median depth) on seen-occupied hits only: the tube wall is not a wall
+                g, c = self.g, np.asarray(A["c"]) >= 0
+                t = np.asarray(A["t"], np.float64)
+                P = np.asarray(A["o"], np.float64)[:, None, :] + (t + 0.5 * float(g.vox))[..., None] * d
+                q = g.ijk(P[c])
+                inb = g.inb(q)
+                kn = np.zeros(len(q), bool)
+                kn[inb] = np.asarray(self.kocc)[g.flat(q[inb])]
+                seen = c.copy()
+                seen[c] = kn
+                _, A["near"], A["dmed"] = tr.ray_shares(seen, t, d[..., 2])
         return A
+
+    def try_emit(self, C, s, *a, **k):
+        """N1j step 2: in a path scene, count each exact view test by the station's geodesic 4 m band and its outcome
+        (emitted or the refusal reason) in ``w10["emit_by_geo4"]``: where along his path views were refused, and why."""
+        if not self.path:
+            return super().try_emit(C, s, *a, **k)
+        b0, h0 = dict(self.emit_refused), self.req_info.get("hop_refused", 0)
+        v = super().try_emit(C, s, *a, **k)
+        why = "emitted" if v is not None else next((n for n in self.emit_refused if self.emit_refused[n] > b0[n]),
+                                                   "hop" if self.req_info.get("hop_refused", 0) > h0 else "other")
+        g = float(C["geo"][s])
+        row = self.w10.setdefault("emit_by_geo4", {}).setdefault(str(int(g // 4) * 4 if np.isfinite(g) else -1), {})
+        row[why] = row.get(why, 0) + 1
+        return v
 
     def station_vis(self, P):
         """W10: known targets as the planner sees them (unknown blocks), shell targets through unknown space."""
