@@ -8,6 +8,12 @@ heavy runs under `-m gigasplat.memguard --limit-gb 3 --min-free-gb 2`.
 
 ## Status
 
+P0d (22.12, why do requests fail more and more; brief: colour drift, depth scale, counterfactual, thresholds, context):
+- [x] 1. `gigasplat/qa/drift.py` (pair observations on the same surface, robust joint solution against the photo,
+      `apply`; not wired into a runner) + `tests/test_drift.py` (planted gain / scale recovered).
+- [ ] 2. `scripts/qa/drift_study.py`: stages solve, cf (counterfactual), plants, tables, page -> `work/qa/drift/`.
+- [ ] 3. Findings, `fixes.jpg` looked at, recommendation written here ("Drift (P0d)").
+
 P0c (22.12, noise filters; brief: far / sky limit, angle cap, recalibration, self-contained report):
 - [x] 1. Far limit in gen_checks (PIX far_k: free space / doubled / new objects skip source pixels deeper than
       far_k x the frame's median confident depth). t2 sweep far_k none / 4 / 6 / 8 / 10 (`work/qa/sweep_t2.log`):
