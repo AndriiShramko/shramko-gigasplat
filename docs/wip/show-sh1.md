@@ -212,6 +212,10 @@ e2ad9b4, read-only). Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\py
   run. Cheaper: test-bed writing its skeleton plans in the planner's v3 contract (or a «validate with
   growth_tree_show» line in its export check), and the bridge CLI (`python -m gigasplat blender exec <file> --work`)
   noted here, which SH2 had to find too.
+- S22b worker (22.12.2026, both lanes, ~60 calls): most went to the S20 suites (6 failures, each classified by a
+  run on the old code and a pinned rerun, ~2 min each) and to learning by build that the planner cuts a copy-dropped
+  view's node and that `shot(..., area=True)` writes blank PNGs. Cheaper: the suites run by the stage that changed
+  the defaults (S22), and the bridge's `shot` area caveat and the panel's colour re-apply on open noted here.
 
 ## S22b
 
@@ -231,5 +235,29 @@ with no `--set`; see growth-planner `docs/wip/s22-requests.md` S22b).
   pruned view `N0-W324P0` yaw 399, a planner open item since SH1). Test `tests/test_show_s22b.py` (3) + SH1 / SH3
   show tests (SH3's two «A first» tests now expect Z14 first and skip it for the export requests): 16 passed;
   NEG OK against b75f320 (3 failed; show_sh1.py, growth_tree_show.py swapped).
-- [ ] 3 Rebuild both under memguard and check.
-- [ ] 4 Windows: close pid 16692 / 21948 after the check, open the new files, shots top and side.
+- [x] 3 Rebuilt both with the SH3 step-3 command (memguard 3 GB, exit 0, peak 1.64 / 1.90 GB; logs
+  `work/show/s22b/rebuild_<scene>.log`), check passed (`work/show/<scene>/check.json`): mexica_v2 1 500 000 splats,
+  «Z14 32 · кадров с фото: 33 · запрос 1 оранжевые» 33 cameras, 11 generations, 1 request, active, slider 33/33,
+  frustum 1.49 m; S20d (57), S19 (59), His 65 hidden. kitchen2_v2 1 500 000 splats, «Z14 32 · кадров с фото: 32 ·
+  запрос 1 оранжевые · отброшено проверкой копий: 1 (серые)» 32 cameras, 13 generations, 1 request, active, slider
+  32/32, frustum 0.49 m, copy drop `N1-Y3P0` drawn in «Z14 · отброшены проверкой копий: 1» (grey, labelled
+  «N1-Y3P0 отброшен: копия фото 57 %»; its node was cut by the planner, so it is drawn as a plain grey frustum);
+  A..E hidden with their request numbers, photo camera shown.
+- [x] 4 Windows. The old pids 16692 (mexica_v2) and 21948 (kitchen2_v2) were already gone (no blender.exe running
+  at all before the launch), so nothing was closed. New (Start-Process, hidden launcher, blender-panel venv, studio
+  soft watchdog): **pid 11000** mexica_v2 (launcher 20012, `--work work/studio_show_mexica_v2`), **pid 8640**
+  kitchen2_v2 (launcher 23732, `--work work/studio_show_kitchen2_v2`); free RAM after both 4.33 GB. Eye icons: Сцена +
+  Z14 on, every comparison off; slider 33/33 and 32/32. Shots by `gigasplat blender exec work/show/s22b/shots.py
+  --work <work>` (bridge `shot(path, None, False)`; `area=True` wrote blank 612-byte PNGs), window left in top view:
+  - `work/show/s22b/mexica_v2_top.png`: views follow the central deck from the south bulb (6·4, 6·5, 9·1 at the
+    bottom) north to gen 10-11 at the top edge; the west chasm and the east fringe have no station.
+  - `work/show/s22b/mexica_v2_side.png` (from the south, inside the dome): cameras at deck level in the middle,
+    gen 8-10 up by the skull buildings at the back; the left plaza and the near foreground are empty.
+  - `work/show/s22b/kitchen2_v2_top.png`: views around the house and terrace and down the south path (7·5, 12·2);
+    the corridor north of the house (only 10·3) and the east lawn beyond x about 9 are empty.
+  - `work/show/s22b/kitchen2_v2_side.png`: frusta on the terrace, the balcony and the roof (10·2, 10·3, 13·1
+    high); the foreground roofs and the garden on the left have none.
+  - **Not done:** request colours show only on branches and nodes; the panel re-applies its colour mode
+    («генерация») to frusta and labels when the window opens, so frusta stay in generation colours. Both Z14 plans
+    have one request, so a request colour would be one colour anyway; a «запрос» mode in `tree_nav.COLOUR_MODES`
+    is the fix. The grey copy-drop frustum was not checked by eye in the shots (built and counted in build.json).
