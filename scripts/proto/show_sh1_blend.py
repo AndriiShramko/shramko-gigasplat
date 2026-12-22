@@ -178,13 +178,23 @@ def build(args):
         p = plans[i]
         tree_path = Path(p["tree"])
         tree = json.loads(tree_path.read_text(encoding="utf-8"))
+        held = [v for v in tree["views"] if v.get("skipped") and v.get("skip_reason") == "copy"]
         drop_cut_views(tree)
+        lost = {v["id"] for v in held} - {v["id"] for v in tree["views"]}  # S22b: copy drops whose node was cut
+        tree["views"] += [v for v in held if v["id"] in lost]
         tree = reframe_tree(tree, display_rotation(tree, False, None))
+        lost_views = [v for v in tree["views"] if v["id"] in lost]
+        tree["views"] = [v for v in tree["views"] if v["id"] not in lost]
         d, yaw, _, _, view = gb.tree_view(tree, p["frustum_m"])
         before = snapshot()
         meta, cams, _, n_skip = gb.build_tree(scene, tree, tree_path.parent, d, yaw)
         n_ctx = cards(meta, set(p.get("context") or []), bool(p.get("known_na")))
         per_req, dropped = request_colours(meta, tree) if p.get("colour") == "request" else (None, None)
+        if dropped is not None and lost_views:  # grey frusta named and labelled with the copy check's reason
+            items = [(f"{v['id']} отброшен: {v.get('copy_note') or 'копия'}", v["c2w"], v["fov_h_deg"], v["w"], v["h"])
+                     for v in lost_views]
+            plain_frusta(f"{p['short']} · отброшены проверкой копий: {len(items)}", items, d, yaw, (0.55, 0.55, 0.55))
+            dropped += [v["id"] for v in lost_views]
         gens = sorted({m["gen"] for m in meta if m.get("gen") is not None})
         reqs = sorted({m["request"] for m in meta if m.get("request") is not None})
         pos = np.array([nd["position"] for nd in tree["nodes"]], float)

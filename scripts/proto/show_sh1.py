@@ -38,7 +38,7 @@ NPZ_POINTS = 300_000
 VARIANTS = ("A", "B", "C", "D", "D-wide", "E")  # test-bed T1f; the first is the main plan
 CONTEXT = "опора"  # D-wide's skeleton frames: context only (sources for the fill, not targets of their own)
 REQ_NAMES = ("оранжевые", "голубые", "зелёные", "фиолетовые")  # S22b: show_sh1_blend.REQ_RGB in the same order
-Z14_LABEL = "Z14 32 · {n} кадров с фото · {req}{copy}"  # S22b: the main plan's collection, in Russian
+Z14_LABEL = "Z14 32 · кадров с фото: {n} · {req}{copy}"  # S22b: the main plan's collection, in Russian
 KITCHEN2_PLY = r"C:\Users\andri\Downloads\TUTOR\LCC_PLY_USDZ\PLY\point_cloud\iteration_100\point_cloud_1.ply"
 
 
@@ -70,7 +70,7 @@ def scenes():
         "mexica_v2": dict(
             ply=r"C:\!AndriiShramko\work\!scans\!Worldlabs-worlds\v02\best\mexica-splats-1 (2).ply",
             plans=[dict(label=Z14_LABEL, short="Z14", tree=GP / "s22b/mexica_z14/tree.json", colour="request"),
-                   dict(label="Сравнение S20d: {n} кадров", short="S20d", tree=GP / "s20/s20d/mex/tree.json"),
+                   dict(label="Сравнение S20d · кадров: {n}", short="S20d", tree=GP / "s20/s20d/mex/tree.json"),
                    dict(label="S19 plan, {n} views", short="S19", tree=GP / "s19/mexica_cache/tree.json")],
             cams=[dict(label="His 65", path=pathlib.Path("C:/dev/gigasplat-wt/web-import/work/web/cameras.json"))],
             dome=True),
@@ -177,7 +177,7 @@ def prepare(name: str) -> list[dict]:
         rq = sorted({v["request"] for v in tree["views"] if not v["skipped"] and v.get("request") is not None})
         label = p["label"].format(n=n, rel=p.get("rel", ""), ctx=f", {len(ctx)} {CONTEXT}" if ctx else "",
                                   req=", ".join(f"запрос {k} {REQ_NAMES[(k - 1) % len(REQ_NAMES)]}" for k in rq),
-                                  copy=f" · отброшено копий {n_copy} (серые)" if n_copy else "")
+                                  copy=f" · отброшено проверкой копий: {n_copy} (серые)" if n_copy else "")
         out.append(dict(label=label, short=p["short"], tree=tree, source=str(p["tree"]), context=ctx,
                         known_na=any(v.get("known_na") for v in tree["views"]), colour=p.get("colour")))
     order = [p["short"] for p in sc["plans"]]

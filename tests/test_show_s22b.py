@@ -54,7 +54,7 @@ def test_kitchen2_v2_main_is_z14_with_the_copy_drop():
     _one_request(plans[0])
     drop = [v for v in plans[0]["tree"]["views"] if v.get("skip_reason") == "copy"]
     assert drop and all(v["copy_note"].startswith("копия ") for v in drop)
-    assert f"отброшено копий {len(drop)}" in plans[0]["label"]
+    assert f"отброшено проверкой копий: {len(drop)}" in plans[0]["label"]
     a = next(p for p in plans if p["short"] == "A")      # the test-bed variants keep their export's requests
     assert max(v["request"] or 0 for v in a["tree"]["views"] if not v["skipped"]) == 3
     json.dumps([p["tree"] for p in plans])                # the show copies stay JSON
