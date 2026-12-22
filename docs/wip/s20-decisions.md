@@ -47,6 +47,13 @@
   - Plan time: ≤ 180 s.
   - If a check cannot pass as written, write why with numbers and stop that check.
 
+## Amendments after S20a (lead, 22.12.2026)
+- **Z1a.** The planner and the picture check use the same heap rule. A heap is 3 stations that are pairwise within 0.5·max(b_i, b_j) in XY, where b_i and b_j are those stations' own spacings. The planner refuses a station only when it would complete such a triple. It drops the stricter "a station in its disk already has a partner" chain rule. Reason: local b follows the depth, so a dense spot near close geometry is not a heap, and the scene median b (8.08 m on mexica) is larger than most stations' own b.
+- **Z10 Regression first.**
+  - mexica fell from 59 views and coverage 0.80 (S19c) to 30 views and 0.48 (S20a). Before Z3, Z7 or Z8, measure the cost of each new rule: switch each of Z1, Z2, Z4 and Z5 off by a setting, one at a time; then all off, which must reproduce S19c's 59 views and 0.8047.
+  - A rule that costs more than 0.05 of coverage gets a look at why. Either it refuses views that the method wants, or the wave then stops instead of going around the refusal.
+  - Fix the cause, not the rule's threshold.
+
 ## Status
 - Stage S20a (planner worker, 22.12.2026): Z6, Z2, Z1, Z4, Z5 in code, each with a test and a negative control against
   28d3755; check runs on mexica uncapped and kitchen2 plan A at 24; the S17-S20 suite.
