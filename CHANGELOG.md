@@ -31,7 +31,7 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ### Phase 2: first real generations (2026-12-21 and 2026-12-22)
 
-Code of this phase is on working branches that are being merged into `main` (lane table in `STATUS.md`).
+Code of this phase was merged into `main` on 22 December 2026 (lane table in `STATUS.md`); local training is still on its own branch.
 
 - Added: import of a World Labs web walk into Blender by free reads. Fixed: the photo's camera was turned by 36.87
   degrees, because the web app turns the world before the walk starts.

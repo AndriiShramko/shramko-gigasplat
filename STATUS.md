@@ -17,14 +17,15 @@ planned.
 | Request 2 | 28 | 22 | 6 | 320 |
 | Request 3, part 1 of 3 | 21 | 12 | 9 | 250 |
 
-13 of the 61 views in "pass or warn" (6, 3 and 4) had no neighbour close enough to be compared with, so their quality is not
-known ([journal](docs/journal.md)).
+13 of the 61 views in "pass or warn" (6, 3 and 4) had no neighbour close enough to be compared with. Under the corrected rules the
+three batches read 48 accepted, 17 failed, 12 unchecked ([journal](docs/journal.md)).
 
 - **Stopped.** The share of failed views rose in every batch, so parts 2 and 3 of request 3 were not sent (D35).
-- **Running, free of credits.** (a) Preparing a paired test of the diagnosis: failed cameras again, once with the old
-  context and once with the earlier frames that judge them. The diagnosis cleared colour and depth drift: pairs fail 16 of 63
-  times when the earlier frame was not in the context and 7 of 104 when it was. (b) Local training of the scene with gsplat, 1 million
-  splats on an 8 GB laptop GPU. No quality result yet.
+- **Running, free of credits.** (a) A new plan for the rest of request 3: every accepted frame that sees a target goes into its
+  context, and every new view gets a neighbour that can judge it. A paired test of the diagnosis on six cameras was built and
+  rehearsed but not sent: by its own estimate it would show a real effect in only about 19 % of runs. The diagnosis cleared colour
+  and depth drift: pairs fail 16 of 63 times when the earlier frame was not in the context and 7 of 104 when it was. (b) Local
+  training with gsplat, 1 million splats on an 8 GB laptop GPU. No quality result yet.
 - **Not done.** Refined reconstruction, chunks past about 2 million splats, any measured 50-million-splat scene, any
   published world.
 
@@ -32,31 +33,33 @@ What was tried, what failed and what follows: [docs/journal.md](docs/journal.md)
 
 ## Lanes
 
-State on 22 December 2026. The merge of the finished lanes into `main` is in progress. Each lane keeps its own status
-file in `docs/wip/` on its branch.
+State on 22 December 2026. The finished lanes are merged into `main`. The default test suite was run on the merged tree without
+the `slow` tests: 762 passed, 2 failed and then passed when run alone (one of them is a speed limit, 5.09 s against 5 s), 5 are
+expected failures listed in [known issues](docs/wip/known-issues.md). Each lane keeps its own status file in `docs/wip/`.
 
 | Branch | What it holds | State |
 |---|---|---|
-| `web-import` | Web walk to Blender by free reads, camera and depth checks | done for two walks |
-| `growth-planner` | Growth in rounds, viewer coverage measure, packing into requests | done, base of `walk-plan` |
-| `walk-plan` | Plan along the walked path, context per target, rebuild of the context after a check | in use on "test 2" |
-| `pilot-checks` | Checks of generated views, calibration with planted defects, report page | in use; failure diagnosis done |
-| `pilot-run` | Runner for the batches: rehearsal on the mock, quote, cap, one send, check | in use; sending stopped |
-| `growth-tree-360-blend` | Plans, bought views and checks shown in Blender | in use |
-| `test-bed` | A scene with a scan as ground truth; joint request against chained requests | done; the variants left were not needed |
+| `web-import` | Web walk to Blender by free reads, camera and depth checks | merged |
+| `growth-planner` | Growth in rounds, viewer coverage measure, packing into requests | merged |
+| `walk-plan` | Plan along the walked path, context per target, rebuild of the context after a check | merged; new context rule in work |
+| `pilot-checks` | Checks of generated views, calibration with planted defects, report page | merged up to the failure diagnosis; the state "unchecked" follows |
+| `pilot-run` | Runner for the batches: rehearsal on the mock, quote, cap, one send, check | merged; adapting to "unchecked" |
+| `growth-tree-360-blend` | Plans, bought views and checks shown in Blender | merged |
+| `test-bed` | A scene with a scan as ground truth; joint request against chained requests | merged; the variants left were not needed |
+| `quality-study` | What makes a generated world sharp or blurry | merged, study started |
+| `view-planning-v2`, `view-planning-v2b`, `view-planning-budget` | Design notes and prototypes of earlier planners | merged, ideas used in `growth-planner` |
+| `live-e1` | Experiment E1 on the Egypt image, prepared with an estimate | merged, not run |
 | local training | gsplat on generated frames | running, no public branch yet |
-| `quality-study` | What makes a generated world sharp or blurry | started |
-| `view-planning-v2`, `view-planning-v2b`, `view-planning-budget` | Design notes and prototypes of earlier planners | done, ideas used in `growth-planner` |
-| `live-e1` | Experiment E1 on the Egypt image, prepared with an estimate | not run |
 
 ## Next
 
 In this order:
 
-- [ ] 1. Paired test: does the judging frame in the context fix the failure? Needs the maintainer's yes (D26).
-- [ ] 2. Decide from it: change the context rule of the planner, then send the rest of request 3.
+- [ ] 1. New context rule in the planner, and a judge for every planned view. The expected share of failed pairs is written down
+      before the batch is sent.
+- [ ] 2. Send the re-planned rest of request 3 after the maintainer's yes (D26) and compare with the expectation.
 - [ ] 3. First quality numbers of the locally trained scene on views held out of the training.
-- [ ] 4. Finish the merge of the lanes into `main`, with the whole test suite.
+- [x] 4. Merge of the finished lanes into `main`, with the whole default test suite.
 - [ ] 5. Put the rate card into the price data that `gigasplat estimate` reads (D14).
 - [ ] 6. Complete "test 2" along the whole path, then reconstruct it.
 - [ ] 7. First real chunk with `regionOfInterest`: splat count against the estimate, calibrates `k` (E2).
