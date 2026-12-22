@@ -410,5 +410,30 @@ cause + fix + NEG, rebuild only the t2 window. Python `C:\dev\gigasplat-wt\blend
   cloud, line 47). Not mine, failing on a2b3cda too: `test_show_t2.py::test_t2_his_layer_and_scene` and
   `test_show_t2b.py::test_photo_label_only_on_the_photo` pin the first plan `walk-plan/work/t2/plan`, whose photo
   pose predates the pose fix (35 deg off the current his 000).
-- [ ] 3b Rebuild t2 (old copy in `work/show/t2/old_world/`), close pid 6024, relaunch, shots t2w_start / t2w_from000.
-- [ ] 4 Mexica check (report only).
+- [x] 3b Rebuilt (`show_sh1.py rebuild t2 --plan ...\walk-plan\work\t2\plan_g`, memguard 3 GB, exit 0, peak 1.66 GB,
+  6 s, `work/show/t2/rebuild_t3w.log`); old points.npz, build.json and t2.blend in `work/show/t2/old_world/`. The copy
+  is now e00fb963… = web_t2/points.npz; build.json `points_source` says so. After: window «Сцена точки» yaw 000 vs
+  001-002 -0.05 deg (overlap 0.30 at 0), his 000->001 heading -1.2, photo = his 000 (0.0). Render from his cameras
+  (`scripts/proto/t2_world_render.py`, background Blender on a copy, only the cloud; overlay by
+  `t2_world_check.py --overlay`): gradient NCC with his image at shift 0, camera 000 0.064 -> 0.206, control 005
+  0.048 -> 0.097. All numbers `work/show/t2/t3w_check.json`. pid 6024 had a save prompt (`*`): CloseMainWindow did
+  not close it, stopped after the rebuild wrote t2.blend (16:02:28). **New window pid 21612** (launcher 7428, the
+  studio command of SH-T2). Shots:
+  - `work/show/t2/t2w_start.png` (window, from above the start, plan layers hidden for the shot and restored by
+    `scripts/proto/show_t3w_shots.py`): 000 (white photo + orange) to 004 along one straight line, the tree cloud
+    ahead on both sides of the path, not turned off to one side.
+  - `work/show/t2/t2w_from000.png` (render from his camera 000, his 000.jpg at 50 %): one sharp image, mushrooms,
+    roots and trunks line up, no ghost; `t2w_from000_before.png` shows the doubled mushrooms of the old cloud.
+  - `t2w_from005.png` / `_before` control from 005: lines up in both.
+- [x] 4 Mexica (report only, nothing rebuilt): its `work/web/analysis_np` (= web_light.blend clouds) still carry frame
+  000 with the posing camera; heading 000->001 31.3 deg. Yaw that takes 000's cloud onto 001-002's: 41.7 deg at
+  1.0 voxels (overlap 0.074 -> 0.153; control 001 onto 002 0.4 deg), at 0.5 and 2.0 voxels the control fails too
+  (-38.7 / 3.05), so only the 1.0 figure counts; consistent with the 36.87 deg walk-camera turn of T3 pose step 3.
+- Planner inputs: unchanged by this stage (web_t2 points / splat_like / tree_his / grid sha256 = manifest); plan_g
+  already used them (frame_fix equal, photo_pose = his new 000): no recompute for plan_g. The first plan
+  `walk-plan/work/t2/plan` predates the pose fix (that is why the two old t2 tests above fail).
+
+## Cost notes (SH-T3w)
+- Most turns: the shots (the first background render kept frusta and labels with hide_render: remove the other objects
+  from the copy instead; the window's top shot needed one reframe). The cause itself was one sha256 of the cached copy.
+  Cheaper: build.json recording every source's sha256 from the start (now `points_source`).

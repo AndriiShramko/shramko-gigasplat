@@ -31,8 +31,8 @@ def sha(p):
     return hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
 
 
-def keys(P):
-    q = np.floor(P / VOX).astype(np.int64) + (1 << 20)
+def keys(P, vox=VOX):
+    q = np.floor(P / vox).astype(np.int64) + (1 << 20)
     return (q[:, 0] << 42) | (q[:, 1] << 21) | q[:, 2]
 
 
@@ -41,15 +41,15 @@ def rz(deg):
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
 
 
-def yaw_scan(A, B, centre, n=40000):
+def yaw_scan(A, B, centre, n=40000, vox=VOX):
     """Yaw (deg, +ccw seen from +Z) and xy offset that take A (frame 000's points) onto B (001-002's)."""
     A = A[np.random.default_rng(1).choice(len(A), min(n, len(A)), replace=False)].astype(float)
-    occ = np.unique(keys(B.astype(float)))
+    occ = np.unique(keys(B.astype(float), vox))
     c = np.asarray(centre, float)
 
     def score(y, d=(0.0, 0.0)):
         Q = (A - c) @ rz(y).T + c + np.array([d[0], d[1], 0.0])
-        return float(np.isin(keys(Q), occ, assume_unique=False).mean())
+        return float(np.isin(keys(Q, vox), occ, assume_unique=False).mean())
 
     ys = np.arange(-60, 60.01, 0.5)
     s = np.array([score(y) for y in ys])
@@ -173,11 +173,13 @@ def check(probes):
     mx = WI / "web" / "analysis_np"
     if mx.is_dir():
         A = {i: np.load(mx / f"{i:03d}.npz") for i in (0, 1, 2)}
-        rep["objects"]["mexica analysis_np = web_light clouds (Blender axes)"] = yaw_scan(
-            A[0]["pts"], np.concatenate([A[1]["pts"], A[2]["pts"]]), A[0]["c2w"][:3, 3])
+        for vox in (0.5, 1.0, 2.0):   # mexica's units are larger (splat-vs-cloud median distance 1.06)
+            rep["objects"][f"mexica analysis_np = web_light clouds (Blender axes), vox {vox}"] = yaw_scan(
+                A[0]["pts"], np.concatenate([A[1]["pts"], A[2]["pts"]]), A[0]["c2w"][:3, 3], vox=vox)
+            rep["objects"][f"mexica control 001 onto 002, vox {vox}"] = yaw_scan(
+                A[1]["pts"], A[2]["pts"], A[1]["c2w"][:3, 3], vox=vox)
         rep["cameras"]["mexica analysis_np 000->001 heading (Blender axes, xy)"] = round(wrap(
-            heading(np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]]) @ A[1]["c2w"]) -
-            heading(A[0]["c2w"])), 2)
+            heading(A[1]["c2w"]) - heading(A[0]["c2w"])), 2)
     return rep
 
 
