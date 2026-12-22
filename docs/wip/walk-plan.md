@@ -1033,4 +1033,7 @@ and the end sphere go first).
 ## N1n
 - [x] 1 Picture titles (`t2_run.sphere_title` / `end_title`): the count is the views drawn (17, was the planner's 19 before the
       trim), the end title is wrapped (was clipped). `tests/test_t2_pics_titles.py`, NEG OK against 2c78cee. Pictures regenerated.
-- [ ] 2 Full suite under memguard, log `work/logs/n1n_suite.log`.
+- [x] 2 Full suite (no -x, no timeout plugin), 1168 s: 575 passed, 9 failed, 1 error, 5 skipped. Re-run on 75936ba^: 6 of the 7 older
+      listed files' tests fail there too (growth_tree_show slider + up_gate, kitchen2 z7a, requests_s22 ring, viewer_plan_s19 y3, z13d_s21, s18 v1 error):
+      all predate N1l/N1m. The other 3 growth_tree_show (panel_replan, flip_up, live_plan) are Blender-launch failures, not rerun on old.
+- 2026-12-22, N1n (~25 calls): most turns went to waiting for the 19 min suite in 3-min polling slices. Cheaper: one Monitor until-loop, and start the old-commit rerun of known-bad tests in parallel with the suite.
