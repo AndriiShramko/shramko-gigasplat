@@ -137,6 +137,37 @@ scene «тест 2» with images along a path, into `work/web_t2/` for the camer
       photo 0 looking 35 deg right of it, steps growing) and `02_side.png` (the camera climbs along its view from
       1.1 to 5.5 over the ground plane, the trees stand on the plane). Manifest refreshed: 136 files, 66.0 MB.
 
+## T3 pose
+
+Maintainer, 22.12.2026: «нулевое фото направлено вправо, хотя все фотографии я делал четко вперед». Answer: our pose
+of the photo 000 was wrong, his walk is straight.
+
+- [x] 1. Image proof `scripts/web_import/pose_check.py --out DIR [--pairs 0-1,1-2] [--thr PX] [--json NAME]` (numpy
+      only: Harris + NCC patches, RANSAC essential matrix and a far-point rotation fit; frames of different FOV are
+      resampled to one pinhole first; 3 GB guard, peak 0.58 GB, 2 s) -> `work/web_t2/pose_check_thr1.5.json`.
+      t2 000->001 from the images: 3.1 deg in all (yaw 1.4 right, pitch 1.0 down; 66 of 113 matches inliers), far-point
+      fit 3.5 deg; our poses 35.3 deg (yaw 34.9 left); the walk's context camera of 000: 2.8 deg, 0.31 deg from the
+      images (ours 37.1 deg from the images). Travel 000->001 seen from 000: images (-0.03, -0.23, -0.97), walk context
+      (0.02, -0.24, -0.97) = along 000's view; ours (-0.58, -0.22, -0.78) = 35 deg left. Control 001->002: images
+      0.16 deg, poses 0.0. Reprojecting 000's confident depth into 001: ours lands 44.5 % inside, median depth
+      disagreement 47.7 %, grey diff 37.1, 1034 px from the image pose; walk context 78.7 % inside, 5.6 %, 11.0, 5.7 px.
+- [x] 2. Cause: `scripts/web_import/download.py` (frames loop, `"camera": f["camera"]`) took 000's camera from the
+      images2PosedRGBD response. That pose is in the posing op's world; the web app turns this world by 36.87 deg about
+      +Y (position kept, it lies on the Y axis) before the walk and sends the photo as context with that camera in all
+      10 requests (spread 0.0); the generated frames 001-010 live in the walk's world. Not a convention error: same
+      rub, xyzw, camera-to-world in both; the delta is a world-frame yaw (ctx = Ry(36.87) @ ours). Fix: download.py
+      takes every frame's camera from the first later request that sends it (contextFrames / posedFrames) when it
+      differs (|q.q'| < 1 - 1e-9 or position > 1e-6), keeps the response as `camera_response` in frames.json, intrinsics
+      untouched. Test `tests/test_web_import_walk_pose.py` (photo gets the walk camera; float noise does not swap a
+      generated frame), NEG OK against 3b87e36; web-import tests 6 passed.
+- [x] 3. Mexica (`work/web/`, `--thr 3`, the 144 deg frames resampled): the same defect, the same 36.87 deg about +Y
+      on frame 000 only (64 requests send it, spread 0.0); 000->001 images 6.1 deg (yaw 2.3 right, pitch 4.1 up), ours
+      31.3 deg (yaw 31.3 left), walk context 5.7 deg (7.4 from the images; the mexica image estimate is noisy: the
+      001->002 control is 7.5 deg off poses that agree). His splats run (op 7cc0f05a) got the walk camera for the photo
+      too. Touches 1 of 65 frames: 000's depth cloud and frustum in web_light.blend, its rays in the coverage/triage
+      and its points in the alignment check; the 64 generated frames and the splats are not touched. Not rebuilt.
+- [ ] 4. Regenerate the t2 outputs that depend on 000's pose (old ones in `work/web_t2/old_pose/`), path_report, pictures.
+
 ## Cost notes
 - 2026-12-21, web import: most turns went to the coverage model (splat-centre grid full of floaters, frames only
   roughly consistent: 6 diagnostic runs) and to the freeze recovery. Cheaper: measure self-consistency (own depth vs

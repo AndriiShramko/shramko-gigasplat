@@ -47,6 +47,33 @@ for i in index:
             "seed": (rq.get("modelParameters") or {}).get("seed"),
             "prompt_len": len(rq.get("prompt") or ""),
         })
+
+
+# --- the walk's camera of a frame = the camera the later requests send with it (context / posed frames) ----------
+# The posed photo's own response (images2PosedRGBD) is in the posing op's world; the web app turns that world about
+# +Y (36.87 deg in both of his accounts) before the walk, and the generated frames live in the walk's world
+# (pose_check.py: the images agree with the context camera within 0.3 deg, with the response one by 37 deg).
+def _same_extrinsics(a, b):
+    qa, qb = a.get("quaternion"), b.get("quaternion")
+    if qa is None or qb is None or a.get("coordinateSystem") != b.get("coordinateSystem"):
+        return qa is None and qb is None
+    dot = abs(sum(x * y for x, y in zip(qa, qb))) / math.sqrt(sum(x * x for x in qa) * sum(y * y for y in qb))
+    return dot > 1 - 1e-9 and max(abs(x - y) for x, y in zip(a["position"], b["position"])) < 1e-6
+
+
+walk_cam = {}
+for i in index:
+    rq = (traces[i["id"]].get("request") or {})
+    for c in (rq.get("contextFrames") or []) + (rq.get("posedFrames") or []):
+        a = aid(c.get("imageAsset"))
+        if a and (c.get("camera") or {}).get("extrinsics") and a not in walk_cam:
+            walk_cam[a] = c["camera"]
+for f in frames:
+    c = walk_cam.get(f["image"])
+    if c and f["camera"].get("extrinsics") and not _same_extrinsics(c["extrinsics"], f["camera"]["extrinsics"]):
+        f["camera_response"] = f["camera"]
+        f["camera"] = {**f["camera"], "extrinsics": c["extrinsics"]}
+        print(f"frame {f['n']:03d} ({f['task']}): camera from the walk's context, not from its own response")
 by_image = {f["image"]: f["n"] for f in frames}
 
 # --- context links, walks (connected components over context use) and the splats run ---------------------------
