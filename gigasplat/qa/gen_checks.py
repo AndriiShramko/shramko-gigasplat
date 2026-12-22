@@ -1,0 +1,523 @@
+"""Checks for generated views: copies, doubled surfaces, new objects, depth / colour disagreement.
+
+Input: folders of posed RGBD frames in web-import's ``cameras.json`` format (rub camera-to-world pose, xyzw quaternion,
+pinhole intrinsics, z-depth EXR, confidence PNG). A folder spec is ``PATH`` or ``PATH@SEL`` with SEL a list of
+indices and ranges into cameras.json (``PATH@0-10``, ``PATH@3,5,7``). The frames under test are checked against each
+other and against the optional ``--earlier`` frames (pairs among earlier frames are not checked: already accepted).
+
+Per overlapping pair (A, B), both directions: every confident pixel of the source frame is lifted with its depth and
+projected into the other frame, which is sampled there (nearest depth, bilinear colour). Pixels that land more than
+``viol_rel`` BEHIND the other frame's surface are hidden there (legal occlusion, or the other direction's violation)
+and leave the overlap; the overlap is the co-visible rest. A pair overlaps when one direction has >= ``min_overlap``.
+
+- geometry: median relative depth error ``|z - d_ref| / d_ref`` in the overlap, share of pixels above 10 %;
+- colour: mean L1 (RGB, 0..1, per-pair offset removed) and masked SSIM (grey, 7 x 7) of the reprojected colour;
+- doubled surfaces / new objects: a FRONT violation (the source puts a surface clearly in front of what the other
+  frame sees along the same ray, so the other frame looks through it) never comes from a legal occlusion. Front
+  violations whose colour agrees are the same surface placed at two depths (doubled); those whose colour disagrees
+  are something present in the source frame and absent in the other (new object). Both as connected regions after a
+  3 x 3 opening, at least ``min_region`` of the frame;
+- copies: direct image similarity (NCC of 80-px greys, no warp) against similarity after the depth warp; a frame
+  that matches another frame better unwarped than warped while the poses predict visible motion is a copy.
+
+``python -m gigasplat.qa.gen_checks FRAMES [--earlier SPEC ...] --out DIR [--width 320] [--pics 8]
+[--thresholds FILE]`` writes ``DIR/gen_checks.json`` (per pair and per frame scores and verdicts, regions) and
+``DIR/pairs/<a>__<b>.png`` heat maps for the worst pairs.
+"""
+from __future__ import annotations
+
+import collections
+import json
+import math
+import pathlib
+import sys
+import time
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+THRESH_FILE = pathlib.Path(__file__).with_name("gen_thresholds.json")
+
+# pixel-level parameters of the detectors (part of their definition, not calibrated per request)
+PIX = {"conf_min": 0.3, "viol_rel": 0.2, "col_new": 0.12, "min_region": 0.002,
+       "min_overlap": 0.10, "copy_sdir_min": 0.8, "copy_motion_min": 0.02, "ssim_win": 3}
+
+# verdict thresholds before calibration (gen_thresholds.json overrides them); "bad": which side is bad
+DEFAULT_THRESHOLDS = {
+    "depth_med_rel": {"warn": 0.10, "fail": 0.20, "bad": "high"},
+    "depth_share10": {"warn": 0.40, "fail": 0.60, "bad": "high"},
+    "colour_l1": {"warn": 0.08, "fail": 0.15, "bad": "high"},
+    "ssim": {"warn": 0.50, "fail": 0.30, "bad": "low"},
+    "doubled_share": {"warn": 0.03, "fail": 0.08, "bad": "high"},
+    "new_share": {"warn": 0.01, "fail": 0.03, "bad": "high"},
+    "copy_score": {"warn": 0.10, "fail": 0.20, "bad": "high"},
+}
+DETECTORS = {"geometry": ["depth_med_rel", "depth_share10"], "colour": ["colour_l1", "ssim"],
+             "doubled": ["doubled_share"], "new_object": ["new_share"], "copy": ["copy_score"]}
+RANK = {"pass": 0, "warn": 1, "fail": 2, "n/a": -1}
+
+
+# --- frames ---------------------------------------------------------------------------------------------------------
+def quat_xyzw(q):
+    x, y, z, w = np.asarray(q, float) / np.linalg.norm(q)
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+class Frame:
+    """One posed RGBD frame at working resolution. rgb (h, w, 3) 0..1, depth (h, w) z-depth, conf (h, w) 0..1,
+    k = working intrinsics (pixel centres at i + 0.5), R camera-to-world (rub), p position."""
+
+    def __init__(self, name, rgb, depth, conf, k, R, p, earlier=False):
+        self.name, self.rgb, self.depth, self.conf = name, rgb, depth, conf
+        self.k, self.R, self.p, self.earlier = dict(k), np.asarray(R, float), np.asarray(p, float), earlier
+        self.derive()
+
+    def derive(self):
+        d = self.depth
+        self.valid = np.isfinite(d) & (d > 0) & (self.conf >= PIX["conf_min"])
+        self.grey = self.rgb @ np.array([0.299, 0.587, 0.114], np.float32)
+        h, w = self.grey.shape
+        s = max(1, w // 80)
+        g = self.grey[:h // s * s, :w // s * s]
+        self.small = g.reshape(h // s, s, w // s, s).mean(axis=(1, 3))
+        return self
+
+    def clone(self, name=None):
+        return Frame(name or self.name, self.rgb.copy(), self.depth.copy(), self.conf.copy(), self.k, self.R.copy(),
+                     self.p.copy(), self.earlier)
+
+
+def _scalar_image(path):
+    im = Image.open(path)
+    a = np.asarray(im, dtype=np.float32)
+    a = a[..., 0] if a.ndim == 3 else a
+    return a / (65535.0 if im.mode.startswith("I;16") or a.max() > 255 else 255.0)
+
+
+def _parse_sel(sel, n):
+    out = []
+    for part in sel.split(","):
+        if "-" in part:
+            a, b = part.split("-")
+            out.extend(range(int(a), int(b) + 1))
+        elif part:
+            out.append(int(part))
+    return [i for i in out if 0 <= i < n]
+
+
+def load_frames(spec, width=320, earlier=False):
+    """Frames of a folder spec ``PATH`` or ``PATH@SEL`` at working width ``width`` (block mean colour, block-centre
+    depth and confidence)."""
+    from gigasplat.geometry.exr import read_depth
+    spec = str(spec)
+    path, sel = (spec.rsplit("@", 1) + [None])[:2] if "@" in spec else (spec, None)
+    W = pathlib.Path(path)
+    man = json.loads((W / "cameras.json").read_text(encoding="utf-8"))["frames"]
+    idx = _parse_sel(sel, len(man)) if sel else list(range(len(man)))
+    tag = W.name
+    frames = []
+    for i in idx:
+        item = man[i]
+        cam = item["camera"]
+        k0 = cam["intrinsics"]
+        s = max(1, int(round(k0["width"] / width)))
+        rgb = np.asarray(Image.open(W / item["imageAsset"]["localPath"]).convert("RGB"), np.float32) / 255.0
+        d = read_depth(W / item["depth"]["depthAsset"]["localPath"]).astype(np.float32)
+        c = _scalar_image(W / item["depth"]["confidenceAsset"]["localPath"])
+        h, w = d.shape[0] // s, d.shape[1] // s
+        rgb = rgb[:h * s, :w * s].reshape(h, s, w, s, 3).mean(axis=(1, 3))
+        d = d[s // 2::s, s // 2::s][:h, :w].copy()
+        c = c[s // 2::s, s // 2::s][:h, :w].copy()
+        k = {"fx": k0["fx"] / s, "fy": k0["fy"] / s, "cx": k0["cx"] / s, "cy": k0["cy"] / s, "width": w, "height": h}
+        stem = pathlib.Path(item["imageAsset"]["localPath"]).stem
+        e = cam["extrinsics"]
+        frames.append(Frame(f"{tag}/{stem}", rgb.astype(np.float32), d, c, k, quat_xyzw(e["quaternion"]),
+                            e["position"], earlier))
+    return frames
+
+
+# --- geometry -------------------------------------------------------------------------------------------------------
+def _lift(f, step=1):
+    ys, xs = np.nonzero(f.valid[::step, ::step])
+    ys, xs = ys * step, xs * step
+    d = f.depth[ys, xs]
+    k = f.k
+    loc = np.stack(((xs + 0.5 - k["cx"]) / k["fx"] * d, -(ys + 0.5 - k["cy"]) / k["fy"] * d, -d), 1)
+    return ys, xs, loc @ f.R.T + f.p
+
+
+def _project(X, f):
+    xc = (X - f.p) @ f.R
+    z = -xc[:, 2]
+    k = f.k
+    with np.errstate(divide="ignore", invalid="ignore"):
+        u = xc[:, 0] / z * k["fx"] + k["cx"] - 0.5
+        v = -xc[:, 1] / z * k["fy"] + k["cy"] - 0.5
+    return u, v, z
+
+
+def quick_overlap(a, b, step=4):
+    """Share of a's confident pixels (sub-sampled) that land inside b's image in front of it."""
+    _, _, X = _lift(a, step)
+    if not len(X):
+        return 0.0
+    u, v, z = _project(X, b)
+    h, w = b.depth.shape
+    ins = (z > 1e-6) & (u > -0.5) & (v > -0.5) & (u < w - 0.5) & (v < h - 0.5)
+    return float(ins.mean())
+
+
+def _bilinear(img, u, v):
+    h, w = img.shape[:2]
+    u = np.clip(u, 0, w - 1.001)
+    v = np.clip(v, 0, h - 1.001)
+    x0, y0 = np.floor(u).astype(int), np.floor(v).astype(int)
+    fx, fy = u - x0, v - y0
+    if img.ndim == 3:
+        fx, fy = fx[:, None], fy[:, None]
+    return (img[y0, x0] * (1 - fx) * (1 - fy) + img[y0, x0 + 1] * fx * (1 - fy) + img[y0 + 1, x0] * (1 - fx) * fy
+            + img[y0 + 1, x0 + 1] * fx * fy)
+
+
+def _box_sum(a, r):
+    n = 2 * r + 1
+    p = np.pad(a, ((r + 1, r), (r + 1, r)))
+    c = p.cumsum(0).cumsum(1)
+    return c[n:, n:] - c[:-n, n:] - c[n:, :-n] + c[:-n, :-n]
+
+
+def masked_ssim(x, y, m, r=3):
+    """Mean SSIM of greys x, y (0..1) over mask m, windows (2r+1)^2 restricted to the mask (>= 80 % covered)."""
+    m = m.astype(np.float64)
+    x, y = np.where(m > 0, x, 0.0), np.where(m > 0, y, 0.0)
+    W = _box_sum(m, r)
+    ok = (m > 0) & (W >= 0.8 * (2 * r + 1) ** 2)
+    if ok.sum() < 20:
+        return None
+    Wd = np.maximum(W, 1e-9)
+    mx, my = _box_sum(m * x, r) / Wd, _box_sum(m * y, r) / Wd
+    sxx = _box_sum(m * x * x, r) / Wd - mx * mx
+    syy = _box_sum(m * y * y, r) / Wd - my * my
+    sxy = _box_sum(m * x * y, r) / Wd - mx * my
+    c1, c2 = 0.01 ** 2, 0.03 ** 2
+    s = ((2 * mx * my + c1) * (2 * sxy + c2)) / ((mx * mx + my * my + c1) * (sxx + syy + c2))
+    return float(s[ok].mean())
+
+
+def _ncc(a, b):
+    a = a - a.mean()
+    b = b - b.mean()
+    den = math.sqrt(float((a * a).sum() * (b * b).sum()))
+    return float((a * b).sum() / den) if den > 1e-12 else 0.0
+
+
+def _open(mask):
+    e = mask.copy()
+    e[1:] &= mask[:-1]
+    e[:-1] &= mask[1:]
+    e[:, 1:] &= mask[:, :-1]
+    e[:, :-1] &= mask[:, 1:]
+    d = e.copy()
+    d[1:] |= e[:-1]
+    d[:-1] |= e[1:]
+    d[:, 1:] |= e[:, :-1]
+    d[:, :-1] |= e[:, 1:]
+    return d & mask
+
+
+def regions(mask, min_px):
+    """4-connected regions of a boolean mask with at least min_px pixels -> list of flat index arrays."""
+    h, w = mask.shape
+    flat = mask.ravel()
+    seen = np.zeros(h * w, bool)
+    out = []
+    for s in np.flatnonzero(flat):
+        if seen[s]:
+            continue
+        seen[s] = True
+        q, comp = collections.deque([s]), [s]
+        while q:
+            i = q.popleft()
+            y, x = divmod(i, w)
+            for j, ok in ((i - w, y > 0), (i + w, y < h - 1), (i - 1, x > 0), (i + 1, x < w - 1)):
+                if ok and flat[j] and not seen[j]:
+                    seen[j] = True
+                    q.append(j)
+                    comp.append(j)
+        if len(comp) >= min_px:
+            out.append(np.array(comp))
+    return out
+
+
+def check_direction(src, ref, keep_maps=False):
+    """src's confident pixels against ref. Returns stats, regions (in src's grid) and optionally full maps."""
+    ys, xs, X = _lift(src)
+    u, v, z = _project(X, ref)
+    h, w = ref.depth.shape
+    ui, vi = np.rint(u), np.rint(v)
+    ins = (z > 1e-6) & (ui >= 0) & (vi >= 0) & (ui < w) & (vi < h)
+    ui, vi = np.where(ins, ui, 0).astype(int), np.where(ins, vi, 0).astype(int)
+    ov = ins & ref.valid[vi, ui]
+    n_valid = len(xs)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rel_all = (z - ref.depth[vi, ui]) / ref.depth[vi, ui]
+    hidden = ov & (rel_all > PIX["viol_rel"])          # behind the other frame's surface: occluded there, not tested
+    ov &= ~hidden
+    res = {"src": src.name, "ref": ref.name, "overlap": float(ov.sum() / max(n_valid, 1)),
+           "hidden": float(hidden.sum() / max(n_valid, 1))}
+    if ov.sum() < 50:
+        return res, [], None
+    ys, xs, u, v, z, rel = ys[ov], xs[ov], u[ov], v[ov], z[ov], rel_all[ov]
+    col_ref = _bilinear(ref.rgb, u, v)
+    col_src = src.rgb[ys, xs]
+    cons = np.abs(rel) < 0.1
+    off = np.median(col_ref[cons] - col_src[cons], axis=0) if cons.sum() >= 50 else np.zeros(3, np.float32)
+    cdiff = np.abs(col_src + off - col_ref).mean(axis=1)
+    hs, ws = src.depth.shape
+    mov = np.zeros((hs, ws), bool)
+    mov[ys, xs] = True
+    rel_map = np.full((hs, ws), np.nan, np.float32)
+    rel_map[ys, xs] = rel
+    col_map = np.full((hs, ws), np.nan, np.float32)
+    col_map[ys, xs] = cdiff
+    gref = np.zeros((hs, ws), np.float32)
+    gref[ys, xs] = _bilinear(ref.grey, u, v)
+    front = _open(mov & (rel_map < -PIX["viol_rel"]))
+    new_m = np.zeros((hs, ws), bool)
+    dbl_m = np.zeros((hs, ws), bool)
+    min_px = max(20, int(PIX["min_region"] * hs * ws))
+    regs = []
+    for comp in regions(front, min_px):
+        ry, rx = np.divmod(comp, ws)
+        kind = "new_object" if float(np.median(col_map.ravel()[comp])) > PIX["col_new"] else "doubled"
+        (new_m if kind == "new_object" else dbl_m).ravel()[comp] = True
+        regs.append({"frame": src.name, "other": ref.name, "kind": kind, "px": int(len(comp)),
+                     "share_of_frame": round(len(comp) / float(n_valid), 4),
+                     "bbox_xyxy_frac": [round(rx.min() / ws, 3), round(ry.min() / hs, 3),
+                                        round((rx.max() + 1) / ws, 3), round((ry.max() + 1) / hs, 3)],
+                     "median_rel_depth": round(float(np.median(rel_map.ravel()[comp])), 3),
+                     "median_colour_diff": round(float(np.median(col_map.ravel()[comp])), 3), "_idx": comp})
+    flow = np.hypot(u - xs, v - ys) / ws
+    res.update({
+        "n": int(mov.sum()),
+        "depth_med_rel": float(np.median(np.abs(rel))),
+        "depth_share10": float((np.abs(rel) > 0.1).mean()),
+        "colour_l1": float(cdiff.mean()),
+        "ssim": masked_ssim(src.grey, gref, mov, PIX["ssim_win"]),
+        "doubled_share": float(sum(r["px"] for r in regs if r["kind"] == "doubled") / n_valid),
+        "new_share": float(sum(r["px"] for r in regs if r["kind"] == "new_object") / n_valid),
+        "ncc_warp": _ncc(src.grey[ys, xs], gref[ys, xs]),
+        "motion": float(np.median(flow)),
+    })
+    maps = {"rel": rel_map, "col": col_map, "new": new_m, "dbl": dbl_m} if keep_maps else None
+    return res, regs, maps
+
+
+def rot_deg(Ra, Rb):
+    return math.degrees(math.acos(max(-1.0, min(1.0, (np.trace(Ra.T @ Rb) - 1) / 2))))
+
+
+def check_pair(a, b, keep_maps=False):
+    """Both directions + copy statistics -> pair record (scores, regions) and maps (or None)."""
+    ab, regs_a, maps_a = check_direction(a, b, keep_maps)
+    ba, regs_b, maps_b = check_direction(b, a, keep_maps)
+    dirs = [d for d in (ab, ba) if d["overlap"] >= PIX["min_overlap"] and "depth_med_rel" in d]
+    rec = {"a": a.name, "b": b.name, "overlap_ab": round(ab["overlap"], 3), "overlap_ba": round(ba["overlap"], 3),
+           "rot_deg": round(rot_deg(a.R, b.R), 2), "dist": round(float(np.linalg.norm(a.p - b.p)), 3),
+           "overlapping": bool(dirs)}
+    sc = {}
+    if dirs:
+        for m in ("depth_med_rel", "depth_share10", "colour_l1", "doubled_share", "new_share"):
+            sc[m] = max(d[m] for d in dirs)
+        ss = [d["ssim"] for d in dirs if d["ssim"] is not None]
+        sc["ssim"] = min(ss) if ss else None
+    # copies: direct similarity against similarity after the warp
+    sdir = _ncc(a.small, b.small) if a.small.shape == b.small.shape else 0.0
+    best = max(dirs, key=lambda d: d["overlap"]) if dirs else None
+    swarp = best["ncc_warp"] if best else 0.0
+    motion = best["motion"] if best else 1.0
+    big_motion = motion >= PIX["copy_motion_min"] or not best
+    sc["copy_score"] = max(0.0, sdir - max(swarp, 0.0)) if (sdir >= PIX["copy_sdir_min"] and big_motion) else 0.0
+    rec.update({"ncc_direct": round(sdir, 3), "ncc_warp": round(swarp, 3), "motion": round(motion, 4)})
+    rec["scores"] = {k: (None if v is None else round(float(v), 4)) for k, v in sc.items()}
+    rec["regions"] = regs_a + regs_b
+    return rec, ({"a": maps_a, "b": maps_b} if keep_maps else None)
+
+
+# --- verdicts -------------------------------------------------------------------------------------------------------
+def load_thresholds(path=None):
+    p = pathlib.Path(path) if path else THRESH_FILE
+    if p.exists():
+        return json.loads(p.read_text(encoding="utf-8"))["metrics"]
+    return DEFAULT_THRESHOLDS
+
+
+def level(value, t):
+    if value is None:
+        return "n/a"
+    if t["bad"] == "low":
+        return "fail" if value < t["fail"] else "warn" if value < t["warn"] else "pass"
+    return "fail" if value > t["fail"] else "warn" if value > t["warn"] else "pass"
+
+
+def verdicts(scores, th):
+    out = {}
+    for det, ms in DETECTORS.items():
+        lv = [level(scores.get(m), th[m]) for m in ms if m in scores]
+        out[det] = max(lv, key=lambda s: RANK[s]) if lv else "n/a"
+    return out
+
+
+def badness(scores, th):
+    """Largest value / fail threshold over the metrics (ssim: (1 - v) / (1 - fail))."""
+    b = 0.0
+    for m, v in scores.items():
+        if v is None or m not in th:
+            continue
+        t = th[m]
+        b = max(b, (1 - v) / max(1 - t["fail"], 1e-9) if t["bad"] == "low" else v / max(t["fail"], 1e-9))
+    return b
+
+
+def worst(levels):
+    lv = [x for x in levels if x != "n/a"]
+    return max(lv, key=lambda s: RANK[s]) if lv else "n/a"
+
+
+# --- pictures -------------------------------------------------------------------------------------------------------
+def _hot(t):
+    t = np.clip(t, 0, 1)
+    return np.stack((np.clip(3 * t, 0, 1), np.clip(3 * t - 1, 0, 1), np.clip(3 * t - 2, 0, 1)), -1)
+
+
+def _panel(f, maps, mode):
+    img = f.rgb.copy()
+    if mode == "img":
+        if maps is not None:
+            for key, colr in (("dbl", (1.0, 0.9, 0.0)), ("new", (1.0, 0.1, 0.1))):
+                m = maps[key]
+                img[m] = 0.45 * img[m] + 0.55 * np.array(colr, np.float32)
+        return img
+    base = 0.25 * img.mean(axis=2, keepdims=True).repeat(3, 2)
+    if maps is None:
+        return base
+    val = np.abs(maps["rel"]) / 0.5 if mode == "depth" else maps["col"] / 0.3
+    ok = np.isfinite(val)
+    base[ok] = _hot(val[ok])
+    return base
+
+
+def pair_picture(a, b, maps, rec, path, verdict):
+    cells = [(_panel(a, maps["a"], "img"), f"{a.name} (regions red=new, yellow=doubled)"),
+             (_panel(b, maps["b"], "img"), f"{b.name}"),
+             (_panel(a, maps["a"], "depth"), "depth disagreement |rel| 0..50 %"),
+             (_panel(b, maps["b"], "depth"), "depth disagreement |rel| 0..50 %"),
+             (_panel(a, maps["a"], "col"), "colour difference 0..0.3"),
+             (_panel(b, maps["b"], "col"), "colour difference 0..0.3")]
+    h = max(c[0].shape[0] for c in cells)
+    w = max(c[0].shape[1] for c in cells)
+    lab = 16
+    canvas = Image.new("RGB", (2 * w, 3 * (h + lab) + 34), (20, 20, 20))
+    dr = ImageDraw.Draw(canvas)
+    sc = rec["scores"]
+    dr.text((4, 2), f"{a.name} x {b.name}: {verdict}", fill=(255, 255, 255))
+    dr.text((4, 17), "  ".join(f"{k} {v}" for k, v in sc.items()), fill=(200, 200, 200))
+    for i, (arr, txt) in enumerate(cells):
+        x, y = (i % 2) * w, 34 + (i // 2) * (h + lab)
+        canvas.paste(Image.fromarray((np.clip(arr, 0, 1) * 255).astype(np.uint8)), (x, y + lab))
+        dr.text((x + 3, y + 2), txt, fill=(230, 230, 230))
+    pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(path)
+
+
+# --- run ------------------------------------------------------------------------------------------------------------
+def _safe(name):
+    return name.replace("/", "_").replace("\\", "_")
+
+
+def run(frames, earlier=(), out=None, pics=8, thresholds=None, log=print):
+    """All pairs among ``frames`` and between ``frames`` and ``earlier`` -> result dict (written to out)."""
+    th = load_thresholds(thresholds) if not isinstance(thresholds, dict) else thresholds
+    t0 = time.perf_counter()
+    cand = [(a, b) for i, a in enumerate(frames) for b in frames[i + 1:]] + [(e, f) for f in frames for e in earlier]
+    pairs = []
+    for a, b in cand:
+        ov = max(quick_overlap(a, b), quick_overlap(b, a))
+        if ov >= PIX["min_overlap"] * 0.5:
+            rec, _ = check_pair(a, b)
+        else:                                   # no overlap: copies only
+            sdir = _ncc(a.small, b.small) if a.small.shape == b.small.shape else 0.0
+            rec = {"a": a.name, "b": b.name, "overlap_ab": round(ov, 3), "overlap_ba": None,
+                   "rot_deg": round(rot_deg(a.R, b.R), 2), "dist": round(float(np.linalg.norm(a.p - b.p)), 3),
+                   "overlapping": False, "ncc_direct": round(sdir, 3), "ncc_warp": None, "motion": None,
+                   "scores": {"copy_score": round(sdir, 4) if sdir >= PIX["copy_sdir_min"] else 0.0}, "regions": []}
+        rec["verdicts"] = verdicts(rec["scores"], th)
+        rec["verdict"] = worst(rec["verdicts"].values())
+        rec["badness"] = round(badness(rec["scores"], th), 3)
+        pairs.append(rec)
+    pairs.sort(key=lambda r: -r["badness"])
+    by_name = {f.name: f for f in list(frames) + list(earlier)}
+    fr = []
+    for f in frames:
+        mine = [p for p in pairs if f.name in (p["a"], p["b"])]
+        v = {det: worst(p["verdicts"][det] for p in mine) for det in DETECTORS}
+        regs = [r for p in mine for r in p["regions"] if r["frame"] == f.name]
+        fr.append({"frame": f.name, "pairs": len(mine), "overlapping_pairs": sum(p["overlapping"] for p in mine),
+                   "verdicts": v, "verdict": worst(v.values()),
+                   "worst_pair": (lambda m: [m["a"], m["b"], m["badness"]])(max(mine, key=lambda p: p["badness"]))
+                   if mine else None,
+                   "max_scores": {m: (max((p["scores"].get(m) for p in mine if p["scores"].get(m) is not None),
+                                          default=None) if th[m]["bad"] == "high" else
+                                      min((p["scores"].get(m) for p in mine if p["scores"].get(m) is not None),
+                                          default=None)) for m in th},
+                   "regions": {"new_object": sum(r["kind"] == "new_object" for r in regs),
+                               "doubled": sum(r["kind"] == "doubled" for r in regs)}})
+    pics_done = []
+    if out is not None:
+        out = pathlib.Path(out)
+        for rec in pairs[:pics] if pics else []:
+            if not rec["overlapping"]:
+                continue
+            a, b = by_name[rec["a"]], by_name[rec["b"]]
+            _, maps = check_pair(a, b, keep_maps=True)
+            p = out / "pairs" / f"{_safe(a.name)}__{_safe(b.name)}.png"
+            pair_picture(a, b, maps, rec, p, rec["verdict"])
+            rec["picture"] = str(p.relative_to(out)).replace("\\", "/")
+            pics_done.append(rec["picture"])
+    for rec in pairs:
+        for r in rec["regions"]:
+            r.pop("_idx", None)
+    result = {"date": time.strftime("%Y-%m-%d"), "params": PIX, "thresholds": th,
+              "frames_checked": [f.name for f in frames], "earlier": [f.name for f in earlier],
+              "n_pairs": len(pairs), "n_overlapping": sum(p["overlapping"] for p in pairs),
+              "verdict": worst(f["verdict"] for f in fr), "frames": fr, "pairs": pairs,
+              "seconds": round(time.perf_counter() - t0, 1)}
+    if out is not None:
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "gen_checks.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+        log(f"gen_checks: {len(frames)} frames (+{len(earlier)} earlier), {len(pairs)} pairs, "
+            f"{result['n_overlapping']} overlapping, verdict {result['verdict']}, {len(pics_done)} pictures, "
+            f"{result['seconds']} s -> {out / 'gen_checks.json'}")
+    return result
+
+
+def main(argv=None):
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("frames", help="folder spec PATH or PATH@SEL of the frames under test")
+    ap.add_argument("--earlier", nargs="*", default=[], help="folder specs of earlier (accepted) frames")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--width", type=int, default=320)
+    ap.add_argument("--pics", type=int, default=8)
+    ap.add_argument("--thresholds")
+    a = ap.parse_args(argv)
+    frames = load_frames(a.frames, a.width)
+    earlier = [f for s in a.earlier for f in load_frames(s, a.width, earlier=True)]
+    res = run(frames, earlier, a.out, a.pics, a.thresholds)
+    return 0 if res["verdict"] != "fail" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
