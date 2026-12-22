@@ -915,20 +915,22 @@ class MouldPlanner(tp._Planner):
                 vf.append(float(C["fov"][s]))
         return vst, vy, vp, vf
 
-    def spacing_at(self, p, b, band, gen=None):
+    def spacing_at(self, p, b, band, gen=None, ring_rule=True):
         """S2 / R7: no station that sees p is closer than 0.5 r (r = mean of the two). R3 and check_order (c): none
         that sees it within max(r, band width) is more than one band lower (the 26-neighbour geodesic field reads up
         to ~8 % long, so a pair just under a band width apart can fall two bands apart). F1: none that sees it within r
-        has a generation <= ``gen`` - 2 (``gen`` the generation it would join)."""
+        has a generation <= ``gen`` - 2 (``gen`` the generation it would join). S20 Z8b: ``ring_rule`` False (a
+        fallback station behind a wall) and stations flagged ``behind_wall`` are out of the ring clause ((c))."""
         others = [(n["pos"], n["b"], n["ring"]) for n in self.nodes if n.get("b") is not None]
         g0 = np.array([n.get("g0") or 0 for n in self.nodes if n.get("b") is not None])
         if not others:
             return True
+        wall = np.array([bool(n.get("behind_wall")) for n in self.nodes if n.get("b") is not None])
         Q = np.array([o for o, _, _ in others])
         bb = 0.5 * (np.array([x for _, x, _ in others]) + b)
         rg = np.array([x for _, _, x in others])
         d = np.linalg.norm(Q - p, axis=1)
-        far = (d < np.maximum(bb, self.band_w or 0.0)) & (rg < band - 1)
+        far = (d < np.maximum(bb, self.band_w or 0.0)) & (rg < band - 1) & ~wall & bool(ring_rule)
         if gen is not None:
             far |= (d < bb) & (self.phase(g0) <= self.phase(gen) - F1_GAP)
         close = np.flatnonzero((d < NN_MIN * bb) | far)

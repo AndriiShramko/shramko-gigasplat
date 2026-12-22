@@ -90,6 +90,13 @@
 ## Amendment after S20d (lead, 22.12.2026)
 - **Z8a.** Z8 steps are fractions of the distance from the nearest station to its nearest empty cell, as S20d proposed. They are not fractions of b. The spacing rule and the heap rule Z1a still apply to every fallback station.
 
+## Amendment after S20e (lead, 22.12.2026)
+- **Z8b.** The owner's rule is "close numbers only behind a wall": a view may come back near earlier stations only if the earlier views do not see that area.
+  - A Z8a fallback station gets its source station's ring + 1.
+  - Its views are exempt from order rules (b) and (c), exactly as look-back views are exempt from (b), but only when the empty cells it targets are not seen by any earlier view (the same visibility the planner already computes).
+  - Spacing, heaps (Z1a), sky (Z4), walls (Z5) and the known share still apply.
+- **Z7a.** Read Z7 per station: b_eff_i = max(b_i, sqrt(A/(2.6·cap))). It is on only when a cap is set.
+
 ## Status
 - Stage S20a (planner worker, 22.12.2026): Z6, Z2, Z1, Z4, Z5 in code, each with a test and a negative control against
   28d3755; check runs on mexica uncapped and kitchen2 plan A at 24; the S17-S20 suite.
@@ -416,6 +423,42 @@
     Decide that reading first (per station, in `candidates` / `spacing_b`, is the one that changes anything). The
     suite must run again (Z8a changed the planner; only `test_kitchen2_s20e.py` was run).
 
+- Stage S20f (planner worker, 22.12.2026): Z8b, Z7a, Z9 table, suite, from d6fc3c9.
+  - [x] 1 **Z8b** (setting `z8b_behind_wall`, default true; false = S20e's Z8a). `frontier_stations`: a fallback station
+    takes its source station's ring + 1 (`z8_ring`, used by `spacing_ok` and as the node's ring in `try_emit`);
+    besides Z8a's targets (each source's nearest far cell) the stations nearest the **unseen** far cells step toward
+    their nearest unseen far cell (a station nearest a seen gap never targets an area behind a wall otherwise).
+    Unseen (`cells_seen`): no `known_prev` coverage cell (hit by the photo or a committed view, the planner's known)
+    in the cell's column from one voxel under the zone ground up to cam_height. Target unseen: node and views
+    `behind_wall`; `check_order` leaves those views out of (b) (as look-back) and their nodes out of (c)
+    (`c.behind_wall_pairs`); `spacing_at` drops the ring clause for them and for pairs with them (F1 = R3, Y2, Z1a
+    stay). Target seen: (b) and (c) as a station rule (`order_station_ok`: ring + 1 must be the top ring; no visible
+    node within ring_m more than one ring away), counts `refused_order_b` / `refused_order_c`. Test
+    `tests/test_kitchen2_s20f.py::test_z8b_fallback_ring_is_source_plus_one_and_behind_wall_views_are_out_of_b_and_c`
+    (kitchen2 A at 25: ring = source + 1, a kept behind-wall view, order passes with the flags and fails without
+    them): 1 passed, **NEG OK** against d6fc3c9.
+    - Runs (`work/s20/runs_s20f.sh k2 mex`, memguard 3 GB, no refusal; outputs `work/s20/s20f/{k2,mex}`):
+
+    | | mexica before (S20e) | mexica after | kitchen2 A 24 before (S20e) | kitchen2 A 24 after |
+    |---|---|---|---|---|
+    | empty share (zone farther than b) | 0.156 | **0.156** (worst 2.92 b at (-19.4, -37.6)) | 0.592 | **0.601** (worst 12.18 b at (-8.9, 13.8)) |
+    | coverage x1, pair | 0.8117, 0.516 | **0.8117**, 0.516 | 0.4757, 0.2144 | **0.4694**, 0.2583 |
+    | views / stations / generations; requests | 57 / 55 / 20; 9 10 12 11 12 2 | same plan | 25 / 23 / 10; 10 11 3 | 25 / 23 / 9; 10 7 7 |
+    | fallback views grown; behind-wall stations / views kept | 0 | 0; 0 / 0 | 6 | 2; 1 / 1 (N8-Y225P0, ring 3, (1.3, -10.9)) |
+    | refused: order (b) / (c) / spacing | - / 386 / 29 | 366 / 47 / 25 | - / 277 / 19 | 267 / 5 / 11 |
+    | rows failing; heaps | none; 0 | none; 0 | R5 R6 R9; 0 | R5 R6 R9; 0 |
+    | plan / total time | 55.5 / 90.0 s | 38.5 / 62.4 s | 8.7 / 12.1 s | 6.4 / 9.4 s |
+
+    - mexica `work/s20/s20f/mex/show/s18_top.png`: the south arm (y -22 to -38) still holds only the station at
+      (-5, -20). Cause (probe `work/s20/s20f/probe_region.py`): at the end 1083 far cells there, 646 unseen, 662 valid
+      station points; the fallback reached the arm mouth (-5.9, -22.7) in bands 3-6, but its 24-48 candidate views
+      fail the known window (coarse known < 0.30 / `known_lo`), and stepping stops when a step adds no view. Not the
+      order law any more: the known window blocks the south arm.
+    - kitchen2 `work/s20/s20f/k2/show/s18_top.png`: the north corridor (x -8 to -2.5, y -6 to 14) is still empty;
+      the northmost stations stand at y -8. Cause (probe `work/s20/s20f/probe_far.py`): 1192 of its 1530 zone cells
+      are far, only 431 are seen, yet only 2 distinct unseen targets ever reached the order test: a straight 1/2 or
+      1/4 step from a yard station toward a corridor cell lands in or beside the wall between them (fails `valid` /
+      `node_ok` / the field). Z8a's straight step cannot go around a wall; a step along the geodesic field would.
 ## Cost notes
 - S20e planner worker (about 43 calls): most turns went to Z8a's first two shapes on kitchen2 (fallback at every
   band over all far cells spent the budget on 0.9 m steps; the ring filter blocked everything) and to the test's node

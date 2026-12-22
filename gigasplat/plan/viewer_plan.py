@@ -336,6 +336,10 @@ class ViewerMould(mp.MouldPlanner):
         self.zone_xy = None                           # XY of the viewer-zone cells (place_trunk)
         self.z8_src, self.z8_keys = {}, {}            # fallback station -> [source position, fraction, distance]
         self.z8_info = {"steps": [], "stations_tried": 0, "views": 0, "refused_order_c": 0, "refused_spacing": 0}
+        self.z8b = on("z8b_behind_wall")              # S20 Z8b: ring = source + 1; behind a wall out of (b) / (c)
+        self.z8_ring, self.z8_wall = {}, {}           # fallback station -> its ring; -> its target is unseen
+        if self.z8b:
+            self.z8_info.update(refused_order_b=0, behind_wall_stations=0, behind_wall_views=0)
         self.req = None                               # the open request: {"g", "views", "anchors" (hu4 arrays)}
         self.free_views, self._free_n = [], 0         # committed views' rays: origin, unit dirs, free depth, tol
         self._eok, self._ever = {}, {}                # station -> shown empty; the free-view count it was judged at
@@ -415,7 +419,11 @@ class ViewerMould(mp.MouldPlanner):
                 and self.yaw_ok(st, st["heading"] + float(yaw), fov))
 
     def spacing_ok(self, C, s, real, gen=None):
-        return self.spacing_at(C["pos"][s], float(C["b"][s]), int(C["band"][s]), gen, tier=int(C["tier"][s]))
+        s = int(s)
+        band, rule = int(C["band"][s]), True
+        if s in self.z8_ring:                         # S20 Z8b: a fallback station's own ring (source + 1); behind a
+            band, rule = self.z8_ring[s], not self.z8_wall.get(s, False)   # wall it is out of the ring rule (c)
+        return self.spacing_at(C["pos"][s], float(C["b"][s]), band, gen, tier=int(C["tier"][s]), ring_rule=rule)
 
     # ---------------------------------------------------------------- S19 Y1 FOV, Y3 window
     def resolve_fov(self, photo_hfov):
@@ -452,9 +460,9 @@ class ViewerMould(mp.MouldPlanner):
         good = _good(self.tobs[m], self.tnobs[m], _unit(o - self.tpos[m]))
         return float(self.tW[m][good].sum()) * GAIN_UNITS
 
-    def spacing_at(self, p, b, band, gen=None, tier=0):
+    def spacing_at(self, p, b, band, gen=None, tier=0, ring_rule=True):
         """Y2: no station closer than 0.5 b (mean of the two) in 3D, whichever layer, seen or not; S20 Z1 / Z2
-        (``z_ok``; ``tier`` 0 for the trunk steps); then E3 / F1."""
+        (``z_ok``; ``tier`` 0 for the trunk steps); then E3 / F1 (``ring_rule``: S20 Z8b)."""
         if not self.z_ok(p, b, tier, gen):
             return False
         ns = [n for n in self.nodes if n.get("b") is not None]
@@ -463,7 +471,7 @@ class ViewerMould(mp.MouldPlanner):
             bb = 0.5 * (np.array([n["b"] for n in ns]) + b)
             if (np.linalg.norm(Q - np.asarray(p, np.float64), axis=1) < mp.NN_MIN * bb).any():
                 return False
-        return super().spacing_at(p, b, band, gen)
+        return super().spacing_at(p, b, band, gen, ring_rule=ring_rule)
 
     def yaw_ok(self, nd, yaw, fov):
         """Y2: a further view of a station differs in yaw by >= FOV / 2 from each of its views."""
@@ -1004,7 +1012,14 @@ class ViewerMould(mp.MouldPlanner):
         P = np.array([np.asarray(n["pos"], np.float64) for n in nd])
         src = np.unique(_nearest(cells, P[:, :2])[1])
         d, j = _nearest(P[src, :2], cells)
-        Q = np.c_[P[src, :2] + t * (cells[j] - P[src, :2]), np.zeros(len(src))]
+        tg = cells[j]
+        if self.z8b:                                  # S20 Z8b: also toward the far cells no earlier view sees (a
+            un = cells[~self.cells_seen(cells)]       # station nearest a seen gap would never target them)
+            if len(un):
+                s2 = np.unique(_nearest(un, P[:, :2])[1])
+                d2, j2 = _nearest(P[s2, :2], un)
+                src, d, tg = np.r_[src, s2], np.r_[d, d2], np.r_[tg, un[j2]]
+        Q = np.c_[P[src, :2] + t * (tg - P[src, :2]), np.zeros(len(src))]
         Q[:, 2] = self.g.walk_at(Q) + S["cam_height"]
         T = np.zeros(len(Q), np.int64)
         ok = np.isfinite(Q[:, 2])
@@ -1017,12 +1032,28 @@ class ViewerMould(mp.MouldPlanner):
         out = []
         for q in np.flatnonzero(ok):
             key = tuple(np.round(Q[q], 3))
-            if key in self.z8_keys:                   # tried before: retried with the grown known unless dead
+            if self.z8b:                              # S20 Z8b: ring = source + 1; (b) / (c) waived behind a wall
+                r_new = int(nd[src[q]]["ring"]) + 1
+                wall = not self.area_seen(tg[q])
+                s = self.z8_keys.get(key)
+                if s is not None and (self.dead_st[s] or self.real_st[s] or s in out):
+                    continue
+                if not wall and not self.order_station_ok(Q[q], r_new, nd):
+                    if s is not None:                 # its target is seen now: the order rules hold for it again
+                        self.dead_st[s] = True
+                    continue
+                if s is not None:
+                    self.z8_wall[s] = wall
+                    out.append(s)
+                    continue
+            elif key in self.z8_keys:                 # tried before: retried with the grown known unless dead
                 s = self.z8_keys[key]
                 if not self.dead_st[s] and not self.real_st[s] and s not in out:
                     out.append(s)
                 continue
-            if len(low):
+            if self.z8b:
+                pass
+            elif len(low):
                 cl = np.flatnonzero(np.linalg.norm(low - Q[q], axis=1) < self.band_w)
                 if len(cl) and los_free(self.g0, np.repeat(Q[q][None], len(cl), 0), low[cl]).any():
                     self.z8_info["refused_order_c"] += 1
@@ -1039,12 +1070,60 @@ class ViewerMould(mp.MouldPlanner):
             self.real_st, self.dead_st = np.r_[self.real_st, False], np.r_[self.dead_st, False]
             self.z8_keys[key] = s
             self.z8_src[s] = [np.round(np.asarray(nd[src[q]]["pos"], np.float64), 3).tolist(), t, round(float(d[q]), 3)]
+            if self.z8b:
+                self.z8_ring[s], self.z8_wall[s] = r_new, wall
             if not self.spacing_ok(C, s, self.real_st):
                 self.dead_st[s] = True
                 self.z8_info["refused_spacing"] += 1
                 continue
             out.append(s)
         return np.array(out, np.int64)
+
+    def area_seen(self, xy):
+        return bool(self.cells_seen(np.atleast_2d(xy))[0])
+
+    def cells_seen(self, XY):
+        """S20 Z8b: an earlier view sees the zone cell at each XY: a known coverage cell (``known_prev``: hit by the
+        photo or a committed view, the planner's own visibility) in its column, from one voxel under the zone ground
+        up to cam_height above it. Off the grid or without ground: seen (no exemption)."""
+        g = self.g
+        XY = np.atleast_2d(np.asarray(XY, np.float64))[:, :2]
+        z = g.walk_at(np.c_[XY, np.zeros(len(XY))])
+        out = np.ones(len(XY), bool)
+        q = np.floor((XY - g.origin[:2]) / g.vox).astype(np.int64)
+        m = np.flatnonzero(np.isfinite(z) & (q[:, 0] >= 0) & (q[:, 0] < g.shape[0]) & (q[:, 1] >= 0)
+                           & (q[:, 1] < g.shape[1]))
+        if not len(m):
+            return out
+        kz = np.floor((z[m] - g.origin[2]) / g.vox).astype(np.int64)
+        k0 = np.clip(kz - 1, 0, g.shape[2] - 1) // g.cell
+        k1 = np.clip(np.floor((z[m] + self.S["cam_height"] - g.origin[2]) / g.vox).astype(np.int64), 0,
+                     g.shape[2] - 1) // g.cell
+        k1 = np.maximum(k0, k1)
+        cs = g.cshape
+        base = ((q[m, 0] // g.cell) * cs[1] + q[m, 1] // g.cell) * cs[2]
+        seen = np.zeros(len(m), bool)
+        for o in range(int((k1 - k0).max()) + 1):
+            seen |= self.known_prev[base + np.minimum(k0 + o, k1)]
+        out[m] = seen
+        return out
+
+    def order_station_ok(self, p, r_new, nd):
+        """S20 Z8b, a fallback station whose target an earlier view sees: the order law as a station rule. (b) no
+        higher ring than ``r_new`` started (out of the look-back and behind-wall nodes; a higher one would also put
+        its rounds out of order); (c) no visible node within ring_m (the band width) more than one ring away."""
+        live = [n for n in nd if not n.get("behind_wall")]
+        top = max((int(n["ring"]) for n in live), default=0)
+        if r_new != top:
+            self.z8_info["refused_order_b"] += 1
+            return False
+        P = np.array([np.asarray(n["pos"], np.float64) for n in live]).reshape(-1, 3)
+        rg = np.array([int(n["ring"]) for n in live])
+        cl = np.flatnonzero((np.linalg.norm(P - p, axis=1) < self.band_w) & (np.abs(rg - r_new) > 1))
+        if len(cl) and los_free(self.g0, np.repeat(np.asarray(p)[None], len(cl), 0), P[cl]).any():
+            self.z8_info["refused_order_c"] += 1
+            return False
+        return True
 
     def frontier(self, C, k, info, kmax=None):
         """S20 Z8 / Z8a at the end of band k: while zone cells farther than b remain, step from their nearest
@@ -1070,6 +1149,8 @@ class ViewerMould(mp.MouldPlanner):
                         chosen = self.grow_round(C, B, k, len(info["rounds"]) + 1, info)
                         for e in chosen:
                             e["frontier"] = list(self.z8_src.get(int(e["node"]["ci"]), []))
+                            if e.get("behind_wall"):
+                                self.z8_info["behind_wall_views"] += 1
                         got += len(chosen)
                         if not chosen:
                             break
@@ -1145,10 +1226,15 @@ class ViewerMould(mp.MouldPlanner):
             return None
         if not self.real_st[s]:
             self.real_st[s] = True
-            self.nodes_of[s] = self.new_node(C["pos"][s], y, f, C["hag"][s], C["tier"][s], band, C["geo"][s],
-                                             C["b"][s], ci=s, g0=g_r)
+            self.nodes_of[s] = self.new_node(C["pos"][s], y, f, C["hag"][s], C["tier"][s],
+                                             self.z8_ring.get(int(s), band), C["geo"][s], C["b"][s], ci=s, g0=g_r)
+            if self.z8_wall.get(int(s)):              # S20 Z8b: its target was unseen when it became real
+                self.nodes_of[s]["behind_wall"] = True
+                self.z8_info["behind_wall_stations"] += 1
         e = self.emit(self.nodes_of[s], y, p, f, F, 0, gf, k, float(hits[0]), self.n_gen)
         e.update(round=r, g0=g_r, second_look=bool(second), look_back=bool(look_back), one_hop=hop is not None)
+        if self.nodes_of[s].get("behind_wall"):
+            e["behind_wall"] = True
         if hop is not None:
             e["hop_overlap"] = round(hop, 4)
             self.req_info["one_hop"].append([round(k, 4), round(hop, 4)])
