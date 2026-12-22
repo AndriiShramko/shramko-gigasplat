@@ -137,21 +137,38 @@ def _row(d):
     r["known"], r["shell"], r["objective"] = w.get("known_coverage"), w.get("shell_coverage"), w.get("objective")
     r["his_min"] = w.get("min_dist_to_his_m")
     r["overlap"] = [x["shared_share"] for x in (t["viewer"].get("export") or {}).get("per_request", [])[1:]]
+    r["r9_own"] = w.get("known_pair_share_own_views")             # N1f W13: R9 without his fusion-only frames
+    V = [v for v in t["views"] if (v.get("order") or 0) > 1]
+    per = {}
+    for v in V:
+        per[v["node"]] = per.get(v["node"], 0) + 1
+    r["per_station_max"] = max(per.values()) if per else 0
+    st = ((t["viewer"].get("walk") or {}).get("start") or {}).get("stations") or []
+    near = [v for v in V if (v["c2w"][0][3] - t["photo_pose"]["position"][0]) ** 2 + (v["c2w"][1][3] -
+            t["photo_pose"]["position"][1]) ** 2 <= wp_start() ** 2]
+    r["start_stations"], r["start_views"] = len(st), len(near)    # N1f W11: the first 6 m (views: xy from the photo)
     return r
+
+
+def wp_start():
+    from gigasplat.plan import walk_plan as wp
+    return wp.START_M
 
 
 def sweep_table(root):
     from gigasplat.plan import cap_sweep as cs
     rows = {d.name: _row(d) for d in sorted(root.iterdir()) if (d / "summary.json").exists()}
     f = lambda x, n=4: "-" if x is None else (f"{x:.{n}f}" if isinstance(x, float) else str(x))
-    L = ["| run | corridor known | shell | objective (mean) | W9 mean / min | targets | requests | cross pairs | "
-         "overlap share (req 2..) | copy flags (dropped) | copy vs his | R9 pair share (corridor) | fusion frames | "
-         "min m to his |", "|" + "---|" * 14]
+    L = ["| run | corridor known | shell | objective (mean) | W9 mean / min | W9 worst 3 (i: share) | targets | "
+         "per station max | start 6 m stations / views | requests | cross pairs | overlap share (req 2..) | "
+         "copy flags (dropped) | copy vs his | R9 own / with his | fusion frames | min m to his |", "|" + "---|" * 17]
     for k, r in rows.items():
+        wst = ", ".join(f"{x[0]}: {x[2]:.2f}" for x in r["w9_worst"])
         L.append(f"| {k} | {f(r['known'])} | {f(r['shell'])} | {f(r['objective'])} | {f(r['w9_mean'], 3)} / "
-                 f"{f(r['w9_min'], 3)} | {r['targets']} | {r['requests']} | {f(r['cross'])} | {r['overlap']} | "
-                 f"{r['copy']} ({r['dropped']}) | {r['copy_vs_his']} | {f(r['pair'])} {'pass' if r['R9'] else 'fail'} | "
-                 f"{r['fusion']} | {r['his_min']} |")
+                 f"{f(r['w9_min'], 3)} | {wst} | {r['targets']} | {r['per_station_max']} | {r['start_stations']} / "
+                 f"{r['start_views']} | {r['requests']} | {f(r['cross'])} | {r['overlap']} | "
+                 f"{r['copy']} ({r['dropped']}) | {r['copy_vs_his']} | {f(r['r9_own'])} / {f(r['pair'])} "
+                 f"{'pass' if r['R9'] else 'fail'} | {r['fusion']} | {r['his_min']} |")
     picks = {}
     for v in sorted({k.split("_c")[0] for k in rows}):
         cov = {int(k.split("_c")[1]): r["objective"] for k, r in rows.items() if k.startswith(v + "_c") and
