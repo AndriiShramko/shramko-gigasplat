@@ -189,7 +189,9 @@ def judge(g, rig, v, unchecked=()):
     T, J = _frame(v["id"], M, fov, z, sky), []
     for f, s in zip(rig.fr, share):
         a = wc.overlap(T, f) if s >= 0.005 else 0.0
-        J.append((f.id, round(min(a, wc.overlap(f, T)) if a >= 0.02 else 0.0, 4), round(wj.turn_deg(T.R, f.R), 1), round(a, 4)))
+        turn = wj.turn_deg(T.R, f.R)
+        judge = a >= 0.02 and turn <= wj.TURN_MAX_DEG
+        J.append((f.id, round(min(a, wc.overlap(f, T)) if judge else 0.0, 4), round(turn, 1), round(a, 4)))
     J.sort(key=lambda r: -r[1])
     frees = []
     for u in unchecked:

@@ -1246,3 +1246,11 @@ Loop contract (22.12.2026, evening): `scripts/proto/t2_plan_next.py`, the plan_l
 - `gains` of plan_k's end sphere (K81) carry half of plan_m's worth; exit 3 has been seen in a test only, not on a real state.
 - The command ran on two real states: before plan_l (3 folders, 380 s, before it was made faster) and after it (8 folders, 214 s). Not run:
   on a made-up batch; from the loop itself (the pilot-run rehearsal of 23:06 used a stand-in planner, its views are plan_l's); full suite.
+
+## T1
+Tests that follow the live pilot data, then the integration branch.
+
+- [x] 1 tests/test_walk_judges.py reads the state plan_l was made from (kept verdicts, the three batches, no turn limit): 11 passed, 76 s. Speed left as is (two loads of 37 s).
+- [ ] 2 pilot-run test_pilot_t2_test.py
+- [ ] 3 integrate-2212: merge + public text check
+- [ ] 4 whole suite in two halves

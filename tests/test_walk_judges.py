@@ -17,10 +17,11 @@ from gigasplat.plan import walk_judges as wj
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "proto"))
 T2 = ROOT / "work" / "t2"
+OLD = "_before_turn90.json"   # the verdicts plan_l was made from, kept next to the ones judged again under the turn limit
 PL, PK = T2 / "plan_l", T2 / "plan_k"
 load = lambda p: json.loads(Path(p).read_text(encoding="utf-8"))
 real_plan = pytest.mark.skipif(not (PL / "requests.json").exists() or not (PK / "requests.json").exists() or
-                               not Path("C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p3/p3_o2/verdict.json").exists(),
+                               not Path(f"C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p3/p3_o2/verdict_v2{OLD}").exists(),
                                reason="plan_l or the bought requests are not here")
 
 
@@ -76,7 +77,7 @@ def test_a_target_with_more_judges_than_slots_keeps_the_best_and_says_so():
 def test_who_can_judge():
     far, near = ("f", 0.4, 120.0, 0.5), ("n", 0.26, 20.0, 0.5)
     assert wj.best_judge([far, near]) == near, "a judge turned little is preferred"
-    assert wj.best_judge([far, ("n", 0.24, 20.0, 0.5)]) == far and wj.checkable([far]), "any turn can judge"
+    assert wj.best_judge([far, ("n", 0.24, 20.0, 0.5)]) == far and wj.checkable([far]), "any turn that ``judges`` lets through can judge"
     assert not wj.checkable([("n", 0.24, 20.0, 0.9)]) and not wj.checkable([])
     M = np.eye(4)
     wall = wc.Frame("w", M, 68.0, np.full((45, 80), 5.0))
@@ -84,6 +85,12 @@ def test_who_can_judge():
     close[2, 3] = -4.0                                    # 1 m before the same wall: sees a small part of what w sees
     small = wc.Frame("s", close, 68.0, np.full((45, 80), 1.0))
     assert wc.overlap(small, wall) > 0.95 and wj.both_ways(small, wall) == wj.both_ways(wall, small) < wj.CHECK_OVERLAP
+    # two cameras that look at each other at one thin wall: they share all of it and neither can accept the other
+    back = np.diag([-1.0, 1.0, -1.0, 1.0])
+    back[2, 3] = -10.0
+    other = wc.Frame("o", back, 68.0, np.full((45, 80), 5.0))
+    assert min(wc.overlap(other, wall), wc.overlap(wall, other)) > 0.9 and wj.turn_deg(other.R, wall.R) > 179
+    assert wj.both_ways(other, wall) == 0 and wj.judges(other, [wall])[0][1] == 0 and not wj.checkable(wj.judges(other, [wall]))
 
 
 # ------------------------------------------------------------------------------------------------ the states of a view
@@ -117,9 +124,29 @@ def test_a_view_compared_with_nothing_is_neither_known_nor_failed(tmp_path):
 
 
 # ------------------------------------------------------------------------------------------------ plan_l itself
+def as_planned(m):
+    """The state plan_l was made from, whatever was bought or judged since: the batches of t2_run.BOUGHT_ALL only, their
+    kept verdicts, no turn limit."""
+    import t2_state as ts
+    read = wb.read_verdict
+
+    def kept(p_dir, compared=False):
+        f = Path(p_dir) / (("verdict_v2" if compared else "verdict") + OLD)
+        return load(f) if f.exists() else read(p_dir, compared)
+    m.setattr(wb, "read_verdict", kept)
+    m.setattr(wj, "TURN_MAX_DEG", 180.0)
+    m.setattr(ts, "LOOP_STATE", T2 / "no_loop_state.json")
+
+
 @pytest.fixture(scope="module")
 def world():
     """Judges computed again from the bought depth for plan_l's views and for the 10 views of plan_k it stands for."""
+    with pytest.MonkeyPatch.context() as m:
+        as_planned(m)
+        return _world()
+
+
+def _world():
     import t2_plan_l as pl
     w = pl.World()
     pick = lambda d, n: next(r for r in load(d / "requests.json") if r["request"] == n)
@@ -160,13 +187,14 @@ def test_plan_l_views_can_all_be_judged(world):
 
 
 @real_plan
-def test_later_operations_get_the_judges_the_first_one_made(tmp_path):
+def test_later_operations_get_the_judges_the_first_one_made(tmp_path, monkeypatch):
     """plan_l's first operation with a made-up check in a batch folder of its own (its depth is the predicted one): plan_k's
     operation 2 counts as bought, the new accepted views judge the later targets, an unchecked one is no candidate."""
     import t2_ops_context as oc
     from PIL import Image
 
     from gigasplat.geometry.exr import write_depth
+    as_planned(monkeypatch)
     q, tree = load(PL / "requests.json")[0], load(PL / "tree.json")
     k = q["order"][0]
     d, views = tmp_path / f"p3_o{k}", q["operations"][k - 1]["views"]

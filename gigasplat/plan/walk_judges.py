@@ -28,6 +28,7 @@ CTX_LIMIT = 0.18             # predicted overlap both ways from here: the frame 
 FILL_MIN = 0.05              # a free slot goes to a weaker judge down to here, then to who sees most of the targets
 JUDGE_MIN = 0.25             # predicted overlap both ways a target needs with its best judge (0.20 is the check's limit)
 TURN_PREFER_DEG = 60.0       # a judge turned further is second choice (colour false alarms, pilot-checks P0e)
+TURN_MAX_DEG = 90.0          # gen_checks PIX verdict_turn: a frame turned further cannot accept a view (it sees the other side)
 
 
 def turn_deg(Ra, Rb):
@@ -60,6 +61,8 @@ def filled_frame(target, frames, times=1):
 
 def both_ways(T, f):
     """The share each of two frames sees of the other: the smaller one decides whether the pair gets a full check."""
+    if turn_deg(T.R, f.R) > TURN_MAX_DEG:
+        return 0.0
     a = wc.overlap(T, f)
     return min(a, wc.overlap(f, T)) if a > 0 else 0.0
 
@@ -69,14 +72,15 @@ def judges(T, frames):
     from the accepted frames (``walk_context.splat_frame``), best first."""
     out = []
     for f in frames:
-        a = wc.overlap(T, f)
-        out.append((f.id, round(min(a, wc.overlap(f, T)) if a >= 0.02 else 0.0, 4), round(turn_deg(T.R, f.R), 1), round(a, 4)))
+        a, turn = wc.overlap(T, f), turn_deg(T.R, f.R)
+        judge = a >= 0.02 and turn <= TURN_MAX_DEG
+        out.append((f.id, round(min(a, wc.overlap(f, T)) if judge else 0.0, 4), round(turn, 1), round(a, 4)))
     return sorted(out, key=lambda r: -r[1])
 
 
 def best_judge(J, turn=None):
     """The entry of ``J`` (``judges``) that will say whether the view is right: the largest overlap both ways among judges
-    turned <= TURN_PREFER_DEG when one of them reaches JUDGE_MIN, else the largest at any turn (``turn``: only up to it).
+    turned <= TURN_PREFER_DEG when one of them reaches JUDGE_MIN, else the largest at any turn up to TURN_MAX_DEG (``turn``: only up to it).
     None without one."""
     J = [j for j in J if turn is None or j[2] <= turn]
     near = [j for j in J if j[2] <= TURN_PREFER_DEG and j[1] >= JUDGE_MIN]
