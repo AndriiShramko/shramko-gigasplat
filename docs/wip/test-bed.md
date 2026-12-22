@@ -113,7 +113,15 @@ Script: `scripts/proto/t_bed.py` (inv, look, grid, zone, photo, gt, sheet; syste
   - Floater mass counts splat centres and opacity, so it does not see blur, and thinning lowers it. It measures stray matter in the air, not quality.
   - The scan itself already has 1.39 opacity per m² of zone in free air: that is the floor for any variant.
 - [x] 5 `scripts/proto/t_compare.py` is written (PSNR, SSIM, LPIPS when installed, Laplacian sharpness, coverage, depth_rel, floater pixels and floater mass in the zone's free air, split seen / generated, `--align` for a similarity). **Not run yet; it needs the GT set.** Self-test: `python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- python -X utf8 scripts/proto/t_compare.py --selftest --n 4`. It must print `self_perfect: true, blur_worse: true`; this takes 8 renders, about 10–40 min. Record the numbers here.
-- [ ] 6 **S19 has landed** on growth-planner: 5 commits ahead of HEAD, ffe0986..b685c67 (Y1–Y6 viewer planner, prune gate, mexica results). It is not merged into test-bed yet. Next: merge carefully (no force), then plan A/B/C with an equal view budget of 1–2 requests × 12 views, the plan stats and a top view per variant.
+- [ ] 6 / T1b-4 variants: **not started, because S19 is not finished** (checked 22.12.2026). `growth-tree-s16.md` on growth-planner has no Y7 verdict row:
+  - stage S19c names "b120 time, Y7 verdict, Y8 sweep" as still to do;
+  - its step 3 is `[~]`;
+  - the only Y7 line is a step-1 finding ("cannot hold on splats-1 by count");
+  - the file has uncommitted edits in that worktree;
+  - the branch is at e5117b8, 9 commits ahead of test-bed.
+
+  Next: once a Y7 verdict row is there, `git merge --no-ff growth-planner` (no force), then plans A/B/C with an equal view budget of 1–2 requests × 12 views, the plan stats and an `s18_show` top view per variant.
 
 ## Cost notes
+- T1b worker (about 30 calls): most turns went to memory under memguard, not rendering. Full SH on the GPU puts CUDA memory into the process commit (WDDM): the photo hit OOM, the GT hit a host OOM, and the self-test crashed with an access violation at 7.5 GB. Also, a duplicate run during the network outage left `views.json` out of step with the files. Cheaper next time: a brief that says "GPU full SH needs about 7 GB commit, keep the SH on the card only, render in tile-row strips", and one render process per output folder (a lock file).
 - T1 worker 1 (≈48 calls): most turns went to finding a renderable scan and to renderer memory. The `!scans` folders hold raw .xbin only; the trained LCC PLYs were found in Downloads. LOD0 (15 M splats) does not fit under 3 GB; LOD1 fits after a frustum pre-cull and strips. At 1280 × 720 the numpy EWA renderer takes 45–310 s per view, so GT and every compare run take hours. Cheaper next time: a brief that names the trained PLY paths, and an occlusion pre-cull (coarse opaque-depth pass) or a GPU rasteriser before T2.
