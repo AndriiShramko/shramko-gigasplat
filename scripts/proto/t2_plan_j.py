@@ -233,10 +233,42 @@ def build(out, runs):
         t2["viewer"] = dict(t["viewer"], export=dict(t["viewer"].get("export") or {}, fusion={"frames": len(fus["frames"])}))
         t2["plan_j"] = {"row": rows[name], **extra[name]}
         (d / "tree.json").write_text(json.dumps(t2, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
+        fix_rebought(d)
     rep = {"rows": {k: {a: b for a, b in r.items() if a != "w9_shares"} for k, r in rows.items()}, "extra": extra,
            "plan_i_req2_seen_by_bought": cov2, "bought": {k: v for k, v in brep.items() if k != "accepted"}}
     (out / "rows.json").write_text(json.dumps(rep, indent=1, default=float), encoding="utf-8")
     print(json.dumps(rep["rows"], default=float)[:3000])
+
+
+def fix_rebought(d):
+    """The planner's own copy of a bought view (same id, dropped from the requests) is not a kept view of plan_j:
+    order None, skip_reason "rebought" (else the pictures draw it in request 1 and count it as new)."""
+    p = Path(d) / "tree.json"
+    t = json.loads(p.read_text(encoding="utf-8"))
+    rb = set(t["plan_j"]["row"].get("rebought_dropped") or [])
+    # the failed pose bought again under the failed id (t2 P_dense: N2-Y90P0, "doubled vs his 001"): dropped too,
+    # its direction stays covered from the next station (N3-Y90P0 sees 0.83 of its cells)
+    fl = set(t["fusion"].get("failed") or [])
+    req = json.loads((Path(d) / "requests.json").read_text(encoding="utf-8"))
+    if fl & {x for q in req for x in q["views"]}:
+        for q in req:
+            q["views"] = [x for x in q["views"] if x not in fl]
+            q["context"] = [x for x in q["context"] if x not in fl]
+        t["fusion"]["frames"] = [x for x in t["fusion"]["frames"] if x not in fl]
+        t["plan_j"]["row"]["failed_pose_dropped"] = sorted(fl)
+        rb |= fl
+        for q in t["requests"]:
+            q["views"] = [x for x in q["views"] if x not in fl]
+            q["context"] = [x for x in q["context"] if x not in fl]
+        (Path(d) / "requests.json").write_text(json.dumps(req, indent=1, ensure_ascii=False), encoding="utf-8")
+        (Path(d) / "fusion.json").write_text(json.dumps(t["fusion"], indent=1, ensure_ascii=False), encoding="utf-8")
+    n = 0
+    for v in t["views"]:
+        if v.get("id") in rb and not v.get("bought") and v.get("order"):
+            v["order"], v["skip_reason"] = None, "rebought"
+            n += 1
+    p.write_text(json.dumps(t, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
+    return n
 
 
 def table(out):
@@ -272,6 +304,37 @@ def main():
         table(sys.argv[2])
     elif sys.argv[1] == "table":
         table(sys.argv[2])
+    elif sys.argv[1] == "fix":                         # fix_rebought on exported plans
+        print({d: fix_rebought(d) for d in sys.argv[2:]})
+    elif sys.argv[1] == "remeasure":                   # the row of OUT/NAME again from its exported files
+        remeasure(sys.argv[2], sys.argv[3])
+
+
+def remeasure(out, name):
+    from gigasplat.plan import walk_plan as wp
+    out, d = Path(out), Path(out) / name
+    grid, his, pose, fr = t2_run.load()
+    bo, _ = t2_run.load_bought(grid, his)
+    ws = wp.walk_settings(fr, variant="drone")
+    t = json.loads((d / "tree.json").read_text(encoding="utf-8"))
+    req = json.loads((d / "requests.json").read_text(encoding="utf-8"))
+    fus = json.loads((d / "fusion.json").read_text(encoding="utf-8"))
+    V = {v["id"]: v for v in t["views"] if v.get("order")}
+    photo = next(v for v in t["views"] if v.get("order") == 1)
+    bought = [V[b] for b in fus["bought"]]
+    views = [V[x] for q in req for x in q["views"] if x not in fus["holdout"]]
+    m = measure(grid, ws, [np.asarray(f["c2w"])[:3, 3] for f in fr], photo,
+                [n for n in t["nodes"] if n["id"] == photo["node"]], bought + views)
+    row = dict(t["plan_j"]["row"], **{k: v for k, v in m.items() if k != "w9_shares"},
+               views=sum(len(q["views"]) for q in req), per_request=[len(q["views"]) for q in req],
+               credits=credits([len(q["views"]) for q in req]), fusion=len(fus["frames"]))
+    t["plan_j"]["row"] = row
+    t["w9"] = {"mean": m["w9_mean"], "min": m["w9_min"], "shares": m["w9_shares"]}
+    (d / "tree.json").write_text(json.dumps(t, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
+    rep = json.loads((out / "rows.json").read_text(encoding="utf-8"))
+    rep["rows"][name] = {k: v for k, v in row.items() if k != "w9_shares"}
+    (out / "rows.json").write_text(json.dumps(rep, indent=1, default=float), encoding="utf-8")
+    print(json.dumps(rep["rows"][name], default=float))
 
 
 if __name__ == "__main__":

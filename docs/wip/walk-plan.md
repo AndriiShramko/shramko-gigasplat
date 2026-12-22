@@ -978,6 +978,11 @@ and the end sphere go first).
   W9 0.8386 (0.0727 before), his 010-006 in the last context (title clipped at both edges).
 
 ## Cost notes
+- 2026-12-22, N1o (~65 calls, all 4 steps, over the 30 aim): most turns went to waiting on 4 t2 runs and two 14-min
+  builds in 160 s slices (the harness moves waits over 180 s to the background), one build killed and restarted when
+  the first dense try turned out equal to P_full, and the mid-task budget change. Cheaper: one runner that plans,
+  exports and tables a list of rows in one background call; cheaper prefix curves (W9 only, objective at 2 points);
+  and check `check_requirements` settings limits (node_views_max <= 3) before launching a variant.
 - 2026-12-22, N1m (~50 calls, all 4 steps): most turns went to waiting on t2 runs (240-370 s; the harness moves
   waits over 180 s to the background, so each wait cost 2 calls) and to one extra pair of runs after the first trim
   ended at 104 (the copy check after the trim drops views). Cheaper: let the trim own the copy check from the start
@@ -1060,9 +1065,45 @@ plan without the budget trim) and **P_dense** (a denser plan, capped by min(310,
   17 114 surface voxels were free before. Tests `tests/test_walk_n1o.py` 4 passed (`work/t2/n1o/tests2.log` + the
   depth test); NEG OK against 0b0e932: with all three files the collection fails (`neg.log`), with only the old
   walk_plan / tree_plan the fusion test fails (`neg2.log`; the context test passes on old code: a guard).
-- [ ] 2 t2 runs P_full (cap 160, walk_path_views 3, no budget) and P_dense (cap 310, walk_path_views 6,
-  walk_station_factor 3.0), both `--bought` (`work/t2/n1o/P_full`, `P_dense`).
-- [ ] 3 `work/t2/plan_j/{P_full,P_dense}/` (plan_i schema, requests numbered from 2, probes, holdout, fusion with
-  bought), `table.md` (plan_i rest vs P_full vs P_dense, credits by the rate card, diminishing returns), show/.
-- [ ] 4 Tests on the exported plans (failed never in context / fusion, no re-buy, probes in the overlap band, frame
-  cap), commit, push.
+- [x] 2 t2 runs, all `--bought`, foot3 as plan_i: P_full = cap 160, walk_path_views 3, no budget (`work/t2/n1o/
+  P_full`: 100 views [25 26 23 26], ~6 min). Dense try 1 (cap 310, walk_path_views 6, station factor 3): 99 views,
+  the same as P_full (the planner prunes back, 72 pruned + 23 copies); **P_dense** = try 2 (`P_dense2`: also
+  prune_min_weight and min_gain_weight 0.0005, 4 x lower): 111 views [29 31 23 28] (copies dropped 66). Both dense
+  runs died after the plan in `check_requirements` (normalize_settings: node_views_max <= 3, S19 Y2; the plan itself
+  took 6): tree.json exists, summary.json not; plan_j measures them itself. Planner leftovers: W15's up / down
+  poles are taken "while room is left" without the W9 test, so P_full re-emitted the bought `N0-S0P-90`; P_dense
+  re-emitted the failed pose `N2-Y90P0` under its id. `t2_plan_j.py` drops both from the plans (`fix_rebought`,
+  `rebought_dropped` / `failed_pose_dropped`); the planner fix (skip a pole a bought view at the station already
+  holds; refuse the failed pose) is not made.
+- [x] 3 `work/t2/plan_j/{P_full,P_dense}/` (`t2_plan_j.py build`, 838 s for both + `remeasure P_dense` after the
+  drop): requests.json (plan_i schema, numbered 2-5: 99 / 110 planned views need 4 requests at 32 targets), each with
+  `probes`, `probe_mode`, `probe_share`, `holdout`; fusion.json with `bought` (27), `failed`, `probes`, `holdout`;
+  tree.json with request 1 as bought (pictures). Probes: 3 in request 2 next to the accepted request-1 views and 3 in
+  request 4 next to request 3, extra views from the planner's pruned candidates, share on the references' cells in
+  the planner's known window 0.30-0.85, no single reference >= 0.5 (P_full: N13-Y90P30, N16-Y45P-45, N8-Y225P0;
+  N62-Y135P-45, N62-Y90P-45, N69-Y45P-45; holdout N13-Y90P30, N62-Y135P-45, N62-Y90P-45). Table `work/t2/plan_j/
+  table.md` (all on the grid with request 1's depth; fusion = photo + his 10 + 27 bought + the plan):
+
+  | plan | new views [per request] | probes / holdout | objective | W9 mean / min | W9 last | NMV >=2 | R9 own / with his | fusion | credits | failed in ctx |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | plan_i rest | 78 [29 22 27] | 0 / 0 | 0.7680 | 0.660 / 0.446 | 0.839 | 0.605 | 0.329 / 0.352 pass | 116 | 900 | 1 |
+  | **P_full** | 105 [28 25 26 26] | 6 / 3 | **0.7757** | 0.715 / **0.496** | **0.866** | **0.663** | 0.364 / 0.378 pass | 140 | 1 210 | 0 |
+  | P_dense | 116 [31 31 26 28] | 6 / 3 | 0.7741 | 0.718 / 0.478 | 0.857 | 0.630 | 0.368 / 0.382 pass | 151 | 1 320 | 0 |
+
+  Credits = sum over requests of 50 + 10 (n - 1). Diminishing returns (P_full in plan order): objective 0.276 / 0.403
+  / 0.606 / 0.761 / 0.776 at 0 / 25 / 51 / 76 / 102 views, NMV 0.336 / 0.541 / 0.645 / 0.653 / 0.663: NMV is flat
+  after ~51 views, the objective after ~76 (+0.014 for the last 26); W9 mean still +0.012-0.016 per 10 views to the
+  end (the end sphere comes last). P_dense: W9 gain per 10 views < 0.005 after 110 views; 11 more views than P_full
+  lower objective (-0.0016), NMV (-0.033), W9 min and last; credits do not bind (P_full 1 210 of ~3 250), the
+  planner's objective does: **pick P_full**. plan_i request 2: none of its 29 views has >= 0.85 of its hit cells seen
+  by request 1 (0 of 29 became redundant by that measure). The failed view's direction: `N3-Y90P0` (a new P_full view,
+  next station) sees 0.833 of its hit cells, `N1-Y90P0` 0.647. Pictures `work/t2/plan_j/<plan>/show/` (top, side,
+  sphere_top, end_top; titles "новых кадров N + куплено 27"). The P_dense curves and its failed_seen_by were measured
+  before the failed-pose drop (they include N2-Y90P0).
+- [x] 4 Tests: `tests/test_t2_plan_j.py` (`check_plan` on every exported plan: numbering from 2, no bought id or
+  bought camera within HIS_MIN_M re-bought, failed never in context / fusion, bought all in fusion, context <= 11,
+  probes in requests 2 and 4 inside the known window, 3 holdout out of the fusion, <= 512 frames, <= 310 views, rate
+  card <= 3 250) + `tests/test_walk_n1o.py`: 7 passed (`work/t2/n1o/tests3.log`). Negative control inside the test:
+  plan_i's requests 2-4 fail `check_plan` (failed view in request 2's context, no probes).
+- Not done: the planner fix for the W15 poles and the failed pose (see 2); P_dense's prefix curves after the drop;
+  a P_dense on smaller overlap gaps (only the prune floors were lowered); no full suite or browser check (lead).

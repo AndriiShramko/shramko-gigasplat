@@ -316,7 +316,9 @@ def pics(d, outdir):
     w9 = t.get("w9") or {}
     ex = t["viewer"].get("export") or {}
     m10 = t.get("w10_measure") or {}
-    head = (f"«тест 2»: план по его пешей прогулке · новых кадров {len(V)} · запросов {nq} · "
+    nb = sum(bool(v.get("bought")) for v in V)        # N1o: plan_j draws the bought request 1 too
+    head = (f"«тест 2»: план по его пешей прогулке · новых кадров {len(V) - nb}"
+            f"{f' + куплено {nb}' if nb else ''} · запросов {nq} · "
             f"охват известного в коридоре 15 м {m10.get('known_coverage')} · охват неизвестных направлений "
             f"{m10.get('shell_coverage')}\nвсе направления (W9) среднее {w9.get('mean')} / мин {w9.get('min')} · "
             f"кадров в слиянии {(ex.get('fusion') or {}).get('frames')} (фото + его 11 + новые)")
@@ -336,7 +338,9 @@ def pics(d, outdir):
             ax.quiver(Vc[s, a], Vc[s, b], Vf[s, a], Vf[s, b], color=cmap((q - 1) % 10), angles="xy",
                       scale_units="xy", scale=1 / L, width=0.003)
             ax.scatter(Vc[s, a], Vc[s, b], s=22, color=cmap((q - 1) % 10), edgecolors="k", linewidths=0.3,
-                       label=f"запрос {q}: {int(s.sum())} новых кадров", zorder=3)
+                       label=(f"запрос {q} (куплен, принятые): {int(s.sum())} кадров" if
+                              t["requests"][q - 1].get("bought") else f"запрос {q}: {int(s.sum())} новых кадров"),
+                       zorder=3)
         ax.plot(Hc[:, a], Hc[:, b], "-", color="#ff7f00", lw=1.0, zorder=4)
         ax.quiver(Hc[:, a], Hc[:, b], Hf[:, a], Hf[:, b], color="#ff7f00", angles="xy", scale_units="xy",
                   scale=1 / 1.5, width=0.002, zorder=4)
