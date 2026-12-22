@@ -405,6 +405,56 @@ seen-occupied voxels of grid_known.npz; mexica and every scene without the setti
   corridor measure in every row; (3) caps above 64 are not filled on t2 (65 stations); (4) the shell measure counts a
   target in any view's frame (no pair rule for the shell); (5) full suite, browser - lead.
 
+## N1f
+
+Brief N1f (22.12.2026): the «тест 2» plan at the path start, more views where directions are still open, R9 with his
+frames. New plans go to `work/t2/plan_f/` (another worker shows `work/t2/plan/` in Blender) until the lead swaps.
+
+Lead decisions:
+- **W11 Path start.** In a path scene the standing tube along his path needs no seen ground cell. Ground under his
+  path = his camera height (interpolated along the path) minus his median height over the seen ground; the photo end
+  of the path gets stations like the rest (the copy distance from the photo and his frames still applies).
+- **W12 Station supply.** If shell gain is left (W9 min < 0.3 or mean < 0.6) and the cap is not filled, find the
+  cause with numbers (gain floor, spacing, pruning, tube width, per-station direction limit) and relax the limiting
+  rule for path scenes only; aim W9 mean >= 0.6 and min >= 0.3, or prove the ceiling with numbers.
+- **W13** His fusion-only frames count as views in the pair checks (R9 and the like): they are in the fusion.
+
+### Status
+- [x] 1 **W11** (`walk_plan.fill_walk`, `WalkMould.path_ground`; report `walk.w10.w11`, `walk.start`): his median
+  height over the seen ground is written into the walk map within the 1.5 m tube where no walkable ground lies
+  (planner copy and the original grid: node test, check_up and R1 read it). On t2 (`diag_start`, 0.5 m samples) the
+  samples 0.0-2.0 m have no walk and no ground below; the median height is 3.86 m. **But the ground was not the
+  only cause**: the N1e foot3 64 plan had candidate stations in bands 2-3 (2.5-6.5 m, with ground) and all 7 were
+  killed by **Z2** (`z_refused.z2_photo` 7 = `spacing_killed` 7 of bands 2-3: a first-request station must stand
+  0.5 b from the trunk, b_cap 6.36 m under Z7a). In a path scene Z2 is off now; the copy distance replaces it, and it
+  covers the photo too (`his_dist` adds the photo position: walk_frames leave frame 000 out, the trunk stands 2 m
+  away). Third defect found by the test: W10's 0.5 m rule was checked on the station, but the camera origin stands
+  `tp.OFFSET` 0.3 m ahead (a view came 0.36 m from his frame); `WalkMould.view_ok` checks the origin now
+  (`w10.his_min_refused`). Test `tests/test_walk_n1f.py::test_w11_*` (cone with deck and floor cut under the first
+  4 m, walk map empty there): NEG OK against 7a14a06 (`work/t2/n1f/neg_w11.log`); walk tests n1e + plan + n1c + n1d
+  25 passed after W11 (`work/t2/n1f/tests_reg.log`).
+- [x] 2a **W12 diagnosis** (N1e sweep runs, same inputs; `wave.band_stats`, `viewer.emit_refused`, stop reason):
+
+  | run | stations (tier 0 / +3 m) | spacing killed | views chosen | kept | pruned | second-look refused | views per station |
+  |---|---|---|---|---|---|---|---|
+  | foot3 64 | 100 (65 / 35) | 8 (7 by Z2) | 84 | 60 (budget 65) | 24 | 168 | 1 (viewer default) |
+  | foot3 128 | 100 (65 / 35) | 8 (7 by Z2) | 84 | 63 | 21 (prune floor) | 168 | 1 |
+
+  The stations are not the limit at cap 128 (100 live, s0 at its 0.05 m floor: every reachable 0.5 m sample is a
+  station; the +3 m tier has 35 of 92 valid: it leaves the 1.5 m tube into blocked unknown space). The binding rule
+  is **one view per station** (`node_views_max` 1, VIEWER_DEFAULTS): 92 live stations can give at most 92 views, one
+  direction each; W9 needs several directions per place (one 68 x 42 deg frame is ~7 % of the +-60 deg band).
+  Fix for path scenes only: `walk_path_views` (default 3) views per station; all views of one station go into one
+  request (`height_stacks(by_node)`; a later request would carry a pure rotation of its context frame, Atlas 422).
+  Test `test_w12_*`: NEG OK against 7a14a06 (`work/t2/n1f/neg_w12.log`). Whether W9 reaches 0.6 / 0.3: step 4.
+- [x] 3 **W13** (`walk_plan.his_view_list`, `w10_measure(his_frames=...)`, `t2_run.py r9 DIR`): his 10 fusion-only
+  frames were not in the R9 pair share (`vc.view_list(tree)` reads the tree's views only): a defect. Now the pair
+  share counts them (coverage stays our views'; `pair_share_own_views` keeps the old value). N1e picked plan
+  (foot3 64): R9 **0.2083 without, 0.3078 with** his frames (`work/t2/n1f/r9_old_plan.log`; R9 needs 0.35, still
+  fails). Test `test_w13_*`: NEG OK against 7a14a06 (`work/t2/n1f/neg_w13.log`).
+- [ ] 4 Re-sweep t2 foot3 / foot at 64 / 96 / 128 (W11 + W12 + W13), rows W12 off (`walk_path_views=1`), mexica
+  drone 64 identity, export to `work/t2/plan_f/`, pictures.
+
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
   rerun-after-crash cycles on the drone (extra keys in C, unreachable 48 m tier). Cheaper: a walk-style fixture with

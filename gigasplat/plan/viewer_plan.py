@@ -261,10 +261,12 @@ def patch_context(vs, prev, cmax=10):
     return [prev[j] for j in sorted(pick)]
 
 
-def height_stacks(views):
+def height_stacks(views, by_node=False):
     """N1d W7b: the height stacks. A view of the lowest tier present (``node["tier"]``) heads its own stack; every
     view of a higher tier joins the stack of the nearest (xy) lowest-tier view: the tiers above the same ground cells.
-    Views without tiers: one view per stack. -> [[view index]] sorted by their first index"""
+    Views without tiers: one view per stack. N1f W12 ``by_node``: a lowest-tier view joins the stack of an earlier
+    view of the same station (one request per station: a later view there would be a pure rotation of a context
+    frame, Atlas 422). -> [[view index]] sorted by their first index"""
     n = len(views)
     if not n:
         return []
@@ -272,15 +274,21 @@ def height_stacks(views):
     O = np.array([np.asarray(e["o"], np.float64) for e in views]).reshape(-1, 3)
     lab = np.arange(n)
     base, up = np.flatnonzero(T == T.min()), np.flatnonzero(T != T.min())
+    if by_node:
+        first = {}
+        for j in base:
+            nd = views[j].get("node")
+            lab[j] = first.setdefault(id(nd) if nd is not None else -1 - int(j), j)
+        base = np.array(sorted(set(lab[base].tolist())), np.int64)
     if len(up):
-        lab[up] = base[np.argmin(np.linalg.norm(O[up, None, :2] - O[None, base, :2], axis=2), axis=1)]
+        lab[up] = lab[base[np.argmin(np.linalg.norm(O[up, None, :2] - O[None, base, :2], axis=2), axis=1)]]
     st = {}
     for j in range(n):
         st.setdefault(int(lab[j]), []).append(j)
     return sorted((sorted(v) for v in st.values()), key=lambda v: v[0])
 
 
-def pack_patches(views, tmax=32, cmax=10, overlap=0.3, photo=None, stack=True):
+def pack_patches(views, tmax=32, cmax=10, overlap=0.3, photo=None, stack=True, by_node=False):
     """N1c W7: the export requests cut the mould way. The views in placement order (the wave from the photo); the
     requests are compact patches of the growth front, each next to what the photo and earlier requests generated:
     (c) a patch starts at the earliest view that sees cells already generated (none: the view nearest to the
@@ -301,7 +309,7 @@ def pack_patches(views, tmax=32, cmax=10, overlap=0.3, photo=None, stack=True):
     H = [_cells(e) for e in views]
     gen_cells = _cells(photo) if photo is not None else np.zeros(0, np.int64)
     gen_cams = [np.asarray(photo["o"], np.float64)] if photo is not None else []
-    stk = [s[i:i + tmax] for s in (height_stacks(views) if stack else [[j] for j in range(n)])
+    stk = [s[i:i + tmax] for s in (height_stacks(views, by_node) if stack else [[j] for j in range(n)])
            for i in range(0, len(s), tmax)]
     left = list(range(len(stk)))                       # stacks in placement order of their first view
     first = [s[0] for s in stk]
@@ -2387,7 +2395,7 @@ class ViewerMould(mp.MouldPlanner):
         ph = [e for e in kgen if e["photo"] and "hu4" in e]       # N1c W7: patches next to generated space
         return pack_patches(vs, S.get("request_targets_max") or 32, S.get("request_context_max", 10),
                             float(S.get("request_overlap", 0.3)), ph[0] if ph else None,
-                            stack=bool(S.get("request_stack", True)))
+                            stack=bool(S.get("request_stack", True)), by_node=bool(getattr(self, "stack_by_node", False)))
 
     def copy_check(self, kgen):
         """S22 Z14 3 (T2b): pack, flag every target against its context frames (the photo and its request's earlier

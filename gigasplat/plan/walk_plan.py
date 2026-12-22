@@ -48,6 +48,7 @@ SHELL_STEP_M, SHELL_R_M, SHELL_ELEV_DEG, SHELL_NDIR = 2.0, 6.0, 60.0, 256
 TUBE_M = 1.5                # stations may stand in unknown space within this radius of his path line (he walked there)
 HIS_MIN_M = 0.5             # no new view within this distance of one of his frames (Atlas 422: a pure rotation)
 SHELL_KEY_M = 0.25          # shell visibility cached per station bin (planning approximation)
+START_M = 6.0               # N1f: the path start reported apart (the first metres of his walk from the photo)
 
 SAMPLE_M = 0.5              # line sampling step (m)
 CLIP = 3.0                  # station radius within [s0 / CLIP, s0 * CLIP]
@@ -55,7 +56,9 @@ WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk
                  "walk_station_factor": 2.0, "walk_weight_power": 1.0, "walk_weight_r": 0.0,
                  "walk_context": "poses", "walk_ring": True, "walk_reach": "walk",
                    # N1d walk_height (was not registered: normalize_settings dropped it); N1e W10 walk_scene
-                   "walk_height": "ground", "walk_scene": None}
+                   "walk_height": "ground", "walk_scene": None,
+                   # N1f W12: views per station in a path scene (the viewer's node_views_max 1 elsewhere)
+                   "walk_path_views": 3}
 
 
 # ---------------------------------------------------------------- his web walk -> the planner frame
@@ -217,6 +220,27 @@ def carve_tube(g, known, lines, r=TUBE_M) -> int:
     return n
 
 
+def fill_walk(g, lines, hag, r=TUBE_M) -> int:
+    """N1f W11: in a path scene the standing tube needs no seen ground. Walk-map columns within ``r`` m (xy) of his
+    path line that have no walkable ground get his camera height at the nearest point of the line (interpolated
+    along the segment) minus ``hag`` (his median height over the seen ground). Mutates ``g.walk``. -> columns."""
+    n, top = 0, np.array(g.walk.shape) - 1
+    for L in lines:
+        L = np.asarray(L, np.float64).reshape(-1, 3)
+        for a, b in (zip(L[:-1], L[1:]) if len(L) > 1 else [(L[0], L[0])]):
+            q0 = np.clip(np.floor((np.minimum(a, b)[:2] - r - g.origin[:2]) / g.vox).astype(np.int64), 0, top)
+            q1 = np.clip(np.floor((np.maximum(a, b)[:2] + r - g.origin[:2]) / g.vox).astype(np.int64), 0, top)
+            ii, jj = (x.ravel() for x in np.meshgrid(np.arange(q0[0], q1[0] + 1), np.arange(q0[1], q1[1] + 1),
+                                                     indexing="ij"))
+            X = np.c_[g.origin[0] + (ii + 0.5) * g.vox, g.origin[1] + (jj + 0.5) * g.vox]
+            ab = (b - a)[:2]
+            t = np.clip(((X - a[:2]) @ ab) / max(float(ab @ ab), 1e-12), 0.0, 1.0)
+            k = (np.linalg.norm(X - (a[:2] + t[:, None] * ab), axis=1) <= r) & ~np.isfinite(g.walk[ii, jj])
+            g.walk[ii[k], jj[k]] = a[2] + t[k] * (b[2] - a[2]) - hag
+            n += int(k.sum())
+    return n
+
+
 class Shell:
     """W10 "to generate" targets: at path samples every ``step`` m (his heights), the directions of ``tp.fib_dirs``
     within +-``elev`` deg whose ray from the sample meets unknown space (or leaves the grid) before any seen-occupied
@@ -286,10 +310,23 @@ class Shell:
         return cov
 
 
-def w10_measure(g, known, tree, lines, his_pos, corridor=CORRIDOR_M, max_targets=100_000):
+def his_view_list(frames, w=None, h=None) -> list:
+    """N1f W13: his web frames (``walk_frames``: id, c2w, fov) as vc.view_list dicts (Atlas aspect)."""
+    out = []
+    for f in frames or []:
+        m = np.asarray(f["c2w"], np.float64)
+        out.append({"id": f"his-{int(f['id']):03d}", "c": m[:3, 3], "R": m[:3, :3], "hfov": float(f["fov"]),
+                    "w": int(w or vc.ATLAS_W), "h": int(h or vc.ATLAS_H),
+                    "pitch": math.degrees(math.asin(float(np.clip(-m[2, 2], -1.0, 1.0))))})
+    return out
+
+
+def w10_measure(g, known, tree, lines, his_pos, corridor=CORRIDOR_M, max_targets=100_000, his_frames=None):
     """The W10 row of a planned tree: corridor known coverage (the viewer measure's targets, tiers 3, on seen-occupied
     voxels within ``corridor`` m of his line; its report feeds the R checks), shell coverage, their mean (the
-    objective), and how close the new views stand to his frames. -> (corridor report, w10 dict)."""
+    objective), and how close the new views stand to his frames. N1f W13: his fusion-only frames (``his_frames``,
+    the photo excluded: it is in the tree) are in the fusion, so they count as views in the pair share (R9); the
+    coverage stays our views'. ``pair_share_own_views`` keeps the old value. -> (corridor report, w10 dict)."""
     views = [dict(v, w=vc.ATLAS_W, h=vc.ATLAS_H) for v in vc.view_list(tree)]
     v0 = min((v for v in tree["views"] if v.get("order")), key=lambda v: v["order"])
     trunk = next(np.asarray(n["position"], np.float64) for n in tree["nodes"] if n["id"] == v0["node"])
@@ -303,6 +340,11 @@ def w10_measure(g, known, tree, lines, his_pos, corridor=CORRIDOR_M, max_targets
     if len(inside) > max_targets:
         inside = np.sort(np.random.default_rng(0).choice(inside, max_targets, replace=False))
     rep, cov, pair = vc.evaluate(g, tg, views, inside)
+    own = rep["pair_share"]
+    hv = his_view_list([f for f in his_frames or [] if int(f["id"]) != 0])
+    if hv:                                              # W13: his fusion-only frames pair with ours and each other
+        rep["pair_share"] = vc.evaluate(g, tg, views + hv, inside)[0]["pair_share"]
+    rep.update(pair_share_own_views=own, his_frames_in_pairs=len(hv))
     rep.update(zone_m2=zst["area_m2"], viewpoints=int(len(tg.vps)), targets_all=int(len(tg)),
                sampled=int(len(inside)), tiers_up=vc.EVAL_TIERS, need_factor=vc.NEED_FACTOR, corridor_m=corridor)
     W = tg.weight
@@ -314,7 +356,8 @@ def w10_measure(g, known, tree, lines, his_pos, corridor=CORRIDOR_M, max_targets
     dh = np.linalg.norm(P[:, None] - H[None], axis=2).min(1) if len(P) and len(H) else np.zeros(0)
     kc, sc = rep["coverage"], round(float(scov.mean()), 4) if len(sh) else 0.0
     out = {"known_coverage": kc, "shell_coverage": sc, "objective": round(0.5 * (kc + sc), 4),
-           "known_pair_share": rep["pair_share"], "targets_all": int(len(tg)), "on_unknown": int((~on_known).sum()),
+           "known_pair_share": rep["pair_share"], "known_pair_share_own_views": own, "his_frames_in_pairs": len(hv),
+           "targets_all": int(len(tg)), "on_unknown": int((~on_known).sum()),
            "known_outside_corridor": int((on_known & (dk > corridor)).sum()), "corridor_targets": int(len(inside)),
            "weight_share_corridor": round(float(W[on_known & (dk <= corridor)].sum() / W.sum()), 4),
            "shell": dict(sh.info, covered=int(scov.sum())),
@@ -353,6 +396,13 @@ class WalkMould(ViewerMould):
         if self.height_mode not in ("ground", "his"):
             raise ValueError(f"walk_height {self.height_mode!r}: ground or his")
         self.z8 = False                               # the frontier fallback's stations leave his lines
+        if self.path:                                 # N1f W11: the photo end gets stations like the rest: the copy
+            self.z2 = False                           # distance HIS_MIN_M from the photo and his frames replaces Z2
+            # N1f W12: more views per station along his path (one station = one stack = one request, Atlas 422)
+            self.vmax = max(1, int(S.get("walk_path_views") or 1))
+            self.S["node_views_max"] = self.vmax
+            self.stack_by_node = True
+            self.w10["views_per_station"] = self.vmax
         if self.variant == "drone":
             self.z1 = False                           # the tiers stack over his line by design
             self.ring_on = bool(S.get("walk_ring", True))
@@ -409,6 +459,8 @@ class WalkMould(ViewerMould):
         w = cnt / max(cnt.mean(), 1e-9)
         # the ground under his line: the viewer zone (else the walk map), else the first surface under his camera
         gz = g.walk_at(Q)
+        if self.path:                                  # N1f W11: the tube needs no seen ground
+            gz = self.path_ground(Q, gz, arc)
         src = np.where(np.isfinite(gz), 0, 1)
         gb = g.ground_below(Q)
         gz = np.where(np.isfinite(gz), gz, gb)
@@ -422,7 +474,7 @@ class WalkMould(ViewerMould):
         n_t = max(1, int(round(float(S.get("walk_station_factor") or 2.0) * cap / max(1, int(S["node_views_max"])))))
         pw = float(S.get("walk_weight_power") if S.get("walk_weight_power") is not None else 1.0)
         deep = tp.fov_for_depth(S["fov_schedule"], 99, trunk_fov)
-        out = {k: [] for k in ("pos", "tier", "geo", "r", "w", "hag", "D", "line")}
+        out = {k: [] for k in ("pos", "tier", "geo", "r", "w", "hag", "D", "line", "arc")}
         info = {"samples": int(len(Q)), "length_m": round(float(sum(steps)) if len(steps) else 0.0, 1),
                 "weight_r_m": round(r_w, 2), "weight_p10_50_90": _q(w), "ground_from_zone": int((src == 0).sum()),
                 "ground_below_camera": int(((src == 1) & np.isfinite(gb)).sum()), "no_ground": int((~np.isfinite(gz)).sum()),
@@ -431,12 +483,12 @@ class WalkMould(ViewerMould):
         for t, h in enumerate(heights):
             ok = np.isfinite(gz)
             P, wt, li, q0 = np.c_[Q[ok, :2], (Q[ok, 2] if his_h else gz[ok]) + h], w[ok], lid[ok], int(ok.sum())
-            G = gz[ok]
+            G, AR = gz[ok], arc[ok]
             T = np.full(len(P), t, np.int64)
             k = self.valid(P)
-            P, T, wt, li, G = P[k], T[k], wt[k], li[k], G[k]
+            P, T, wt, li, G, AR = P[k], T[k], wt[k], li[k], G[k], AR[k]
             k = self.node_ok(P, T)
-            P, T, wt, li, G = P[k], T[k], wt[k], li[k], G[k]
+            P, T, wt, li, G, AR = P[k], T[k], wt[k], li[k], G[k], AR[k]
             geo = self.field.at(P)
             hi_ = ~np.isfinite(geo) & ((T > 0) | his_h)   # high tiers above the geodesic field: the band of the eye
             if hi_.any():                              # point under them (the same place on his line)
@@ -447,7 +499,7 @@ class WalkMould(ViewerMould):
             if self.path:                              # W10: no view within HIS_MIN_M of one of his frames (422)
                 k &= self.his_dist(P) >= HIS_MIN_M
             ti = {"tier": t, "height_m": h, "with_ground": q0, "valid": int(len(P)), "reachable": int(k.sum())}
-            P, T, wt, li, geo = P[k], T[k], wt[k], li[k], geo[k]
+            P, T, wt, li, geo, AR = P[k], T[k], wt[k], li[k], geo[k], AR[k]
             if not len(P):
                 info["tiers"].append(dict(ti, stations=0))
                 continue
@@ -473,6 +525,7 @@ class WalkMould(ViewerMould):
             out["hag"].append(hag)
             out["D"].append(self.station_depth(P[keep], hag))
             out["line"].append(li[keep])
+            out["arc"].append(AR[keep])
             info["tiers"].append(dict(ti, stations=int(len(keep)), s0_m=round(lo, 3)))
         if not out["pos"]:
             raise ValueError("walk plan: no station on his lines passed the planner's station tests")
@@ -484,7 +537,13 @@ class WalkMould(ViewerMould):
         C["fov"] = np.where(T > 0, S["fov_up"] or S["fov_deg"], S["fov_deg"]).astype(np.float64)
         C["b"] = 2.0 * C["r"]
         # the planner's own keys only (the ring's chain_station extends every key of C); his weight and line apart
-        self.walk_extra = {k: C.pop(k) for k in ("r", "w", "line")}
+        self.walk_extra = {k: C.pop(k) for k in ("r", "w", "line", "arc")}
+        a0 = float(arc.min()) if len(arc) else 0.0     # N1f: the stations of the path start (arc from his line start)
+        st = np.flatnonzero(self.walk_extra["arc"] - a0 < START_M)
+        info["start"] = {"m": START_M, "samples": int((arc - a0 < START_M).sum()),
+                         "samples_with_ground_w11": int(((arc - a0 < START_M) & np.isfinite(gz)).sum()),
+                         "stations": [[int(T[i]), np.round(C["pos"][i], 2).tolist(),
+                                       round(float(self.walk_extra["arc"][i] - a0), 2)] for i in st]}
         self.cinfo = {"stations": int(len(T)), "per_tier": {int(t): int((T == t).sum()) for t in np.unique(T)},
                       "band_m": round(self.band_w, 3), "walk": True}
         info["stations"] = int(len(T))
@@ -492,10 +551,29 @@ class WalkMould(ViewerMould):
         return C
 
     # ---- N1e W10: a path scene without a splat
+    def path_ground(self, Q, gz, arc):
+        """N1f W11: the ground under his path where no seen ground lies under it: his camera height (interpolated
+        along the line) minus his median height over the seen ground, written into the walk map within the tube
+        (planner copy and the original grid: the node test, check_up and R1 read the walk map). -> gz."""
+        fin = np.isfinite(gz)
+        rep = {"samples_without_seen_ground": int((~fin).sum()), "columns_filled": 0}
+        if fin.any() and not fin.all():
+            hag = float(np.median(Q[fin, 2] - gz[fin]))
+            for g in {id(x): x for x in (self.g, self.g0)}.values():
+                rep["columns_filled"] += fill_walk(g, self.lines, hag, TUBE_M)
+            gz = self.g.walk_at(Q)
+            rep.update(his_median_height_m=round(hag, 3), still_without=int((~np.isfinite(gz)).sum()),
+                       first_m=[round(float(a - arc.min()), 2) for a in arc[~fin][:12]])
+        self.w10["w11"] = rep
+        return gz
+
     def his_dist(self, P):
-        """Distance of each point to the nearest of his frame positions (his line points without frames)."""
+        """Distance of each point to the nearest of his frame positions (his line points without frames) and the
+        photo (his frame 000; N1f W11: the trunk may stand away from it)."""
         fr = self.S.get("walk_frames") or []
         H = (np.array([np.asarray(f["c2w"], np.float64)[:3, 3] for f in fr]) if fr else np.concatenate(self.lines))
+        if getattr(self, "photo_position", None) is not None:
+            H = np.r_[H, np.asarray(self.photo_position, np.float64).reshape(1, 3)]
         P = np.atleast_2d(np.asarray(P, np.float64))
         return np.linalg.norm(P[:, None, :] - H[None], axis=2).min(1)
 
@@ -539,6 +617,18 @@ class WalkMould(ViewerMould):
                         shell=sh.info, weights={"known": round(float(self.tW[:self.n_known].sum()), 4),
                                                 "shell": round(float(self.tW[self.n_known:].sum()), 4)})
         self.vinfo["targets_plan"] = int(T)
+
+    def view_ok(self, A, idx):
+        """W10 on the view's camera origin (N1f: the origin stands tp.OFFSET ahead of its station, so the station
+        filter alone let a view come 0.36 m from one of his frames): no view within HIS_MIN_M of his frames or the
+        photo."""
+        ok = super().view_ok(A, idx)
+        if self.path and "o" in A:
+            idx = np.atleast_1d(np.asarray(idx, np.int64))
+            near = self.his_dist(np.asarray(A["o"], np.float64).reshape(-1, 3)[idx]) < HIS_MIN_M
+            self.w10["his_min_refused"] = self.w10.get("his_min_refused", 0) + int((near & ok).sum())
+            ok = ok & ~near
+        return ok
 
     def cast_rays(self, O, R, FOV, w, h):
         """W10: unknown is not sky. A ray that leaves the depth grid through a side or the bottom (or stops in its

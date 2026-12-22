@@ -5,7 +5,8 @@ frames). Inputs read in place (read only): C:/dev/gigasplat-wt/web-import/work/w
   ... t2_run.py check                                        -> his 11 cameras vs tree_his, grid load, W9 of his own
   ... t2_run.py plan foot|foot3 --cap N [--out DIR] [--set k=v ...]   (cap = new views; foot3 = foot + one tier +3 m)
   ... t2_run.py sweep work/t2/sweep                         -> table.md, rows.json, elbow per variant
-  ... t2_run.py export DIR                                  -> work/t2/plan/ (tree.json, requests.json, fusion.json)
+  ... t2_run.py export DIR [OUT]                            -> work/t2/plan/ or OUT (tree.json, requests.json, fusion.json)
+  ... t2_run.py r9 DIR                                      -> N1f W13: R9 pair share without / with his fusion-only frames
   system python (matplotlib): t2_run.py pics DIR OUTDIR      -> top.png, side.png (Russian labels)
 """
 import json
@@ -107,7 +108,8 @@ def plan(variant, cap, extra, out):
     except ValueError as e:                            # his photo camera has no surface under it in grid_t2
         hr, ref = {"error": str(e)}, {"views_for_0.5": 11, "views_for_R5": 11}
     his_pos = [np.asarray(f["c2w"], np.float64)[:3, 3] for f in fr]
-    krep, w10 = wp.w10_measure(grid, grid.known_occ, tree, lines, his_pos)   # N1e: R checks on the corridor
+    # N1e: R checks on the corridor; N1f W13: his fusion-only frames count in the pair share (R9)
+    krep, w10 = wp.w10_measure(grid, grid.known_occ, tree, lines, his_pos, his_frames=ws["walk_frames"])
     tree["w10_measure"] = w10
     (out / "tree.json").write_text(json.dumps(tree, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
     rep = tr.check_requirements(tree, grid, ref=ref, viewer_report=krep)
@@ -200,9 +202,24 @@ def diag(d):
     print(json.dumps(out))
 
 
-def export(d):
+def r9(d):
+    """N1f W13: the corridor pair share (R9) of a planned tree without and with his fusion-only frames."""
+    from gigasplat.plan import tree_requirements as tr
+    from gigasplat.plan import walk_plan as wp
+    grid, his, pose, fr = load()
+    tree = json.loads((Path(d) / "tree.json").read_text(encoding="utf-8"))
+    ws = wp.walk_settings(fr, variant="foot")
+    lines = [np.asarray(x) for x in ws["walks"]]
+    rep, w = wp.w10_measure(grid, grid.known_occ, tree, lines, [f["position"] for f in fr], his_frames=ws["walk_frames"])
+    out = {"tree": str(d), "own_views": rep["pair_share_own_views"], "with_his": rep["pair_share"],
+           "his_frames": rep["his_frames_in_pairs"], "R9_min": tr.VIEWER_R9, "coverage": rep["coverage"]}
+    print(json.dumps(out))
+    return out
+
+
+def export(d, out=None):
     t = json.loads((Path(d) / "tree.json").read_text(encoding="utf-8"))
-    out = OUT / "plan"
+    out = Path(out) if out else OUT / "plan"
     out.mkdir(parents=True, exist_ok=True)
     (out / "tree.json").write_text(json.dumps(t, indent=1, ensure_ascii=False), encoding="utf-8")
     (out / "requests.json").write_text(json.dumps(t["requests"], indent=1, ensure_ascii=False), encoding="utf-8")
@@ -298,7 +315,9 @@ def main():
     elif cmd == "diag":
         diag(sys.argv[2])
     elif cmd == "export":
-        export(sys.argv[2])
+        export(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)   # N1f: work/t2/plan_f until the lead swaps
+    elif cmd == "r9":
+        r9(sys.argv[2])
     elif cmd == "pics":
         pics(sys.argv[2], sys.argv[3])
 
