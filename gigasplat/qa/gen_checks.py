@@ -39,8 +39,9 @@ from PIL import Image, ImageDraw
 THRESH_FILE = pathlib.Path(__file__).with_name("gen_thresholds.json")
 
 # pixel-level parameters of the detectors (part of their definition, not calibrated per request)
-PIX = {"conf_min": 0.3, "viol_rel": 0.2, "col_new": 0.12, "min_region": 0.002,
-       "min_overlap": 0.10, "copy_sdir_min": 0.8, "copy_motion_min": 0.02, "ssim_win": 3}
+PIX = {"conf_min": 0.3, "hidden_rel": 0.2, "front_k": 4.0, "front_min": 0.1, "front_max": 0.3, "col_new": 0.12,
+       "col_k": 2.0, "min_region": 0.002, "min_overlap": 0.10, "verdict_overlap": 0.2, "copy_sdir_min": 0.8,
+       "copy_motion_min": 0.02, "ssim_win": 3, "wide_hfov_deg": 100.0}
 
 # verdict thresholds before calibration (gen_thresholds.json overrides them); "bad": which side is bad
 DEFAULT_THRESHOLDS = {
@@ -48,12 +49,16 @@ DEFAULT_THRESHOLDS = {
     "depth_share10": {"warn": 0.40, "fail": 0.60, "bad": "high"},
     "colour_l1": {"warn": 0.08, "fail": 0.15, "bad": "high"},
     "ssim": {"warn": 0.50, "fail": 0.30, "bad": "low"},
+    "freespace_share": {"warn": 0.05, "fail": 0.10, "bad": "high"},
     "doubled_share": {"warn": 0.03, "fail": 0.08, "bad": "high"},
     "new_share": {"warn": 0.01, "fail": 0.03, "bad": "high"},
     "copy_score": {"warn": 0.10, "fail": 0.20, "bad": "high"},
 }
+# free_space: share of co-visible pixels the other frame looks through (Merrell 2007 free-space violation),
+# before regions; doubled / new_object are its connected regions split by colour
 DETECTORS = {"geometry": ["depth_med_rel", "depth_share10"], "colour": ["colour_l1", "ssim"],
-             "doubled": ["doubled_share"], "new_object": ["new_share"], "copy": ["copy_score"]}
+             "free_space": ["freespace_share"], "doubled": ["doubled_share"], "new_object": ["new_share"],
+             "copy": ["copy_score"]}
 RANK = {"pass": 0, "warn": 1, "fail": 2, "n/a": -1}
 
 
@@ -73,6 +78,10 @@ class Frame:
         self.name, self.rgb, self.depth, self.conf = name, rgb, depth, conf
         self.k, self.R, self.p, self.earlier = dict(k), np.asarray(R, float), np.asarray(p, float), earlier
         self.derive()
+
+    @property
+    def hfov(self):
+        return math.degrees(2 * math.atan(self.k["width"] / 2 / self.k["fx"]))
 
     def derive(self):
         d = self.depth
@@ -263,7 +272,7 @@ def check_direction(src, ref, keep_maps=False):
     n_valid = len(xs)
     with np.errstate(divide="ignore", invalid="ignore"):
         rel_all = (z - ref.depth[vi, ui]) / ref.depth[vi, ui]
-    hidden = ov & (rel_all > PIX["viol_rel"])          # behind the other frame's surface: occluded there, not tested
+    hidden = ov & (rel_all > PIX["hidden_rel"])        # behind the other frame's surface: occluded there, not tested
     ov &= ~hidden
     res = {"src": src.name, "ref": ref.name, "overlap": float(ov.sum() / max(n_valid, 1)),
            "hidden": float(hidden.sum() / max(n_valid, 1))}
@@ -284,14 +293,17 @@ def check_direction(src, ref, keep_maps=False):
     col_map[ys, xs] = cdiff
     gref = np.zeros((hs, ws), np.float32)
     gref[ys, xs] = _bilinear(ref.grey, u, v)
-    front = _open(mov & (rel_map < -PIX["viol_rel"]))
+    # thresholds adapt to this direction's own noise floor (generated frames only roughly agree)
+    front_thr = float(np.clip(PIX["front_k"] * np.median(np.abs(rel)), PIX["front_min"], PIX["front_max"]))
+    col_thr = max(PIX["col_new"], PIX["col_k"] * float(np.median(cdiff)))
+    front = _open(mov & (rel_map < -front_thr))
     new_m = np.zeros((hs, ws), bool)
     dbl_m = np.zeros((hs, ws), bool)
     min_px = max(20, int(PIX["min_region"] * hs * ws))
     regs = []
     for comp in regions(front, min_px):
         ry, rx = np.divmod(comp, ws)
-        kind = "new_object" if float(np.median(col_map.ravel()[comp])) > PIX["col_new"] else "doubled"
+        kind = "new_object" if float(np.median(col_map.ravel()[comp])) > col_thr else "doubled"
         (new_m if kind == "new_object" else dbl_m).ravel()[comp] = True
         regs.append({"frame": src.name, "other": ref.name, "kind": kind, "px": int(len(comp)),
                      "share_of_frame": round(len(comp) / float(n_valid), 4),
@@ -306,10 +318,12 @@ def check_direction(src, ref, keep_maps=False):
         "depth_share10": float((np.abs(rel) > 0.1).mean()),
         "colour_l1": float(cdiff.mean()),
         "ssim": masked_ssim(src.grey, gref, mov, PIX["ssim_win"]),
+        "freespace_share": float((rel < -front_thr).mean()),
         "doubled_share": float(sum(r["px"] for r in regs if r["kind"] == "doubled") / n_valid),
         "new_share": float(sum(r["px"] for r in regs if r["kind"] == "new_object") / n_valid),
         "ncc_warp": _ncc(src.grey[ys, xs], gref[ys, xs]),
         "motion": float(np.median(flow)),
+        "front_thr": front_thr, "col_thr": col_thr,
     })
     maps = {"rel": rel_map, "col": col_map, "new": new_m, "dbl": dbl_m} if keep_maps else None
     return res, regs, maps
@@ -326,10 +340,11 @@ def check_pair(a, b, keep_maps=False):
     dirs = [d for d in (ab, ba) if d["overlap"] >= PIX["min_overlap"] and "depth_med_rel" in d]
     rec = {"a": a.name, "b": b.name, "overlap_ab": round(ab["overlap"], 3), "overlap_ba": round(ba["overlap"], 3),
            "rot_deg": round(rot_deg(a.R, b.R), 2), "dist": round(float(np.linalg.norm(a.p - b.p)), 3),
-           "overlapping": bool(dirs)}
+           "overlapping": bool(dirs),
+           "checked": bool(dirs) and min(ab["overlap"], ba["overlap"]) >= PIX["verdict_overlap"]}
     sc = {}
     if dirs:
-        for m in ("depth_med_rel", "depth_share10", "colour_l1", "doubled_share", "new_share"):
+        for m in ("depth_med_rel", "depth_share10", "colour_l1", "freespace_share", "doubled_share", "new_share"):
             sc[m] = max(d[m] for d in dirs)
         ss = [d["ssim"] for d in dirs if d["ssim"] is not None]
         sc["ssim"] = min(ss) if ss else None
@@ -347,11 +362,18 @@ def check_pair(a, b, keep_maps=False):
 
 
 # --- verdicts -------------------------------------------------------------------------------------------------------
-def load_thresholds(path=None):
+def load_thresholds(path=None, profile="narrow"):
+    """Metric thresholds of a profile ("narrow": HFOV <= wide_hfov_deg, like t2; "wide": like mexica's 144 deg)."""
     p = pathlib.Path(path) if path else THRESH_FILE
     if p.exists():
-        return json.loads(p.read_text(encoding="utf-8"))["metrics"]
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        return doc["profiles"][profile]["metrics"] if "profiles" in doc else doc["metrics"]
     return DEFAULT_THRESHOLDS
+
+
+def profile_of(frames):
+    hf = sorted(f.hfov for f in frames)
+    return "wide" if hf and hf[len(hf) // 2] > PIX["wide_hfov_deg"] else "narrow"
 
 
 def level(value, t):
@@ -362,19 +384,20 @@ def level(value, t):
     return "fail" if value > t["fail"] else "warn" if value > t["warn"] else "pass"
 
 
-def verdicts(scores, th):
+def verdicts(scores, th, checked=True):
+    """Detector -> pass / warn / fail; pairs without mutual overlap >= verdict_overlap get the copy verdict only."""
     out = {}
     for det, ms in DETECTORS.items():
-        lv = [level(scores.get(m), th[m]) for m in ms if m in scores]
+        lv = [level(scores.get(m), th[m]) for m in ms if m in scores] if (checked or det == "copy") else []
         out[det] = max(lv, key=lambda s: RANK[s]) if lv else "n/a"
     return out
 
 
-def badness(scores, th):
+def badness(scores, th, checked=True):
     """Largest value / fail threshold over the metrics (ssim: (1 - v) / (1 - fail))."""
     b = 0.0
     for m, v in scores.items():
-        if v is None or m not in th:
+        if v is None or m not in th or (not checked and m != "copy_score"):
             continue
         t = th[m]
         b = max(b, (1 - v) / max(1 - t["fail"], 1e-9) if t["bad"] == "low" else v / max(t["fail"], 1e-9))
@@ -439,7 +462,8 @@ def _safe(name):
 
 def run(frames, earlier=(), out=None, pics=8, thresholds=None, log=print):
     """All pairs among ``frames`` and between ``frames`` and ``earlier`` -> result dict (written to out)."""
-    th = load_thresholds(thresholds) if not isinstance(thresholds, dict) else thresholds
+    profile = profile_of(frames)
+    th = load_thresholds(thresholds, profile) if not isinstance(thresholds, dict) else thresholds
     t0 = time.perf_counter()
     cand = [(a, b) for i, a in enumerate(frames) for b in frames[i + 1:]] + [(e, f) for f in frames for e in earlier]
     pairs = []
@@ -451,11 +475,12 @@ def run(frames, earlier=(), out=None, pics=8, thresholds=None, log=print):
             sdir = _ncc(a.small, b.small) if a.small.shape == b.small.shape else 0.0
             rec = {"a": a.name, "b": b.name, "overlap_ab": round(ov, 3), "overlap_ba": None,
                    "rot_deg": round(rot_deg(a.R, b.R), 2), "dist": round(float(np.linalg.norm(a.p - b.p)), 3),
-                   "overlapping": False, "ncc_direct": round(sdir, 3), "ncc_warp": None, "motion": None,
-                   "scores": {"copy_score": round(sdir, 4) if sdir >= PIX["copy_sdir_min"] else 0.0}, "regions": []}
-        rec["verdicts"] = verdicts(rec["scores"], th)
+                   "overlapping": False, "checked": False, "ncc_direct": round(sdir, 3), "ncc_warp": None,
+                   "motion": None, "scores": {"copy_score": round(sdir, 4) if sdir >= PIX["copy_sdir_min"] else 0.0},
+                   "regions": []}
+        rec["verdicts"] = verdicts(rec["scores"], th, rec["checked"])
         rec["verdict"] = worst(rec["verdicts"].values())
-        rec["badness"] = round(badness(rec["scores"], th), 3)
+        rec["badness"] = round(badness(rec["scores"], th, rec["checked"]), 3)
         pairs.append(rec)
     pairs.sort(key=lambda r: -r["badness"])
     by_name = {f.name: f for f in list(frames) + list(earlier)}
@@ -464,13 +489,14 @@ def run(frames, earlier=(), out=None, pics=8, thresholds=None, log=print):
         mine = [p for p in pairs if f.name in (p["a"], p["b"])]
         v = {det: worst(p["verdicts"][det] for p in mine) for det in DETECTORS}
         regs = [r for p in mine for r in p["regions"] if r["frame"] == f.name]
+        chk = [p for p in mine if p["checked"]]
         fr.append({"frame": f.name, "pairs": len(mine), "overlapping_pairs": sum(p["overlapping"] for p in mine),
-                   "verdicts": v, "verdict": worst(v.values()),
+                   "checked_pairs": len(chk), "verdicts": v, "verdict": worst(v.values()),
                    "worst_pair": (lambda m: [m["a"], m["b"], m["badness"]])(max(mine, key=lambda p: p["badness"]))
                    if mine else None,
-                   "max_scores": {m: (max((p["scores"].get(m) for p in mine if p["scores"].get(m) is not None),
+                   "max_scores": {m: (max((p["scores"].get(m) for p in chk if p["scores"].get(m) is not None),
                                           default=None) if th[m]["bad"] == "high" else
-                                      min((p["scores"].get(m) for p in mine if p["scores"].get(m) is not None),
+                                      min((p["scores"].get(m) for p in chk if p["scores"].get(m) is not None),
                                           default=None)) for m in th},
                    "regions": {"new_object": sum(r["kind"] == "new_object" for r in regs),
                                "doubled": sum(r["kind"] == "doubled" for r in regs)}})
@@ -489,7 +515,7 @@ def run(frames, earlier=(), out=None, pics=8, thresholds=None, log=print):
     for rec in pairs:
         for r in rec["regions"]:
             r.pop("_idx", None)
-    result = {"date": time.strftime("%Y-%m-%d"), "params": PIX, "thresholds": th,
+    result = {"date": time.strftime("%Y-%m-%d"), "params": PIX, "profile": profile, "thresholds": th,
               "frames_checked": [f.name for f in frames], "earlier": [f.name for f in earlier],
               "n_pairs": len(pairs), "n_overlapping": sum(p["overlapping"] for p in pairs),
               "verdict": worst(f["verdict"] for f in fr), "frames": fr, "pairs": pairs,
