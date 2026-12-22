@@ -119,18 +119,23 @@ scene «тест 2» with images along a path, into `work/web_t2/` for the camer
       300,000 of 527,660 confident depth points, walk_run's POINTS format), `splat_like.npz` (pos, cov6, opacity,
       rgb: the points as isotropic splats of one sampled-pixel footprint, tree_plan.build_grid's input),
       `tree_his.json` (frame_fix, up, ground_level, 11 views: order, c2w planner frame, fov_h_deg, w, h, pitch_deg).
-- [ ] 4. LEFT: (a) `light_prep.py` stops at `next((W / "splats").glob("refined_*.spz"))`: make the splat part
-      optional (`"splats_file": null` in display_plan.json) and run it `--out work/web_t2`; (b) in
-      `blender_build_light.py` use `TAG` (already defined, "t2") for the scene/collection/camera names and
-      `{TAG}_light.blend`, skip the splat import and the alignment block when `splats_file` is null, set
-      `cam.show_name = True` and a display_size about 0.3 x the median step (2.4 -> use 0.8) for "frusta with
-      numbers"; run under `memguard --limit-gb 4` in background Blender like the mexica build; (c) planner grid:
-      the walk planner reads `tp.load_grid(<npz>)` (`walk-plan/gigasplat/plan/tree_plan.py` save_grid/build_grid,
-      GRID_DEFAULTS vox 0.15) built from splats; build it from `splat_like.npz` with build_grid (import the
-      walk-plan code read-only with `python -B`, PYTHONDONTWRITEBYTECODE=1, output only into work/web_t2) or leave
-      it to the planner worker and say so; (d) `work/web_t2/README.txt`; (e) rerun `sha_manifest.py --out work/web_t2`.
-- [ ] 5. LEFT: top and side picture with his 11 cameras (PIL like `sheets.py` 03_map_top_side: one-length arrows,
-      Russian labels, points.npz as the background), look at each.
+- [x] 4. Lead decisions (a) grid from his 11 depth maps, unseen space unknown not free, (b) units as returned,
+      (c) no-splat path with NEG. Done: `light_prep.py` writes `"splats_file": null` when the walk has no splats
+      run, `blender_build_light.py` then skips the splat import and the alignment and draws the frames' depth
+      clouds; names from the tag (`t2 000`..), numbers shown for walks of <= 20 cameras (test
+      `tests/test_web_import_nosplat.py`, NEG OK: old light_prep stops with StopIteration). path_report's
+      frame_fix is now stored in walk_plan's chain (frame_fix @ (x, z, -y), i.e. F @ diag(1,-1,-1)); the planner's
+      own `load_atlas_walk` puts his cameras on tree_his.json within 2.3e-5. `t2_light.blend` 3.4 MB: 11 cameras,
+      205,333 depth points, path line (4 GB guard, peak 0.33 GB, 2 s; Blender `U:/tools/blender-5.3.1-windows-x64`).
+      Grid `scripts/web_import/depth_grid.py` (planner's tree_plan imported read-only, no bytecode; 3 GB guard,
+      peak 2.39 GB, 46 s) -> `grid_t2.npz` (save_grid format; load_grid reads it back): 828 x 1040 x 206 at 0.15 =
+      177.4 M voxels (124 x 156 x 31 units); seen occupied 0.87 %, seen free 20.33 %, unknown 78.79 % (stored as
+      dist 0); check_up ok (normal 0.4 deg from Z); 841 probes, 36,135 reachable cells; his cameras: 0 inside,
+      clearance p50 1.35, over the surface below p10/50/90 1.67/2.94/4.58, 2 of 11 without a walk-map cell.
+      `grid_known.npz` keeps seen occupied / seen free apart. `work/web_t2/README.txt` names every file.
+- [x] 5. `scripts/web_import/path_pics.py` -> `work/web_t2/show/01_top.png` (straight path through the trees, the
+      photo 0 looking 35 deg right of it, steps growing) and `02_side.png` (the camera climbs along its view from
+      1.1 to 5.5 over the ground plane, the trees stand on the plane). Manifest refreshed: 136 files, 66.0 MB.
 
 ## Cost notes
 - 2026-12-21, web import: most turns went to the coverage model (splat-centre grid full of floaters, frames only
@@ -141,3 +146,6 @@ scene «тест 2» with images along a path, into `work/web_t2/` for the camer
 - 2026-12-22, T3 intake (steps 1-3): most turns went to finding what the walk planner reads (walk_run -> s18_run ->
   tree_plan grid, web65 tree.json, points.npz: four files in three worktrees). Cheaper: a short "planner inputs"
   list (file, format, frame) in the walk-plan status file, and a scene-name probe first (the name is not in the API).
+- 2026-12-22, T3 steps 4-5: most turns went to the planner grid (reading build_grid, finish_grid, save_grid and the
+  frame chain: rub_to_plan is frame_fix @ (x, z, -y), not the Blender (x, -z, y)). Cheaper: a grid builder for
+  depth maps inside the planner package, and the frame chain written in one line in walk_plan.py.
