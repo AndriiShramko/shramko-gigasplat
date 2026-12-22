@@ -163,7 +163,7 @@ def apply(frame, est):
     return out.derive()
 
 
-def estimate(frames, fixed, rounds=3, colour=True):
+def estimate(frames, fixed, rounds=8, colour=True):
     """({name: {"gain", "gain_rgb", "scale", "pairs"}}, final observations, info). ``fixed``: names held at gain 1 and
     scale 1 (the photo; or every accepted, already corrected view when one new view is estimated)."""
     names = [f.name for f in frames]
