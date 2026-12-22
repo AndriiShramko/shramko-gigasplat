@@ -80,10 +80,14 @@ WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk
                    # N1k row D: "pair" (Y3: a second look needs a near-pair gain) or "w9" (it also passes when it adds
                    # >= SECOND_W9_SHARE of the W9 direction set at its own camera)
                    "walk_second_look": "pair",
-                   # N1l W21: the outside-in sphere at the last station of his path, in the last request
-                   "walk_end_sphere": False,
+                   # N1l W21: the outside-in sphere at the last station of his path, in the last request; N1m (lead):
+                   # on by default (the pick C+W21), read in path scenes only
+                   "walk_end_sphere": True,
                    # N1m: at most this many new views (None: off), trimmed by least objective loss (budget_trim)
-                   "walk_view_budget": None}
+                   "walk_view_budget": None,
+                   # N1m: tie-break of the trim among views of equal objective loss: "pair" (the weight it holds as a
+                   # second view first, then its own W9 directions) or "w9" (W9 first)
+                   "walk_budget_tie": "pair"}
 SECOND_W9_SHARE = 0.05      # row D: the new W9 direction share that lets a second look pass
 
 
@@ -1519,23 +1523,48 @@ class WalkMould(ViewerMould):
     # ---- N1m: the view budget (lead, 22.12: 10 000 credits = 5 000 fusion + 500 draft + 112 views x 40, 6 for probes)
     def copy_check(self, kgen):
         """The copy check, then the budget trim (``budget_trim``) on the views it kept, then the copy check again: the
-        trimmed set packs into new requests whose contexts may differ (the dropped views of both passes count)."""
+        trimmed set packs into new requests whose contexts may differ (the dropped views of both passes count). When
+        the second check drops views (t2: 106 -> 104), the trim reruns from the checked set with that many more views
+        (at most 3 times) and keeps the largest result within the budget."""
         kgen = super().copy_check(kgen)
         if self.S.get("walk_view_budget") is None:
             return kgen
         first = dict(self.copy_info)
-        kgen = super().copy_check(self.budget_trim(kgen))
+        B = max(0, int(self.S["walk_view_budget"]))
+        snap = [(e, e["order"], e["reason"]) for e in kgen]
+
+        def run(b):
+            for e, o, r in snap:
+                e["order"], e["reason"] = o, r
+                e.pop("budget_trim_from", None)
+                e.pop("copy_from", None)
+            out = super(WalkMould, self).copy_check(self.budget_trim(kgen, b))
+            return out, sum(1 for e in out if not e["photo"])
+
+        b, best, tries = B, None, []
+        for _ in range(4):
+            out, n = run(b)
+            tries.append([b, n])
+            if n > B:
+                break
+            best = (b, out)
+            if n == B or b >= len(kgen):
+                break
+            b += B - n
+        if best is None or best[0] != tries[-1][0]:
+            out, n = run(best[0] if best else B)
         info = self.copy_info
+        self.walk_info["budget_trim"]["tries"] = tries
         self.copy_info = dict(info, flagged=first["flagged"] + info["flagged"], dropped=first["dropped"] + info["dropped"],
                               rounds=first["rounds"] + info["rounds"], after_budget_trim=info["dropped"])
-        return kgen
+        return out
 
     def make_generations(self, kgen):
         if self.S.get("walk_view_budget") is not None and not (self.packing and not self.req_mode):
             kgen = self.budget_trim(kgen)              # no copy check runs in this mode
         self._make_generations(kgen)
 
-    def budget_trim(self, kgen):
+    def budget_trim(self, kgen, budget=None):
         """N1m (lead, 22.12): at most ``walk_view_budget`` new views (the photo is not one). After pruning and the
         copy check, remove one view at a time: the one whose removal lowers the planner objective least (the target
         weight ``tW`` only it covers: the mean of corridor known and shell coverage, W10; ties: the weight it holds
@@ -1546,7 +1575,8 @@ class WalkMould(ViewerMould):
         set, so order and context hold). Report ``walk.budget_trim``; if the W9 floors block the budget it stops and
         says how many views it could not remove. -> the kept views"""
         S = self.S
-        B = max(0, int(S["walk_view_budget"]))
+        B = max(0, int(S["walk_view_budget"] if budget is None else budget))
+        w9_first = str(S.get("walk_budget_tie") or "pair").strip().lower() == "w9"
         new = [j for j, e in enumerate(kgen) if not e["photo"]]
         rep = {"budget": B, "views_before": len(new)}
         if len(new) <= B:
@@ -1591,8 +1621,8 @@ class WalkMould(ViewerMould):
                     why[j] = "photo" if bad[0] == 0 else "last"
                     continue
                 t = tcs[j]
-                key = (float(W[t[cnt[t] == 1]].sum()), float(W[t[cnt[t] == 2]].sum()),
-                       int((M[j] & (dc == 1)).sum()), -int(kgen[j]["order"] or 0))
+                p, w = float(W[t[cnt[t] == 2]].sum()), int((M[j] & (dc == 1)).sum())
+                key = (float(W[t[cnt[t] == 1]].sum()),) + ((w, p) if w9_first else (p, w)) + (-int(kgen[j]["order"] or 0),)
                 if best is None or key < best[0]:
                     best = (key, j)
             if best is None:
@@ -1600,7 +1630,8 @@ class WalkMould(ViewerMould):
                            "why": "every remaining view lowers W9 at station 0 or the last station under its floor",
                            "by_station": {k: int(sum(1 for x in why.values() if x == k)) for k in ("photo", "last")}}
                 break
-            (u, p, _, _), j = best
+            u, j = best[0][0], best[1]
+            p = float(W[tcs[j][cnt[tcs[j]] == 2]].sum())
             alive[j] = False
             cnt[tcs[j]] -= 1
             dc -= M[j]
@@ -1621,7 +1652,7 @@ class WalkMould(ViewerMould):
         for j in np.flatnonzero(alive):
             full[tcs[j]] = True
         w9a = (dc > 0).mean(1)
-        rep.update(removed=len(removed), views_after=int(alive[new].sum()), floors=[round(f, 4) for f in floor],
+        rep.update(tie="w9" if w9_first else "pair", removed=len(removed), views_after=int(alive[new].sum()), floors=[round(f, 4) for f in floor],
                    w9_station0=[round(float(w9[0]), 4), round(float(w9a[0]), 4)],
                    w9_last=[round(float(w9[-1]), 4), round(float(w9a[-1]), 4)],
                    w9_mean=[round(float(w9.mean()), 4), round(float(w9a.mean()), 4)],

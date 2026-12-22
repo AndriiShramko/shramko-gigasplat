@@ -28,7 +28,7 @@ def end_on(holed):  # noqa: F811
 
 @pytest.fixture(scope="module")
 def end_off(holed):  # noqa: F811
-    return _plan(holed)
+    return _plan(holed, walk_end_sphere=False)          # N1m: W21 is on by default
 
 
 def test_w21_end_sphere_gives_the_last_station_all_directions(end_on, end_off):

@@ -936,7 +936,19 @@ and the end sphere go first).
   floors stop it). Test `tests/test_walk_n1m.py` (synthetic path, cap 60, W21 on, budget = full - 6): 2 passed
   (`work/t2/n1m/tests2.log`); NEG OK against 75936ba (`neg_trim.log`; the budget test fails, the old code ignores the
   setting).
-- [ ] 2 W21 on by default for path scenes; test pins; mexica drone 64 identical.
+  After the first t2 run (the second copy check dropped 2: 104 of 106): `WalkMould.copy_check` reruns the trim from
+  the checked set with that many more views (<= 3 times; `budget_trim.tries` [[trim budget, views after the check]])
+  and keeps the largest result within the budget. Tie-break setting `walk_budget_tie` "pair" (default) / "w9" (W9
+  directions first): on t2 every removed view had zero unique objective weight, so the tie-break decides the set.
+- [x] 2 W21 on by default: `walk_end_sphere: True` in both dicts (path scenes only). Test pins:
+  `test_n1l_path_defaults_are_row_c` checks `walk_end_sphere` True and `walk_view_budget` None in both dicts, a default
+  path plan has `w21` views and no `budget_trim`, the bridge (non-path) plan is identical with the end sphere off and
+  has no w21; `test_walk_n1l.end_off` pins `walk_end_sphere=False` (it means "without"); `test_row_d_relaxed_second_
+  look_passes_new_directions` pins it off (it tests the second-look rule; with the end sphere row D's W9 mean fell to
+  0.808 < row B 0.8305, the sphere takes the last directions either way); `test_row_c_pullback_keeps_path_views_in_
+  the_tube` leaves out `E` views (the end sphere's cameras stand up to 3 m behind the station by design). Walk tests
+  (walk_plan, n1c-n1m) 46 passed 2 failed before the pins (`work/t2/n1m/tests3.log`), n1k 9 passed after
+  (`tests4.log`), n1l + n1m 3 passed (`tests5.log`). Mexica: see step 3 line.
 - [ ] 3 t2 C+W21 at budget 106: table full vs trimmed.
 - [ ] 4 Export `work/t2/plan_i/` + pictures top, side, sphere_top, end_top; push walk-plan.
 

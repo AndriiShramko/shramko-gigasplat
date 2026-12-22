@@ -134,9 +134,12 @@ def test_row_d_new_dir_share_counts_near_frusta_only():
 
 
 def test_row_d_relaxed_second_look_passes_new_directions(holed):  # noqa: F811
-    # N1l: pinned to row B (pull-back 0): with the default pull-back 2 m the synthetic path refuses no second look
-    _, pair = _plan(holed, walk_photo_sphere_mode="outside", walk_pullback_m=0.0)
-    g, tree = _plan(holed, walk_photo_sphere_mode="outside", walk_pullback_m=0.0, walk_second_look="w9")
+    # N1l: pinned to row B (pull-back 0): with the default pull-back 2 m the synthetic path refuses no second look.
+    # N1m: and without the end sphere (now default): it takes the last W9 directions either way, so the W9 mean of
+    # row D fell under row B's (0.808 < 0.8305) though the second look still passes
+    _, pair = _plan(holed, walk_photo_sphere_mode="outside", walk_pullback_m=0.0, walk_end_sphere=False)
+    g, tree = _plan(holed, walk_photo_sphere_mode="outside", walk_pullback_m=0.0, walk_second_look="w9",
+                    walk_end_sphere=False)
     w10p, w10 = pair["viewer"]["walk"]["w10"], tree["viewer"]["walk"]["w10"]
     sw = w10["second_w9"]
     assert "second_w9" not in w10p
@@ -152,24 +155,28 @@ def test_row_d_relaxed_second_look_passes_new_directions(holed):  # noqa: F811
 
 def test_n1l_path_defaults_are_row_c(holed, bridge):  # noqa: F811
     """N1l (lead): row C (outside-in sphere + path pull-back 2 m) is the path-scene default in both places and is
-    what a path plan without these settings does; a non-path walk plan does not read them (unchanged)."""
-    win = {"walk_photo_sphere_mode": "outside", "walk_pullback_m": 2.0, "walk_second_look": "pair"}
+    what a path plan without these settings does; a non-path walk plan does not read them (unchanged). N1m (lead):
+    the pick C+W21 adds the end sphere (W21) to the default; the budget trim stays off by default."""
+    win = {"walk_photo_sphere_mode": "outside", "walk_pullback_m": 2.0, "walk_second_look": "pair",
+           "walk_end_sphere": True, "walk_view_budget": None}
     for D in (wp.WALK_DEFAULTS, tp.VIEWER_DEFAULTS):
         assert {k: D[k] for k in win} == win
     _, tree = _plan(holed)
     w = tree["viewer"]["walk"]
     assert w["w15"]["mode"] == "outside" and w["w10"]["pullback"]["tested"] > 0, (w["w15"], w["w10"].get("pullback"))
+    assert w["w21"]["views"] > 0 and "budget_trim" not in w, w.get("w21")
     a = twp._plan(bridge, "foot")
-    b = twp._plan(bridge, "foot", walk_photo_sphere_mode="inside", walk_pullback_m=0.0)
+    b = twp._plan(bridge, "foot", walk_photo_sphere_mode="inside", walk_pullback_m=0.0, walk_end_sphere=False)
     key = lambda t: [(v["node"], v["dir"], v.get("order"), np.round(v["c2w"], 6).tolist()) for v in t["views"]]  # noqa: E731
     assert key(a) == key(b) and a["requests"] == b["requests"]
-    assert "w15" not in a["viewer"]["walk"] and "w10" not in a["viewer"]["walk"]
+    assert not {"w15", "w10", "w21"} & set(a["viewer"]["walk"])
 
 
 def test_row_c_pullback_keeps_path_views_in_the_tube(holed):  # noqa: F811
     g, tree = _plan(holed, walk_photo_sphere_mode="outside", walk_pullback_m=2.0)
     pl = tree["viewer"]["walk"]["w10"]["pullback"]
     assert pl["tested"] > 0 and pl.get("emitted_moved", 0) > 0, pl
-    path = [v for v in tree["views"] if (v.get("order") or 0) > 1 and v["node"] != "N0"]
+    # N1m: the end sphere (default) stands its cameras up to 3 m behind the last station by design (SPHERE_OUT_R_M)
+    path = [v for v in tree["views"] if (v.get("order") or 0) > 1 and v["node"] != "N0" and not str(v["dir"]).startswith("E")]
     C = np.array([np.asarray(v["c2w"], np.float64)[:3, 3] for v in path])
     assert (wp.seg_dist(C, [np.array(LINE)]) <= wp.TUBE_M + 1e-6).all()
