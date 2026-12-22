@@ -20,7 +20,7 @@ def test_z13d_1_goal_seen_only_from_afar_counts_as_unseen():
     from test_kitchen2_s20 import GRID, photo_pose
     if not GRID.exists():
         pytest.skip("test-bed kitchen2 grid not present")
-    t = tp.plan(tp.load_grid(str(GRID)), {"max_views": 25}, photo_pose())
+    t = tp.plan(tp.load_grid(str(GRID)), {"max_views": 25, "chains": True}, photo_pose())   # S22: chains off by default
     ch = t["viewer"]["chains"]["chains"]
     east = [c for c in ch if c["goal_xy"][0] > 6.0 and c.get("start")]
     assert east, [(c["goal_xy"], c["stop"]) for c in ch]

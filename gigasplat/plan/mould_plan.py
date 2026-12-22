@@ -1002,8 +1002,12 @@ class MouldPlanner(tp._Planner):
                 e["pruned_from"], e["order"], e["reason"] = e["order"], None, "pruned"
         kgen = [e for j, e in enumerate(gen) if kept[j]]
         cut = None
-        if S["max_views"] > 0 and len(kgen) > S["max_views"]:
-            mv = S["max_views"]
+        # S22 Z14 4: the viewer's goal ring counts against the cap but is kept whole (the wave gives way)
+        ring = [e for e in kgen if e.get("ring_goal")] if S["max_views"] > 0 else []
+        if ring:
+            kgen = [e for e in kgen if not e.get("ring_goal")]
+        mv = S["max_views"] - len(ring)
+        if S["max_views"] > 0 and len(kgen) > mv:
             unit = [e["g0"] for e in kgen]              # F2: generations as formed in growth
             n_keep = 0
             for j in range(1, len(kgen) + 1):            # the last whole generation (band, round) within the budget
@@ -1035,6 +1039,7 @@ class MouldPlanner(tp._Planner):
                     e["budget_from"], e["order"], e["reason"] = e["order"], None, "budget"
             kgen = stay
             self.stop = f"view budget {S['max_views']} (kept views): cut {cut}; plan stop: {self.stop}"
+        kgen = kgen + ring
         self.budget_cut = cut
         for o, e in enumerate(kgen, 1):
             e["order"] = o

@@ -219,6 +219,47 @@ def _wrap(a):
     return (float(a) + 180.0) % 360.0 - 180.0
 
 
+def pack_requests(views, tmax=32, cmax=10):
+    """S22 Z14 1: the export requests. The targets in placement order, ``tmax`` per request (32: the returnDepth
+    limit); request 1 has the photo alone as context; each later request has the photo plus the ``cmax`` views of
+    earlier requests whose hit cells (``hu4``) overlap its targets' hit cells most (no overlap: left out).
+    -> (requests [[view]], contexts [[view]] per request, the photo not included)"""
+    tmax = max(1, int(tmax))
+    reqs = [list(views[i:i + tmax]) for i in range(0, len(views), tmax)]
+    ctx = []
+    for q, vs in enumerate(reqs):
+        prev = [e for r in reqs[:q] for e in r]
+        if not prev:
+            ctx.append([])
+            continue
+        U = np.unique(np.concatenate([np.asarray(e["hu4"], np.int64) for e in vs]))
+        ov = [int(np.isin(np.asarray(e["hu4"], np.int64), U).sum()) for e in prev]
+        top = sorted((j for j in range(len(prev)) if ov[j] > 0), key=lambda j: (-ov[j], j))[:max(0, int(cmax))]
+        ctx.append([prev[j] for j in sorted(top)])
+    return reqs, ctx
+
+
+def copy_flags(e, frames, known1=0.5, deg=5.0, short=None):
+    """S22 Z14 3 (the T2b copy rule): why view ``e`` may come back as a copy of one of its context frames.
+    'known1': one frame's hit cells hold >= ``known1`` of e's hits; 'heading': a frame looks within ``deg`` of e's
+    direction and stands within ``short(frame)`` m of it (short range: 1/3 of the frame's median depth, the
+    one-image move). -> [(kind, frame, value)]"""
+    out = []
+    hu, hc, n = np.asarray(e["hu4"], np.int64), np.asarray(e["hcnt4"], np.float64), int(e.get("nhit4") or 0)
+    for c in frames:
+        if c is e:
+            continue
+        if n and len(hu):
+            k1 = float(hc[np.isin(hu, np.asarray(c["hu4"], np.int64))].sum()) / n
+            if k1 >= known1 - 1e-12:
+                out.append(("known1", c, round(k1, 3)))
+        a = _ang(e["yaw"], e["pitch"], c["yaw"], c["pitch"])
+        d = float(np.linalg.norm(np.asarray(e["o"], np.float64) - np.asarray(c["o"], np.float64)))
+        if a <= deg + 1e-9 and d <= (short(c) if short else 0.0) + 1e-9:
+            out.append(("heading", c, round(a, 1)))
+    return out
+
+
 def view_fov(S, photo_hfov):
     """Y1: ``fov_deg`` when set, else the photo's horizontal FOV if it lies in FOV_RANGE, else FOV_FALLBACK."""
     f = float(S.get("fov_deg") or 0.0)
@@ -407,7 +448,12 @@ class ViewerMould(mp.MouldPlanner):
         self.exact_gate_dropped = 0
         self.full_cache, self.full_cache_hits = {}, 0  # S19c: try_emit's full casts (geometry only), exact keys
         self.trunk_rounds = True                      # S19 Y4
-        self.known_lo = KNOWN_LO                      # S19 Y3
+        self.known_lo = KNOWN_LO                      # S19 Y3; S22 step 4: setting known_lo (0 = no lower bound)
+        if S.get("known_lo") is not None:
+            self.known_lo = float(S["known_lo"])
+        # S22 Z14 1 / 3: export packing and the copy check
+        self.packing = str(S.get("request_packing") or "z14").strip().lower() == "z14"
+        self.copy_info = {}
         self.round_max = int(S.get("round_views_max") or mp.REQ_MAX)
         self.real_st = self.dead_st = None
         self.nodes_of, self.round_sizes, self.look_info = {}, [], {}
@@ -546,7 +592,7 @@ class ViewerMould(mp.MouldPlanner):
 
     def admit(self, kf, gain, need):
         kf = np.asarray(kf, np.float64)
-        return (kf >= KNOWN_LO - 1e-12) & (kf <= KNOWN_HI + 1e-12) & (np.asarray(gain) >= need)
+        return (kf >= self.known_lo - 1e-12) & (kf <= KNOWN_HI + 1e-12) & (np.asarray(gain) >= need)
 
     def score(self, gain, kf):
         return np.asarray(gain, np.float64) * prefer(kf)
@@ -630,7 +676,7 @@ class ViewerMould(mp.MouldPlanner):
     def req_add(self, e):
         R = self.req_open()
         R["views"].append(e)
-        if not e.get("one_hop") and KNOWN_LO - 1e-12 <= float(e["overlap_frac"]) <= KNOWN_HI + 1e-12:
+        if not e.get("one_hop") and self.known_lo - 1e-12 <= float(e["overlap_frac"]) <= KNOWN_HI + 1e-12:
             R["anchors"].append(np.asarray(e["hu4"], np.int64))
 
     def hop_overlap(self, c):
@@ -757,32 +803,32 @@ class ViewerMould(mp.MouldPlanner):
         return out
 
     def exact_gate_pass(self, gen, kept):
-        """S20 Z11 as R4 judges it: a kept view passes when it is the photo, its known is >= KNOWN_LO, or it overlaps
-        >= KNOWN_LO with a kept view of its own generation whose known is in the window (one hop)."""
+        """S20 Z11 as R4 judges it: a kept view passes when it is the photo, its known is >= self.known_lo, or it overlaps
+        >= self.known_lo with a kept view of its own generation whose known is in the window (one hop)."""
         kn = self.exact_gate_known(gen, kept)
         by = {}
         for j in kn:
             by.setdefault(gen[j]["g0"], []).append(j)
         out = {}
         for js in by.values():
-            anc = [j for j in js if KNOWN_LO - 1e-12 <= kn[j] <= KNOWN_HI + 1e-12]
+            anc = [j for j in js if self.known_lo - 1e-12 <= kn[j] <= KNOWN_HI + 1e-12]
             for j in js:
                 e = gen[j]
-                if e["photo"] or kn[j] >= KNOWN_LO - 1e-12:
+                if e["photo"] or kn[j] >= self.known_lo - 1e-12:
                     out[j] = True
                 elif not self.one_hop or e["nhit4"] < tr.SKY_HITS * tp.RAYS_W * tp.RAYS_H:
                     out[j] = False
                 else:
                     out[j] = any(float(e["hcnt4"][np.isin(e["hu4"], gen[a]["hu4"])].sum()) / e["nhit4"]
-                                 >= KNOWN_LO - 1e-12 for a in anc if a != j)
+                                 >= self.known_lo - 1e-12 for a in anc if a != j)
         return out
 
     def fill_hop(self, e, taken):
-        """S20 Z11 in the budget fill: overlap >= KNOWN_LO with a taken window view of the same generation."""
+        """S20 Z11 in the budget fill: overlap >= self.known_lo with a taken window view of the same generation."""
         if not self.one_hop or e["nhit4"] < tr.SKY_HITS * tp.RAYS_W * tp.RAYS_H:
             return False
-        return any(not a.get("one_hop") and KNOWN_LO - 1e-12 <= float(a["overlap_frac"]) <= KNOWN_HI + 1e-12
-                   and float(e["hcnt4"][np.isin(e["hu4"], a["hu4"])].sum()) / e["nhit4"] >= KNOWN_LO - 1e-12
+        return any(not a.get("one_hop") and self.known_lo - 1e-12 <= float(a["overlap_frac"]) <= KNOWN_HI + 1e-12
+                   and float(e["hcnt4"][np.isin(e["hu4"], a["hu4"])].sum()) / e["nhit4"] >= self.known_lo - 1e-12
                    for a in taken)
 
     def exact_gate(self, gen, kept):
@@ -1758,10 +1804,12 @@ class ViewerMould(mp.MouldPlanner):
         if getattr(self, "chain_ring", None) is None:
             self.chain_ring = 1 + max((int(n["ring"]) for n in self.nodes if n["views"] and not n.get("behind_wall")),
                                       default=0)
-        _, b_eff = self.chain_goals()
         rinfo.update(stations=[[*np.round(P, 2).tolist(), round(Y, 1), round(Pi, 1)] for P, Y, Pi in goals],
                      chains=[], views=0, refused={})
         self.chain_info["ring"] = rinfo
+        if not self.S.get("goal_ring_climb", False):   # S22 Z14 4 (Z13e 2): no climb, the ring views placed directly
+            return self.ring_direct(C, goals, rinfo)
+        _, b_eff = self.chain_goals()
         ends, total = [], 0
         for P, Y, Pi in goals:
             if self.n_gen >= mp.MAX_GROWN:
@@ -1845,6 +1893,31 @@ class ViewerMould(mp.MouldPlanner):
         self.req_close()
         return total
 
+    def ring_direct(self, C, goals, rinfo):
+        """S22 Z14 4 (Z13e 2): each ring view placed at its ring station directly (no climb, no rungs; band and
+        distance of the nearest station), all in one final generation. They are placed last, so export packing puts
+        them in the request with the most context; pruning and the budget cut keep them (they count against the cap).
+        -> views added"""
+        g_r = self.req_open()["g"]
+        XY = np.asarray(C["pos"], np.float64)[:, :2]
+        rinfo["direct"] = []
+        for P, Y, Pi in goals:
+            if self.n_gen >= mp.MAX_GROWN:
+                break
+            rec = {"ring_goal": [*np.round(P, 2).tolist(), round(Y, 1), round(Pi, 1)], "stop": None, "refused": {}}
+            rinfo["direct"].append(rec)
+            ci = int(np.argmin(np.hypot(*(XY - np.asarray(P[:2], np.float64)).T)))
+            e = self.ring_view(C, "move", {"ci": ci}, P, Y, Pi, g_r, rec)
+            rec["stop"] = "ring view" if e is not None else "refused"
+            if e is not None:
+                e.update(anchor=False, round_pick=1, rung_kind="direct", goal_view=True, ring_goal=True)
+                rinfo["views"] += 1
+        got = [e for e in (self.req or {}).get("views", []) if e.get("ring_goal")]
+        if got:
+            self.number_band(got)
+        self.req_close()
+        return rinfo["views"]
+
     def ring_view(self, C, kind, node, P, Y, Pi, g_r, rec):
         """Z13a ring: the ring view itself, inside the open final request: a turn at the last rung station, or a move
         to the ring station P (a new station, valid + node_ok, spacing). -> view or None"""
@@ -1875,8 +1948,8 @@ class ViewerMould(mp.MouldPlanner):
         return e
 
     def peek_live(self, C, k):
-        """S20 Z3: how many candidate views of band k could join the open request now (coarse known >= KNOWN_LO or
-        coarse overlap >= KNOWN_LO with its window views; gain floor; a live, shown-empty station)."""
+        """S20 Z3: how many candidate views of band k could join the open request now (coarse known >= self.known_lo or
+        coarse overlap >= self.known_lo with its window views; gain floor; a live, shown-empty station)."""
         sts, B = self.band_B(C, k)
         self._band_B[k] = (sts, B)
         if B is None:
@@ -1889,9 +1962,9 @@ class ViewerMould(mp.MouldPlanner):
             U = np.unique(np.concatenate(self.req["anchors"]))
             h = A["c"] >= 0
             ov = (np.isin(A["c"], U) & h).sum(1) / np.maximum(h.sum(1), 1)
-            ok &= (kf >= KNOWN_LO) | (ov >= KNOWN_LO)
+            ok &= (kf >= self.known_lo) | (ov >= self.known_lo)
         else:
-            ok &= kf >= KNOWN_LO
+            ok &= kf >= self.known_lo
         if ok.any() and self.st_empty:
             ok[ok] = self.empty_ok(C, vst[ok])
         return int(ok.sum())
@@ -1920,12 +1993,12 @@ class ViewerMould(mp.MouldPlanner):
         k = float(kfi[0])
         gf = float(self.gains(F, [0])[0])
         hop = None
-        if gf >= need and k < KNOWN_LO - 1e-12 and hop_ok and self.one_hop:   # S20 Z11: one hop in the request
+        if gf >= need and k < self.known_lo - 1e-12 and hop_ok and self.one_hop:   # S20 Z11: one hop in the request
             hop = self.hop_overlap(F["c4"][0])
-            if hop < KNOWN_LO - 1e-12:
+            if hop < self.known_lo - 1e-12:
                 self.req_info["hop_refused"] += 1
                 return None
-        elif gf < need or k < KNOWN_LO - 1e-12:
+        elif gf < need or k < self.known_lo - 1e-12:
             self.emit_refused["gain" if gf < need else "known_lo"] += 1
             return None
         second = k > KNOWN_HI + 1e-12 and not rung        # S21 Z13b: a rung's job is to be anchored
@@ -1970,7 +2043,7 @@ class ViewerMould(mp.MouldPlanner):
             emp[open_] = self.empty_ok(C, vst[open_])
             self.req_info["empty_refused"] += int(len(np.unique(vst[open_ & ~emp])))
             open_ &= emp
-        live = (kf >= KNOWN_LO) & open_
+        live = (kf >= self.known_lo) & open_
         n_live = int(live.sum())
         pref = prefer(kf)
         chosen = []
@@ -2042,7 +2115,7 @@ class ViewerMould(mp.MouldPlanner):
             c = A["c"]
             h = c >= 0
             ov = (np.isin(c, U) & h).sum(1) / np.maximum(h.sum(1), 1)
-            hl = (kf < KNOWN_LO) & (ov >= KNOWN_LO) & open_ & ~used
+            hl = (kf < self.known_lo) & (ov >= self.known_lo) & open_ & ~used
             heap = [(-float(gn[i] * prefer(ov[i])), int(i)) for i in np.flatnonzero(hl)]
             heapq.heapify(heap)
             live[:] = False
@@ -2105,7 +2178,7 @@ class ViewerMould(mp.MouldPlanner):
             gn = self.gains(A, np.arange(len(cand)))
             for j in np.argsort(-self.score(gn, np.minimum(kf, 1.0)), kind="stable"):
                 s = cand[j]
-                if gn[j] < need or kf[j] < KNOWN_LO:     # S19b: why candidates fail, for the Y7 verdict
+                if gn[j] < need or kf[j] < self.known_lo:     # S19b: why candidates fail, for the Y7 verdict
                     k = "below_floor" if gn[j] < need else "known_below"
                     self.look_info[k] = self.look_info.get(k, 0) + 1
                     continue
@@ -2131,7 +2204,9 @@ class ViewerMould(mp.MouldPlanner):
         return len(chosen)
 
     def make_generations(self, kgen):
-        """Y4: one request per generation (a round is one request)."""
+        """Y4: one request per generation (a round is one request). S22 Z14 3: the copy check runs first."""
+        if self.packing and not self.req_mode:
+            kgen = self.copy_check(kgen)
         super().make_generations(kgen)
         for G in self.generations:
             vs = [e for e in kgen if e["gen"] == G["gen"]]
@@ -2140,13 +2215,61 @@ class ViewerMould(mp.MouldPlanner):
             G["requests"] = [[f"{e['node']['id']}-{e['dir']}" for e in vs]]
         self.export_requests(kgen)
 
+    def pack(self, kgen):
+        """S22 Z14 1: ``pack_requests`` on the kept targets (the photo is every request's context, not a target)."""
+        S = self.S
+        return pack_requests([e for e in kgen if not e["photo"]], S.get("request_targets_max") or 32,
+                             S.get("request_context_max", 10))
+
+    def copy_check(self, kgen):
+        """S22 Z14 3 (T2b): pack, flag every target against its context frames (the photo and its request's earlier
+        views, ``copy_flags``), drop the flagged views (``copy_drop``: ``order`` None, reason "copy"), renumber and
+        pack again until none is flagged (at most 5 rounds). -> the kept views"""
+        S = self.S
+        k1, deg = float(S.get("copy_known1", 0.5)), float(S.get("copy_heading_deg", 5.0))
+
+        def short(c):
+            return self.chain_step_m(c["node"], c)
+
+        def vid(c):
+            return "photo" if c["photo"] else f"{c['node']['id']}-{c['dir']}"
+
+        info = {"known1": k1, "heading_deg": deg, "flagged": [], "dropped": 0, "rounds": 0}
+        for rnd in range(1, 6):
+            photo = [e for e in kgen if e["photo"]]
+            reqs, ctx = self.pack(kgen)
+            bad = []
+            for q, (vs, cx) in enumerate(zip(reqs, ctx), 1):
+                for e in vs:
+                    f = copy_flags(e, photo + cx, k1, deg, short)
+                    if f:
+                        bad.append(e)
+                        info["flagged"].append({"view": vid(e), "request": q, "round": rnd, "ring": bool(
+                            e.get("ring_goal")), "flags": [[k, vid(c), v] for k, c, v in f]})
+            info["rounds"] = rnd
+            if not bad or not S.get("copy_drop", True):
+                break
+            ids = {id(e) for e in bad}
+            for e in bad:
+                e["copy_from"], e["order"], e["reason"] = e["order"], None, "copy"
+            kgen = [e for e in kgen if id(e) not in ids]
+            info["dropped"] += len(bad)
+            for o, e in enumerate(kgen, 1):
+                e["order"] = o
+        self.copy_info = info
+        return kgen
+
     # ---------------------------------------------------------------- S20 Z12 requests at export, Z2b
     def form_requests(self, kgen):
         """Z12: the requests sent to Atlas, formed at export. Generation mode: consecutive generations merged in
         generation order into requests of <= req_max views (a generation that does not fit starts the next request;
         one larger than req_max is split). Z2b: a request holding photo-station views takes views of the next
         generation until it also holds >= 2 other positions. Request mode: one request per generation (S20c). The
-        photo (order 1) is the input of every request, not a target. -> lists of views."""
+        photo (order 1) is the input of every request, not a target. S22 Z14 1 (``request_packing`` "z14", the
+        default in generation mode): replaced by ``pack`` (contexts kept in ``_ctx``). -> lists of views."""
+        if self.packing and not self.req_mode:
+            reqs, self._ctx = self.pack(kgen)
+            return reqs
         t0 = self.nodes[0] if self.nodes else None
         gens = {}
         for e in kgen:
@@ -2213,6 +2336,8 @@ class ViewerMould(mp.MouldPlanner):
                         # S21 Z13a: a rung's output passes the check gate before it becomes context
                         "check_gate": bool(ch) and not any(e.get("ring_goal") for e in vs), "chain": ch,
                         "goal_ring": any(e.get("ring_goal") for e in vs)})
+            if self.packing and not self.req_mode:        # S22 Z14 1: the context frames sent with this request
+                out[-1]["context"] = ["photo"] + [f"{c['node']['id']}-{c['dir']}" for c in self._ctx[q - 1]]
         nv = sum(len(vs) for vs in reqs)
         self.requests_out = out
         self.export_info = {"anchor_mode": "request" if self.req_mode else "generation", "requests": len(out),
@@ -2221,6 +2346,12 @@ class ViewerMould(mp.MouldPlanner):
                             "not_shown_empty_share": round(n_not / nv, 4) if nv else 0.0, "z2b": z2b,
                             "check_gate_requests": int(sum(q["check_gate"] for q in out)),
                             "chain_requests": int(sum(bool(q["chain"]) for q in out))}
+        if self.packing and not self.req_mode:            # S22 Z14 1 / 3
+            ci = self.copy_info or {}
+            self.export_info.update(packing="z14", targets_max=int(self.S.get("request_targets_max") or 32),
+                                    context_frames=[len(q["context"]) for q in out],
+                                    copy={k: ci.get(k) for k in ("known1", "heading_deg", "dropped", "rounds")},
+                                    copy_flagged=len(ci.get("flagged") or []), copy_flags=(ci.get("flagged") or [])[:60])
 
     # ---------------------------------------------------------------- Y1 one FOV per station
     def band_views(self, C, sts):
@@ -2259,8 +2390,10 @@ class ViewerMould(mp.MouldPlanner):
         # Z13d decision 2: rung views are never pruned one by one; a chain is kept or dropped as a whole
         cj = [j for j, e in enumerate(gen) if e.get("chain")] if S.get("chain_prune_whole", True) else []
         kept, info = prune_viewer([e["tc"] for e in gen], [e["o"] for e in gen], self.tpos, self.tW,
-                                  S["prune_min_weight"], fixed=[j for j, e in enumerate(gen) if e["photo"]] + cj,
-                                  min_overlap=KNOWN_LO, gate_fn=gate_fn)
+                                  S["prune_min_weight"],   # S22 Z14 4: the goal ring is kept whole
+                                  fixed=[j for j, e in enumerate(gen) if e["photo"] or
+                                         (e.get("ring_goal") and not e.get("chain"))] + cj,
+                                  min_overlap=self.known_lo, gate_fn=gate_fn)
         if cj:
             info["chains"] = self.prune_chains(gen, kept)
         kept = self.exact_gate(gen, kept)
