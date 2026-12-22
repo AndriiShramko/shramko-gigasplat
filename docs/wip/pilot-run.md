@@ -30,7 +30,37 @@ the worst case and the send cap is the worst case. Each paid request has its own
   mock (back-projects the posed frames, drops mask 0) -> 776,734 splats, 6.75 MB SPZ; red share 0.317 appears, blue
   0.0 absent: "mask works" read right. Pictures `rehearse/draft/show/disc_{red,blue}.png` (original | planted | render).
   On the real draft the spots are chosen again from the real passing views (draft-build after the lead's send).
-- [ ] 4 tests + NEG (refusal, frame limit)
-- [ ] 5 push
+- [x] 4 `tests/test_pilot_t2_p1.py`: 8 passed in 4.6 s (`work/pilot/t2_p1/tests.log`): request-1 body vs schema
+  (28 targets, context 6 <= 11, his <= 10, depth + confidence, no mask, enhancePrompt false, seed 52, his prompt,
+  local ids only, quote 1120 / 1400; a bad body is caught), pose round trip on his 11 frames (< 1e-6), send /
+  draft-send without --paid-send hold (also through main, no client made, no journal), refusal when the journal shows
+  the request sent, one POST + refused rerun + journal resume + cap 99 < 100 refused (mock), draft frame limit (40
+  views -> 31 + photo = 32; 33 frames rejected), mask only on the planted blue view (0 over the disc, 255 elsewhere,
+  colour only inside the disc), disc colour test on synthetic oracle renders (red / blue appear, masked absent, 50 %
+  appears, 10 % not). NEG OK for the refusal (mutant c7dbb4b without the `if not paid` hold) and for the frame limit
+  (mutant 7178e3a without the 32 cap and check): dangling commits, not on a branch (`neg_refusal.log`,
+  `neg_framelimit.log`).
+- [x] 5 pilot-checks merged again (c7b1a1c, recalibrated thresholds); rehearse, draft-rehearse and the tests re-run
+  with the same results; pushed `pilot-run`.
+
+## For the lead (the paid steps; from `C:\dev\gigasplat-wt\pilot-run`, request 1 is built in work/pilot/t2_p1/p1)
+1. `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 --
+   C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8 scripts/pilot/t2_p1.py send --paid-send --budget 1400`
+   (then `after` runs by itself: request_report, `p1/verdict.json`, `p1/report/report.html`).
+2. same prefix + `scripts/pilot/t2_p1.py draft-build`, then same prefix + `scripts/pilot/t2_p1.py draft-send
+   --paid-send --budget 500` (then `draft-after`: `draft/report.json`, `draft/show/disc_{red,blue}.png`).
+
+## Not verified (no real POST from this lane)
+- The real answer: base64Outputs true as in his walk (28 frames inline: a large operation body); confidence maps come
+  back (the mock gave none, `after` writes all-ones placeholders only when missing and lists them).
+- The real draft SPZ is read as the rub world of the posed frames (S17 G2 holds it for PLY; SPZ not checked); the
+  mask PNG is 8-bit 0 / 255 (0 = remove; any reading of 1 / 255 as keep works); the render is the numpy oracle
+  (nearest disc, no alpha), so the shares are a presence test, not a picture match.
+- Not ported from growth_round1: the 403 CONTENT_POLICY drop of an optional asset and resend (a 403 stops the run;
+  nothing is charged without an operation).
 
 ## Cost notes
+- 2026-12-22, P1-R (~32 calls, all 5 steps): most turns went to reading the paid path across growth_round_n,
+  growth_round1.run_request, the client, journal, budget, mock and the planner-frame chain before writing one script.
+  Cheaper: an agent-map section for the paid path (run_request -> run_task -> J.execute, mock hooks, the rub <->
+  planner chain `walk_plan.rub_to_plan`) so a runner can be written from the map.
