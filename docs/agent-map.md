@@ -22,6 +22,8 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
 | frontier | `viewer_plan.py :: frontier`, `frontier_stations`, `cells_seen`, `order_station_ok` | S20 Z8a / Z8b fallback: straight 1/2, 1/4 steps toward far cells; ring = source + 1; `viewer.frontier` refusal counts |
 | cap spacing | `viewer_plan.py :: spacing_b`, `place_trunk` (`b_cap`) | S20 Z7a: b_eff_i = max(b_i, sqrt(A / (2.6 (max_views - 1)))) under a cap; `viewer.z7a` |
 | measures | `viewer_cover.py :: tree_measure` (~485), `evaluate` (~423); `tree_requirements.check_requirements` (R1-R14, R13/R14 ~459) | coverage x1, pair share, vppd |
+| bought views (walk plans) | `walk_bought.py` (verdicts, depth into the grid); `walk_plan.py :: refused_pose`, `sphere_bought`, `observe_bought`; `scripts/proto/t2_run.py :: load_bought_n` | settings `walk_bought`, `walk_refused` (failed, holdout), `walk_node_prefix`; `walk.bought.replanned` must be empty |
+| context per target | `walk_context.py :: splat_frame`, `deep_needs`, `split_operations`; export `scripts/proto/t2_plan_k.py` | N1p: the two best predicted frames of every target in its operation, <= 11 frames; fixed targets: `fixed_context`, `need_misses`; rebuild after a checked operation: `scripts/proto/t2_ops_context.py` (P3-R) |
 
 ## The paid path (lane pilot-run, `scripts/pilot/`)
 - `t2_pn.py` (request n >= 2, `--operation k` for one of several): `stage_build` -> `operation_context` (order, verdicts,

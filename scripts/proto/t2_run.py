@@ -87,7 +87,43 @@ VARIANTS = {"foot": {"walk_variant": "foot"},
             "foot3": {"walk_variant": "drone", "walk_tiers_m": [3.0], "walk_ring": False}}
 
 
-def plan(variant, cap, extra, out):
+PLAN_I = OUT / "plan_i"
+P1 = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p1/p1")      # N1o: the bought request 1 (read only)
+P2 = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p2/p2")      # N1p: the bought request 2 (read only)
+BOUGHT = ((P1, PLAN_I / "tree.json"), (P2, OUT / "plan_j" / "P_full" / "tree.json"))   # with the tree each was made of
+
+
+def load_bought(grid, his, p1=P1, plan_tree=PLAN_I / "tree.json"):
+    """N1o: the accepted views of the bought request 1 (cameras of plan_i's tree, the request was made from them) and
+    their real depth put into ``grid`` / ``grid.known_occ`` in place. -> (walk_bought setting, report)."""
+    from gigasplat.plan import walk_bought as wb
+    t = json.loads(Path(plan_tree).read_text(encoding="utf-8"))
+    acc, bad = wb.accepted_views(p1, t["views"], his["frame_fix"])
+    rep = wb.add_depth(grid, grid.known_occ, acc, wb.file_loader(Path(p1) / "real"))
+    rep.update(accepted=[a["id"] for a in acc], failed=bad,
+               camera_pos_err_max_m=max(a.get("pos_err_m", 0.0) for a in acc))
+    return [{"id": a["id"], "c2w": a["c2w"], "fov": a["fov"]} for a in acc], rep
+
+
+def load_bought_n(grid, his, n=None, bought=None):
+    """N1p: the first ``n`` bought requests: accepted views (their real depth goes into ``grid`` in place, in order)
+    and the poses that are bought but not known (failed, holdout). ``bought``: other (folder, tree.json) pairs than
+    BOUGHT (P3-R: with the checked operations of a request). -> (walk_bought, walk_refused, report)."""
+    from gigasplat.plan import walk_bought as wb
+    acc, ref, rep = [], [], {"requests": [], "accepted": [], "failed": [], "holdout": []}
+    for q, (d, tree) in enumerate((bought or BOUGHT)[:n], 1):
+        a, r = load_bought(grid, his, d, tree)
+        x = wb.refused_views(d, json.loads(Path(tree).read_text(encoding="utf-8"))["views"])
+        acc += [dict(b, request=q) for b in a]
+        ref += [dict(b, request=q) for b in x]
+        rep["requests"].append({k: v for k, v in r.items() if k not in ("accepted", "failed")})
+        rep["accepted"] += r["accepted"]
+        rep["failed"] += [b["id"] for b in x if b["why"] == "failed"]
+        rep["holdout"] += [b["id"] for b in x if b["why"] == "holdout"]
+    return acc, ref, rep
+
+
+def plan(variant, cap, extra, out, bought=0):
     from gigasplat.plan import tree_plan as tp
     from gigasplat.plan import tree_requirements as tr
     from gigasplat.plan import viewer_cover as vc
@@ -100,9 +136,15 @@ def plan(variant, cap, extra, out):
     # dumps, work/t2/stack_foot_c32.txt); with it off the plan takes ~50 s
     S = {"max_views": cap + 1, **ws, "walk_height": "his", "walk_context": "frames", "zone_reach": False,
          "walk_scene": "path", **VARIANTS[variant], **extra}          # N1e W10: «тест 2» has no splat
+    brep = None
+    if bought:                                        # N1o: request 1 bought; its accepted views and depth are known
+        S["walk_bought"], S["walk_refused"], brep = load_bought_n(grid, his, int(bought))
+        print(json.dumps({"bought": {k: v for k, v in brep.items() if k != "accepted"}}), flush=True)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     tree = tp.plan(grid, S, pose)
+    if brep is not None:
+        tree["bought"] = brep
     tree["photo_pose"] = {k: (np.asarray(v).round(6).tolist() if isinstance(v, np.ndarray) else v)
                           for k, v in pose.items()}
     lines = [np.asarray(x) for x in ws["walks"]]
@@ -294,7 +336,9 @@ def pics(d, outdir):
     w9 = t.get("w9") or {}
     ex = t["viewer"].get("export") or {}
     m10 = t.get("w10_measure") or {}
-    head = (f"«тест 2»: план по его пешей прогулке · новых кадров {len(V)} · запросов {nq} · "
+    nb = sum(bool(v.get("bought")) for v in V)        # N1o: plan_j draws the bought request 1 too
+    head = (f"«тест 2»: план по его пешей прогулке · новых кадров {len(V) - nb}"
+            f"{f' + куплено {nb}' if nb else ''} · запросов {nq} · "
             f"охват известного в коридоре 15 м {m10.get('known_coverage')} · охват неизвестных направлений "
             f"{m10.get('shell_coverage')}\nвсе направления (W9) среднее {w9.get('mean')} / мин {w9.get('min')} · "
             f"кадров в слиянии {(ex.get('fusion') or {}).get('frames')} (фото + его 11 + новые)")
@@ -314,7 +358,9 @@ def pics(d, outdir):
             ax.quiver(Vc[s, a], Vc[s, b], Vf[s, a], Vf[s, b], color=cmap((q - 1) % 10), angles="xy",
                       scale_units="xy", scale=1 / L, width=0.003)
             ax.scatter(Vc[s, a], Vc[s, b], s=22, color=cmap((q - 1) % 10), edgecolors="k", linewidths=0.3,
-                       label=f"запрос {q}: {int(s.sum())} новых кадров", zorder=3)
+                       label=(f"запрос {q} (куплен, принятые): {int(s.sum())} кадров" if
+                              t["requests"][q - 1].get("bought") else f"запрос {q}: {int(s.sum())} новых кадров"),
+                       zorder=3)
         ax.plot(Hc[:, a], Hc[:, b], "-", color="#ff7f00", lw=1.0, zorder=4)
         ax.quiver(Hc[:, a], Hc[:, b], Hf[:, a], Hf[:, b], color="#ff7f00", angles="xy", scale_units="xy",
                   scale=1 / 1.5, width=0.002, zorder=4)
@@ -338,16 +384,35 @@ def pics(d, outdir):
     print("pics", outdir)
 
 
+def sphere_title(t, n, half=5.0):
+    """Title of sphere_top.png: ``n`` is the number of views DRAWN (after the trim and pruning), not the planner's
+    count before the trim."""
+    w15 = (t["viewer"].get("walk") or {}).get("w15") or {}
+    return (f"Сфера у первой точки, вид сверху ±{half:g} м · режим {w15.get('mode')} · кадров {n} · "
+            f"камеры в {sorted(set(w15.get('camera_m') or []))} м от фото\nW9 в точке фото "
+            f"{w15.get('w9_station0_sphere')} (стрелка 1 м = куда смотрит)")
+
+
+def end_title(t, n, half=5.0):
+    """Title of end_top.png: ``n`` views drawn; the long text is wrapped to fit the 9 inch picture."""
+    import textwrap
+    w21 = (t["viewer"].get("walk") or {}).get("w21") or {}
+    sh = (t.get("w9") or {}).get("shares") or [None]
+    lr = w21.get("last_request") or {}
+    parts = [f"Сфера в конце его пути, вид сверху ±{half:g} м · кадров {n} · камеры в "
+             f"{sorted(set(w21.get('camera_m') or []))} м от последней точки",
+             f"W9 в последней точке {sh[-1]} (до сферы {w21.get('w9_end_before')}) · последний запрос: "
+             f"{lr.get('targets')} кадров, его кадры в контексте {lr.get('his_context')} (стрелка 1 м = куда смотрит)"]
+    return "\n".join("\n".join(textwrap.wrap(x, 85)) for x in parts)
+
+
 def sphere_top(t, P, C, Hc, Hf, V, Vc, Vf, outdir, plt, half=5.0):
     """N1k2: a close top view of the photo sphere (``half`` m around the photo): the sphere views (node of the photo,
     dir S...) as arrows coloured by elevation, the other new views grey, his frames orange, the photo a star."""
     p0 = np.asarray(t["photo_pose"]["position"], np.float64)
     n0 = next((v["node"] for v in t["views"] if v.get("order") == 1), "N0")      # the photo's station
     sph = np.array([str(v.get("dir", "")).startswith("S") and v["node"] == n0 for v in V]) if V else np.zeros(0, bool)
-    w15 = (t["viewer"].get("walk") or {}).get("w15") or {}
-    title = (f"Сфера у первой точки, вид сверху ±{half:g} м · режим {w15.get('mode')} · кадров {w15.get('views')} · "
-             f"камеры в {sorted(set(w15.get('camera_m') or []))} м от фото\nW9 в точке фото "
-             f"{w15.get('w9_station0_sphere')} (стрелка 1 м = куда смотрит)")
+    title = sphere_title(t, int(sph.sum()), half)
     close_top(P, C, Hc, Hf, Vc, Vf, sph, p0, title, Path(outdir) / "sphere_top.png", plt, half,
               f"сфера у фото: {int(sph.sum())} кадров (цвет = наклон)", "точка фото")
 
@@ -359,12 +424,7 @@ def end_top(t, P, C, Hc, Hf, V, Vc, Vf, outdir, plt, half=5.0):
         return
     pe = np.asarray(w21["station"], np.float64)
     sph = np.array([str(v.get("dir", "")).startswith("E") for v in V]) if V else np.zeros(0, bool)
-    sh = (t.get("w9") or {}).get("shares") or [None]
-    lr = w21.get("last_request") or {}
-    title = (f"Сфера в конце его пути, вид сверху ±{half:g} м · кадров {int(sph.sum())} · камеры в "
-             f"{sorted(set(w21.get('camera_m') or []))} м от последней точки\nW9 в последней точке {sh[-1]} "
-             f"(до сферы {w21.get('w9_end_before')}) · последний запрос: {lr.get('targets')} кадров, его кадры в "
-             f"контексте {lr.get('his_context')} (стрелка 1 м = куда смотрит)")
+    title = end_title(t, int(sph.sum()), half)
     close_top(P, C, Hc, Hf, Vc, Vf, sph, pe, title, Path(outdir) / "end_top.png", plt, half,
               f"сфера в конце: {int(sph.sum())} кадров (цвет = наклон)", "последняя точка его пути")
 
@@ -415,7 +475,13 @@ def main():
         cap = int(a[a.index("--cap") + 1]) if "--cap" in a else 32
         out = a[a.index("--out") + 1] if "--out" in a else OUT / f"{sys.argv[2]}_c{cap}"
         sets = a[a.index("--set") + 1:] if "--set" in a else []
-        plan(sys.argv[2], cap, {k: s18._val(v) for k, v in (x.split("=", 1) for x in sets)}, out)
+        bought = 0                                    # N1o: before --set (everything after --set is k=v)
+        if "--bought" in a:                           # N1p: --bought [N]: the first N bought requests (default all)
+            i = a.index("--bought")
+            bought = int(a.pop(i + 1)) if i + 1 < len(a) and a[i + 1].isdigit() else len(BOUGHT)
+            a.pop(i)
+            sets = a[a.index("--set") + 1:] if "--set" in a else []
+        plan(sys.argv[2], cap, {k: s18._val(v) for k, v in (x.split("=", 1) for x in sets)}, out, bought)
     elif cmd == "sweep":
         sweep_table(Path(sys.argv[2]))
     elif cmd == "diag":

@@ -964,7 +964,9 @@ MOULD_DEFAULTS = {"tiers_up": 3, "tier_density_up": 1.0, "tier_density_down": 1.
 VIEWER_DEFAULTS = {"fov_schedule": "photo:1,144:*", "trunk_fill_fov": 144.0, "node_views_min": 1, "node_views_max": 1,
                    "trunk_narrow": 0, "max_views": 33,
                    # walk plan (walk_plan.WALK_DEFAULTS): stations along his web walk; off while walk_variant is None
-                   "walk_variant": None, "walks": None, "walk_frames": None, "walk_tiers_m": [3.0, 12.0, 48.0],
+                   "walk_variant": None, "walks": None, "walk_frames": None, "walk_bought": None,   # N1o bought views
+                   "walk_refused": None, "walk_node_prefix": None,       # N1p failed / holdout poses, new node ids
+                   "walk_tiers_m": [3.0, 12.0, 48.0],
                    "walk_station_factor": 2.0, "walk_weight_power": 1.0, "walk_weight_r": 0.0,
                    "walk_context": "poses", "walk_ring": True, "walk_reach": "walk",
                    # N1d walk_height (was not registered: normalize_settings dropped it); N1e W10 walk_scene
