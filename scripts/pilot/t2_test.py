@@ -49,12 +49,13 @@ CTX = 11                       # context frames of one operation, the photo is o
 MIN_M = 0.5                    # walk_plan.HIS_MIN_M: no context camera this close to a target (Atlas 422: a pure rotation)
 # the views that go into the test, in the order they are sent, and why every other failed view stays out
 TARGETS = ("N4-Y270P0", "N1-Y315P0", "N7-Y0P-45", "K27-Y0P0", "K45-Y270P-45", "K47-Y270P-45")
-# accepted views that had no checked pair at all in their own check: "accepted" says nothing about them (coordinator,
-# 22.12.2026). They neither judge nor enter arm B; arm A keeps the one its old context had. Checked against the reports.
+# views that had no full pair at all in their own check (coordinator, 22.12.2026): the verdict "unchecked" since P0e. They
+# neither judge nor enter an arm, not even arm A, whose old context held one. K36-Y180P-45 stood here until its one-sided
+# check failed it. Held against the verdicts that count (verdict_v2.json of the requests bought before P0e).
 UNCHECKED = frozenset((
     "N0-S120P50", "N0-S180P25", "N0-S240P50", "N0-S270P25", "N0-S0P90", "N11-Y90P-45",         # request 1
     "N3-Y270P30", "N10-Y315P30", "N22-Y315P30",                                                # request 2
-    "K32-Y315P30", "K38-Y270P30", "K36-Y180P-45", "K46-Y315P30"))                              # request 3, operation 2
+    "K32-Y315P30", "K38-Y270P30", "K46-Y315P30"))                                              # request 3, operation 2
 NEED, LOW, HIGH = 3, 2, 4      # decide(): B better by >= NEED targets; "passes" <= LOW fails; "fails" >= HIGH fails (of 6)
 SIM_N = 40000
 
@@ -86,16 +87,16 @@ def units():
 
 
 def hashes(us):
-    return {u["tag"]: pn.file_sha(u["d"] / "verdict.json") for u in us}
+    return {u["tag"]: pn.file_sha(p1.verdict_file(u["d"])) for u in us}
 
 
 def never_checked(us):
-    """The accepted views of the bought requests whose own report has no checked pair."""
+    """The unchecked views of the bought requests; a verdict older than the state: the accepted ones without a checked pair."""
     out = set()
     for u in us:
         ok = set(u["verdict"]["passing"])
-        out |= {fid(r["frame"]) for r in jload(u["d"] / "report" / "verdict.json")["frames"]
-                if r["frame"].split("/")[1] in ok and not r["checked_pairs"]}
+        out |= {fid(r["frame"]) for r in jload(p1.report_dir(u["d"]) / "verdict.json")["frames"]
+                if r["verdict"] == "unchecked" or r["frame"].split("/")[1] in ok and not r["checked_pairs"]}
     return out
 
 
@@ -119,10 +120,11 @@ def measure(cache=None):
     of the bought requests with earlier frames (P0d's 7 / 104 and 16 / 63). Kept in ``cache`` while no verdict changed."""
     us = units()
     if never_checked(us) != UNCHECKED:
-        raise SystemExit(f"the views without a checked pair are not the listed ones: {sorted(never_checked(us) ^ UNCHECKED)}")
+        raise SystemExit(f"the views without a checked pair are not the listed ones: {sorted(never_checked(us) ^ UNCHECKED)} "
+                         "(requests checked before P0e: run their after again first)")
     key = hashes(us)
     if cache is not None and pathlib.Path(cache).exists() and jload(cache).get("verdicts") == key \
-            and jload(cache).get("version") == 2:
+            and jload(cache).get("version") == 3:
         return jload(cache)
     from gigasplat.qa import gen_checks as g
 
@@ -149,13 +151,13 @@ def measure(cache=None):
                                dist=round(float(np.linalg.norm(e.p - f.p)), 3)))
             views[fid(f.name)] = dict(request=u["tag"], name=f.name.split("/")[1], old_context=ctx, pos=f.p.tolist(),
                                       pairs=sorted(ps, key=lambda r: -r["ov"]))
-        rep = jload(u["d"] / "report" / "gen_checks.json")
+        rep = jload(p1.report_dir(u["d"]) / "gen_checks.json")
         early = set(rep["earlier"])
         for p in rep["pairs"]:
             if p["checked"] and (p["a"] in early) != (p["b"] in early):
                 e, v = (p["a"], p["b"]) if p["a"] in early else (p["b"], p["a"])
                 rows.append(dict(view=fid(v), request=u["tag"], judge=fid(e), inside=fid(e) in ctx, fail=p["verdict"] == "fail"))
-    M = dict(version=2, verdicts=key, accepted=[fid(f.name) for f in judges], accepted_pos=[f.p.tolist() for f in judges],
+    M = dict(version=3, verdicts=key, accepted=[fid(f.name) for f in judges], accepted_pos=[f.p.tolist() for f in judges],
              views=views, p0d=rows)
     if len(set(M["accepted"])) != len(M["accepted"]):
         raise SystemExit("two accepted frames share an id: stop")
@@ -189,11 +191,11 @@ def too_close(M, targets):
 
 
 def arm_a(M, targets, n=CTX):
-    """The old contexts of the targets' requests, cut to ``n``: the frames all of them share, then the frames that see most
-    of one of their OWN targets; in the order they had. -> (context, {dropped frame: the largest share of an own target})."""
+    """The old contexts of the targets' requests without their unchecked frames, cut to ``n``: the frames all of them share,
+    then the frames that see most of one of their OWN targets; in the order they had. -> (context, {dropped frame: the largest share of an own target})."""
     reqs = list(dict.fromkeys(M["views"][t]["request"] for t in targets))
     old = {r: next(M["views"][t]["old_context"] for t in targets if M["views"][t]["request"] == r) for r in reqs}
-    order = list(dict.fromkeys(c for r in reqs for c in old[r]))
+    order = [c for c in dict.fromkeys(c for r in reqs for c in old[r]) if c not in UNCHECKED]
     shared = [c for c in order if all(c in old[r] for r in reqs)]
     seen = {c: max([p["seen"] for t in targets if c in M["views"][t]["old_context"] for p in M["views"][t]["pairs"]
                     if p["judge"] == c] + [0.0]) for c in order}
@@ -422,8 +424,8 @@ def stage_build(d=None, cache=None, sim=SIM_N):
     ctx, (a_ctx, dropped), (b_ctx, left) = {}, arm_a(M, targets), arm_b(M, targets)
     ctx["A"], ctx["B"] = a_ctx, b_ctx
     old = {c for t in targets for c in M["views"][t]["old_context"]}
-    if set(b_ctx) & UNCHECKED:
-        raise SystemExit(f"arm B holds views that were never checked: {sorted(set(b_ctx) & UNCHECKED)}")
+    if set(a_ctx + b_ctx) & UNCHECKED:
+        raise SystemExit(f"an arm holds views that were never checked: {sorted(set(a_ctx + b_ctx) & UNCHECKED)}")
     close = too_close(M, targets)
     if any(c in close for a in ARMS for c in ctx[a]):
         raise SystemExit(f"a context camera is within {MIN_M} m of a target (Atlas 422): {close}")
@@ -456,14 +458,15 @@ def stage_build(d=None, cache=None, sim=SIM_N):
     jdump(d / "plan.json", dict(
         test=NAME, question="does the judging frame in the context fix the failure?", targets=tplan, contexts=ctx,
         a_dropped=dropped, a_rule="the old contexts of requests 2 and 3 (operation 2): the 3 frames both had, then the frames "
-        "that see most of one of their own targets; what is dropped sees at most the share given here of any own target",
+        "that see most of one of their own targets; what is dropped sees at most the share given here of any own target; frames "
+        "that came back unchecked are out",
         unchecked=sorted(UNCHECKED), a_unchecked=dict(in_the_old_contexts=sorted(old & UNCHECKED),
                                                       kept_in_a=sorted(set(a_ctx) & UNCHECKED)),
         b_rule=f"the photo, then every accepted and really checked frame with mutual overlap >= 0.2 with a target: his frames "
                f"first, then those a target failed against, then by overlap; {CTX} frames; no camera within {MIN_M} m of a target",
         b_left_out=[dict(target=t, judge=j, overlap=o, why=w_) for t, j, o, w_ in left], judges=judge_rows, seed=seed,
         served=served(M), measure=MEASURE, meaning=MEANING, limits=LIMITS, power=pw, quote_per_arm=q, quote=total,
-        judge_specs=judge_specs(), judge_frames=len(M["accepted"]) - len(UNCHECKED),
+        judge_specs=judge_specs(), judge_frames=len(set(M["accepted"]) - UNCHECKED),
         his_frames_see={t: {p["judge"]: p["seen"] for p in sorted(M["views"][t]["pairs"], key=lambda p: -p["seen"])
                             if his(p["judge"]) and p["seen"] >= 0.2} for t in targets}, photo=f"{p1.WEB_T2}@0", verdicts=M["verdicts"],
         body_sha1={}, command=command(total["cap"])))
@@ -483,7 +486,7 @@ def stage_build(d=None, cache=None, sim=SIM_N):
     e = pw["scenarios"]
     print(f"{NAME}: {len(targets)} targets in both arms, seed {seed}; quote {q['normal']:g} per arm, {total['normal']:g} "
           f"together, cap {total['cap']:g}")
-    print(f"  {len(M['accepted']) - len(UNCHECKED)} judges; views without a check of their own in the old contexts: {sorted(old & UNCHECKED)}, "
+    print(f"  {len(set(M['accepted']) - UNCHECKED)} judges; views without a check of their own in the old contexts: {sorted(old & UNCHECKED)}, "
           f"kept in A: {sorted(set(a_ctx) & UNCHECKED)}, in B: none")
     print(f"  A {ctx['A']} (dropped {dropped})\n  B {ctx['B']}\n  judge pairs outside B: {left}")
     print(f"  power: P0d {pw['p0d_inside']} inside, {pw['p0d_outside']} outside; 'B better' when P0d's effect is true: luck "
@@ -749,7 +752,8 @@ def read_arm(d, plan, no_depth=(), placeholder=()):
                               inside_request=inner)
     jdump(d / "verdict.json", dict(request=jload(d / "plan.json")["request_id"], report=str(d / "report" / "report.html"),
                                    views=out, passing=[x["name"] for x in out.values() if not x["missing"] and not x["fail"] and x["checked"]
-                                                       and x["normal_verdict"] != "fail"],
+                                                       and x["normal_verdict"] in p1.ACCEPTED],
+                                   unchecked=[x["name"] for x in out.values() if not x["missing"] and x["normal_verdict"] == "unchecked"],
                                    no_depth=list(no_depth), confidence_placeholder=list(placeholder)))
     return out
 
@@ -822,6 +826,8 @@ def stage_after(d, make_client=None):
     print(f"after: failed A {c['failed']['A']}, B {c['failed']['B']} of {len(c['targets'])} (missing {c['missing']}, not checked "
           f"{c['not_checked']}); net "
           f"{c['net']} -> {c['says']}: {c['meaning']}")
+    print("  unchecked views (neither accepted nor failed): "
+          + ", ".join(f"{a} {len(u)} {u}" for a in ARMS for u in [jload(d / a / "verdict.json")["unchecked"]]))
     print(f"  pairs failed / checked by the place of the judge: {c['pairs_failed_of_checked']}; inside the arm "
           f"{c['pairs_inside_the_arm']}; -> {d / 'result.json'}")
     return c
