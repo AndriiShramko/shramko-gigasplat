@@ -409,8 +409,8 @@ and say nothing about picture quality.
 
 ## Open questions
 
-Each one can be tested without credits and without our data. The code named here was written on working branches. The
-lane table in [STATUS.md](../STATUS.md#lanes) says which branch holds what. Take one by opening an
+Each one can be tested without credits and without our data. The code named here is in `main` unless the
+lane table in [STATUS.md](../STATUS.md#lanes) says otherwise. Take one by opening an
 [issue](https://github.com/AndriiShramko/shramko-gigasplat/issues).
 
 1. **A verdict that does not depend on the number of neighbours.** A view fails on its worst pair, so a view with more
