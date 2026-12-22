@@ -19,6 +19,7 @@ ARM_A = (0.0, 20.0, 0.0, 4.0)
 ARM_B = (16.0, 20.0, 4.0, 24.0)
 PHOTO = {"position": [2.0, 2.0, 1.6], "heading": 0.0, "pitch": 0.0, "hfov": 60.0}
 BASE = {"growth": "mould", "objective": "viewer", "tiers_up": 0, "prune": False, "max_views": 0, "chains": True,
+        "request_packing": "z12",   # S22: the chain code (paused by Z13e) keeps S20 Z12's rung-per-request export
         "z2b_photo_views": 0}
 
 

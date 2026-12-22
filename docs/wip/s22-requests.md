@@ -45,9 +45,61 @@ requests), and per-request rescaling does not change that.
     2 import errors, kitchen2 several requests, ring 0 views kept). Measured on the room: 2 of 4 ring views placed,
     the other two refused by the gain floor (they add no new cell); the copy check dropped 1 view.
     `test_chains_s21` and `test_z13d_s21` now set `chains: true` (they test the chain code, which stays).
-  - [ ] Touched suites (test_chains_s21, test_z13d_s21, test_zone_reach_s21, test_viewer_plan_s20, test_kitchen2_s20)
-    after the change: not run yet.
-  - [ ] 2b mexica with `goal_ring` at h 12 m and cap 32 (in step 3's table).
-  - [ ] 3 Runs and table. [ ] 4 Empty areas with `known_lo` 0. [ ] 5 Pictures.
+  - [x] Touched suites (test_chains_s21, test_z13d_s21, test_zone_reach_s21, test_viewer_plan_s20, test_kitchen2_s20,
+    memguard): 13 passed, 2 failed, both from the new export, now fixed in the tests: the L chain test asserted
+    S20 Z12's one-request-per-rung export (now sets `request_packing: z12`); the kitchen2 Z2 test (gen 2 away from
+    the photo) failed because the copy check drops kitchen2's first gen-2 view `N1-Y3P0` (0.574 of its hits in the
+    photo) and gen 3 is renumbered gen 2 (it passed on daa7b64; fixture now `copy_drop: false`, the growth rule is
+    what it tests). After the fix: 4 passed. Not run: the other S20 suites (s20c-f, cover), the full suite.
+  - [x] 2b + 3 **Runs and table** (`work/s22/runs.sh`, memguard 3 GB, no refusal; rows by `work/s22/table.py`;
+    "cap N" = `max_views` N + 1; views = with the photo, targets in brackets; R5 coverage x1; empty = zone share
+    farther than b from a station, `s19_y7pics`):
+
+    | row | coverage x1 | empty share | views (targets) | requests (sizes; context frames) | sky max | copy flags (dropped) | R9 pair share |
+    |---|---|---|---|---|---|---|---|
+    | mexica uncapped | 0.7804 | 0.126 | 54 (53) | 2 (32, 21; 1, 11) | 0.1883 | 0 | 0.495 pass |
+    | mexica cap 32 | 0.6112 | 0.214 | 33 (32) | 1 (32; 1) | 0.1883 | 0 | 0.3552 pass |
+    | mexica cap 32, ring 12 m | 0.6193 | 0.211 | 33 (32, 1 ring) | 1 (32; 1) | 0.1883 | 0 | 0.3625 pass |
+    | kitchen2 cap 24 | 0.477 | 0.532 | 24 (23) | 1 (23; 1) | 0.2338 | 1 (1) | 0.2857 fail |
+    | kitchen2 cap 32 | 0.5221 | 0.322 | 32 (31) | 1 (31; 1) | 0.2338 | 1 (1) | 0.3459 fail |
+
+    - S21c reference for mexica: 0.7804 / 0.126 / 54 views; the uncapped row reproduces it exactly (packing and the
+      copy check change no view on mexica: 0 flags). The cap costs mexica 0.169 coverage and 0.088 empty share.
+    - kitchen2's one copy flag is `N1-Y3P0`, known1 0.574 against the photo (heading rule: none); dropped, so cap 24
+      exports 23 targets and cap 32 exports 31.
+    - **Ring at 12 m on mexica: 1 of 6 ring views placed**; 4 refused by spacing (the wave already flies at about
+      5-15 m, so a wave station stands within spacing of each ring point), 1 by the gain floor. The ring view takes a
+      wave slot under the cap: coverage +0.008, empty -0.003. No rung, no climb (`viewer.chains.ring.direct`).
+  - [x] 4 **Empty areas, `known_lo` 0** (one run each, default unchanged):
+
+    | row | coverage x1 | empty share | sky max | R9 | stations in the empty area | worst empty |
+    |---|---|---|---|---|---|---|
+    | mexica cap 32 | 0.6112 | 0.214 | 0.1883 | 0.3552 pass | bulb (y -35..-22): 0 | 4.46 b at (-18.2, 72.2) |
+    | mexica cap 32, `known_lo` 0 | **0.7583** | 0.194 | 0.2454 | 0.3747 pass | bulb: **4** ((-15.8, -32.8), (-11.6, -28.6), (-5.3, -28.6), (-3.2, -26.5)) | 4.20 b at (-8.3, 72.8) |
+    | kitchen2 cap 32 | 0.5221 | 0.322 | 0.2338 | 0.3459 fail | east yard (x 6..12): 4 | 2.86 b at (11.8, -16.2) |
+    | kitchen2 cap 32, `known_lo` 0 | 0.5225 | **0.234** | 0.2446 | 0.3361 fail | east yard: 5 | 2.56 b at (11.8, -4.8) |
+
+    - Without the lower bound the same 32 views spread out: mexica +0.147 coverage and the bulb gets 4 stations;
+      kitchen2 coverage is flat but the empty share falls 0.088. Sky max rises to 0.245 on both (still under Z4's
+      0.25). Plan time mexica 53 s -> 78 s. Copy flags unchanged (mexica 0, kitchen2 the same `N1-Y3P0`).
+  - [x] 5 **Pictures** (looked at each):
+    - `work/s22/mex32/show/s18_top.png`: the 32 views stop at y about -20 in the south and y about 41 in the north;
+      the south-arm bulb (y -22..-35) and the whole north arm (y 45..72) have no station.
+    - `work/s22/mex32ring/show/s18_top.png`: the same plan with the one ring view (13·1) at about (-8, -3) beside the
+      trunk, with 3 red visible pairs to generations 1 and 4: the ring point snapped into the wave, not outside it.
+    - `work/s22/k2_32/show/s18_top.png`: 31 targets reach x about 9.4 in the east and y about -21.7 in the south; the
+      corridor north of y -2 and the east edge x 10-12 have no station.
+    - `work/s22/mex32ring/show/s22_oblique.png` (`work/s22/oblique.py`): the red ring view stands among the upper wave
+      stations at their height and looks inward and down; the wave already flies at the ring's height, which is why
+      the other ring points failed spacing.
+  - **For the lead:** (a) `known_lo` 0 under cap 32: mexica 0.6112 -> 0.7583, kitchen2 empty 0.322 -> 0.234, sky
+    under 0.25 (default not changed); (b) the ring at 12 m adds 1 view on mexica because the wave is already at that
+    height: a higher h, or ring stations exempt from spacing against wave stations, would be the next setting.
+  - Left: the full suite and browser checks (lead); the other S20 suites (s20c-f) were not run after the default
+    change (chains off, packing, cap 33) and may assert the old request sizes.
 
 ## Cost notes
+- S22 planner worker (about 52 calls): most went to the runs and waiting for them (7 plans, the suites, 6 wait or
+  table calls) and to the oblique picture (3 draws: wrong grid layout, then the view keys `yaw_deg` / `pitch_deg`);
+  reading one tree.json view's keys and the grid's `dist` layout before writing the picture script would have saved
+  3 calls, and putting the table and the pictures into the run script would have saved the polling calls.

@@ -34,7 +34,9 @@ def photo_pose():
 @pytest.fixture(scope="module")
 def plan_a():
     grid = tp.load_grid(str(GRID))
-    tree = tp.plan(grid, {"max_views": 25, "z2b_photo_views": 0}, photo_pose())   # S20d: Z2 as in S20a (Z2b: s20d)
+    # S20d: Z2 as in S20a (Z2b: s20d). S22: the export copy check off, so the growth rules are tested on the grown
+    # generations (on kitchen2 it drops the first gen-2 view, a copy of the photo, and gen 3 becomes gen 2)
+    tree = tp.plan(grid, {"max_views": 25, "z2b_photo_views": 0, "copy_drop": False}, photo_pose())
     kept = sorted((v for v in tree["views"] if v["order"]), key=lambda v: v["order"])
     nodes = {n["id"]: n for n in tree["nodes"]}
     return grid, tree, kept, nodes
