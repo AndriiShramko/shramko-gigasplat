@@ -92,6 +92,10 @@ The owner's idea (22.12.2026, kept verbatim in the vault brief): grow step by st
   share and the pictures (`viewer.zone.z13c.drop_ij`, read by s19_y7pics and s18_show).
 
 ## Status
+- Stage S21c (planner worker, 22.12.2026), from 8e7de1e.
+  - [x] 1 Z13c test `tests/test_zone_reach_s21.py` (kitchen2 A cap 24, chains off, 24 s): passes; **NEG OK against
+    2607429** (Z7a zone 218.81 m2 there, 186.32 now; 1444 cells / 32.49 m2 dropped: 1332 the passage and the north
+    room x -10..-1, y 2..14, 112 a pocket at x 8..12, y -24..-21).
 - Stage S21b (planner worker, 22.12.2026), from 2607429. **Not finished** (call budget).
   - [x] 1 Corridor: Z13c above; code `viewer_plan.zone_reach` (commit 1fd1c5a). kitchen2 A 25: 1444 zone cells
     (32.5 m2) dropped. Test for Z13c: **not written**.
