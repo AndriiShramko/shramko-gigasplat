@@ -536,5 +536,24 @@ holdout 1 / 0 / 2 / 0) in the t2 window (pid 23108). World Labs never called.
   `problems` empty, 27 bought matched, in-test mutation of one camera and one plan_i collection caught; dump of the
   saved window t2.blend: `problems` empty). NEG OK against 8211c3e (both new files absent: collection error); the
   in-test mutation is the meaningful negative. Logs `work/show/t2/t2f_test.log`, `t2f_neg.log`.
-- [ ] 2 Window shots t2j_top / t2j_req2 / t2j_start with the Russian caption strip.
-- [ ] 4 Push; `git ls-files work | wc -l` = 0.
+- [x] 2 Window shots (`python -X utf8 -m gigasplat blender exec scripts/proto/show_t2f_shots.py --work
+  work/studio_show_t2` -> `work/show/t2/t2j_{top,req2,start}_raw.png`, then `python -X utf8 scripts/proto/t2_plan_j.py
+  caption <raw> <top|req2|start>` -> `t2j_{top,req2,start}.png`, 1920 x 1205, strip 214 px: title, legend swatches,
+  counts from the window dump, «запрос 2: 320 кредитов по прайсу (50 + 10 × 27; худший случай 400)», 3-5: 290 / 300 /
+  300). For the shots only plan_j, request 1, the draft, his path and the photo; grey 0.55 background; top and req2
+  fitted by projection to the 3D view left of the «Рост деревом» sidebar (it overlaps the region; hiding it with
+  show_region_ui did not take before the capture). All restored, window left in the whole-path top view. Seen:
+  - top: whole path 000-010 left of the sidebar; pink context and red-orange request 2 at 000-004, lilac 3 at
+    005-007, brown 4 at 008-009 with cyan probes, slate 5 at 010; draft points around the start.
+  - req2: request 2 from the side, 000 to past 004, pink frames on the photo / 001-003 cluster, two cyan probe
+    outlines and the white holdout outline near 003-004, request 3 starting at 005 on the right; nothing clipped.
+  - start: from 18 m behind and 13 m over the photo (lens 40): white photo frustum, request 1 yellow / green under
+    it, pink and red-orange up to 005, 3-5 thin along 005-010 (foreshortened), his numbers 000-010 readable.
+- [x] 4 Pushed; `git ls-files work | wc -l` = 0.
+- Not verified: a window reopen from the saved t2.blend (saved by the window itself; the test dumps it in
+  background Blender); the third probe of request 2 in the req2 shot (overlaps, the dump counts 3).
+
+## Cost notes (SH-T2f)
+- Most turns: framing the shots (3 passes: the sidebar overlaps the 3D region, so a whole-path view ran under it;
+  the start view along the path is foreshortened). Cheaper: `fit()` in show_t2f_shots.py (projection fit to the
+  free part of the view) reused from the start for any later window shot.

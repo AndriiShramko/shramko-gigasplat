@@ -120,15 +120,13 @@ def caption_lines(kind: str, dump: dict) -> list:
     return [title, legend, legend2, legend3, money]
 
 
-def caption(png: Path, kind: str, dump: dict | None = None) -> dict:
-    """Append the Russian strip under the window shot ``png`` (in place; the raw shot kept as *_raw.png)."""
+def caption(raw: Path, kind: str, dump: dict | None = None) -> dict:
+    """The window shot ``raw`` (…_raw.png) with the Russian strip under it -> the same name without «_raw»."""
     from PIL import Image, ImageDraw, ImageFont
 
     dump = dump or json.loads(WINDOW_JSON.read_text(encoding="utf-8"))
-    png = Path(png)
-    raw = png.with_name(png.stem + "_raw.png")
-    if not raw.exists():
-        png.replace(raw)
+    raw = Path(raw)
+    png = raw.with_name(raw.name.replace("_raw.png", ".png"))
     im = Image.open(raw).convert("RGB")
     W = im.width
     fs = max(18, W // 80)
