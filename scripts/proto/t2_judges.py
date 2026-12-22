@@ -2,7 +2,7 @@
 will judge its views, on the 77 bought views of requests 1-3 of «тест 2».
 
 For every bought view: the frames that were accepted and checked before its request (his 11 and ours by today's verdicts,
-``t2_run.states``: without the unchecked ones), the overlap predicted from what was known then (the target's depth = the points of those frames)
+without the unchecked ones), the overlap predicted from what was known then (the target's depth = the points of those frames)
 and the overlap gen_checks measured with the returned depth.
 
   venv, under memguard, from the worktree root:
@@ -61,7 +61,7 @@ def calib(out):
     for q, (d, tree) in enumerate(t2_run.BOUGHT_ALL, 1):
         known, _ = pk.load_frames(c, t2_run.BOUGHT_ALL)          # his 11 + the accepted, checked views before request q
         V = {v["id"]: v for v in _load(tree)["views"] if v.get("c2w")}
-        plan, ver = _load(Path(d) / "plan.json"), {v["view"]: v for v in wb.read_verdict(d, **t2_run.states(d))["views"]}
+        plan, ver = _load(Path(d) / "plan.json"), {v["view"]: v for v in wb.read_verdict(d, compared=True)["views"]}
         ctx = plan["context"]
         meas = report_pairs(d)
         for w in plan["views"]:
@@ -160,7 +160,7 @@ def partners(d):
     """{failed view: the frames it fails against} by today's verdicts (the reasons name them), one-sided pairs too."""
     from gigasplat.plan import walk_bought as wb
     out = {}
-    for v in wb.read_verdict(d, **t2_run.states(d))["views"]:
+    for v in wb.read_verdict(d, compared=True)["views"]:
         if v["verdict"] == "fail":
             out[v["view"]] = sorted({vid(x) for t in v["reasons"] for x in re.findall(r"^\w+ fail vs (\S+):", t)})
     return out
@@ -217,7 +217,9 @@ def backtest(out):
     print(res["summary"])
 
 
-P_CTX, P_NOT = 0.07, 0.19       # failed share of the full pairs: the judge was in the context / the context is not the reason
+# failed share of the full pairs: 7 of 104 with the judge in the context, 12 of 63 without it (16 less the 4 that are turned
+# >= 60 deg and fail on colour alone)
+P_CTX, P_NOT = 0.07, 0.19
 VIEW_SD = 1.6                   # pairs of one view fail together (pilot-run t2_test1: logit-normal view effect)
 
 
@@ -276,16 +278,28 @@ def predict(out, plan):
     Q = {v: [f(j[1]) for j in J[v]] for v in J}
     ins = {v: next(set(o["context"]) for o in q["operations"] if v in o["views"]) for v in J}
     big = q["operations"][q["order"][0] - 1]["views"]
-    res = {"written_before_sending": True, "p_context": P_CTX, "p_not": P_NOT, "view_sd": VIEW_SD, "rate_by_predicted_overlap": table,
-           "pairs_expected_by_view": {v: round(sum(x), 2) for v, x in Q.items()},
-           "pairs_expected_outside_the_context": round(sum(f(j[1]) for v in J for j in J[v] if j[0] not in ins[v]), 2),
-           "pairs_expected_turned_over_60": round(sum(f(j[1]) for v in J for j in J[v] if j[2] > wj.TURN_PREFER_DEG), 2),
-           "batch": separate(list(Q.values())), "first_operation": separate([Q[v] for v in big]),
-           "counting": "full pairs (0.2 both ways) of the new views with frames accepted before the batch; a pair turned >= 60 deg that "
-                       "fails on colour alone is not counted (62-75 % colour false alarms on clean scan pairs above 90 deg, pilot-checks P0e)",
-           "reading": "failed pairs >= count: the context does not explain the failures; fewer: it does"}
+    grp = {"in_context": lambda v, j: j[0] in ins[v], "not_in_context": lambda v, j: j[0] not in ins[v]}
+    n = {g: round(sum(f(j[1]) for v in J for j in J[v] if h(v, j)), 1) for g, h in grp.items()}
+    b, o1 = separate(list(Q.values())), separate([Q[v] for v in big])
+    t = b["together"]["pairs"]
+    res = {"separating_count": t["count"],                   # the runner (t2_pairs.py) reads the first number under "separat"
+           "separating_share_of_pairs": round(t["count"] / b["together"]["pairs_expected"], 3),
+           "expected_pairs": n,
+           "expected_failed_pairs": {"context_explains": {g: round(P_CTX * x, 1) for g, x in n.items()},
+                                     "context_does_not_explain": {g: round(P_NOT * x, 1) for g, x in n.items()}},
+           "error_rates": {"false_alarm": t["false_alarm"], "missed": t["missed"]},
+           "reading": "failed pairs with earlier frames (in the context or not, the runner's count) >= separating_count: the context "
+                      "does not explain the failures; fewer: it does. When there are clearly more or fewer pairs than expected "
+                      "(accepted frames of the first operation judge the later ones too), take the share instead",
+           "pairs_turned_over_60_deg": round(sum(f(j[1]) for v in J for j in J[v] if j[2] > wj.TURN_PREFER_DEG), 1),
+           "subtract_first": "failed pairs turned >= 60 deg whose only detector is colour (far_pairs lists the pairs to expect there): "
+                             "the 19 % is counted without them (12 of 63; 16 of 63 with them) and on clean scan pairs 46-75 % fail there "
+                             "(pilot-checks P0e). The runner's own count does not subtract them",
+           "far_pairs": {v: [j[0] for j in J[v] if j[2] >= wj.TURN_PREFER_DEG and f(j[1]) >= 0.4] for v in J},
+           "p_context": P_CTX, "p_not": P_NOT, "view_sd": VIEW_SD, "rate_by_predicted_overlap": table,
+           "pairs_expected_by_view": {v: round(sum(x), 2) for v, x in Q.items()}, "batch": b, "first_operation": o1}
     (Path(plan) / "prediction.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
-    print(json.dumps({k: v for k, v in res.items() if k not in ("counting", "reading")}, indent=None))
+    print(json.dumps({k: v for k, v in res.items() if k not in ("reading", "subtract_first", "far_pairs", "batch", "first_operation", "pairs_expected_by_view")}, indent=None))
 
 
 if __name__ == "__main__":

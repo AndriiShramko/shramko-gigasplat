@@ -15,8 +15,8 @@ frame of the request it probes, at most 11 frames, the photo always in. A failed
              never overwritten; requests.json is never written.
 
 A plan whose request says ``context_rule: judges`` (N2, plan_l) is rebuilt by ``gigasplat/plan/walk_judges.py`` instead: every
-accepted, checked frame that will judge a target stands in its context; the verdicts are read as ``t2_run.states`` says, a view
-compared with nothing is no candidate and not known ground.
+accepted, checked frame that will judge a target stands in its context; the verdicts are read with the state unchecked
+(verdict_v2.json where a folder has one): a view compared with nothing is no candidate and not known ground.
 
 The file: the plan's hash, the hash of every verdict it was made from (the runner ``t2_pn.py`` refuses a file whose
 hashes are not those of the verdicts on disk) and per operation the old and the new context.
@@ -76,7 +76,8 @@ def bought_units(plan_dir, n, done):
     out = []
     for d, tree in t2_run.BOUGHT_ALL:
         p = _load(Path(d) / "plan.json")
-        if p["request"] < n:
+        other = p["request"] == n and p.get("plan_sha1") != sha12(Path(plan_dir) / "requests.json")
+        if p["request"] < n or other:                         # N2: also what was sent of request n from another plan
             out.append((Path(d), Path(tree), p["request"], p.get("operation")))
     gone = sorted(set(range(1, n)) - {u[2] for u in out})
     if gone:
@@ -131,7 +132,7 @@ def rebuild(plan_dir, n, ops_dir):
 
 
 def _parts(wb, d, judged):
-    v = wb.read_verdict(d, **t2_run.states(d)) if judged else _load(d / "verdict.json")
+    v = wb.read_verdict(d, compared=judged)
     return dict(zip(("accepted", "failed", "holdout"), wb.verdict_parts(v)), **({"unchecked": wb.unchecked_views(v)} if judged else {}))
 
 
@@ -209,6 +210,15 @@ def free_name(plan_dir, n, after):
     return p
 
 
+def default_ops(plan_dir, n):
+    """The runner's folder for this plan's operations: t2_p<n>, or t2_p<n>_<name> when request n was sent from another
+    plan before (its batch folder: the plan folder's name without "plan_")."""
+    sent = [_load(Path(d) / "plan.json") for d, _ in t2_run.BOUGHT_ALL]
+    if any(p["request"] == n and p.get("plan_sha1") != sha12(Path(plan_dir) / "requests.json") for p in sent):
+        return PILOT / f"t2_p{n}_{Path(plan_dir).resolve().name.lower().removeprefix('plan_')}"
+    return PILOT / f"t2_p{n}"
+
+
 def show(res, out):
     b = "; ".join(f"request {u['request']}" + (f" operation {u['operation']}" if u["operation"] else "") +
                   f": {len(u['accepted'])} accepted, {len(u['failed'])} failed, {len(u['holdout'])} holdout" for u in res["bought"])
@@ -236,7 +246,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.out and Path(a.out).exists():
         raise SystemExit(f"{a.out} exists: not overwritten")
-    res = rebuild(a.plan, a.request, a.ops or PILOT / f"t2_p{a.request}")
+    res = rebuild(a.plan, a.request, a.ops or default_ops(a.plan, a.request))
     out = Path(a.out) if a.out else free_name(a.plan, a.request, res["after"])
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "x", encoding="utf-8") as f:

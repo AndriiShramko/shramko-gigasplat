@@ -54,30 +54,23 @@ def unchecked_views(verdict):
             if f.get("verdict") == "unchecked"]
 
 
-def read_verdict(p_dir, compared=False, rescored=None):
+def read_verdict(p_dir, compared=False):
     """The runner's verdict (with holdout flags) of a bought request folder, else the checks' own. ``compared`` (N2): the
-    states of the check since P0e: ``rescored`` (the verdict.json of a later re-score, or None) replaces the verdicts,
-    the flags stay; an accepted view without a checked pair in the folder's own report is "unchecked"."""
+    states of the check since P0e: ``verdict_v2.json`` where the folder has one (a request checked before that rule); a
+    folder without it, whose own report counts no checked pair for an accepted view: that view is "unchecked"."""
     p = Path(p_dir)
-    f = p / "verdict.json"
-    v = json.loads((f if f.exists() else p / "report" / "verdict.json").read_text(encoding="utf-8"))
-    if not compared:
+    f, v2, rep = p / "verdict.json", p / "verdict_v2.json", p / "report" / "verdict.json"
+    if compared and v2.exists():
+        return json.loads(v2.read_text(encoding="utf-8"))
+    v = json.loads((f if f.exists() else rep).read_text(encoding="utf-8"))
+    if not compared or not rep.exists():
         return v
     key = "views" if v.get("views") else "frames"
     name = lambda x: x.get("view") or Path(x["frame"]).name.split("_", 1)[1]
-    src = Path(rescored) if rescored else p / "report" / "verdict.json"
-    new = {name(x): x for x in json.loads(src.read_text(encoding="utf-8"))["frames"]} if src.exists() else {}
-    if rescored and set(new) != {name(x) for x in v[key]}:
-        raise ValueError(f"{rescored} is not a re-score of {p}")
-    rows = []
-    for x in v[key]:
-        n = new.get(name(x))
-        if n is not None and rescored:
-            x = dict(x, **{k: n[k] for k in ("verdict", "use_for_context", "use_for_fusion", "reasons") if k in n})
-        if x["verdict"] != "fail" and n is not None and not n.get("checked_pairs", 1):
-            x = dict(x, verdict="unchecked", use_for_context=False, use_for_fusion=False)
-        rows.append(x)
-    return dict(v, **{key: rows})
+    pairs = {name(x): x.get("checked_pairs", 1) for x in json.loads(rep.read_text(encoding="utf-8"))["frames"]}
+    none = lambda x: x["verdict"] != "fail" and not pairs.get(name(x), 1)
+    return dict(v, **{key: [dict(x, verdict="unchecked", use_for_context=False, use_for_fusion=False) if none(x) else x
+                            for x in v[key]]})
 
 
 def refused_views(p_dir, tree_views, **kw):

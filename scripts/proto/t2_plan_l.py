@@ -1,7 +1,7 @@
 """Lane walk-plan N2 (docs/wip/walk-plan.md "## N2"): plan_l of «тест 2» = the unsent rest of request 3 (plan_k's operations 1
 and 3), the failed directions the objective still needs and replacements for the views nobody compared, with contexts that hold
-every accepted, checked frame that will judge a target (``gigasplat/plan/walk_judges.py``). It goes out as request 4 (request
-3 stays what was sent: its operation 2).
+every accepted, checked frame that will judge a target (``gigasplat/plan/walk_judges.py``). It goes out as request 3
+again, a batch of its own (the runner's folder work/pilot/t2_p3_l); plan_k's operation 2 stays bought.
 
   venv, under memguard, from the worktree root; OUT = work/t2/n2 (stages), PLAN = work/t2/plan_l:
   ... t2_plan_l.py gains OUT            -> OUT/gains.json, cover.npz: what every wanted direction is worth, who judges it
@@ -26,7 +26,7 @@ import t2_plan_k as pk  # noqa: E402
 import t2_run  # noqa: E402
 
 PLAN_K = t2_run.OUT / "plan_k"
-REQUEST = 4               # request 3 stays what was sent of it (its operation 2)
+REQUEST = 3               # the rest of request 3; the runner keeps it apart as the batch "l" (work/pilot/t2_p3_l)
 VIEWS_MAX = 28            # with the probes
 PROBES = 3                # one of them the holdout
 FAR_JUDGE = 0.6           # an option whose only judge is turned > TURN_PREFER_DEG is worth this much of the same one
@@ -335,7 +335,7 @@ def frame_poses(bought=None):
     fr = wp.load_atlas_walk(t2_run.T2 / "cameras.json", his["frame_fix"])
     out = {"photo" if int(f["id"]) == 0 else f"his-{int(f['id']):03d}": np.asarray(f["c2w"], np.float64) for f in fr}
     for d, tree in bought or t2_run.BOUGHT_ALL:
-        a, _ = wb.accepted_views(d, _load(tree)["views"], **t2_run.states(d))
+        a, _ = wb.accepted_views(d, _load(tree)["views"], compared=True)
         out.update({x["id"]: np.asarray(x["c2w"], np.float64) for x in a})
     return out
 
@@ -411,7 +411,7 @@ def build(out, plan):
     same = lambda a, b: np.linalg.norm(a[:3, 3] - b[:3, 3]) < 1.0 and wj.turn_deg(a[:3, :3], b[:3, :3]) < 20
     probes = [i for i, x in enumerate(rows) if x["group"] == "probe" and not any(same(at(i), at(k)) for k, _ in taken)][:PROBES]
     use = [i for i, _ in taken] + probes
-    hold = max(probes, key=lambda i: rows[i]["probe_share"])
+    hold = min(probes, key=lambda i: rows[i]["gain_now"])      # it stays out of the fusion: the one the world misses least
     # ---- names: L<station along his path>-Y<yaw>P<pitch>
     use.sort(key=lambda i: rows[i]["arc_m"])
     st, names = [], {}
@@ -471,7 +471,7 @@ def build(out, plan):
     nodes += [{"id": f"L{k}", "position": p.tolist()} for k, p in enumerate(st, 1)]
     bad, unc = [], []
     for d, _ in t2_run.BOUGHT_ALL:
-        v = wb.read_verdict(d, **t2_run.states(d))
+        v = wb.read_verdict(d, compared=True)
         a, b, h = wb.verdict_parts(v)
         bad, unc = bad + [(x, "failed") for x in b] + [(x, "holdout") for x in h], unc + wb.unchecked_views(v)
     fus = {"frames": ["photo"] + his + acc + [x for x in views if x != names[hold]], "fusion_only": his + acc, "max": tk["fusion"].get("max"),
@@ -480,6 +480,10 @@ def build(out, plan):
     tree = dict({k: v for k, v in tk.items() if k not in ("plan_k", "w9", "w10_measure")}, views=vs, nodes=nodes, fusion=fus, requests=[
         {"request": q, "bought": True, "views": [x for x in acc if V[x]["request"] == q], "context": [], "probes": [], "holdout": []}
         for q in (1, 2, 3)] + [req])
+    # the runner sells a camera twice only when the plan says so: a target on the camera of a failed or unchecked view
+    old = {v["id"]: v for _, tree in t2_run.BOUGHT_ALL for v in _load(tree)["views"] if v["id"] in fus["failed"] + unc}
+    req["rebuy"] = [names[i] for i in use for v in old.values()
+                    if np.linalg.norm(_c2w(v)[:3, 3] - at(i)[:3, 3]) <= 0.05 and wj.turn_deg(_c2w(v)[:3, :3], at(i)[:3, :3]) <= 3.0]
     vb = value([])
     ids = [i for i, _ in taken] + [i for i in probes if i != hold]
     batch = {"objective_bought": round(vb, 4), "objective_with_batch": round(value(ids), 4), "left_out": why, "settles": {}, "over": over, "views": {
@@ -502,6 +506,7 @@ def build(out, plan):
               f"judges {b['judges']} best {b['best_judge'][:3]} settles {[u[0] for u in b['frees'] if u[1] >= wj.JUDGE_MIN]}")
     print("settled at >= 0.25:", sorted(u for u, x in batch["settles"].items() if max(y for _, y in x) >= wj.JUDGE_MIN), "| at 0.20-0.25 only:",
           sorted(u for u, x in batch["settles"].items() if max(y for _, y in x) < wj.JUDGE_MIN))
+    print("rebuy", req["rebuy"], "| links between operations", batch["shared_new_between_operations"])
     print("left out:", why, "\nover 10 judges:", over, "| left out of a context:", {t: x for o in ops for t, x in o["judges_left_out"].items()})
 
 
@@ -521,5 +526,167 @@ def measure(plan):
     (Path(plan) / "rows.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
 
 
+# --------------------------------------------------------------------------------------------------- for people
+def _num(x, n=1):
+    return f"{x:.{n}f}".replace(".", ",")
+
+
+def _frame_ru(f):
+    return "фото" if f == "photo" else f"его кадр {f[4:]}" if f.startswith("his-") else f"наш {f}"
+
+
+def _look_ru(v):
+    p = round(v["pitch_deg"])
+    return f"курс {round(v['yaw_deg']) % 360}°, " + ("прямо" if abs(p) < 5 else f"вверх {p}°" if p > 0 else f"вниз {-p}°")
+
+
+def _why_ru(b, x, req):
+    m = []
+    if b["moved_m"] >= 0.05:
+        m.append(f"камера сдвинута на {_num(b['moved_m'])} м")
+    if any(b["turned"]):
+        m.append("повёрнута на " + " и ".join(f"{abs(round(t))}° {w}" for t, w in zip(b["turned"], ("вбок", "по высоте")) if t))
+    m = f" ({', '.join(m)}, чтобы было с чем сверить)" if m else ""
+    if x in req["holdout"]:
+        return "контроль: в сплав не идёт, им проверяем готовый мир"
+    if b["group"] == "probe":
+        return "проба: сходится ли новая партия с запросом 3"
+    if b["group"] == "held":
+        return f"из неотправленной части запроса 3, место ещё пустое; был {b['stands_for']}{m}"
+    if b["group"] == "unchecked":
+        return f"вместо {b['stands_for']}: тот куплен, но сверить его было не с чем{m}"
+    return f"переснимаем {b['stands_for']}: он не прошёл проверку{m}"
+
+
+def table(plan):
+    from gigasplat.plan import walk_judges as wj
+    plan = Path(plan)
+    req, B, P = _load(plan / "requests.json")[0], _load(plan / "batch.json"), _load(plan / "prediction.json")
+    V = {v["id"]: v for v in _load(plan / "tree.json")["views"]}
+    R = _load(plan / "rows.json") if (plan / "rows.json").exists() else {}
+    W = B["views"]
+    L = ["# Следующая партия кадров «тест 2»", "",
+         f"{len(req['views'])} кадров, {len(req['operations'])} отправок, {req['credits']} кредитов по прайсу (50 за первый кадр отправки и 10 за каждый "
+         "следующий). Ничего не отправлено.", "",
+         "Правило партии: каждый принятый кадр, который потом будет сверяться с новым, лежит в контексте его отправки (до 11 кадров, "
+         "которые модель видит перед собой). И у каждого нового кадра есть хотя бы один принятый кадр, с которым его можно сверить: "
+         f"каждый видит не меньше {round(100 * wj.JUDGE_MIN)} % другого.", "",
+         "## Кадры", "", "| № | Кадр | Отправка | Место на пути | Куда смотрит | Зачем | Кто проверит |", "|" + "---|" * 7]
+    for n, x in enumerate(req["views"], 1):
+        b = W[x]
+        f, o, t = b["best_judge"][:3]
+        L.append(f"| {n} | {x} | {b['operation']} | {_num(b['arc_m'])} м от старта | {_look_ru(V[x])} | {_why_ru(b, x, req)} | {_frame_ru(f)}: общего вида "
+                 f"{round(100 * o)} %, поворот {round(t)}°; всего таких кадров {max(b['judges'], 1)} |")
+    L += ["", "Курс 90° на карте вверх, 0° вправо.", "", "## Отправки", "",
+          "Порядок: сначала самая большая. После её проверки контексты остальных собираем заново: в них войдут принятые кадры первой.", "",
+          "| Отправка | Новых кадров | Кредиты | Контекст | Из них проверяющих |", "|---|---|---|---|---|"]
+    for k in req["order"]:
+        o = req["operations"][k - 1]
+        L.append(f"| {k} | {len(o['views'])} | {o['credits']} | {', '.join(_frame_ru(f) for f in o['context'])} | {o['context_for_rule'] - 1} и фото |")
+    left = {t: x for o in req["operations"] for t, x in o["judges_left_out"].items()}
+    L.append("")
+    L.append("Все проверяющие кадры поместились." if not left else "Не поместились: " + "; ".join(
+        f"для {t}: {', '.join(f'{_frame_ru(f)} ({round(100 * o)} %)' for f, o in x)}" for t, x in left.items()) + ".")
+    if R:
+        L += ["", "## Что даёт партия", "", "| Набор | Видно с пути | Все направления, среднее / худшее | Видно с двух и больше кадров |", "|---|---|---|---|"]
+        L += [f"| {k} | {_num(r['objective'], 3)} | {_num(r['w9_mean'], 3)} / {_num(r['w9_min'], 3)} | {_num(r['nmv2'], 3)} |" for k, r in R.items()]
+    ok = sorted(u for u, x in B["settles"].items() if max(y for _, y in x) >= wj.JUDGE_MIN)
+    L += ["", f"Заодно партия даст с чем сверить уже купленные кадры, которые до сих пор сверить было не с чем: {len(ok)} из 12 ({', '.join(ok) or 'нет'}). "
+          "Если они сойдутся, это принятые кадры без новых кредитов.",
+          "", "## Что ждём (записано до отправки)", ""]
+    i, g = P["batch"]["independent"], P["batch"]["together"]
+    c, h, k = P["separating_count"], i["pairs"], i["views"]
+    L += [f"Полных сверок новых кадров с уже принятыми будет около {round(i['pairs_expected'])} (от {i['pairs_range'][0]} до {i['pairs_range'][1]}).", "",
+          "| | если дело в контексте (спорит 7 % сверок) | если нет (19 %) |", "|---|---|---|",
+          f"| спорных сверок | около {_num(h['expected_context'])} | около {_num(h['expected_not'])} |",
+          f"| кадров с такой сверкой | около {_num(k['expected_context'])} | около {_num(k['expected_not'])} |", "",
+          f"Граница: {c} спорных сверок или больше значит «дело не в контексте», меньше значит «контекст помог». Ошибка в каждую сторону "
+          f"{round(100 * g['pairs']['false_alarm'])} и {round(100 * g['pairs']['missed'])} % (споры у одного кадра идут пачкой, это учтено).",
+          f"Сверку при повороте больше 60°, которая не сошлась только по цвету, из счёта вычитаем: там цвет часто врёт и на верных кадрах. Таких "
+          f"сверок в партии ждём около {round(P['pairs_turned_over_60_deg'])}."]
+    L += ["", "## Что не вошло", ""] + [f"- {x}: {y}." for x, y in B["left_out"].items()]
+    (plan / "table.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+    print("\n".join(L))
+
+
+def pics(plan):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plan = Path(plan)
+    out = plan / "show"
+    out.mkdir(exist_ok=True)
+    req, B = _load(plan / "requests.json")[0], _load(plan / "batch.json")["views"]
+    V = {v["id"]: v for v in _load(plan / "tree.json")["views"]}
+    z = np.load(t2_run.T2 / "points.npz")
+    k = np.random.default_rng(0).choice(len(z["P"]), min(60000, len(z["P"])), replace=False)
+    P, C = z["P"][k], z["C"][k] / 255.0
+    H = np.array([np.asarray(v["c2w"])[:3, 3] for v in sorted(_load(t2_run.T2 / "tree_his.json")["views"], key=lambda v: v["order"])])
+    acc = [v for v in V.values() if v.get("bought")]
+    col = ["#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#e377c2", "#17becf", "#8c564b", "#bcbd22", "#7f7f7f", "#000000"]
+    fig, ax = plt.subplots(figsize=(15, 10), dpi=110)
+    X = np.array([_c2w(V[x])[:3, 3] for x in req["views"]])
+    lo, hi = np.r_[H, X].min(0) - 5, np.r_[H, X].max(0) + 5
+    m = ((P[:, :2] > lo[:2]) & (P[:, :2] < hi[:2])).all(1)
+    ax.scatter(P[m, 0], P[m, 1], s=0.4, c=C[m], alpha=0.35, linewidths=0)
+    A = np.array([_c2w(v)[:3, 3] for v in acc])
+    ax.scatter(A[:, 0], A[:, 1], s=16, color="#999999", edgecolors="k", linewidths=0.3, label=f"принятые кадры: {len(acc)}", zorder=3)
+    ax.plot(H[:, 0], H[:, 1], "-o", color="#ff7f00", lw=1.2, ms=4, label="его путь, кадры 000-010", zorder=4)
+    for i, c in enumerate(H):
+        ax.annotate(f"{i:03d}", c[:2], fontsize=8, color="#b35900", xytext=(-4, -12), textcoords="offset points", zorder=6)
+    n = {x: i for i, x in enumerate(req["views"], 1)}
+    seen = []
+    for o, op in enumerate(req["operations"]):
+        for j, x in enumerate(op["views"]):
+            M = _c2w(V[x])
+            f = -M[:3, 2] * 2.2
+            ax.annotate("", M[:2, 3] + f[:2], M[:2, 3], arrowprops=dict(arrowstyle="-|>", color=col[o % 10], lw=1.8,
+                        ls=":" if x in req["probes"] else "-"), zorder=5)
+            ax.scatter(*M[:2, 3], s=30, color=col[o % 10], edgecolors="k", linewidths=0.5, zorder=5,
+                       label=f"отправка {o + 1}: {len(op['views'])} кадров" if not j else None)
+            e = M[:2, 3] + f[:2] * 1.18                    # the number at the arrow's head, pushed off its neighbours
+            while any(np.linalg.norm(e - q) < 0.75 for q in seen):
+                e = e + np.array([0.0, 0.4])
+            seen.append(e)
+            ax.text(*e, str(n[x]), fontsize=10, weight="bold", color=col[o % 10], ha="center", va="center", zorder=7,
+                    bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.8))
+    ax.set(xlabel="x, м", ylabel="y, м", xlim=(lo[0], hi[0]), ylim=(lo[1], hi[1]), aspect="equal")
+    ax.set_title(f"Следующая партия, вид сверху: {len(n)} новых кадров, {len(req['operations'])} отправок, {req['credits']} кредитов.\n"
+                 "Стрелка показывает, куда смотрит камера, номер как в таблице. Пунктир: пробы шва и контрольный кадр", fontsize=11)
+    ax.legend(fontsize=9, loc="best")
+    fig.tight_layout()
+    fig.savefig(out / "top.png")
+    plt.close(fig)
+    rows = []
+    for o in req["order"]:
+        op = req["operations"][o - 1]
+        jm = min(B[x]["best_judge"][1] for x in op["views"])
+        rows.append([str(o), str(len(op["views"])), ", ".join(str(n[x]) for x in op["views"]), str(op["credits"]),
+                     ", ".join(f if f == "photo" else f[4:] if f.startswith("his-") else f for f in op["context"]).replace("photo", "фото"),
+                     f"{op['context_for_rule']} из {len(op['context'])}", f"{round(100 * jm)} %"])
+    wrap = lambda t, w: "\n".join(__import__("textwrap").wrap(t, w))
+    rows = [[wrap(c, w) for c, w in zip(r, (8, 8, 34, 8, 62, 10, 12))] for r in rows]
+    rows.append(["всего", str(len(n)), "", str(req["credits"]), "", "", ""])
+    lines = [max(c.count("\n") + 1 for c in r) for r in rows]
+    fig, ax = plt.subplots(figsize=(15, 1.6 + 0.27 * sum(x + 0.6 for x in lines)), dpi=110)
+    ax.axis("off")
+    head = ["Отправка", "Кадров", "Номера кадров", "Кредиты", "Контекст (001-010: его кадры)", "Мест занято\nпроверяющими", "Общий вид с\nпроверяющим,\nне меньше"]
+    tb = ax.table(cellText=rows, colLabels=head, colWidths=[0.07, 0.06, 0.24, 0.07, 0.38, 0.09, 0.09], cellLoc="left", loc="center")
+    tb.auto_set_font_size(False)
+    tb.set_fontsize(9.5)
+    tot = sum(x + 0.6 for x in lines) + 3.4
+    for (r, c), cell in tb.get_celld().items():
+        cell.set_height((3.4 if r == 0 else lines[r - 1] + 0.6) / tot)
+        if r == 0:
+            cell.set_facecolor("#e8e8e8")
+        elif c == 0 and r <= len(req["order"]):
+            cell.get_text().set_color(col[(req["order"][r - 1] - 1) % 10])
+            cell.get_text().set_weight("bold")
+    ax.set_title("Отправки по порядку: сначала самая большая, контексты остальных после её проверки собираем заново", fontsize=11)
+    fig.savefig(out / "operations.png", bbox_inches="tight")
+    print(out / "top.png", out / "operations.png")
+
+
 if __name__ == "__main__":
-    {"gains": gains, "screen": screen, "moves": moves, "build": build, "measure": measure}[sys.argv[1]](*sys.argv[2:])
+    {"gains": gains, "screen": screen, "moves": moves, "build": build, "measure": measure, "table": table,
+     "pics": pics}[sys.argv[1]](*sys.argv[2:])

@@ -108,15 +108,11 @@ def test_a_view_compared_with_nothing_is_neither_known_nor_failed(tmp_path):
     assert [(x["id"], x["why"]) for x in wb.refused_views(d, tree, compared=True)] == [("C", "failed"), ("D", "holdout")], \
         "B's direction may be planned again"
     assert wb.verdict_parts(wb.read_verdict(d))[0] == ["A", "B", "E"], "as delivered: B passed"
-    new = tmp_path / "again.json"                        # a later re-score: E fails, B was settled by a new neighbour
-    new.write_text(json.dumps({"frames": [dict(frame=f"p/01_{x}", verdict=w, checked_pairs=n, use_for_context=w == "pass",
-                                               use_for_fusion=w == "pass") for x, w, n in
-                                          (("A", "pass", 2), ("B", "pass", 1), ("C", "fail", 0), ("D", "pass", 1), ("E", "fail", 1))]}))
-    v = wb.read_verdict(d, compared=True, rescored=new)
+    rows = [dict(x, verdict="fail") if x["view"] == "E" else x for x in load(d / "verdict.json")["views"]]
+    (d / "verdict_v2.json").write_text(json.dumps({"views": rows}), encoding="utf-8")      # scored again: B settled, E fails
+    v = wb.read_verdict(d, compared=True)
     assert wb.verdict_parts(v) == (["A", "B"], ["C", "E"], ["D"]) and wb.unchecked_views(v) == []
-    new.write_text(json.dumps({"frames": [dict(frame="p/01_A", verdict="pass", checked_pairs=2)]}))
-    with pytest.raises(ValueError, match="not a re-score"):
-        wb.read_verdict(d, compared=True, rescored=new)
+    assert wb.verdict_parts(wb.read_verdict(d))[1] == ["C"], "as delivered"
 
 
 # ------------------------------------------------------------------------------------------------ plan_l itself

@@ -93,23 +93,15 @@ P2 = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p2/p2")      # N1p: the b
 BOUGHT = ((P1, PLAN_I / "tree.json"), (P2, OUT / "plan_j" / "P_full" / "tree.json"))   # with the tree each was made of
 P3_O2 = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p3/p3_o2")  # N2: request 3, its operation 2 (read only)
 BOUGHT_ALL = BOUGHT + ((P3_O2, OUT / "plan_k" / "tree.json"),)        # N2: everything bought and checked so far
-QA = Path("C:/dev/gigasplat-wt/pilot-checks/work/qa/rescore")        # P0e: the bought requests scored again (read only)
-RESCORED = {P1: QA / "new_p1" / "verdict.json", P2: QA / "new_p2" / "verdict.json", P3_O2: QA / "new_p3" / "verdict.json"}
-
-
-def states(d):
-    """N2: how a bought folder's verdicts are read since P0e (``walk_bought.read_verdict``'s keywords): unchecked is a
-    state of its own, a re-score replaces the verdicts the folder was delivered with."""
-    return dict(compared=True, rescored=RESCORED.get(Path(d)))
 
 
 def load_bought(grid, his, p1=P1, plan_tree=PLAN_I / "tree.json", now=False):
     """N1o: the accepted views of the bought request 1 (cameras of plan_i's tree, the request was made from them) and
-    their real depth put into ``grid`` / ``grid.known_occ`` in place. ``now`` (N2): the verdicts as ``states`` reads
-    them: a view compared with nothing is not known ground. -> (walk_bought setting, report)."""
+    their real depth put into ``grid`` / ``grid.known_occ`` in place. ``now`` (N2): the verdicts of today (``wb.read_verdict``
+    ``compared``): a view compared with nothing is not known ground. -> (walk_bought setting, report)."""
     from gigasplat.plan import walk_bought as wb
     t = json.loads(Path(plan_tree).read_text(encoding="utf-8"))
-    acc, bad = wb.accepted_views(p1, t["views"], his["frame_fix"], **(states(p1) if now else {}))
+    acc, bad = wb.accepted_views(p1, t["views"], his["frame_fix"], compared=now)
     rep = wb.add_depth(grid, grid.known_occ, acc, wb.file_loader(Path(p1) / "real"))
     rep.update(accepted=[a["id"] for a in acc], failed=bad,
                camera_pos_err_max_m=max(a.get("pos_err_m", 0.0) for a in acc))
@@ -119,15 +111,15 @@ def load_bought(grid, his, p1=P1, plan_tree=PLAN_I / "tree.json", now=False):
 def load_bought_n(grid, his, n=None, bought=None, now=False):
     """N1p: the first ``n`` bought requests: accepted views (their real depth goes into ``grid`` in place, in order)
     and the poses that are bought but not known (failed, holdout). ``bought``: other (folder, tree.json) pairs than
-    BOUGHT (P3-R: with the checked operations of a request). ``now`` (N2): the verdicts of today (``states``); the
+    BOUGHT (P3-R: with the checked operations of a request). ``now`` (N2): the verdicts of today; the
     report then lists the ``unchecked`` views, neither known nor refused. -> (walk_bought, walk_refused, report)."""
     from gigasplat.plan import walk_bought as wb
     acc, ref, rep = [], [], {"requests": [], "accepted": [], "failed": [], "holdout": []}
     for q, (d, tree) in enumerate((bought or BOUGHT)[:n], 1):
         a, r = load_bought(grid, his, d, tree, now)
-        x = wb.refused_views(d, json.loads(Path(tree).read_text(encoding="utf-8"))["views"], **(states(d) if now else {}))
+        x = wb.refused_views(d, json.loads(Path(tree).read_text(encoding="utf-8"))["views"], compared=now)
         if now:
-            rep["unchecked"] = rep.get("unchecked", []) + wb.unchecked_views(wb.read_verdict(d, **states(d)))
+            rep["unchecked"] = rep.get("unchecked", []) + wb.unchecked_views(wb.read_verdict(d, compared=True))
         acc += [dict(b, request=q) for b in a]
         ref += [dict(b, request=q) for b in x]
         rep["requests"].append({k: v for k, v in r.items() if k not in ("accepted", "failed")})
