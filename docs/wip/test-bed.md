@@ -114,7 +114,34 @@ Script: `scripts/proto/t_bed.py` (inv, look, grid, zone, photo, gt, sheet; syste
   - The scan itself already has 1.39 opacity per m² of zone in free air: that is the floor for any variant.
 - [x] 5 `scripts/proto/t_compare.py` is written (PSNR, SSIM, LPIPS when installed, Laplacian sharpness, coverage, depth_rel, floater pixels and floater mass in the zone's free air, split seen / generated, `--align` for a similarity). **Not run yet; it needs the GT set.** Self-test: `python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- python -X utf8 scripts/proto/t_compare.py --selftest --n 4`. It must print `self_perfect: true, blur_worse: true`; this takes 8 renders, about 10–40 min. Record the numbers here.
 - [x] T1c-1 **merged growth-planner at 433380e** (S19c Y7 verdict: rows and time pass, pictures fail) with `git merge --no-ff growth-planner`, merge commit 8feb127; no conflicts (test-bed had not touched the planner files). Tests touching the merged files (gain_s19, mould_s17, order_zone_s18, planner_gate_s18c, prune_gate_s19c, r1_origin_s19c, r7_evenness_s18d, viewer_plan_s18, viewer_plan_s19, viewer_cover; no Blender), under memguard 3 GB: **37 passed, 1 skipped, 1 deselected, 1 xfailed in 75 s** (log `work/t_bed/plans/merge_tests.log`).
-- [ ] 6 / T1c-2 plans A/B/C with stats and top views.
+- [x] 6 / T1c-2 **plans A/B/C** with `scripts/proto/t_plans.py` (blender-panel venv, 5–10 s per plan, peak 0.65 GB). Each plan is in `work/t_bed/plans/<V>/tree.json` (the s18_show / Blender panel format, plus `photo_pose` and `t_bed_variant`), with `req.json`, `summary.json` and the top view `show/s18_top.png`. The pose is the photo camera from `work/t_bed/photo/cameras.json`; the grid frame is the raw PLY frame.
+  - **Variants.** A is the S19 default: `fov_deg` 0 resolves to the photo's 72°, tiers 3 up and 1 down, one view per station, known in 0.30–0.85, rounds of at most 12. B is A at `fov_deg` 120 with `trunk_widen`. C is `fov_deg` 144, tiers 0, `round_views_max` 1 (one target per request), and level. The planner has no level setting, so `t_plans` patches it in memory, for C only: pitch 0 in every layer, the trunk steps without their -45 layer, and the look-back view held level. The patch stops with an error if the planner source changes. The planner files are not edited.
+  - **Budget: 18 target views each** (the photo is not a target). At 24, C ran out of stations at 18 ("no stations beyond band 15"), so 24 could not be equal. At 24, A covered 0.434 and B covered 0.601 with every row passing.
+  - **Requests.** S19 Y4 makes one request per generation (`generations[*].requests`), so no variant fits in 1–2 requests. A needs 10, B 7 and C 18.
+
+  | | A (72°) | B (120°, widen) | C (144°, level, chain) |
+  |---|---|---|---|
+  | target views (+ photo) | 18 + 1 | 18 (photo replaced) | 18 + 1 |
+  | stations (views per station) | 10 (trunk 10, the rest 1) | 16 (trunk 3, the rest 1) | 19 (1 each) |
+  | generations = requests (views per request) | 11 = photo + 10 (2,2,1,2,1,1,1,1,2,5) | 7 (1,2,1,2,6,4,2) | 19 = photo + 18 (1 each) |
+  | uncut plan rounds | 2,3,12,12,7,8,3,2,1,1,1,2 | 2,6,12,5,4,6,4,1,2,4,1,3,2,1,4,2 | 21 × 1 |
+  | pitch mix (with the photo) | -45: 4, 0: 10, +30: 5 | -45: 10, 0: 4, +30: 4 | 0: 19 |
+  | coverage at need ×1 (×2) | 0.369 (0.369) | **0.553** (0.553) | 0.512 (0.521) |
+  | views to 0.5 at ×1 | not reached | 13 | 18 |
+  | pair share | 0.143 | 0.455 | 0.353 |
+  | vppd ≥ 15 share of covered | 0.0001 | 0.0001 | 0.0001 |
+  | failing rows | R2 (Spearman 0.947), R5, R6, R9 | R5, R6 | R2 (0.947), R5, R6, R10 (the 72° photo counts as a narrow trunk view) |
+  | stations over the zone | 7 / 10 | 11 / 16 | 15 / 19 |
+
+  The vppd ≥ 15 share is about 0 for all three. At 1280 px, 120° gives 10.7 px/deg and 144° gives 8.9 px/deg at the frame centre. A (17.8 px/deg) is also at 0.0001. Not verified why: possibly the viewer stands nearer to the target than the best camera.
+  - **Pictures** (`work/t_bed/plans/<V>/show/s18_top.png`):
+    - A: a heap at the trunk. 10 of the 19 views (the photo and 9 trunk views, generations 1–7) stand on the photo spot. The other 9 stations stay within 6 m south and east of it, so the north strip of the zone (y > -8, about 20 m) and the east yard are empty. One view (N12, pitch +30) is 69 % sky.
+    - B: no heap: 3 views at the photo spot, and no two stations share a 0.1 m column. 7 of the 16 stations are on layer 2 (median height 3.2 m over the ground), and 10 of the 18 views look down at -45. The north strip is empty again, and two +30 views are 56–57 % sky.
+    - C: no heap. 19 level stations sit on an even lattice of about 2 m across the south yard (x -4.3 to 9.4, y -20 to -8). No station is north of y -8, and 13 of the 19 views are 30–54 % sky, because a level 144° frame shows the whole upper half.
+    - Views into walls are **not measured**: the tree has no per-view near-depth share. The sky shares are the planner's `empty` share of rays.
+  - **Remake in one command** (about 30 s: it plans A, B and C, exports and draws the top views; run it from the worktree after S20 changes the planner):
+    `cd C:/dev/gigasplat-wt/test-bed && PY=C:/dev/gigasplat-wt/blender-panel/.venv/Scripts/python.exe && PYTHONPATH=. $PY -X utf8 -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- $PY -X utf8 scripts/proto/t_plans.py remake --budget 18`
+    The remake was checked: it gave the same stats for all three. The `--show-python` default is the system `python`, which has matplotlib. If S20 changes `grow_steps` or `look_back`, C's level patch stops with an error, and `t_plans.level_only` needs the new source strings.
 - [ ] T1c-3 T2 request export (`work/t_bed/plans/t2_requests.json`) and credits table.
 
 ## Cost notes
