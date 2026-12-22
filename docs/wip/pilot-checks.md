@@ -14,8 +14,10 @@ P0e (22.12, a view compared with nothing must not count as accepted):
       bought verdicts); calibrate_gen_checks needs nothing. `tests/test_unchecked.py` (synthetic floor), 6 of 7 fail on 8795f95.
 - [x] 2. `scripts/qa/calibrate_turn.py` (pairs, plants, own, bought, fit) -> `gigasplat/qa/gen_thresholds_geometry.json`: free
       space and front regions of one-sided pairs, any turn, as a veto. See "One-sided pairs (P0e)".
-- [ ] 3. Re-score of the three requests (`scripts/qa/rescore_requests.py`), eye review of the views that change.
-- [ ] 4. Planner guarantee, plan_k views that break it.
+- [x] 3. Re-score of the three requests (`scripts/qa/rescore_requests.py`, `work/qa/rescore/table.json`), pictures looked at.
+- [x] 4. Planner guarantee (`scripts/qa/plan_checkable.py`, `work/qa/turn/plan_k.json`, `plan_k_now.json`).
+- [ ] For the lead: the runner files below need the new state; colour at turns >= 60 deg (K45, K47 failed on it alone); 19 of
+      the 48 accepted views were compared only with views of their own request. report.html not opened in a browser.
 
 P0d (22.12, why do requests fail more and more; brief: colour drift, depth scale, counterfactual, thresholds, context):
 - [x] 1. `gigasplat/qa/drift.py` (pair observations on the same surface, robust joint solution against the photo,
@@ -221,7 +223,64 @@ their failing partners in the context (p1/04, 07, 08, 14, p2/05, 14, 27, web/006
 pass against these partners; if they still fail, repeat with corrected colours. Parts 2 and 3 as planned (5 + 5 new views) are too few to
 tell 7 % from 25 % per pair.
 
+## One-sided pairs (P0e, 2026-12-22)
+
+The gate is the overlap, not the turn: a pair is checked when BOTH frames see >= 0.2 of each other. There never was a turn limit
+(max_axis_deg 60 is a pixel's angle off the optical axis): 13 / 10 / 7 pairs of requests 1 / 2 / 3 turned >= 60 deg were checked.
+K36 x his 006 has 0.429 / 0.036. `walk_judges.TURN_MAX_DEG = 60` (walk-plan) describes a limit the check does not have.
+
+Rule fixed before the plants were read: a detector is used up to the last turn bin with false alarms <= 5 % in every scene (>= 10
+directions) and >= 50 % of the planted defects the partner can see. Clean one-sided directions with own overlap >= 0.2: t2 26 (his
+frames never turn > 30 deg against each other), scan 287 (52 renders, test-bed), mexica 565. Held out: 200 directions between bought
+views that passed a full check.
+
+| turn | false alarm (any detector) scan / t2 / held out | pushed surface caught, narrow | false alarm mexica | caught, wide |
+|---|---|---|---|---|
+| 0-30 | 0 of 45 / 0 of 26 / 0 of 21 | 83 % of 36 | 1.2 % of 329 | 83 % of 12 |
+| 30-60 | 1.5 % of 68 / - / 0 of 128 | 92 % of 24 | 1.0 % of 96 | 92 % of 12 |
+| 60-90 | 3.8 % of 52 / - / 0 of 31 | 75 % of 24 | 0 of 52 | 92 % of 12 |
+| 90-120 | 0 of 44 / - / 0 of 16 | 78 % of 23 | 0 of 42 | 100 % of 12 |
+| 120-180 | 2.6 % of 78 / - / 0 of 4 | 71 % of 24 | 4.3 % of 46 | 92 % of 12 |
+
+- Used to 180 deg: free space (fail 0.4068 narrow, 0.1166 wide) and front regions = doubled + new object (0.162, 0.0376; narrow
+  120-180 deg catches exactly 50 % alone). The merge was decided after a synthetic case showed the hole: the rates of the split pair were known by then, its own were not.
+- Off: new objects alone (narrow catches 0-40 %, wide 9-55 %); colour. Colour under the old thresholds on clean FULL pairs: scan 17 / 32 / 46 /
+  62 / 75 % false alarms over the five bins, mexica 0.5 / 2.9 / 0 / 0 (of 4) / 25 % (of 4). Scan renders have view-dependent colour, so
+  generated frames may do better; the old thresholds stay (D31).
+- A one-sided pair can fail a view, not accept it. Defects planted in the view it would accept (stage `own`, 72 narrow / 60 wide):
+  object 0 / 80 %, surface x0.67 7 / 40 %, x1.5 0 / 7 %, whole depth x0.67 39 / 87 %, x1.5 7 / 20 % caught. A surface too far reads as
+  occluded; from a partner 4 x farther away a 40 % error is 10 %. So a view without a full pair stays `unchecked`.
+
+| request | views | full check | pass | warn | unchecked | fail | was pass / warn / fail |
+|---|---|---|---|---|---|---|---|
+| 1 | 28 | 22 | 8 | 13 | 6 | 1 | 10 / 17 / 1 |
+| 2 | 28 | 25 | 8 | 11 | 3 | 6 | 8 / 14 / 6 |
+| 3 part 1 | 21 | 17 | 1 | 7 | 3 | 10 | 1 / 11 / 9 |
+
+- Accepted 61 -> 48. Unchecked: p1/05, 09, 10, 13, 16, 27; p2/03, 09, 21; p3/08, 11, 17. Failed: p3/12_K36 against web/006 (turn 72, free space 0.76,
+  front 0.311); by eye real: lit rock faces where 006 looks through dark mist. No view with a full pair changes.
+- The table takes the accepted views of the new rule as partners. With the published partners request 2 has 3 more failing one-sided
+  pairs, all against unchecked views of request 1 (p1/05, 09, 10): tree crowns that the later views look through. By eye real (2 looked at).
+- Accepted but compared only inside their own request: 14 + 4 + 1 = 19 of 48.
+- Planner guarantee: every planned view has at least one accepted frame with a full check of its own such that each sees >= 0.25 of the
+  other (predicted with the real depth of accepted frames), any turn, <= 60 deg preferred while colour counts. 0.20 is the limit
+  itself: of the 21 bought views of request 3 all 14 predicted >= 0.2 got a full pair with an accepted frame, none of the 7 below
+  did; overlaps predicted with planned views of the same request (0.22-0.43) did not help K32, K36, K38, K46.
+- plan_k, 93 views, against the frames accepted when it was made: 63 below 0.25 (18 / 19 / 26 per request), 52 below 0.20 (13 / 14 /
+  25). Counting the planned views of earlier requests as partners (guessed surfaces): 40 and 29. The 72 not bought yet, today's
+  accepted frames: 50 and 43 (with earlier requests 33 and 24); of request 3: K11-Y0P0, K20-Y315P30, K29-Y270P30, K41-Y135P-45,
+  K46-Y180P30, K40-Y180P-45 below 0.20.
+- Runner files that need the state (not edited): pilot-run `scripts/pilot/t2_p1.py` (stage after: `failed` takes every view that is not
+  accepted), `t2_pn.py` (the same; "failed its check" in the context refusal; target_refusals lets an unchecked view be bought
+  again), `t2_test.py` (`u["verdict"]["failed"]` as the failed views); its copies of gen_checks / request_report need this branch with
+  gen_thresholds_geometry.json. walk-plan `gigasplat/plan/walk_bought.py` (verdict_parts: unchecked -> failed, the pose is never planned
+  again), `walk_judges.py` (TURN_MAX_DEG; the fixed UNCHECKED list, K36 is a fail now), `scripts/proto/t2_plan_k.py` and
+  `t2_ops_context.py` (context preference by verdict). Bought verdict.json files keep the old accepted lists: re-run or overlay them.
+
 ## Cost notes
+- 2026-12-22, P0e worker (~25 replies): most turns went to learning what the check really gates (overlap, not turn) and to a rule that
+  let one-sided pairs accept views, dropped after planting defects in the accepted frame. Cheaper: plant in both frames of a pair
+  before writing the verdict code.
 - 2026-12-22, P0 worker: most turns went to the detector design against real data (fixed 20 % front threshold,
   occlusion counted as error, pooled thresholds across 68 / 144 deg scenes: 3 calibration runs). Cheaper: plant one
   defect and print per-direction stats on one clean pair of EACH scene before writing the calibration script.
