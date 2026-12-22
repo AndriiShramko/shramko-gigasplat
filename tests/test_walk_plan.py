@@ -123,6 +123,59 @@ def test_his_frames_as_context_when_asked(bridge):
     assert all(len(q["context"]) <= 11 for q in t["requests"])     # photo + request_context_max (10)
 
 
+# ---------------------------------------------------------------- N1b W1: reach follows his walk
+# Two decks (floor z 0, x 0..10 and x 12..22, y 0..8) parted by a closed 14.5 m wall (above the field's 13.8 m band)
+# that reaches 6 m past the floor on both sides (beyond the walk fill): the photo's field cannot reach deck B; he flew
+# over the wall (16.5 m) and down to deck B, every segment in free air. Sparse wall faces keep the floor the ground plane.
+DECK_A, DECK_B, WALL_H = (0.0, 10.0), (12.0, 22.0), 14.5
+AIR = ([[x, 4.0, 3.0] for x in (2.0, 4.0, 6.0, 8.0)] + [[9.0, 4.0, 10.0], [9.5, 4.0, 16.5], [11.0, 4.0, 16.5],
+                                                        [12.5, 4.0, 16.5], [13.0, 4.0, 10.0]]
+       + [[x, 4.0, 3.0] for x in (14.0, 16.0, 18.0, 20.0)])
+AIR_PHOTO = {"position": np.array([2.0, 4.0, 1.6]), "heading": 0.0, "pitch": 0.0, "hfov": 81.0}
+
+
+def _air_frames():
+    out = []
+    for i, p in enumerate(AIR):
+        c2w = np.eye(4)
+        c2w[:3, :3], c2w[:3, 3] = tp.cam_rot(0.0, 0.0), p
+        out.append({"id": i, "c2w": c2w, "fov": 120.0, "position": np.asarray(p, np.float64)})
+    return out
+
+
+@pytest.fixture(scope="module")
+def decks():
+    from test_order_zone_s18 import _plane
+    flat = lambda z: lambda a, b: np.c_[a, b, np.full(len(a), z)]          # noqa: E731
+    face = lambda x: lambda a, b: np.c_[np.full(len(a), x), a, b]          # noqa: E731
+    pts = np.concatenate([_plane(DECK_A[0], DECK_B[1], 0.0, 8.0, 0.07, flat(0.0)),
+                          _plane(DECK_A[1], DECK_B[0], -6.0, 14.0, 0.2, flat(WALL_H))]
+                         + [_plane(-6.0, 14.0, 0.0, WALL_H, 0.2, face(x)) for x in (DECK_A[1], DECK_B[0])])
+    return make_grid(pts)
+
+
+def _air_stations(grid, variant, **kw):
+    S = tp.normalize_settings({"growth": "mould", "objective": "viewer", "max_views": CAP,
+                               **wp.walk_settings(_air_frames(), lines=[list(range(len(AIR)))], variant=variant),
+                               **kw})
+    P = wp.WalkMould(grid, S)
+    P.run(dict(AIR_PHOTO))
+    return P
+
+
+@pytest.mark.parametrize("variant", ["foot", "drone"])
+def test_reach_follows_his_walk_across_the_air(decks, variant):
+    tiers = {"walk_tiers_m": [3.0, 6.0]} if variant == "drone" else {}
+    P = _air_stations(decks, variant, **tiers)
+    x = P.C["pos"][:, 0]
+    assert (x <= DECK_A[1]).any() and (x >= DECK_B[0]).any(), x       # stations on both decks
+    r = P.walk_info["reach"]
+    assert r["mode"] == "walk" and r["segments_free"] == r["segments"] == len(AIR) - 1 and r["seeds_in_band"] > 0
+    assert np.isfinite(P.C["geo"]).all()
+    P0 = _air_stations(decks, variant, walk_reach="photo", **tiers)    # N1 reach (photo only) stays as a setting
+    assert (P0.C["pos"][:, 0] <= DECK_A[1]).any() and not (P0.C["pos"][:, 0] >= DECK_B[0]).any()
+
+
 # ---------------------------------------------------------------- his mexica frame (lane inputs, read-only)
 WEB = pathlib.Path("C:/dev/gigasplat-wt/web-import/work/web/cameras.json")
 HIS = pathlib.Path("C:/dev/gigasplat-wt/s17-calib/work/s17_calib/web65/tree.json")

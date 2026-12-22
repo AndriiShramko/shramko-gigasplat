@@ -78,6 +78,25 @@ and the ring). No paid call, no network to World Labs.
   "frames" his most overlapping frames go first into every request's context (`his-NNN`) and the copy check runs
   against them.
 
+## N1b
+
+Brief N1b (22.12.2026): the walk plan reaches everywhere he walked, then shown in the mexica_v2 window.
+
+Lead decisions:
+- **W1 Reach follows his walk.** His cameras are in free space, so where he walked is reachable. Reach seeds are the
+  photo plus every camera of his walk: drone variant seeds at his camera positions and heights; foot variant seeds at
+  eye height on the ground below each of his cameras (where a free vertical path or a free floor exists). Segments
+  between consecutive cameras of one line that are free of voxels count as reachable too. Photo-only reach stays as a
+  setting.
+- **W2 His walk is a flight**, so the drone variant is the main walk plan for mexica; foot stays as a second variant.
+- **W3 Pictures and the window draw his 36 lines as the plan uses them**, not one chain in creation order; headers
+  show the measured numbers of the table, not the planner's internal coverage.
+
+### Status
+- [ ] 1 W1 in code (setting `walk_reach`: "walk" default, "photo" = N1), synthetic two-deck test, NEG vs b9885d0.
+- [ ] 2 mexica cap 32 rerun, both variants, table + reach + arms; W3 pictures; push.
+- [ ] 3 growth-tree-360-blend merge, mexica_v2 rebuild, window swap, shots (status in show-sh1.md "## N1b").
+
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
   rerun-after-crash cycles on the drone (extra keys in C, unreachable 48 m tier). Cheaper: a walk-style fixture with

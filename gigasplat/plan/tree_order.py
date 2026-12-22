@@ -87,8 +87,10 @@ def fill_walk(W, n):
     return W
 
 
-def geo_field(grid, src, settings=None):
-    """H1: label-correcting Dijkstra from ``src`` (the trunk) over the free cells of the camera band."""
+def geo_field(grid, src, settings=None, seeds=None):
+    """H1: label-correcting Dijkstra from ``src`` (the trunk) over the free cells of the camera band.
+    ``seeds`` (walk plan N1b W1): extra sources (points n x 3, start distances n); each takes the nearest free band
+    cell within 2 cells (start distance + the way to the cell centre); a seed with no such cell is skipped."""
     t0 = time.perf_counter()
     S = settings or {}
     c, vox = grid.cell, grid.vox
@@ -147,6 +149,24 @@ def geo_field(grid, src, settings=None):
         raise ValueError(f"no free band cell within 2 cells of the source {np.round(src, 2).tolist()}")
     D[s0] = best
     frontier = np.array([s0], np.int64)
+    n_seed = n_seeded = 0
+    if seeds is not None and len(seeds[0]):
+        SP, sd = np.atleast_2d(np.asarray(seeds[0], np.float64)), np.asarray(seeds[1], np.float64).reshape(-1)
+        n_seed = len(SP)
+        qs = np.floor((SP - corner) / cs).astype(np.int64)
+        bd, bc = np.full(n_seed, np.inf), np.full(n_seed, -1, np.int64)
+        for d in itertools.product(range(-2, 3), repeat=3):
+            qq = qs + d
+            ok = ((qq >= 0) & (qq < shape)).all(1)
+            ok[ok] = free[qq[ok, 0], qq[ok, 1], qq[ok, 2]]
+            r = np.where(ok, np.linalg.norm(corner + (qq + 0.5) * cs - SP, axis=1), np.inf)
+            m = r < bd
+            bd[m], bc[m] = r[m], ((qq[m] + 1) @ st)
+        k = bc >= 0
+        n_seeded = int(k.sum())
+        for c_, v in zip(bc[k], (sd + bd)[k]):
+            D[c_] = min(D[c_], np.float32(v))
+        frontier = np.unique(np.r_[frontier, bc[k]])
     rounds = relax = 0
     while frontier.size:
         rounds += 1
@@ -168,6 +188,8 @@ def geo_field(grid, src, settings=None):
             "free_cells": int(free.sum()), "reached_cells": int(reached.sum()), "rounds": rounds, "updates": relax,
             "max_m": round(float(D[reached].max()), 2), "build_s": round(t1 - t0, 2),
             "dijkstra_s": round(time.perf_counter() - t1, 2)}
+    if n_seed:
+        info.update(seeds=n_seed, seeds_in_band=n_seeded)
     return GeoField(corner, cs, shape, D, np.asarray(src, np.float64), info, W)
 
 

@@ -125,6 +125,7 @@ def pics(dirs):
     BP, BC = z["P"].astype(np.float64), z["C"].astype(np.float32) / 255.0
     his = np.array([f["position"] for f in wp.load_atlas_walk(WEB, json.loads(Path(dirs[0], "tree.json").read_text(
         encoding="utf-8"))["frame_fix"])])
+    lines = wp.walk_lines(his)
     for d in map(Path, dirs):
         t = json.loads((d / "tree.json").read_text(encoding="utf-8"))
         nodes = {n["id"]: n for n in t["nodes"]}
@@ -158,7 +159,8 @@ def pics(dirs):
             def px_(p):
                 return 40 + (p[ah] - lo[ah]) * s, mh - 40 - (p[av] - lo[av]) * s
 
-            dr.line([px_(p) for p in his], fill=(240, 140, 20), width=3)
+            for ln in lines:                          # W3: his lines as the plan uses them (branch -> own polyline)
+                dr.line([px_(his[i]) for i in ln], fill=(240, 140, 20), width=3)
             for p in his:
                 x, y = px_(p)
                 dr.ellipse([x - 4, y - 4, x + 4, y + 4], fill=(240, 140, 20))
@@ -186,11 +188,18 @@ def pics(dirs):
         mp_ = Image.new("RGB", (MW, head + top.height + side.height), (250, 250, 250))
         dr = ImageDraw.Draw(mp_)
         var = "пешком" if walk.get("variant") == "foot" else "дрон"
-        dr.text((40, 10), f"План по прогулке ({var}): {len(kept) - 1} видов + фото, "
-                          f"охват {t['viewer'].get('coverage_plan', '?')}", font=font(40, True), fill=(20, 20, 20))
+        sm = json.loads((d / "summary.json").read_text(encoding="utf-8")) if (d / "summary.json").exists() else {}
+        y7 = {}
+        if (d / "y7pics.log").exists():               # W3: the measured numbers of the table, not coverage_plan
+            ln7 = [s for s in (d / "y7pics.log").read_text(encoding="utf-8").splitlines() if s.startswith("{")]
+            y7 = json.loads(ln7[-1]) if ln7 else {}
+        nreq = len(t.get("requests") or [])
+        dr.text((40, 10), f"План по прогулке ({var}): {len(kept) - 1} видов + фото, охват x1 {sm.get('coverage', '?')}, "
+                          f"пусто {y7.get('zone_share_farther_than_b', '?')}, запросов {nreq}, "
+                          f"R9 {sm.get('pair_share', '?')}", font=font(36, True), fill=(20, 20, 20))
         x = 40
         tiers = sorted({int(v.get("tier") or 0) for _, _, v in cams})
-        items = [("оранжевая линия и точки = его 65 камер", (240, 140, 20))] + \
+        items = [(f"оранжевые линии = его 65 камер, {len(lines)} линий", (240, 140, 20))] + \
                 [(f"● {TIER_TXT.get(k, k)}", TIER_COL.get(k)) for k in tiers] + [("● чёрный = фото и кольцо", (0, 0, 0))]
         for lbl, col in items:
             dr.text((x, 72), lbl, font=font(28, True), fill=col)

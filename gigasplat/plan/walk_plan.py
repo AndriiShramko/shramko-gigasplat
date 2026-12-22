@@ -19,9 +19,13 @@ its candidate stations stand on his lines instead of the whole walk lattice.
 - His frames (``walk_frames``: id, c2w, fov) and ``walk_context``: "poses" (default) uses his poses only; "frames"
   puts his frames first in every request's context (most overlapping, up to ``request_context_max``) and the copy
   check runs against them. Both modes report how many kept targets would copy one of his frames (``copy_vs_his``).
+- Reach (N1b W1, ``walk_reach``): "walk" (default) seeds the geodesic field at the photo and along his walk (his
+  cameras and his segments free of voxels; drone at his heights, foot at eye height under them), so every place he
+  walked is reachable; "photo" = the field from the photo only (N1).
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 import pathlib
@@ -31,14 +35,14 @@ import numpy as np
 from gigasplat.plan import mould_plan as mp
 from gigasplat.plan import photogrammetry as pg
 from gigasplat.plan import tree_plan as tp
-from gigasplat.plan.tree_order import los_free
+from gigasplat.plan.tree_order import band_of, geo_field, los_free
 from gigasplat.plan.viewer_plan import ViewerMould, copy_flags
 
 SAMPLE_M = 0.5              # line sampling step (m)
 CLIP = 3.0                  # station radius within [s0 / CLIP, s0 * CLIP]
 WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk_tiers_m": [3.0, 12.0, 48.0],
                  "walk_station_factor": 2.0, "walk_weight_power": 1.0, "walk_weight_r": 0.0,
-                 "walk_context": "poses", "walk_ring": True}
+                 "walk_context": "poses", "walk_ring": True, "walk_reach": "walk"}
 
 
 # ---------------------------------------------------------------- his web walk -> the planner frame
@@ -137,6 +141,9 @@ class WalkMould(ViewerMould):
         self.ctx_mode = str(S.get("walk_context") or "poses").strip().lower()
         if self.ctx_mode not in ("poses", "frames"):
             raise ValueError(f"walk_context {self.ctx_mode!r}: poses or frames")
+        self.reach = str(S.get("walk_reach") or "walk").strip().lower()
+        if self.reach not in ("walk", "photo"):
+            raise ValueError(f"walk_reach {self.reach!r}: walk or photo")
         self.z8 = False                               # the frontier fallback's stations leave his lines
         if self.variant == "drone":
             self.z1 = False                           # the tiers stack over his line by design
@@ -156,15 +163,36 @@ class WalkMould(ViewerMould):
         S, g = self.S, self.g
         if not S.get("fov_deg"):
             self.resolve_fov(trunk_fov)
-        Q, lid = [], []
+        Q, lid, arc, sfree, cam = [], [], [], [], []
+        seen = np.zeros((0, 3))                       # W1: arc length along his walk from the photo, per camera
+        seen_arc = np.zeros(0)
+        nseg = nfree = 0
         for k, L in enumerate(self.lines):
-            for a, b in zip(L[:-1], L[1:]):
-                n = max(1, int(math.ceil(np.linalg.norm(b - a) / SAMPLE_M)))
-                Q.append(a + (np.arange(n) / n)[:, None] * (b - a))
+            if len(seen):
+                j = int(np.argmin(np.linalg.norm(seen - L[0], axis=1)))
+                a0 = float(seen_arc[j] + np.linalg.norm(seen[j] - L[0]))
+            else:
+                a0 = float(np.linalg.norm(L[0] - trunk_pos))
+            sl = np.linalg.norm(np.diff(L, axis=0), axis=1)
+            ca = a0 + np.r_[0.0, np.cumsum(sl)]
+            fr = los_free(g, L[:-1], L[1:]) if len(L) > 1 else np.zeros(0, bool)
+            nseg, nfree = nseg + len(fr), nfree + int(np.sum(fr))
+            for s, (a, b) in enumerate(zip(L[:-1], L[1:])):
+                n = max(1, int(math.ceil(sl[s] / SAMPLE_M)))
+                t = np.arange(n) / n
+                Q.append(a + t[:, None] * (b - a))
                 lid += [k] * n
+                arc.append(ca[s] + t * sl[s])
+                sfree += [bool(fr[s])] * n
+                cam += [True] + [False] * (n - 1)
             Q.append(L[-1:])
             lid.append(k)
-        Q, lid = np.concatenate(Q), np.asarray(lid)
+            arc.append(ca[-1:])
+            sfree.append(False)
+            cam.append(True)
+            seen, seen_arc = np.r_[seen, L], np.r_[seen_arc, ca]
+        Q, lid, arc = np.concatenate(Q), np.asarray(lid), np.concatenate(arc)
+        sfree, cam = np.asarray(sfree, bool), np.asarray(cam, bool)
         V = np.concatenate(self.lines)
         steps = np.concatenate([np.linalg.norm(np.diff(L, axis=0), axis=1) for L in self.lines if len(L) > 1] or
                                [np.zeros(0)])
@@ -176,6 +204,9 @@ class WalkMould(ViewerMould):
         src = np.where(np.isfinite(gz), 0, 1)
         gb = g.ground_below(Q)
         gz = np.where(np.isfinite(gz), gz, gb)
+        self.walk_info["reach"] = {"mode": self.reach, "segments": nseg, "segments_free": nfree}
+        if self.reach == "walk":
+            self.walk_reach(Q, gz, arc, cam, sfree, trunk_pos)
         heights = [float(S["cam_height"])] + ([float(h) for h in S.get("walk_tiers_m") or []]
                                                if self.variant == "drone" else [])
         cap = max(1, int(S.get("max_views") or 33) - 1)
@@ -247,6 +278,41 @@ class WalkMould(ViewerMould):
         info["stations"] = int(len(T))
         self.walk_info.update(info)
         return C
+
+    # ---- N1b W1: reach follows his walk
+    def walk_reach(self, Q, gz, arc, cam, sfree, trunk_pos):
+        """The geodesic field seeded at the photo and along his walk (replaces the photo-only field). Seeds: his
+        cameras and the samples of his segments that are free of voxels, each at its arc length along his walk from
+        the photo. Drone: at his position (a point above the field's band drops straight down to the band top when
+        that vertical path is free); foot: at eye height over the ground under the sample when the vertical path from
+        his line down to it is free. Columns under his line without walk map take the ground under it, so the band
+        holds the seeds there."""
+        g, S = self.g, self.S
+        c, cs = g.cell, g.cell * g.vox
+        ok = (cam | sfree) & np.isfinite(gz)
+        E = np.c_[Q[:, :2], gz + float(S["cam_height"])]
+        if self.variant == "drone":
+            E[:, 2] = np.minimum(Q[:, 2], gz + band_of(S)[1] - 0.75 * cs)
+        idx = np.flatnonzero(ok)
+        mv = np.abs(E[idx, 2] - Q[idx, 2]) > 1e-6
+        vfree = np.ones(len(idx), bool)
+        if mv.any():
+            vfree[mv] = los_free(g, Q[idx[mv]], E[idx[mv]])
+        idx = idx[vfree]
+        d0 = arc[idx] + np.linalg.norm(E[idx] - Q[idx], axis=1)
+        g2 = copy.copy(g)
+        g2.walk = np.array(g.walk, copy=True)
+        nw = np.flatnonzero(np.isfinite(gz) & ~np.isfinite(g.walk_at(Q)))
+        ci = np.floor((Q[nw, :2] - np.asarray(g.origin[:2])) / cs).astype(np.int64) * c + c // 2
+        k = (ci >= 0).all(1) & (ci[:, 0] < g.walk.shape[0]) & (ci[:, 1] < g.walk.shape[1])
+        nw, ci = nw[k], ci[k]
+        k = ~np.isfinite(g2.walk[ci[:, 0], ci[:, 1]])
+        g2.walk[ci[k, 0], ci[k, 1]] = gz[nw[k]]
+        self.field = geo_field(g2, np.asarray(trunk_pos, np.float64), S, seeds=(E[idx], d0))
+        self.walk_info["reach"].update(seed_points=int(ok.sum()), vertical_blocked=int((~vfree).sum()),
+                                       seeds=int(len(idx)), seeds_in_band=self.field.info.get("seeds_in_band", 0),
+                                       walk_columns_added=int(k.sum()),
+                                       reached_cells=self.field.info["reached_cells"])
 
     # ---- drone: the 0.5 b rule and Z1 within a tier
     def spacing_at(self, p, b, band, gen=None, tier=0, ring_rule=True):
