@@ -15,6 +15,7 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
 | bands | `viewer_plan.py :: grow_bands` (~716), `grow_round` (~792), `band_views` (~955) | wave by bands / rounds (requests) |
 | gate | `viewer_plan.py :: admit` (KNOWN_LO..KNOWN_HI), `r4_known`, `prune_viewer(gate_fn=...)` | known-share window, R4 gate in pruning |
 | prune | `viewer_plan.py :: prune_viewer` (~137), `prune_mould` (~972); `tree_wave.prune_order` | budget cut to `max_views` |
+| order law | `tree_order.py :: check_order` (~239), raised as `OrderError` at the end of `plan` | (b) no view of a lower ring after a higher ring started: no revisiting inner bands |
 | measures | `viewer_cover.py :: tree_measure` (~485), `evaluate` (~423); `tree_requirements.check_requirements` (R1-R14, R13/R14 ~459) | coverage x1, pair share, vppd |
 
 ## Runs and pictures

@@ -162,8 +162,40 @@
     test) and `::test_z1a_planner_and_picture_check_share_one_heap_rule` (80 random stations, local b 0.8-5 m: the
     planner accepts exactly what the shared rule accepts, and the accepted set has 0 heaps): 2 passed; **NEG OK**
     against da1fefc (both fail on the old `z_ok`). The S20a mexica plan has 0 heaps by this rule (3 by the median b).
+  - [x] 1b **Z2 cause, measured with Z1a** (runs `work/s20/z10/allon`, `z2off_z1a`; `emit_refused` in tree.json):
+
+    | mexica, Z1a | views | cov x1 | pair | rows failing | heaps | empty | band 1 live / emitted | try_emit refused: known < 0.3 / sky / 2nd look | sky refused | Z1a refused |
+    |---|---|---|---|---|---|---|---|---|---|---|
+    | all on | 38 | 0.5821 | 0.365 | R2 (Spearman gen 0.939) R4 R5 R6 R7 R8 | 0 | 0.334 | 33 / 3 | 1943 / 60 / 6 | 60 | 47 |
+    | Z2 off | 60 | 0.7650 | 0.497 | R8 | 0 | 0.453 | 155 / 10 | 5276 / 200 / 24 | 200 | 68 |
+
+    - Z1a gains 0.10 over the S20a rule (0.4832 -> 0.5821, 30 -> 38 views); **Z2 still costs 0.18**.
+    - Z2 refuses only what П5 does not want (5 views turned at the photo station). The cost is that **the wave then
+      stops instead of going around**: those 5 views were the known in every direction. With the photo alone as
+      known, band 1 has 33 coarse-live candidates (155 with them) and emits 3; every later band then rests on a
+      narrow sector. The refusals are almost all the full-cast known window: 1943 candidates (all on) pass the coarse
+      known >= 0.3 and fail it on R4's exact cast. Bands 4-5 have 275 / 446 live candidates and emit 5 / 4; bands 6
+      and 7 (95 / 47 live) emit none and the wave ends ("bands 6..7 added no view"). The north-west arm stays empty.
+    - Each band is visited once, in order. A candidate of band 1-3 that looks west or south has no known overlap
+      while its band is open; later views in band 4-5 would give it overlap, but its band is closed by then.
+  - [ ] 3 **Fix the cause: not done.** Experiment (not committed): setting `band_revisit` that, when a band adds no
+    view, runs further rounds over every band so far with the grown known. mexica stopped in the order check:
+    `OrderError: (b) 1 views come after a higher ring started; 1 ring pairs overlap in order` (`tree_order.check_order`
+    (b): no view of a lower ring after a higher ring started). So going around must stay inside the ring order: the
+    candidate fix is Z8's frontier fallback in the current band (new stations stepped from the nearest station toward
+    the far zone cells at 1/2 and 1/4 step, these new stations get the current band / round, not an inner one), or
+    a wider first request (6-12 anchors at distinct points >= 0.5 b from the photo, spread in yaw by the known of the
+    photo only, Z3), so band 1 starts with known in more than one sector. Not verified which one reaches 0.75.
+  - Left for the next worker: step 3 (fix with a test and a negative control, mexica uncapped and kitchen2 A at 24
+    re-run, target mexica coverage >= 0.75 with all rules on), Z3, Z8, Z7, Z9. kitchen2 was not re-run with Z1a.
+    `work/s20/runs_z10.sh <spec>` runs a named plan under memguard and writes y7pics.json and show/ (specs inside).
 
 ## Cost notes
+- S20b planner worker (about 46 calls): most turns went to the split itself (6 runs plus the instrumented re-runs)
+  and to a background run that started while I was editing viewer_plan.py (had to park the edits); a run script with
+  named specs from the start and never editing planner code while a run is in flight would have saved 3-4 turns. The
+  ring order check (`tree_order.check_order` (b)) is not in the agent map's list of laws; knowing it first would have
+  saved the revisit experiment.
 - S20a planner worker (about 50 calls): most turns went to reading viewer_plan / mould_plan by slices to find the trunk,
   spacing and cast hooks (6 reads) and to negative controls that came out BAD on the bridge deck (its old plan had no
   extra trunk view and no sky view); kitchen2 from test-bed gave real NEG OK at once. A docs/agent-map.md entry for the
