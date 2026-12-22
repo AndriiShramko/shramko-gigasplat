@@ -63,7 +63,8 @@ BUDGET_W9_SLACK = 0.03      # N1m: the budget trim may lower W9 at the last stat
 
 SAMPLE_M = 0.5              # line sampling step (m)
 CLIP = 3.0                  # station radius within [s0 / CLIP, s0 * CLIP]
-WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk_tiers_m": [3.0, 12.0, 48.0],
+WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk_bought": None,   # N1o
+                 "walk_tiers_m": [3.0, 12.0, 48.0],
                  "walk_station_factor": 2.0, "walk_weight_power": 1.0, "walk_weight_r": 0.0,
                  "walk_context": "poses", "walk_ring": True, "walk_reach": "walk",
                    # N1d walk_height (was not registered: normalize_settings dropped it); N1e W10 walk_scene
@@ -225,6 +226,16 @@ def his_w9_views(frames, w=None, h=None) -> list:
         fh = float(f["fov"])
         fv = math.degrees(2 * math.atan(math.tan(math.radians(fh) / 2) * float(h or vc.ATLAS_H) / float(w or vc.ATLAS_W)))
         out.append({"c2w": np.asarray(f["c2w"], np.float64), "fov_h": fh, "fov_v": fv, "id": f"his-{int(f['id']):03d}"})
+    return out
+
+
+def frame_w9_views(S) -> list:
+    """N1o: the frames already in the fusion before this plan: his web frames and the bought views (``walk_bought``:
+    id, c2w, fov) as ``direction_cover`` views; W9 counts both."""
+    out = his_w9_views(S.get("walk_frames") or [])
+    for b in S.get("walk_bought") or []:
+        v = his_w9_views([{"id": 0, "c2w": b["c2w"], "fov": b["fov"]}])[0]
+        out.append(dict(v, id=str(b["id"])))
     return out
 
 
@@ -612,6 +623,7 @@ class WalkMould(ViewerMould):
             self.ring_on = bool(S.get("walk_ring", True))
             self.chain_info["goal_ring"] = self.ring_on
         self._his = None
+        self._bought = None                             # N1o: the bought views (``walk_bought``), cast once
         self.walk_info = {"variant": self.variant, "context": self.ctx_mode, "lines": len(self.lines)}
 
     # ---- stations along his lines
@@ -885,7 +897,7 @@ class WalkMould(ViewerMould):
             return
         # N1k W20: his frames within W9_NEAR_M of the photo (the photo = his 000 included) are in the fusion and count
         # for W9 at station 0, so the sphere only adds the directions they miss
-        hv = [v for v in his_w9_views(S.get("walk_frames") or [])
+        hv = [v for v in frame_w9_views(S)
               if float(np.linalg.norm(v["c2w"][:3, 3] - p0)) <= W9_NEAR_M]
         cov = np.zeros(len(D), bool)
         for v in hv:
@@ -1010,7 +1022,7 @@ class WalkMould(ViewerMould):
             fe = float(e["fov"])
             cov |= frustum_mask(D, e["R"], fe, math.degrees(2 * math.atan(math.tan(math.radians(fe) / 2) *
                                                                           float(S["render_h"]) / float(S["render_w"]))))
-        hv = [v for v in his_w9_views(S.get("walk_frames") or []) if float(np.linalg.norm(v["c2w"][:3, 3] - pe)) <= W9_NEAR_M]
+        hv = [v for v in frame_w9_views(S) if float(np.linalg.norm(v["c2w"][:3, 3] - pe)) <= W9_NEAR_M]
         for v in hv:
             cov |= frustum_mask(D, v["c2w"][:3, :3], v["fov_h"], v["fov_v"])
         # the cap: the views emitted so far are not the views kept (t2 cap 160: 187 emitted, 108 kept after pruning),
@@ -1195,6 +1207,9 @@ class WalkMould(ViewerMould):
         photo (his frame 000; N1f W11: the trunk may stand away from it)."""
         fr = self.S.get("walk_frames") or []
         H = (np.array([np.asarray(f["c2w"], np.float64)[:3, 3] for f in fr]) if fr else np.concatenate(self.lines))
+        bo = self.S.get("walk_bought") or []         # N1o: a bought view in the context is a context frame too
+        if bo:
+            H = np.r_[H, np.array([np.asarray(b["c2w"], np.float64)[:3, 3] for b in bo])]
         if getattr(self, "photo_position", None) is not None:
             H = np.r_[H, np.asarray(self.photo_position, np.float64).reshape(1, 3)]
         P = np.atleast_2d(np.asarray(P, np.float64))
@@ -1240,6 +1255,60 @@ class WalkMould(ViewerMould):
                         shell=sh.info, weights={"known": round(float(self.tW[:self.n_known].sum()), 4),
                                                 "shell": round(float(self.tW[self.n_known:].sum()), 4)})
         self.vinfo["targets_plan"] = int(T)
+        self.observe_bought()
+
+    def bought_views(self):
+        """N1o: the bought views (``walk_bought``) as context / copy entries (cast once, like ``his_views``): node =
+        the id before the first "-", dir = the rest, so the export names them by their id."""
+        if self._bought is None:
+            bo = self.S.get("walk_bought") or []
+            self._bought = []
+            if bo:
+                O = [np.asarray(b["c2w"], np.float64)[:3, 3] for b in bo]
+                R = [np.asarray(b["c2w"], np.float64)[:3, :3] for b in bo]
+                A = self.cast_rays(O, R, [float(b["fov"]) for b in bo], tp.RAYS_W, tp.RAYS_H)
+                for i, b in enumerate(bo):
+                    c = np.asarray(A["c4"][i])
+                    hu, hc = np.unique(c[c >= 0], return_counts=True)
+                    fw = -R[i][:, 2]
+                    node, _, d = str(b["id"]).partition("-")
+                    self._bought.append({"node": {"id": node, "pos": O[i], "views": [], "ring": 0}, "dir": d,
+                                         "yaw": tp.heading_of(fw), "R": R[i], "fov": float(b["fov"]),
+                                         "pitch": math.degrees(math.asin(float(np.clip(fw[2], -1, 1)))),
+                                         "o": O[i], "photo": False, "bought": True, "hu4": hu, "hcnt4": hc,
+                                         "nhit4": int((c >= 0).sum()), "tc": np.asarray(A["tc"][i], np.int64)})
+        return self._bought
+
+    def observe_bought(self):
+        """N1o: the bought views cover their targets before growth (their gain is spent) and again after the
+        final recount (``finalize_mould``). Targets change with ``setup_targets``, so their target lists are
+        recomputed here."""
+        B = self.bought_views() if self.path else []
+        if not B:
+            return
+        T = self.view_targets(np.array([b["o"] for b in B]), [b["R"] for b in B], [b["fov"] for b in B])
+        for b, tc in zip(B, T):
+            b["tc"] = np.asarray(tc, np.int64)
+            self.observe_targets(b["tc"], b["o"])
+        self.walk_info["bought"] = {"views": len(B), "targets_covered": int(self.tcov.sum()),
+                                    "coverage_before_growth": round(self.coverage(), 4)}
+
+    def finalize_mould(self):
+        """N1o: the final recount starts from the bought views' coverage (the base recount starts empty)."""
+        super().finalize_mould()
+        if not (self.path and self.bought_views()):
+            return
+        kgen = sorted((e for nd in self.nodes for e in nd["views"] if e["order"]), key=lambda e: e["order"])
+        self.tcov[:] = False
+        self.tpair[:] = False
+        self.tnobs[:] = 0
+        for b in self.bought_views():
+            self.observe_targets(b["tc"], b["o"])
+        self.curve = []
+        for e in kgen:
+            self.observe_targets(e["tc"], e["o"])
+            self.curve.append([e["order"], round(self.coverage(), 5)])
+        self.prune_info["coverage_after"] = round(self.coverage(), 4)
 
     def view_ok(self, A, idx):
         """W10 on the view's camera origin (N1f: the origin stands tp.OFFSET ahead of its station, so the station
@@ -1290,7 +1359,7 @@ class WalkMould(ViewerMould):
         O, R, f, geo = c
         if getattr(self, "_w9_D", None) is None:
             self._w9_D = w9_dirs()
-            self._his_w9 = his_w9_views(self.S.get("walk_frames") or [])
+            self._his_w9 = frame_w9_views(self.S)
         fv = math.degrees(2 * math.atan(math.tan(math.radians(f) / 2) * float(self.S["render_h"]) /
                                         float(self.S["render_w"])))
         own = []
@@ -1456,6 +1525,30 @@ class WalkMould(ViewerMould):
         return self._his
 
     def pack(self, kgen):
+        """N1o: with bought views every request's context is chosen from the boundary: greedy largest shared visible
+        area with the request's targets (``patch_context``) over his frames, the bought views and the views of the
+        earlier requests (not the latest in time); the last request's pool leaves out frames its end-sphere views
+        would be copies of (as ``_pack_w21``). Without bought views: ``_pack_w21``."""
+        reqs, ctx = self._pack_w21(kgen)
+        B = self.bought_views() if self.path else []
+        if not B:
+            return reqs, ctx
+        cmax = max(0, int(self.S.get("request_context_max", 10)))
+        his = self.his_views() if self.ctx_mode == "frames" else []
+        k1, deg = float(self.S.get("copy_known1", 0.5)), float(self.S.get("copy_heading_deg", 5.0))
+        out = []
+        for q, vs in enumerate(reqs):
+            pool = list(his) + list(B) + [e for r in reqs[:q] for e in r]
+            E = [e for e in vs if e.get("end_sphere")]
+            if E:
+                pool = [c for c in pool if not any(copy_flags(e, [c], k1, deg, lambda f: self.chain_step_m(
+                    f["node"], f)) for e in E)]
+            out.append(vpl.patch_context(vs, pool, cmax) if vs else [])
+        self.walk_info.setdefault("bought", {})["context"] = [
+            [f"{c['node']['id']}-{c['dir']}" for c in cx] for cx in out]
+        return reqs, out
+
+    def _pack_w21(self, kgen):
         """W21 (N1l): the end sphere goes into the last request, with the views nearest to it (whole height stacks, up
         to the balanced request size) and his frames nearest the end station first in its context (then the earlier
         views that border it, ``patch_context``, at least half the slots when there are any); the rest packs as
@@ -1518,7 +1611,8 @@ class WalkMould(ViewerMould):
     def fusion_extra(self):
         """N1c W5: his web frames go into the fusion as fusion-only frames (``his-NNN``), never as context in the
         default mode (N1: as context they make copies)."""
-        return [f"his-{int(f['id']):03d}" for f in (self.S.get("walk_frames") or [])]
+        return ([f"his-{int(f['id']):03d}" for f in (self.S.get("walk_frames") or [])] +
+                [str(b["id"]) for b in (self.S.get("walk_bought") or [])])      # N1o: bought views, as bought
 
     # ---- N1m: the view budget (lead, 22.12: 10 000 credits = 5 000 fusion + 500 draft + 112 views x 40, 6 for probes)
     def copy_check(self, kgen):
@@ -1599,7 +1693,7 @@ class WalkMould(ViewerMould):
                 m = frustum_mask(D, e["R"], fe, fv)
                 M[j, near] = m
         dc = M.sum(0).astype(np.int64)
-        for v in his_w9_views(S.get("walk_frames") or []):
+        for v in frame_w9_views(S):
             near = np.flatnonzero(np.linalg.norm(st - v["c2w"][:3, 3], axis=1) <= W9_NEAR_M)
             if len(near):
                 dc[near] += frustum_mask(D, v["c2w"][:3, :3], v["fov_h"], v["fov_v"])

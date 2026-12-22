@@ -87,7 +87,23 @@ VARIANTS = {"foot": {"walk_variant": "foot"},
             "foot3": {"walk_variant": "drone", "walk_tiers_m": [3.0], "walk_ring": False}}
 
 
-def plan(variant, cap, extra, out):
+PLAN_I = OUT / "plan_i"
+P1 = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p1/p1")      # N1o: the bought request 1 (read only)
+
+
+def load_bought(grid, his, p1=P1, plan_tree=PLAN_I / "tree.json"):
+    """N1o: the accepted views of the bought request 1 (cameras of plan_i's tree, the request was made from them) and
+    their real depth put into ``grid`` / ``grid.known_occ`` in place. -> (walk_bought setting, report)."""
+    from gigasplat.plan import walk_bought as wb
+    t = json.loads(Path(plan_tree).read_text(encoding="utf-8"))
+    acc, bad = wb.accepted_views(p1, t["views"], his["frame_fix"])
+    rep = wb.add_depth(grid, grid.known_occ, acc, wb.file_loader(Path(p1) / "real"))
+    rep.update(accepted=[a["id"] for a in acc], failed=bad,
+               camera_pos_err_max_m=max(a.get("pos_err_m", 0.0) for a in acc))
+    return [{"id": a["id"], "c2w": a["c2w"], "fov": a["fov"]} for a in acc], rep
+
+
+def plan(variant, cap, extra, out, bought=False):
     from gigasplat.plan import tree_plan as tp
     from gigasplat.plan import tree_requirements as tr
     from gigasplat.plan import viewer_cover as vc
@@ -100,9 +116,15 @@ def plan(variant, cap, extra, out):
     # dumps, work/t2/stack_foot_c32.txt); with it off the plan takes ~50 s
     S = {"max_views": cap + 1, **ws, "walk_height": "his", "walk_context": "frames", "zone_reach": False,
          "walk_scene": "path", **VARIANTS[variant], **extra}          # N1e W10: «тест 2» has no splat
+    brep = None
+    if bought:                                        # N1o: request 1 bought; its accepted views and depth are known
+        S["walk_bought"], brep = load_bought(grid, his)
+        print(json.dumps({"bought": {k: v for k, v in brep.items() if k != "accepted"}}), flush=True)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     tree = tp.plan(grid, S, pose)
+    if brep is not None:
+        tree["bought"] = brep
     tree["photo_pose"] = {k: (np.asarray(v).round(6).tolist() if isinstance(v, np.ndarray) else v)
                           for k, v in pose.items()}
     lines = [np.asarray(x) for x in ws["walks"]]
@@ -429,7 +451,11 @@ def main():
         cap = int(a[a.index("--cap") + 1]) if "--cap" in a else 32
         out = a[a.index("--out") + 1] if "--out" in a else OUT / f"{sys.argv[2]}_c{cap}"
         sets = a[a.index("--set") + 1:] if "--set" in a else []
-        plan(sys.argv[2], cap, {k: s18._val(v) for k, v in (x.split("=", 1) for x in sets)}, out)
+        bought = "--bought" in a                      # N1o: before --set (everything after --set is k=v)
+        if bought:
+            a.remove("--bought")
+            sets = a[a.index("--set") + 1:] if "--set" in a else []
+        plan(sys.argv[2], cap, {k: s18._val(v) for k, v in (x.split("=", 1) for x in sets)}, out, bought)
     elif cmd == "sweep":
         sweep_table(Path(sys.argv[2]))
     elif cmd == "diag":

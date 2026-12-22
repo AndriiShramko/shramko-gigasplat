@@ -1037,3 +1037,32 @@ and the end sphere go first).
       listed files' tests fail there too (growth_tree_show slider + up_gate, kitchen2 z7a, requests_s22 ring, viewer_plan_s19 y3, z13d_s21, s18 v1 error):
       all predate N1l/N1m. The other 3 growth_tree_show (panel_replan, flip_up, live_plan) are Blender-launch failures, not rerun on old.
 - 2026-12-22, N1n (~25 calls): most turns went to waiting for the 19 min suite in 3-min polling slices. Cheaper: one Monitor until-loop, and start the old-commit rerun of known-bad tests in parallel with the suite.
+
+## N1o
+Brief N1o (22.12.2026): re-plan requests 2-4 of «тест 2» with the bought request 1 (`work/t2/plan_j/`). Mid-task the
+lead replaced B77 / B62 (rate card: RGBD 50 credits for an operation's first frame + 10 each next; request 1 = 320,
+not 1 400; ~3 250 left for views, ~310 views; the refined fusion takes <= 512 frames) by **P_full** (the planner's
+plan without the budget trim) and **P_dense** (a denser plan, capped by min(310, the fusion cap)). Scripts and logs
+`work/t2/n1o/` (not in git).
+
+### Status
+- [x] 1 Bought views in the planner: `gigasplat/plan/walk_bought.py` (`verdict_split`, `accepted_views`,
+  `add_depth`, `rate_card_credits`); setting `walk_bought` ([{id, c2w, fov}], both defaults dicts). `WalkMould`:
+  `bought_views` (cast once; node / dir from the id, so the export names them by it), `observe_bought` (pre-covers
+  their targets after `setup_targets`), `finalize_mould` (the final recount starts from them), `pack` (context of
+  every request: greedy largest shared visible area, `patch_context`, over his frames + bought + earlier requests;
+  the old pack is `_pack_w21`), `fusion_extra` (bought ids), `his_dist` (no new view within HIS_MIN_M of a bought
+  camera: a context frame, Atlas 422), W9 counts them (`frame_w9_views` at the 4 W9 sites). `t2_run.py plan ...
+  --bought` loads request 1 (`load_bought`): 27 accepted, failed `N2-Y90P0`; frames.json cameras = plan_i's to
+  0.0 m; depth into the grid (stride 8, <= min(60 m, 6 x median)): 279 065 rays, 67 913 surface voxels newly
+  seen-occupied (known 1 546 783 -> 1 614 696), 2 372 448 unknown voxels carved free (dist 1: rays pass, no station
+  there without a rebuilt distance field), 126 189 ray voxels hit his seen-occupied voxels and were kept (conflicts),
+  17 114 surface voxels were free before. Tests `tests/test_walk_n1o.py` 4 passed (`work/t2/n1o/tests2.log` + the
+  depth test); NEG OK against 0b0e932: with all three files the collection fails (`neg.log`), with only the old
+  walk_plan / tree_plan the fusion test fails (`neg2.log`; the context test passes on old code: a guard).
+- [ ] 2 t2 runs P_full (cap 160, walk_path_views 3, no budget) and P_dense (cap 310, walk_path_views 6,
+  walk_station_factor 3.0), both `--bought` (`work/t2/n1o/P_full`, `P_dense`).
+- [ ] 3 `work/t2/plan_j/{P_full,P_dense}/` (plan_i schema, requests numbered from 2, probes, holdout, fusion with
+  bought), `table.md` (plan_i rest vs P_full vs P_dense, credits by the rate card, diminishing returns), show/.
+- [ ] 4 Tests on the exported plans (failed never in context / fusion, no re-buy, probes in the overlap band, frame
+  cap), commit, push.
