@@ -818,9 +818,24 @@ Brief N1k2 (22.12.2026): steps 2-4 of N1k plus row D. Scripts and logs `work/t2/
   (inside, pull-back 0, second look pair); test `test_n1k2_pick_defaults_are_row_a`. For the lead: C beats A on
   every other column (objective +0.024, W9 min 0.33 vs 0.21, st 20-23, R9, copy 11 vs 16); the rule fails C only on
   NMV by 0.005 and on the ANCHOR median that is 0 everywhere.
-- [ ] 4 Sweep, export plan_h, pictures, push.
+- [x] 4 Sweep of A (`work/t2/n1k2/sweep/table.md`; c128 = row A): objective 96 / 128 / 160 / 192 = 0.6132 / 0.7265 /
+  0.7265 / 0.7265 (+32 gains 0.113, 0.0, 0.0); 160 and 192 are identical to 128 (109 views, stop "no stations beyond
+  band 19": the budget does not bind above 109); 96 cuts after 96 views (W9 st 20-23 0.07, mean 0.537). **W4 elbow:
+  cap 128**, 224 not needed. Export `work/t2/plan_h/` (tree, requests, fusion; 4 requests 30 / 28 / 28 / 23, 109 new
+  views, fusion 120 frames, context 6 / 11 / 11 / 11; credits 109 x 40 + 5000 = 9360). Pictures (`t2_run.py pics`,
+  new `sphere_top`): `show/top.png` 109 views along his line coloured by request, the photo sphere a star at the
+  origin, the end after his 009 thinner; `show/side.png` views at his height, requests 3-4 climbing 1-3 m over his
+  line near the end; `show/sphere_top.png` 19 inside-out cameras 0.75-1.0 m around the photo looking out in every
+  azimuth, almost no seen points within 5 m (the ground around frame 000 is unseen).
+- Not done / open: (1) D on C (C + w9) not run: D is defined on the A/B pick; the end stays thin in every row (best
+  C 0.47 / 0.33 at st 22-23); (2) ANCHOR as defined cannot separate rows on t2 (median 0 everywhere), a lead decision
+  whether to use the mean or seen hits beyond the tube; (3) full suite and browser checks (lead).
 
 ## Cost notes
+- 2026-12-22, N1k2 (~35 calls, all 4 steps): most turns went to waiting on 7 t2 runs (250-280 s each, the harness
+  moves waits over 180 s to the background, so every pair cost 2-3 wait calls) and to one lost launch (t2_run takes
+  one `--set` followed by all k=v; editing row.sh while a run used it lost A's marker). Cheaper: a runner that takes
+  a list of rows and writes the table at the end, so one background call covers a whole batch.
 - 2026-12-22, N1k (~32 calls, step 1 of 4): most turns went to two avoidable reruns: a setting dropped because
   `tree_plan.VIEWER_DEFAULTS` repeats the walk keys (adding to `WALK_DEFAULTS` alone is not enough), and a mexica run
   started with `&` inside a Bash call that died with the call (and raced the NEG file swap). Cheaper: one
