@@ -1042,6 +1042,9 @@ and the end sphere go first).
       listed files' tests fail there too (growth_tree_show slider + up_gate, kitchen2 z7a, requests_s22 ring, viewer_plan_s19 y3, z13d_s21, s18 v1 error):
       all predate N1l/N1m. The other 3 growth_tree_show (panel_replan, flip_up, live_plan) are Blender-launch failures, not rerun on old.
 - 2026-12-22, N1n (~25 calls): most turns went to waiting for the 19 min suite in 3-min polling slices. Cheaper: one Monitor until-loop, and start the old-commit rerun of known-bad tests in parallel with the suite.
+- 2026-12-22, N1p (~40 calls): most turns went to waiting for `measure` (about 55 s each; the failed-direction table
+  takes 18 of them) and to four rebuilds of plan_k. Cheaper: backtest a context rule on the last bought request BEFORE the
+  first export (it changed the rule), and an objective-only `measure` without NMV / R9.
 
 ## N1o
 Brief N1o (22.12.2026): re-plan requests 2-4 of «тест 2» with the bought request 1 (`work/t2/plan_j/`). Mid-task the
@@ -1120,7 +1123,50 @@ every target, plan_k (`work/t2/plan_k/`, not in git). Scripts and logs `work/t2/
   `view_ok` and the spheres, `sphere_bought` (a sphere direction an accepted view holds at another radius: the pole
   bought twice), new node ids with a letter (`walk_node_prefix`), `walk.bought.replanned` lists leaks (must be empty).
   `tests/test_walk_n1p.py`.
-- [ ] 2 Context rule per operation (`gigasplat/plan/walk_context.py`)
-- [ ] 4 Re-plan (`t2_run.py plan foot3 --cap 160 --bought 2 ... walk_node_prefix=K`), next request, failed directions
-- [ ] 5 `work/t2/plan_k/` + table + pictures (`t2_plan_k.py`)
-- [ ] 6 Tests on the export, NEG, push
+- [x] 2 Context rule per operation (`gigasplat/plan/walk_context.py`): overlap = gen_checks' number (378 pairs of request
+  2: max difference 0.0005); a planned target's depth = the nearest accepted point per pixel (`splat_frame`). Prediction
+  against request 2's real depth (28 targets, `calib2.log`): the best predicted frame is within 0.05 of the measured
+  best for 21, one of the two best for 26, of the three best for 28 (grid ray cast: 15 / 23 / 23; the variant was chosen on
+  the same 28). Backtest (`backtest.log`, measured misses of the rule): the context request 2 was sent with 6 of 28 (04,
+  10 failed; 08, 09, 12 warn; 17 pass), one operation with only the best predicted frame 8, two operations with the two
+  best predicted frames 0. So `deep_needs` 2: every target's two best predicted frames are in its operation; the split is
+  the fewest contiguous areas that allow it with <= 11 frames, then the least shared unseen space.
+  What request 2 says about the rule: 2 of its 6 misses failed and 4 of the 22 others (01, 02, 06, 18): weak. The best
+  accepted frame of 06 (`N3-Y0P0`, 0.278) WAS in its context: the rule does not explain 06.
+- [x] 4 Re-plan: run `work/t2/n1p/P_k` (295 s): 88 new views, `replanned` empty. Failed directions (`failed.log`; the
+  objective gain of the pose on top of what is bought, floor `min_gain_weight` 0.001): needed `N7-Y0P-45` 0.0014 (redone by
+  `K11-Y0P0`, sees 0.74 of its unseen cells) and `N17-Y180P30` 0.0039 (`K29-Y270P30`, `K23-Y180P30` looks the same way;
+  request 3 sees 0.73); dropped `N2-Y135P0` 0.0004, `N3-Y90P0` 0.0008, `N4-Y270P0` 0.0003 (its unseen 18 % stay unseen),
+  `N1-Y315P0` 0.0001; request 1's `N2-Y90P0` 0.0009 dropped too. Next request = the redo + the planner's stations at
+  16.4-29.4 m of his path (plan_j request 3's part) + 3 probes; the planner's 14 other views before 16.4 m wait for request 4.
+- [x] 5 `work/t2/plan_k/` (`t2_plan_k.py failed | build`): requests.json (plan_j's schema + `operations`, `provisional`,
+  `context_unbought`, `operations_shared_unknown`, `probe_seam_overlap`; top-level `context` = the union of the
+  operations'), fusion.json, tree.json, rows.json, table.md, show/. On the grid with requests 1 and 2:
+
+  | plan | views | operations | objective | W9 mean / min / last | NMV | R9 | fusion | credits |
+  |---|---|---|---|---|---|---|---|---|
+  | plan_j rest | 77 [25 26 26] | 1 1 1 | 0.7785 | 0.703 / 0.496 / 0.866 | 0.565 | 0.358 pass | 134 | 890 |
+  | plan_k | 93 [31 32 30] | 3 3 3 | 0.7812 | 0.725 / 0.448 / 0.857 | 0.647 | 0.386 pass | 150 | 1 290 |
+  | plan_k without its 14 near-start views | 79 [31 18 30] | 3 3 3 | 0.7775 | 0.708 / 0.448 / 0.857 | 0.572 | 0.363 pass | 136 | 1 110 |
+
+  Request 3: 31 views (28 + 3 probes, holdout `K23-Y90P0`), operations 5 + 21 + 5, 430 credits. Best overlap in context
+  min / median 0.112 / 0.179, 0.213 / 0.462, 0.191 / 0.307 (all 31: 0.079 / 0.382; new territory `K32-Y315P30`,
+  `K46-Y315P30`); plan_j request 3 with its context: 0.016 / 0.385, 6 of 25 targets miss the rule, one context frame
+  (`N17-Y180P30`) failed. The median does not rise (other targets), the misses go 6 -> 0.
+- [x] 6 Tests: `test_walk_n1p.py` 5, `test_walk_context.py` 9, `test_t2_plan_k.py` 7 (contexts, poses, the rule computed
+  again from the files, probes, credits per operation; plan_j's request 3 breaks the context check). NEG against f465f45:
+  the planner tests 4 of 5 fail there (the sphere test passes on the old code: a guard; its unit test is
+  `test_sphere_direction_of_a_bought_view`); context and export tests fail there at import (the module is new).
+  Neighbours n1h, n1k, n1l, n1m, n1o + n1p: 23 passed.
+
+### Open
+- Operations of one request do not see each other; request 3's neighbours share 28 % and 19 % of the smaller one's unseen
+  space (a crude measure). Sending the middle operation (21 views) first and giving its accepted frames to the free slots
+  of the two small ones costs the same credits; the contexts here do not assume it.
+- `K22-Y90P30` has a context frame that looks the same way from close by (`N20-Y90P30`, the T2b copy rule); 10 targets have
+  a context frame that sees >= 0.5 of them (request 2 was sent with the same kinds and had 0 copies).
+- Requests 4-5 are provisional: their contexts name views not bought yet; build again when request 3 is checked.
+- The runner `t2_pn.py` (pilot-run) reads `views` and the union `context`, not `operations`: it needs that before a send.
+  Its `plan_request` and `map_view` accept request 3 (31 views, no refused context frame); nothing was built or sent.
+- Depth of the bought views is used as delivered (request 2's scale against the photo 0.83-1.11), not rescaled.
+- Full suite and browser checks not run (lead).
