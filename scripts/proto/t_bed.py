@@ -6,7 +6,9 @@
   photo --tag T --at X,Y --yaw D [--pitch D]   the source photo: 1280 x 720, 72 deg hfov, eye level; cameras.json
   gt    --tag T                held-out viewer points over the zone; ground-truth renders 1280 x 720 at 80 deg with
                                depth and the mask of the pixels seen in the source photo (resumable)
-  sheet --tag T                pictures for Status: top view with the photo and the GT points, 4 sample GT views
+  repick --tag T               replace GT views covering < 0.3 of the frame (nearest zone point, a yaw covering >= 0.6)
+  sheet --tag T [--picks i,j,k,l]  pictures for Status: top view with the photo and the GT points, 4 sample GT views,
+                               a contact sheet of every GT view (show/gt_all.png)
 Renderer: the GPU (gsplat, scripts/proto/gpu_render.py, full SH from the PLY) is the default and needs the venv
 C:/dev/gigasplat-wt/.venv-gpu; `--numpy` selects the old numpy EWA renderer (SH0, square artefacts from its rcap cut;
 system Python); `--sh dc` gives SH0 on the GPU. Full SH on the GPU needs ~5.7 GB commit (CUDA memory counts under
@@ -690,7 +692,7 @@ def cmd_gt(a):
             v["atlas"] = atlas_frame(cam_at(v["grid_pos"], v["yaw"], v["pitch"], GT_HFOV, A), f"{v['id']}.png")
         jdump(views, vf)
         jdump({"frames": [v["atlas"] for v in views]}, d / "cameras.json")
-    sc = load_scene(a.tag)
+    sc = getattr(a, "scene", None) or load_scene(a.tag)
     for v in views:
         if (d / f"{v['id']}.npz").exists() and "seen_share" in v:
             continue
@@ -712,6 +714,65 @@ def cmd_gt(a):
     print(json.dumps({"views": len(views), "tiers": {t: sum(v["tier"] == t for v in views) for t in ("eye", "up", "down")},
                       "seen_share_med": float(np.median(sv)), "views_with_seen_gt_5pct": int((sv > 0.05).sum()),
                       "covered_min": min(v["covered"] for v in views)}))
+
+
+def cmd_repick(a):
+    """Replace every GT view covering < --min-cover of the frame: the nearest zone viewpoint (same tier height and
+    pitch; not occupied; > 1 m from the photo and from every other view) with a free yaw (>= 2.5 m to the first hit,
+    nearest the old yaw first) whose 320 x 180 render covers >= --want. The old pose stays in `repicked_from`; then the
+    replaced views are rendered at full size by cmd_gt (same scene, no second load)."""
+    grid = tp.load_grid(OUT / f"grid_{a.tag}.npz")
+    A, _ground, _ = load_up(a.tag)
+    Z = load_zone(a.tag)
+    photo, _p = load_photo()
+    d = OUT / "gt"
+    views = json.load(open(d / "views.json", encoding="utf-8"))
+    weak = [v for v in views if v["covered"] < a.min_cover]
+    print("weak:", [(v["id"], v["covered"]) for v in weak], flush=True)
+    if not weak:
+        return
+    sc = load_scene(a.tag)
+    vps, _t = vc.zone_viewpoints(grid, Z, step_m=1.0, tiers_up=0)
+    pg = A @ photo.c2w[:3, 3]
+    yaws = np.arange(0, 360, 15.0)
+    dirs = np.c_[np.cos(np.radians(yaws)), np.sin(np.radians(yaws)), np.zeros(len(yaws))]
+    for v in weak:
+        old = np.array(v["grid_pos"])
+        others = np.array([u["grid_pos"] for u in views if u is not v])[:, :2]
+        dist = np.linalg.norm(vps[:, :2] - old[:2], axis=1)
+        ok = ((dist <= a.radius) & (np.linalg.norm(vps[:, :2] - pg[:2], axis=1) > 1.0) &
+              (np.linalg.norm(vps[:, None, :2] - others[None], axis=2).min(1) > 1.0))
+        dz = {"eye": 0.0, "up": UP_H - EYE, "down": DOWN_H - EYE}[v["tier"]]
+        found, tried = None, 0
+        for k in np.flatnonzero(ok)[np.argsort(dist[ok])]:
+            p = vps[k] + np.array([0.0, 0.0, dz])
+            if grid.occupied(p[None])[0]:
+                continue
+            hh, tt = grid.march(np.repeat(p[None], len(dirs), 0), dirs, tmax=40.0, maxit=vc.MAXIT)
+            free = np.where(hh >= 0, tt, 40.0)
+            cand = np.flatnonzero(free >= 2.5)
+            for j in cand[np.argsort(np.abs((yaws[cand] - v["yaw"] + 180) % 360 - 180))]:
+                _img, dep = render(sc, cam_at(p, float(yaws[j]), v["pitch"], GT_HFOV, A, w=320, h=180))
+                tried += 1
+                if np.isfinite(dep).mean() >= a.want:
+                    found = (p, float(yaws[j]), float(free[j]), float(np.isfinite(dep).mean()))
+                    break
+            if found:
+                break
+        if found is None:
+            print(v["id"], "no replacement within", a.radius, "m after", tried, "renders", flush=True)
+            continue
+        p, yaw, fm, cov = found
+        v["repicked_from"] = {"grid_pos": v["grid_pos"], "yaw": v["yaw"], "covered": v["covered"]}
+        v.update(grid_pos=p.tolist(), yaw=yaw, free_m=fm,
+                 atlas=atlas_frame(cam_at(p, yaw, v["pitch"], GT_HFOV, A), f"{v['id']}.png"))
+        v.pop("seen_share", None)
+        print(v["id"], "->", np.round(p, 2).tolist(), "yaw", yaw, "moved", round(float(np.linalg.norm((p - old)[:2])), 2),
+              "m, covered at 320 px", round(cov, 3), "after", tried, "renders", flush=True)
+    jdump(views, d / "views.json")
+    jdump({"frames": [v["atlas"] for v in views]}, d / "cameras.json")
+    a.scene = sc
+    cmd_gt(a)
 
 
 def cmd_sheet(a):
@@ -743,7 +804,13 @@ def cmd_sheet(a):
     for k, t in enumerate(tiles):
         sheet.paste(t, ((k % 2) * 640, (k // 2) * 360))
     sheet.save(SHOW / "gt_samples.png")
-    print("wrote", SHOW / "gt_map.png", SHOW / "gt_samples.png", [views[k]["id"] for k in picks])
+    cols, tw, th = 8, 240, 135                 # contact sheet of every GT view, to pick the ones worth showing
+    allv = Image.new("RGB", (cols * tw, -(-len(views) // cols) * th))
+    for k, v in enumerate(views):
+        im = Image.open(OUT / "gt" / f"{v['id']}.png").convert("RGB").resize((tw, th))
+        allv.paste(label(im, f"{v['id']} {v['tier'][0]} c{v['covered']:.2f}", (3, 2)), ((k % cols) * tw, (k // cols) * th))
+    allv.save(SHOW / "gt_all.png")
+    print("wrote", SHOW / "gt_map.png", SHOW / "gt_samples.png", SHOW / "gt_all.png", [views[k]["id"] for k in picks])
 
 
 def main():
@@ -773,6 +840,11 @@ def main():
     p.add_argument("--pitch", type=float, default=0.0)
     p = sub.add_parser("gt")
     p.add_argument("--tag", required=True)
+    p = sub.add_parser("repick")
+    p.add_argument("--tag", required=True)
+    p.add_argument("--min-cover", type=float, default=0.3)
+    p.add_argument("--want", type=float, default=0.6)
+    p.add_argument("--radius", type=float, default=8.0)
     p = sub.add_parser("sheet")
     p.add_argument("--tag", required=True)
     p.add_argument("--picks")
