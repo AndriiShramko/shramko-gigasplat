@@ -108,6 +108,39 @@ The owner's idea (22.12.2026, kept verbatim in the vault brief): grow step by st
     8e7de1e (both: no station in the far half of arm B). L chain: first parent (9.72, 1.92) yaw 315 (off 83.8 deg, 2
     stations within 2 b_eff = 2.36 m), 12 rungs (12 moves, 5 turned) round the corner to (17.68, 15.8), every one
     facing unseen goal cells; stop "goal not reachable", left 89.0 of 131.2 m2. Probe `work/s21/probe_l4.py`.
+  - [x] 3 Re-runs (memguard 3 GB, no refusal; `work/s21/runs.sh c_k2off c_k2 c_mex c_mexoff`, outputs
+    `work/s21c/*`, rows by `work/s21c/table.py`). Coverage x1 = R5 (mexica 100,000 of 381,800 targets; kitchen2 all
+    46,172, fewer than 100,000). Empty share = s19_y7pics zone farther than b.
+
+    | | mexica S20f (old zone) | mexica Z13c, chains off | mexica after | kitchen2 Z13c, chains off | kitchen2 after |
+    |---|---|---|---|---|---|
+    | empty share | 0.156 | 0.126 (zone 1522.7 m2) | 0.126 | 0.509 (zone 218.8 m2) | 0.509 |
+    | coverage x1 | 0.8117 | 0.7804 | 0.7804 | 0.479 | 0.479 |
+    | views; requests | 57; 6 | 54; 5 | 54; 5 (0 check_gate) | 25; 3 (9 7 8) | 25; 3 (0 check_gate) |
+    | goals / rungs | - | - | 7 / 1 (pruned) | - | 2 / 0 |
+    | R9 (pair share) | pass 0.516 | pass 0.495 | pass 0.495 | fail 0.2879 | fail 0.2879 |
+    | plan time | 38.5 s | 69.4 s | 54.5 s | 22.1 s | 22.5 s |
+
+    - **Chains still add nothing on the real scenes.** Refusals per chain: kitchen2 both `order` 9; mexica `order`
+      9, 4 + `invalid` 2, `known_lo` 6 + `invalid` 3 (south arm), `order` 9, the one rung (chain 5, N90) then
+      `spacing` 5 + `order` 4, `order` 9, and goal 7 (-15.3, 66.4) "no station reaches the goal". The `order` refusals
+      are rule (c) on rungs that face no unseen goal cell (the goals' cells were seen from afar, only farther than b),
+      so decision 5 does not exempt them: by the rule, not a bug. First parents are poor: 1-2 stations within 2 b_eff,
+      their best view 109-135 deg off the path on 4 mexica chains (6.2 deg on one). The single mexica rung was cut by
+      pruning (uncapped mexica prunes 39 views), so the views did not change.
+    - Pictures (looked at): `work/s21c/mex/show/s18_top.png`: the **mexica south arm** (x -18..0, y -22..-35) still
+      has no station; the nearest is (-5, -20), gen 7, so the whole bulb at the arm's end is empty.
+      `work/s21c/k2/show/s18_top.png`: the **kitchen2 east yard** (x 6..12, y -8..-21) has no station east of
+      (5.5, -10); the passage west of the kitchen stays in the zone only south of y 2.7 (Z13c cut the rest).
+  - [ ] 4 Goal ring: **not started, it is not in code** (the `goal_ring` setting exists, no code places a ring; S21
+    note). What it needs: ring stations (`goal_ring_n` at `goal_ring_h` over the zone ground around the zone centroid,
+    radius about the p75 zone distance, yaw to the centre, pitch -atan(h / r)); a climb: `try_rung` builds q at
+    walk + cam_height only, it needs a z (3D moves <= 1/3 depth through air, LOS-free) and `chain_station` a hag from
+    it; the ring views in one generation with `ring_goal` set (`form_requests` already makes that one request with
+    check_gate false). [ ] 5 plan-time profile, N18 xfail: not started.
+  - For the lead: should rung views be out of pruning (the one mexica rung was pruned), and should a goal whose cells
+    were seen only from afar (farther than b) count as unseen for decision 5? Without one of these the chains stay at
+    0 rungs on both real scenes.
 - Stage S21b (planner worker, 22.12.2026), from 2607429. **Not finished** (call budget).
   - [x] 1 Corridor: Z13c above; code `viewer_plan.zone_reach` (commit 1fd1c5a). kitchen2 A 25: 1444 zone cells
     (32.5 m2) dropped. Test for Z13c: **not written**.
@@ -191,4 +224,8 @@ The owner's idea (22.12.2026, kept verbatim in the vault brief): grow step by st
   opens it); the L chain took most of the rest (the order law (b) refused every rung of ring parent + 1, then the
   start view faced away). A one-call L probe that logs every rung candidate with yaw, known, gain and refusal, run
   before any edit, would have shown the start-view direction and ring problems together.
+- S21c planner worker (about 42 calls): the cheapest part was the L fix (one probe with per-candidate refusals showed
+  the deep-cells-only `faces` bug in one run); most calls went to the Z13c test's bounds (two runs to learn the
+  real dropped areas and the old zone size) and the runs/table; reading an old run's tree.json before writing the
+  test's numbers, and knowing up front that the goal ring was not in code, would have saved about 5 calls.
 - [ ] T3: the ladder test above, after T2 and the owner's yes.
