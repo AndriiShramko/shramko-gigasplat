@@ -613,6 +613,21 @@ Lead decisions:
   verified: the sphere on t2 (fov 68: expect ~20 views, more than the fixture's 14), whether t2's `view_ok` lets up /
   down through, whether W16's trunk at the photo passes `check_order` (d) / (e) on t2.
 
+## N1i
+
+Brief N1i (22.12.2026): the final «тест 2» plan on the corrected poses (web-import f0af8f8, 9b3ba84: frame 000 looks
+along the straight path, turn 000->001 1.2 deg, was 35): one check run, the 4-row sweep and pick, export to
+`work/t2/plan_g/` with pictures. Scripts `work/t2/n1i/` (sha_check.py, run1.sh, run2.sh, table.py; not in git).
+
+### Status
+- [x] 0 Inputs. `t2_run.load` reads the regenerated web_t2 files: grid_t2.npz, grid_known.npz, tree_his.json,
+  cameras.json, points.npz all match `manifest_sha256.json` and differ from `old_pose/` (`work/t2/n1i/sha_check.py`);
+  grid 725 x 1040 x 207 raw, 798 x 1128 x 267 after W14's pad; photo heading 127.26 deg, his 000->001 turn -1.2 deg,
+  000 looks -1.28 deg off the 000->001 step. No cached grid / points copy under `work/t2/` (no npz there).
+- [ ] 1 One t2 run foot3 cap 96, `walk_path_views` 3 (`work/t2/n1i/sweep/foot3v3_c96`, reused as a sweep row)
+- [ ] 2 Final sweep foot3 caps 96 / 128 x `walk_path_views` 1 / 3, pick
+- [ ] 3 Export to `work/t2/plan_g/`, top and side pictures; commit, push
+
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
   rerun-after-crash cycles on the drone (extra keys in C, unreachable 48 m tier). Cheaper: a walk-style fixture with
