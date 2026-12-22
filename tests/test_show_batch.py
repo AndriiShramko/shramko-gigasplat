@@ -130,6 +130,11 @@ def test_a_flipped_verdict_changes_the_caption(tmp_path):
     (f / "verdict_v2.json").unlink()                                  # not checked yet: never shown as a result
     with pytest.raises(sb.BadInput, match="not checked"):
         sb.spec(PLAN_K, [f], known)
+    (f / "verdict.json").write_text(json.dumps({k: x for k, x in v.items() if k != "unchecked"}), encoding="utf-8")
+    with pytest.raises(sb.BadInput, match="not checked"):             # an old verdict.json does not count
+        sb.spec(PLAN_K, [f], known)
+    (f / "verdict.json").write_text(json.dumps(v), encoding="utf-8")  # written under the v2 rule from the start: it does
+    assert result_numbers(sb.caption_rows(sb.spec(PLAN_K, [f], known), "top")) == got
 
 
 @need

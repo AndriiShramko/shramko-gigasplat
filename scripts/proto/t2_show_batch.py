@@ -89,11 +89,19 @@ def bought_folders(state=STATE) -> list[Path]:
     return out
 
 
+def verdict_file(folder):
+    """verdict_v2.json, or verdict.json when it was written under the v2 rule from the start (it lists ``unchecked``)."""
+    f, first = Path(folder) / "verdict_v2.json", Path(folder) / "verdict.json"
+    if f.is_file():
+        return f
+    return first if first.is_file() and "unchecked" in jload(first) else None
+
+
 def verdicts(folder) -> dict:
-    """{view name: accepted | failed | unchecked} by verdict_v2.json."""
-    f = Path(folder) / "verdict_v2.json"
-    if not f.is_file():
-        raise BadInput(f"no {f}: the batch is not checked by the v2 rule yet")
+    """{view name: accepted | failed | unchecked} by the v2 rule (``verdict_file``)."""
+    f = verdict_file(folder)
+    if f is None:
+        raise BadInput(f"no verdict_v2.json in {folder}: the batch is not checked by the v2 rule yet")
     return {v["name"]: STATE_OF[v["verdict"]] for v in jload(f)["views"]}
 
 
@@ -131,7 +139,7 @@ def spec(plan, bought=(), known=None) -> dict:
             raise BadInput(f"{f} was not bought from {plan} as it is now")
     rest = [f for f in (known if known is not None else bought_folders()) if not any(same(f, g) for g in bought)]
     # a batch of ANOTHER plan that has no v2 verdict yet gives nothing; one of this plan is an error (``verdicts``)
-    waiting = [f for f in rest if not (Path(f) / "verdict_v2.json").is_file() and not bought_from(f, plan)]
+    waiting = [f for f in rest if verdict_file(f) is None and not bought_from(f, plan)]
     new = [batch(f, f"n{k}", M) for k, f in enumerate(bought, 1)]
     old = [batch(f, f"b{k}", M) for k, f in enumerate(rest, 1) if f not in waiting]
     reqs = jload(plan / "requests.json")
@@ -275,7 +283,7 @@ def folder_points(b: dict, cache: Path) -> dict:
     import t2_req2 as r2
 
     key = hashlib.sha1((Path(b["folder"]).resolve().as_posix().lower() + f"|{PER_VIEW}|").encode()
-                       + (Path(b["folder"]) / "verdict_v2.json").read_bytes()).hexdigest()[:12]
+                       + verdict_file(b["folder"]).read_bytes()).hexdigest()[:12]
     f = cache / f"{Path(b['folder']).name}_{key}.npz"
     if not f.is_file():
         use = [dict(v, fusion=True) for v in b["views"] if v["state"] == "accepted"]
@@ -421,7 +429,7 @@ def draw(session, started, work, blend, **g) -> tuple[dict, bool]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--plan", type=Path, required=True)
-    ap.add_argument("--bought", type=Path, nargs="*", default=[])
+    ap.add_argument("--bought", type=Path, nargs="+", action="extend", default=[])
     ap.add_argument("--shots", type=Path, required=True)
     ap.add_argument("--prefix", default="", help="put before top.png, start.png and list.json")
     ap.add_argument("--work", type=Path, default=WORK)
