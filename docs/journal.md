@@ -1,0 +1,371 @@
+# What we did and what we learnt
+
+The working journal of Shramko Gigasplat, newest entry first. Each entry has the same four parts: the problem,
+what we tried, the result with numbers, and what follows from it. Attempts that failed are entries like any other.
+
+**In two minutes**
+
+- The offline prototype plans cameras, talks to a mock of the World Labs Atlas API, merges chunks and exports files.
+- On one real scene ("test 2") we generated 77 views in three small batches and checked each view against its
+  neighbours. 61 were accepted, 16 failed. The three batches and one draft reconstruction cost about 1,390 credits.
+- The share of failed views rose with every batch: 1 of 28, 6 of 28, 9 of 21. We do not know why yet. We stopped
+  sending and are studying the data we already have.
+- There is no refined reconstruction, no real chunked scene and no 50-million-splat world yet.
+
+**Words used here.** A *generated view* is an image with depth and a camera, made by the model. An *operation* is one
+API call that returns up to 32 views with depth. A *request* or *batch* is one or more operations sent for one plan.
+The *context* is the set of already known frames sent along with an operation. A *draft reconstruction* is the cheap
+splat run of the service. *Accepted* means that the checks said pass or warn.
+
+**Rights.** The runs on "test 2" used free credits. By the World Labs terms (2.3(a)) such outputs belong to World Labs
+and are for personal, non-commercial use. So this repository has no generated picture, no splat and no render of a
+generated world. Code, numbers, method and our own diagrams are here.
+
+---
+
+## 22 December 2026
+
+### More views fail in every batch, so we stopped
+
+**Problem.** We want one scene that looks right along a path in all directions. The input is one photo plus 10 frames
+made while walking forward in the World Labs web app. New views are planned around that path in small batches, and each
+batch is checked before the next one is planned.
+
+**What we tried.** Three batches and one draft reconstruction. The thresholds of the checks were the same for all three.
+
+| Batch | Views | Pass or warn | Fail | Credits by the rate card |
+|---|---|---|---|---|
+| Request 1 | 28 | 27 | 1 | 320 |
+| Draft reconstruction (524,288 splats) | - | - | - | 500 |
+| Request 2 | 28 | 22 | 6 | 320 |
+| Request 3, part 1 of 3 | 21 | 12 | 9 | 250 |
+| **Total** | **77** | **61** | **16** | **about 1,390** |
+
+The credits are our arithmetic from the rate card. The API answer does not report the charge.
+
+![Share of failed views per batch: 1 of 28, 6 of 28, 9 of 21](assets/failure-rate-test2.svg)
+
+**Result.** The share of failures went from 3.6 % to 21.4 % to 42.9 %. We measured two drifts:
+
+| | Photo | Walk frame 005 | Walk frame 010 | Request 1 | Request 2 | Request 3, part 1 |
+|---|---|---|---|---|---|---|
+| Mean image brightness (0 to 1) | 0.18 | 0.30 | 0.36 | 0.15 | 0.21 | 0.29 |
+| Median depth scale against the photo | - | - | - | 1.00 | 1.01 | 1.08 |
+
+Both are suspects, not causes. The mean brightness of a whole image mixes what is in the picture with a real drift.
+
+**What follows.** The two remaining parts of request 3 were not sent. A stop rule is now a decision
+([D35](decisions.md)). A free diagnosis on the views we already have is running: the same surfaces are compared across
+frames, and we test whether a colour or a depth correction rescues failed views.
+
+### Local training on generated frames: the first attempt was unusable
+
+**Problem.** The cloud run returns a fixed amount of detail. To control it we want to train the splats ourselves.
+
+**What we tried.** gsplat with the MCMC strategy, 1 million splats, on a laptop GPU with 8 GB of memory, on a scene made
+of generated frames.
+
+**Result.** In the first attempt 31 to 59 % of the splats flew far away from the scene. Training in a normalised world
+fixed that. There is no quality result yet.
+
+**What follows.** The run continues. We will write down the quality on views that were held out of the training.
+
+### Two best-seeing frames per target: a good rule that did not cure the failures
+
+**Problem.** 6 of 28 views failed in request 2. Our explanation was poor context: for 6 of the 28 targets, the accepted
+frame that sees the target best was missing from its operation.
+
+**What we tried.** A rule for request 3: the two accepted frames that should see a target best must be in the context
+of its operation, with at most 11 context frames. Two and not one, because the view does not exist yet and "best" is a
+prediction. The plan for request 3 had no target that broke the rule. An earlier plan for the same part of the path
+broke it for 6 of 25 targets.
+
+**Result.** 9 of 21 views failed anyway. The warning was in our own backtest: of the 6 targets that broke the rule in
+request 2, only 2 had failed, and 4 failures were among the 22 targets that did not break it.
+
+**What follows.** "Poor context" is not supported as the cause. We keep the rule because it is cheap (40 credits
+for each extra operation), and we call it insurance, not a cure ([D32](decisions.md)).
+
+### Operations of one request do not see each other
+
+**Problem.** The context rule splits request 3 into three operations of 5, 21 and 5 views. Each operation invents what
+no frame shows, and the operations do not know about each other.
+
+**What we tried.** Send the largest operation first and check it. Then rebuild the context of the smaller ones from the
+views that passed. We rehearsed the whole chain on the mock before spending anything.
+
+**Result.** In the rehearsal 6 of the 22 context frames of the two small operations changed after the rebuild. The price
+is the same: 250 + 90 + 90 = 430 credits in any order. On the real run the check after the first operation is what
+stopped us from sending the other two.
+
+**What follows.** Largest first, then check, then rebuild ([D33](decisions.md)).
+
+### Masks work, and the reconstruction does not clean up for us
+
+**Problem.** Sometimes only a small region of a good view is wrong. Does the draft reconstruction average such a defect
+away? If not, does it obey a per-frame mask (`maskAsset`)?
+
+**What we tried.** We painted two coloured discs on two different frames before the draft reconstruction. One disc had
+no mask. The other one was covered by a mask.
+
+**Result.** The unmasked disc stayed: 99 % of its area was still coloured in the draft. The masked disc was gone: 0 %.
+So the reconstruction does not remove a colour that only one view shows, and masks are honoured. The mask must be on
+every posed frame of the request or on none. Otherwise the API answers 422 and does not charge.
+
+The draft also lined up with the input. A render from the photo's camera matched the photo best at a shift of 0 pixels
+(gradient correlation 0.65). With the draft turned by 4 degrees the correlation fell to 0.10.
+
+**What follows.** A local defect gets a mask, and the rest of the view stays in the reconstruction
+([D34](decisions.md)). So far this is tested on planted defects only.
+
+### Our cost estimate was four times too high
+
+**Problem.** Prices per generated view are not in the public API docs. We had priced every view as if it were the first
+one in its operation.
+
+**What we tried.** We read the rate card in the signed-in Atlas developer settings on 22 December 2026.
+
+| Item | Credits |
+|---|---|
+| Generated view with depth, first output frame of an operation | 50 |
+| Generated view with depth, each further frame | 10 |
+| Generated view, colour only | 40 first, 8 each further |
+| Draft splats | 500 |
+| Refined splats | 5,000 |
+| Mesh | 500 |
+| Images to posed RGBD | 2 per image |
+
+**Result.** 28 views in one operation cost 320 credits, not 1,400. Many targets in one operation are cheap. The refined
+reconstruction is what costs.
+
+**What follows.** Plans use few, large operations. The pilot scripts quote by the rate card and refuse to send above
+1.25 times the quote. The general `gigasplat estimate` command still uses its older upper bound for views with depth.
+
+### Checks for generated views, calibrated with planted defects
+
+**Problem.** A generated view can look good alone and still contradict its neighbours: an object that nobody else sees, a
+wall that stands twice, a copy of another view. One bad view then spoils the later context and the splats.
+
+**What we tried.** Every view is reprojected into its neighbours with its own depth and camera. The checks measure depth
+error, colour, surfaces standing in space that another frame sees as empty, doubled surfaces, new objects, copies, and
+the depth scale against the photo. To set the thresholds we planted defects in frames we already had, from two walks:
+11 frames with a 68 degree field of view, and 65 frames of which most have 144 degrees.
+
+| | 68 degree walk | 144 degree walk |
+|---|---|---|
+| Clean pairs wrongly failed | 2 of 17 | 21 of 453 |
+| Copied view caught | 10 of 10 | 12 of 12 |
+| Pushed surface caught as doubled | 9 of 10 | 10 of 12 |
+| Pasted object caught as new | 9 of 10 | 8 of 12 |
+| Camera turned by 30 degrees caught by geometry | 6 of 10 | 5 of 12 |
+
+**Result.** The checks separate planted defects from clean pairs well on the narrow walk and less well on the wide one.
+Turned views are often missed because too little overlap is left to test. The narrow thresholds rest on only 17 clean
+pairs, so they are provisional.
+
+**What follows.** The thresholds were fixed before the first batch and are never loosened to rescue one
+([D31](decisions.md)). More scenes with depth are needed for a better calibration.
+
+### The photo was turned by 37 degrees
+
+**Problem.** In Blender the first frame looked to the side, although the walk goes straight ahead.
+
+**What we tried.** We estimated the turn between the first two frames from the images alone and compared it with our
+imported cameras. Then we reprojected the depth of the photo into the next frame.
+
+**Result.** The images say 3.1 degrees. Our cameras said 35.3. With our camera the depths disagreed by 47.7 % (median).
+With the camera that the web app itself had sent as context they disagreed by 5.6 %. The cause: the photo is posed in its
+own world first, and the web app turns that world by 36.87 degrees about the vertical axis before the walk starts. We had
+taken the camera from the first answer. Both walks we imported had the same turn.
+
+One day earlier a calibration on another walk had already failed on its first frame, with a turn of 36.6 degrees. We
+left that frame out as bad data and did not look for the cause in the importer.
+
+**What follows.** The importer now takes a frame's camera from the first later request that uses it, with a test. An
+outlier in a calibration is a question to answer, not a row to delete.
+
+### From a tree to growth along the walked path
+
+**Problem.** The planner has to choose where cameras stand and in which order they are generated. Our present
+answer is the fifth. The first four were replaced, each for a reason.
+
+| Method | Why it was replaced |
+|---|---|
+| Fixed rigs on levels of detail (20 December) | All cameras looked nearly straight at the surface, up to 88 % of them steeply down, and the sky was never planned |
+| Rounds by known share (21 December) | Views scattered along the walk and shared little. Only 3 of 8 were kept |
+| Tree with a full sphere of views at every node (21 December) | Several views from one spot give no parallax, and nodes heaped up near the start |
+| Ladder to far cameras (22 December) | No gain in the one test, see the entry below |
+
+**What we tried.** Growth from the walked path. The path is the trunk. Cameras grow outward from it in rounds, only
+through space that known frames show as empty. Each camera is chosen by how much new surface it covers, and whether that
+surface can be reconstructed from at least two views. A budget sets how many views are kept.
+
+**Result.** This planner made all three batches on "test 2". Its plan shows falling returns: with 76 further views the
+planner's coverage score is 0.761, and with 102 views it is 0.776.
+
+**What follows.** The method stays ([D29](decisions.md)). What is open is not where the cameras stand, but why later
+views fail more often.
+
+### One large request against several small ones: the ladder is off
+
+**Problem.** Far and high cameras see much and share little with the photo. The idea was a ladder: a chain of small steps
+towards each far camera, each step checked before the next.
+
+**What we tried.** We took a scene of which we hold a scan, so the true geometry is known. The same 24 views were sent as
+three requests that build on each other, and as one joint request with only the photo as context. A third variant sent
+views one by one, 12 in all. It also used a wider lens, so its column mixes two effects.
+
+**Result.**
+
+| | Three chained requests | One joint request | One view at a time |
+|---|---|---|---|
+| Share of surface within 10 % of the scan (median, after one scale per view) | 0.27 | 0.29 | 0.16 |
+| Agreement of far views with each other (median) | 0.25 | 0.69 | not measured apart |
+| Near copies of a context frame | 0 of 24 | 0 of 24 | 3 of 12 |
+
+Growing step by step bought no accuracy. The joint request kept the far views consistent with each other. Beyond about
+3 m from the photo roughly half of each view does not match the scan, whatever the plan. That is expected: the model
+invents what the photo does not show. We also looked for a free predictor of bad views from planner numbers. It did not
+work: rank correlation 0.48 when tested in one direction and -0.14 in the other.
+
+**What follows.** Ladder chains are off by default. The planner packs a plan into as few operations as the limits allow:
+at most 32 views with depth and 11 context frames each. A plan is checked for likely copies before it is sent.
+
+---
+
+## 21 December 2026
+
+### Our measure gave almost zero to a world that looked good
+
+**Problem.** We compared our plans with a 65-frame walk made by hand, whose world looked good. Our coverage measure gave
+that walk 0.01 to 0.06.
+
+**What we tried.** We looked for the error in the measure and not in the walk.
+
+**Result.** Two choices of ours were wrong. A fixed reach of 20 m made everything farther away count as empty. And the
+walkable ground was taken as the lowest surface, a valley floor, while the walk goes over a bridge. A measure built
+around what a viewer sees from the path gives the walk 0.37. The rest is mostly image resolution: with a coarser detail
+target the same walk gets 0.70.
+
+**What follows.** Plans are scored from the places where a viewer can be. A score near zero for something that looks
+good is first of all a sign of a broken score.
+
+### Rounds of four views, chosen by known share
+
+**Problem.** A new view that sees little of what is known invents its own world. How much of it should be known already?
+
+**What we tried.** Two rounds of four views on a 17-frame walk. Each view was planned so that 38 to 53 % of it was known.
+
+**Result.** 3 of 8 views were kept. Then we found that our check was too blunt for foliage and recalibrated it: all 51
+planted controls failed as they should, and 16 of 17 frames of the walk passed. It was still 3 of 8, but not the same
+three. One kept view was dropped and one dropped view was kept.
+
+**What follows.** The third round was planned closer to the known area (61 to 74 %) and was never sent, because the
+scattered layout itself was the weak point. Changing a check after seeing the verdicts is what [D31](decisions.md) now
+rules out.
+
+### Import of a web walk into Blender
+
+**Problem.** People walk in the World Labs web app, frame by frame. We want those frames, depth maps, cameras and splats
+in Blender to plan from them.
+
+**What we tried.** Free read-only API calls and a Blender scene built from the answers.
+
+**Result.** A walk of 65 frames came in with cameras and depth. The camera convention had to be proved, not assumed.
+Splats from the API lined up as imported, with a median distance of 1.06 units to the frame points, against 6.0 and 3.6
+when turned about one axis or another. PLY files exported from the web app are different: they come in upside down. On
+the first try, 6.7 million points and 2 million splats in one Blender window, next to a heavy analysis, froze the
+laptop.
+
+The coverage analysis of that walk showed that no frame saw 30 % of the directions along the path. Most of the gap was
+above and below.
+
+**What follows.** The import is light by default (500,000 splats), and every heavy process runs under a memory limit.
+
+---
+
+## 20 December 2026
+
+### Why the first camera planner was not enough
+
+**Problem.** Seen in Blender, the planned cameras of the prototype all looked in similar directions.
+
+**What we tried.** We measured the plans of three synthetic scenes with a published measure for pairs of views.
+
+**Result.** 73 to 88 % of the cameras looked steeply down. A surface counted as covered with three views, even when they
+stood 4 degrees apart and could not triangulate anything. The sky and everything outside the photo were never targets.
+
+**What follows.** Pairs of views with real parallax count, not the number of views. This became the base of the later
+planners.
+
+### A Blender panel, and a bridge for agents
+
+**Problem.** Plans must be seen before credits are spent. Clicking through Blender by screen control did not work: the
+clicks did not reach the sidebar tabs.
+
+**What we tried.** A sidebar panel ("Gigasplat Studio") that runs the same commands as the command line, and a bridge
+that lets an agent work inside the open Blender window.
+
+**Result.** The panel has tabs for scene, world, detail, plan, run and export. The bridge uses files in a session folder.
+It opens no network port and adds no dependency. Description: [studio.md](studio.md).
+
+**What follows.** The plan is shown in Blender before every batch, and the maintainer says yes or no
+([D26](decisions.md), [D27](decisions.md)).
+
+### Independent review of the path that spends credits
+
+**Problem.** A crash, a retry or a mix-up must never pay twice.
+
+**What we tried.** A review of the code before the first real call.
+
+**Result.** 1 blocker, 4 major and 6 minor findings. The blocker: a real run could reuse files that a mock run had left
+in the same project. All are fixed, each with a test that fails on the old code.
+
+**What follows.** The rules are in [D25](decisions.md). The report is
+[wip/review-paid-path.md](wip/review-paid-path.md).
+
+### Offline prototype
+
+**Problem.** Test the whole chain without spending anything: detail field, camera plan, requests, chunks, merge, export.
+
+**What we tried.** A mock of the Atlas API that checks every request against the official OpenAPI file, and a journal
+that writes each step down before it is sent.
+
+**Result.** 360 tests and 58 negative controls (tests that must fail on broken code), all offline. The mock run of one
+synthetic scene gave 913,438 splats in 15 tiles in 83 seconds. A second run sent nothing again. These are mock numbers
+and say nothing about picture quality.
+
+**What follows.** Real runs, in small steps. How to try the prototype: [quickstart.md](quickstart.md).
+
+---
+
+## Open questions
+
+Each one can be tested without credits and without our data. The code named here was written on working branches. The
+lane table in [STATUS.md](../STATUS.md#lanes) says which branch holds what. Take one by opening an
+[issue](https://github.com/AndriiShramko/shramko-gigasplat/issues).
+
+1. **Is the rising failure rate partly made by the check itself?** A view in a later batch is compared with more earlier
+   frames, so it has more chances to fail. Test: take any set of posed images with depth (your own capture or a
+   synthetic scene), add the same small noise to every frame, and run `gigasplat/qa/gen_checks.py` with 10, 30 and 60
+   earlier frames. Does the share of failed views rise while the noise stays the same?
+2. **At which drift do the checks begin to fail?** Multiply the depth of clean frames by 1.02, 1.05, 1.08 and 1.15, and
+   their brightness by the same steps. Report for each detector the first step that gives warn and the first that gives
+   fail. We measured a depth scale of 1.08 in the last batch and do not know if that alone is enough.
+3. **A better estimate of depth scale.** Our estimator reads a planted factor of 1.5 as 1.34, 1.2 as 1.13 and 0.7 as
+   0.78. Write one that stays within 2 % on planted factors when half of the image shows new content.
+4. **Better calibration.** The thresholds for normal lenses rest on 17 clean pairs. Run
+   `scripts/qa/calibrate_gen_checks.py` on another set with depth and cameras. Report the false alarm rate and the share
+   of planted defects that were caught.
+5. **Can a colour correction from shared surfaces undo a tone drift?** Take a chain of overlapping images, change the
+   tone a little more in each one, fit one gain and offset per image on surfaces that neighbours share, and report what
+   error is left. A correction that also hides a planted wrong object is a fail.
+6. **Splats that fly away in local training.** Train any public multi-view set with gsplat and MCMC, once in its original
+   units and once in a normalised world. Report the share of splats outside three times the scene radius. The result
+   should be a test that stops a bad run early.
+7. **The rate card in `estimate`.** The command prices views with depth by an old upper bound. Add the rule "first frame
+   plus further frames" from `docs/research/worldlabs_api_facts.json`, with tests, and show the new estimate of the three
+   example scenes.
+8. **Upside-down PLY files.** Exports from the web app come in with y pointing down, and the converter drops the colours
+   that depend on the view. Both are listed in [wip/known-issues.md](wip/known-issues.md) and can be tested on a
+   synthetic file.
