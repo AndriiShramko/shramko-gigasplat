@@ -1,6 +1,8 @@
 """The loop of «тест 2»: batches back to back without a model in between (contract of 22.12.2026, docs/wip/pilot-run.md "L1").
 
-  run       --first-plan DIR: plan -> show -> (context, build, send, check) per operation -> show -> the next cycle
+  run       plan -> show -> (context, build, send, check) per operation -> show -> the next cycle. --adopt DIR: a batch that was
+            sent by hand and is finished (work/pilot/t2_p3_l) is cycle 1, the loop begins with the plan of cycle 2 and writes nothing
+            into that folder; or --first-plan DIR: a plan that exists is cycle 1 and the loop sends it
   rehearse  the same loop on the mock: a copy of work/pilot in work/pilot/loop_rehearsal, 3 cycles, stand-ins for the plan and the
             show commands; nothing leaves the PC
   status    where the loop is, what it spent, how long each step takes (reads only)
@@ -9,6 +11,7 @@ Every step is a command that exists, run as a subprocess in its own worktree und
   plan      walk-plan ``t2_plan_next.py --out DIR --max-views 27`` (--plan-cmd): exit 0 = a batch, 3 = nothing worth buying
   show      growth-tree-360-blend ``t2_show_batch.py --plan DIR [--bought DIR ...] --shots DIR`` (--show-cmd); a failure is logged only
   context   ``t2_loop_context.py`` (walk-plan's ``t2_ops_context.py`` with the batches of this loop), before every operation but the first
+  rehearse  ``t2_pn.py rehearse`` (the paid command on the mock transport), the first operation of a batch only
   build, send, check   ``t2_pn.py build`` / ``send --paid-send --no-after`` / ``after``
 
 Files (not in git) in ``work/pilot/loop/``: state.json (written after every step; "bought" = the checked operation folders of this loop,
@@ -16,8 +19,8 @@ read by the plan and context commands; its path is also in the variable GIGASPLA
 plans/, contexts/, shots/, approval.json (``{"cap_total": N, "words": "..."}``, written by the lead after the maintainer's yes; this
 script only reads it, before every send).
 
-Money: before every send: rate-card cost of everything bought outside the loop (at least SPENT_BEFORE) + the worst case (quote x 1.25)
-of every operation the loop sent + the worst case of the next one <= cap_total.
+Money: cap_total is a total over the lane. Before every send: rate-card cost of everything the loop did not send itself, from the
+journals (at least SPENT_BEFORE), + the worst case (quote x 1.25) of every operation the loop sent + that of the next one <= cap_total.
 
 Never sent twice: the runner's journal gets its line before the POST. A send is made only when the journal has no line of that
 operation; submitted or succeeded: only the check (free GETs) runs; anything in between stops the loop. ``run`` again continues
@@ -57,11 +60,12 @@ PLAN_L = WALK / "work" / "t2" / "plan_l"
 LOOP, REHEARSAL = ROOT / "work" / "pilot" / "loop", ROOT / "work" / "pilot" / "loop_rehearsal"
 RUNNER, STANDINS, CONTEXT = HERE / "t2_pn.py", HERE / "t2_loop_standins.py", HERE / "t2_loop_context.py"
 STATE_ENV = "GIGASPLAT_T2_LOOP_STATE"
+BASE = ("t2_p1/p1", "t2_p1/draft", "t2_p2/p2", "t2_p3/p3_o2")   # bought before the loop: the other commands know them by name
 SPENT_BEFORE = 1390.0                      # credits by the rate card before the loop (22.12.2026): a floor when journals are missing
 MIN_DISK_GB, MAX_VIEWS, BAD_SHARE, FAILED_MAX = 10, 27, 0.5, 2
 GB = 1024 ** 3
 EXIT = dict(done=0, step=1, nothing=3, approval=4, cap=5, bad=6, api=7, unknown=8, disk=9, busy=10)
-TIMEOUT = dict(plan=1800, show=300, context=900, build=600, send=3600, check=1800)
+TIMEOUT = dict(plan=1800, show=300, context=900, build=600, rehearse=900, send=3600, check=1800)
 
 
 class Stop(Exception):
@@ -145,10 +149,10 @@ class Lock:
 # --------------------------------------------------------------------------------------------- the loop
 class Loop:
     def __init__(self, home, plan_cmd=PLAN_CMD, show_cmd=SHOW_CMD, first_plan=None, max_cycles=0, max_views=MAX_VIEWS,
-                 mock_root=None, limit_gb=2.5, min_free_gb=1.5, ram_wait_s=900):
+                 mock_root=None, adopt=None, limit_gb=2.5, min_free_gb=1.5, ram_wait_s=900):
         self.home, self.mock_root = pathlib.Path(home), mock_root
         self.plan_cmd, self.show_cmd = command(plan_cmd), command(show_cmd)
-        self.first_plan, self.max_cycles, self.max_views = first_plan, max_cycles, max_views
+        self.first_plan, self.max_cycles, self.max_views, self.adopted = first_plan, max_cycles, max_views, adopt
         self.limit_gb, self.min_free_gb, self.ram_wait_s = limit_gb, min_free_gb, ram_wait_s
         self.state_file, mode = self.home / "state.json", "rehearse" if mock_root else "run"
         self.s = jload(self.state_file) if self.state_file.exists() else dict(
@@ -254,7 +258,7 @@ class Loop:
             self.must(st, name)
         if not (pathlib.Path(c["planned"]) / "requests.json").exists():
             raise Stop("step", f"{c['planned']} has no requests.json")
-        plan, gone = self.rules(pathlib.Path(c["planned"]))
+        plan, gone = self.choose(pathlib.Path(c["planned"]))
         for v, why in gone.items():
             self.say(f"{name}: {v} taken out: {why}")
             self.s["dropped"].append(dict(cycle=c["n"], view=v, why=why))
@@ -262,10 +266,15 @@ class Loop:
         n, ops = req["request"], pn.operations(req)
         batch = pn.batch_of(n, plan)
         rows = [dict(op=k, views=len(ops[k - 1]["views"]) if k else len(req["views"])) for k in (pn.send_order(ops) or [None])]
+        if all(self.went_out(n, o["op"], batch) or gone.keys() >= set(ops[o["op"] - 1]["views"] if o["op"] else req["views"]) for o in rows):
+            rows = [o for o in rows if self.went_out(n, o["op"], batch)]          # sent by hand, or nothing of the rest is left
         for o in rows:
             o.update(worst=pn.quote(o["views"])["worst"], folder=str(pn.req_dir(n, o["op"], batch)),
                      request_id=pn.req_id(n, o["op"], batch), steps={})
-        c.update(plan=str(plan), request=n, batch=batch, views=len(req["views"]), operations=rows)
+        # the plan is older than something that was bought (a part of it went out before the loop): its contexts are made new
+        late = any((r["d"] / "journal.jsonl").stat().st_mtime > (pathlib.Path(c["planned"]) / "requests.json").stat().st_mtime
+                   for r in self.bought_all() if r["line"] is not None)
+        c.update(plan=str(plan), request=n, batch=batch, views=sum(o["views"] for o in rows), operations=rows, renew_first=late)
         self.save()
         self.say(f"{name}: request {n}{f' ({batch})' if batch else ''}, {c['views']} views in {len(rows)} operations "
                  f"{[o['views'] for o in rows]}, worst case {sum(o['worst'] for o in rows):g} credits")
@@ -278,21 +287,73 @@ class Loop:
             raise Stop("step", f"{plan / 'requests.json'} has {len(rows)} requests, a batch is one")
         return rows[0]
 
+    @staticmethod
+    def bought_all():
+        """Every built request folder of the lane with its journal line and verdict (``pn.bought_requests``), oldest first."""
+        last = max((int(p.name.split("_")[1][1:]) for p in pn.PILOT.glob("t2_p*") if p.name.split("_")[1][1:].isdigit()), default=0)
+        return pn.bought_requests(last + 1)
+
+    def sync_bought(self):
+        """state.json "bought": also what was sent by hand and checked (only BASE is known to the other commands by name)."""
+        base = {pn.norm(pn.PILOT / x) for x in BASE}
+        for r in self.bought_all():
+            if r["line"] is not None and r["line"]["state"] == "succeeded" and r["verdict"] is not None and pn.norm(r["d"]) not in base:
+                self.add_bought(r["d"])                   # nothing is written into a folder the loop did not send
+
+    def add_bought(self, d):
+        if str(d) not in self.s["bought"]:
+            self.s["bought"].append(str(d))
+
+    def adopt(self, folder):
+        """A finished batch that was sent by hand becomes cycle 1 (read only)."""
+        base = pathlib.Path(folder).resolve()
+        n = base.name.split("_")[1][1:] if base.name.startswith("t2_p") else ""
+        built = pn.built_dirs(int(n), base) if n.isdigit() and pn.norm(base.parent) == pn.norm(pn.PILOT) else []
+        if not built:
+            raise Stop("step", f"{base} is not a batch of {pn.PILOT}: nothing to adopt")
+        plan, rows, open_ = built[0][1], [], []
+        by = {pl.get("operation"): (d, pl) for d, pl in built}
+        for k in plan.get("order") or [None]:
+            d, pl = by.get(k, (None, None))
+            x = p1.sent_line(d / "journal.jsonl", pl["request_id"]) if d else None
+            if x is None or x["state"] != "succeeded" or not p1.verdict_file(d).exists():
+                open_.append(f"operation {k}: {'not built' if d is None else x['state'] + ', not checked' if x else 'not sent'}")
+                continue
+            rows.append(dict(op=k, views=len(pl["views"]), worst=pl["quote"]["worst"], folder=str(d), request_id=pl["request_id"], steps={},
+                             counts=counts(d), api_s=api_seconds(d, pl["request_id"]), done=now()))
+        if open_:
+            raise Stop("step", f"{base.name} is not finished: {'; '.join(open_)}", "finish it by hand, then run again")
+        c = dict(n=1, adopted=str(base), started=now(), steps={}, plan=plan["plan"], request=int(n), batch=plan.get("batch", ""),
+                 views=sum(o["views"] for o in rows), operations=rows)
+        self.s["cycles"].append(c)
+        self.finish(c)
+
+    @staticmethod
+    def went_out(n, op, batch):
+        return p1.sent_line(pn.req_dir(n, op, batch) / "journal.jsonl", pn.req_id(n, op, batch)) is not None
+
     def history(self):
         """[(view id, camera, state, request tag)] of every checked target, oldest first."""
         out = []
-        last = max((int(p.name.split("_")[1][1:]) for p in pn.PILOT.glob("t2_p*") if p.name.split("_")[1][1:].isdigit()), default=0)
-        for r in pn.bought_requests(last + 1):
+        for r in self.bought_all():
             rf = r["d"] / "request.json"
             cams = jload(rf).get("targetCameras", []) if rf.exists() else []
             cam = {t["view"]: cams[i] for i, t in enumerate(r["plan"]["views"]) if i < len(cams)}
             out += [(v["view"], cam.get(v["view"]), state_of(v), r["tag"]) for v in (r["verdict"] or {}).get("views", [])]
         return out
 
-    def rules(self, plan):
-        """-> (the plan folder that goes out, {view: why it was taken out})."""
+    def choose(self, plan):
+        """The two rules on directions, for the operations that did not go out yet. -> (the plan folder that goes out: the
+        planner's own, or a cut copy of what is left of it; {view: why it was taken out})."""
         req, tree = self.one_request(plan), jload(plan / "tree.json")
+        n, batch = req["request"], pn.batch_of(req["request"], plan)
+        out = [k for k in range(1, len(pn.operations(req)) + 1) if self.went_out(n, k, batch)]
+        if self.went_out(n, None, batch):
+            return plan, {}
         vs, hist, gone = {v["id"]: v for v in tree["views"]}, self.history(), {}
+        if out:
+            req["operations"] = [o for k, o in enumerate(req["operations"], 1) if k not in out]
+            req["views"] = [x for o in req["operations"] for x in o["views"]]
         ops = req.get("operations") or []
         rebuy = {x for r in (req, *ops) for x in pn.flag_ids(r.get("rebuy"))}
         judged = {x for r in (req, *ops) for x, j in (r.get("judges") or {}).items() if j}
@@ -306,16 +367,19 @@ class Loop:
                 gone[x] = f"it came back unchecked in request {same[-1][3]} and the plan gives it no judge"
         if not gone:
             return plan, gone
+        if len(gone) == len(req["views"]) and out:
+            return plan, gone                             # what went out is the whole batch
         if len(gone) == len(req["views"]):
             raise Stop("nothing", f"every view of {plan} was taken out: {gone}", "a new plan is needed")
-        keep = lambda xs: [x for x in xs if (x if isinstance(x, str) else x.get("id") or x.get("view")) not in gone]  # noqa: E731
+        left = set(req["views"]) - set(gone)
+        keep = lambda xs: [x for x in xs if (x if isinstance(x, str) else x.get("id") or x.get("view")) in left]  # noqa: E731
         for r in (req, *ops):
             for k in ("views", "probes", "holdout", "rebuy"):
                 if isinstance(r.get(k), list):
                     r[k] = keep(r[k])
             for k in ("judges", "probe_share"):
                 if isinstance(r.get(k), dict):
-                    r[k] = {x: j for x, j in r[k].items() if x not in gone}
+                    r[k] = {x: j for x, j in r[k].items() if x in left}
         if ops:
             req["operations"] = [dict(o, credits=pn.view_cost(len(o["views"]))) for o in ops if o["views"]]
             req.update(order=pn.send_order(req["operations"]), credits=sum(o["credits"] for o in req["operations"]))
@@ -323,7 +387,7 @@ class Loop:
                 one = req["operations"][0]
                 req.update(context=one.get("context", req.get("context")),
                            rebuy=list(dict.fromkeys([*pn.flag_ids(req.get("rebuy")), *pn.flag_ids(one.get("rebuy"))])))
-        out = fresh(self.home / "plans", plan.name if plan.parent != self.home / "plans" else plan.name + "_cut")
+        out = fresh(self.home / "plans", plan.name + "_cut")  # a name of its own = a batch of its own for the runner
         out.mkdir(parents=True)
         for f in plan.iterdir():
             if f.is_file() and f.name != "requests.json":
@@ -359,7 +423,7 @@ class Loop:
 
     def spent(self):
         """Rate-card cost of what was bought outside the loop, at least SPENT_BEFORE, + the worst case of what the loop sent."""
-        mine = {pn.norm(o["folder"]) for c in self.s["cycles"] for o in c.get("operations", [])}
+        mine = {pn.norm(o["folder"]) for c in self.s["cycles"] for o in c.get("operations", []) if "send" in o["steps"]}
         before, loop, card = 0.0, 0.0, pn.rate_card()
         for jp in sorted(pn.PILOT.glob("t2_*/*/journal.jsonl")):
             last = {x["idem_key"]: x for x in p1.journal_lines(jp)}
@@ -404,6 +468,9 @@ class Loop:
         name = f"c{c['n']:02d}" + (f"_o{o['op']}" if o["op"] else "")
         if not self.sent(o):
             self.context(c, o, name)
+            if o is c["operations"][0]:                   # the paid command once per batch on the mock (30 s)
+                self.must(self.step(o, "rehearse", "rehearse", f"{name}_rehearse", self.with_context("rehearse", c, o), ROOT,
+                                    lambda st: "the paid command on the mock"), f"{name}_rehearse")
             self.build(c, o, name)
             self.send(c, o, name)
         elif o["steps"].get("send", {}).get("state") == "running":
@@ -415,8 +482,7 @@ class Loop:
                 *(["--operation", o["op"]] if o["op"] else []), *(["--mock-root", self.mock_root] if self.mock_root else [])]
 
     def context(self, c, o, name):
-        first = next(x["op"] for x in c["operations"])
-        if o["op"] == first:
+        if o["op"] is None or (o is c["operations"][0] and not c.get("renew_first")):
             return
         if o["steps"].get("context", {}).get("state") != "done":
             o["context_file"] = str(fresh(self.home / "contexts", name, ".json"))
@@ -427,9 +493,11 @@ class Loop:
                             lambda st: context_note(o)), f"{name}_context")
 
     def build(self, c, o, name):
-        self.must(self.step(o, "build", "build", f"{name}_build",
-                            [*self.runner("build", c, o), *(["--context-file", o["context_file"]] if o.get("context_file") else [])],
-                            ROOT, lambda st: f"{o['views']} views, worst case {self.worst(o):g} credits"), f"{name}_build")
+        self.must(self.step(o, "build", "build", f"{name}_build", self.with_context("build", c, o), ROOT,
+                            lambda st: f"{o['views']} views, worst case {self.worst(o):g} credits"), f"{name}_build")
+
+    def with_context(self, stage, c, o):
+        return [*self.runner(stage, c, o), *(["--context-file", o["context_file"]] if o.get("context_file") else [])]
 
     @staticmethod
     def worst(o):
@@ -463,13 +531,16 @@ class Loop:
 
     def check(self, c, o, name):
         d = pathlib.Path(o["folder"])
-        st = self.step(o, "check", "check", f"{name}_check", self.runner("after", c, o), ROOT, lambda st: counts_line(counts(d)))
-        self.must(st, f"{name}_check")
-        if not (d / "verdict_v2.json").exists():          # the contract's name of the verdicts that count
-            shutil.copyfile(d / "verdict.json", d / "verdict_v2.json")
-        o.update(counts=counts(d), api_s=api_seconds(d, o["request_id"]), done=now())
-        if str(d) not in self.s["bought"]:
-            self.s["bought"].append(str(d))
+        hand = not o["steps"] and p1.verdict_file(d).exists()
+        if hand:
+            self.say(f"{name}: sent and checked before the loop; {counts_line(counts(d))}")
+        else:
+            st = self.step(o, "check", "check", f"{name}_check", self.runner("after", c, o), ROOT, lambda st: counts_line(counts(d)))
+            self.must(st, f"{name}_check")
+            if not (d / "verdict_v2.json").exists():      # the contract's name of the verdicts that count; ``after`` keeps it
+                shutil.copyfile(d / "verdict.json", d / "verdict_v2.json")
+        self.add_bought(d)
+        o.update(counts=counts(d), api_s=0.0 if hand else api_seconds(d, o["request_id"]), done=now())
         self.save()
 
     # ------------------------------------------------------------------------------ cycles
@@ -480,8 +551,8 @@ class Loop:
         api = sum(o["api_s"] for o in c["operations"])
         c.update(steps_s=round(sum(t), 1), api_s=round(api, 1), done=now())
         self.save()
-        self.say(f"cycle {c['n']}: {c['steps_s'] / 60:.1f} min (World Labs {api / 60:.1f}, ours {(c['steps_s'] - api) / 60:.1f}); "
-                 f"{counts_line(c['counts'])}; spent {self.spent():g}")
+        self.say(f"cycle {c['n']}: " + (f"adopted, {c['adopted']}" if c.get("adopted") else f"{c['steps_s'] / 60:.1f} min (World Labs "
+                 f"{api / 60:.1f}, ours {(c['steps_s'] - api) / 60:.1f})") + f"; {counts_line(c['counts'])}; spent {self.spent():g}")
 
     def streak(self):
         done = [c for c in self.s["cycles"] if c.get("done") and c["n"] > self.s["reviewed"]]
@@ -490,13 +561,22 @@ class Loop:
                        + "; ".join(f"cycle {c['n']}: {counts_line(c['counts'])}" for c in done[-2:]),
                        "look at them; run --reviewed goes on")
 
+    def nothing_open(self):
+        """A paid operation without a verdict would be missing in the plan and in the checks: the loop does not plan over it."""
+        gap = [r["tag"] for r in self.bought_all() if r["line"] is not None and (r["line"]["state"] != "succeeded" or r["verdict"] is None)]
+        if gap:
+            raise Stop("step", f"request {', '.join(gap)} is sent but not checked", "finish it (t2_pn.py after, free), then run again")
+
     def cycles(self):
+        if self.adopted and not self.s["cycles"]:
+            self.adopt(self.adopted)
         while True:
             c = self.s["cycles"][-1] if self.s["cycles"] else None
             if c is None or c.get("done"):
                 self.streak()
-                if self.max_cycles and len(self.s["cycles"]) >= self.max_cycles:
+                if self.max_cycles and sum(not x.get("adopted") for x in self.s["cycles"]) >= self.max_cycles:
                     return
+                self.nothing_open()
                 c = dict(n=len(self.s["cycles"]) + 1, started=now(), steps={})
                 self.s["cycles"].append(c)
                 self.save()
@@ -520,6 +600,7 @@ class Loop:
             self.s["stop"] = None
             if reviewed:
                 self.s["reviewed"] = max([c["n"] for c in self.s["cycles"] if c.get("done")], default=0)
+            self.sync_bought()
             self.save()
             try:
                 self.cycles()
@@ -575,7 +656,7 @@ def times(s):
             for k, st in r["steps"].items():
                 if "s" in st and not st.get("given"):
                     got.setdefault(k, []).append(st["s"])
-    order = ["plan", "show_plan", "context", "build", "send", "check", "show_result"]
+    order = ["plan", "show_plan", "context", "rehearse", "build", "send", "check", "show_result"]
     return [(k, len(got[k]), sum(got[k]) / len(got[k]), max(got[k])) for k in order if k in got]
 
 
@@ -600,18 +681,15 @@ def status(home):
 
 
 # --------------------------------------------------------------------------------------------- rehearsal
-def copy_pilot(dst):
-    """The bought folders of work/pilot as a mock root (copies: a rehearsal cannot touch what was paid for)."""
-    for j in sorted(pn.PILOT.glob("t2_*/*/journal.jsonl")):
-        if j.parent.name.startswith(("mock_", "rehearse")):
-            continue
-        shutil.copytree(j.parent, dst / j.parent.parent.name / j.parent.name)
+def copy_pilot(dst, more=()):
+    """What was bought before the loop as a mock root (copies: a rehearsal cannot touch what was paid for)."""
+    for x in (*BASE, *more):
+        shutil.copytree(pn.PILOT / x, dst / x)
     (dst / pn.MOCK_MARK).write_text("a copy of work/pilot for the rehearsal of t2_loop.py; every send here goes to the mock\n", encoding="utf-8")
 
 
 def prints(root):
-    return {str(p): (p.stat().st_size, p.stat().st_mtime_ns) for j in pathlib.Path(root).glob("t2_*/*/journal.jsonl")
-            for p in j.parent.rglob("*") if p.is_file()}
+    return {str(p): (p.stat().st_size, p.stat().st_mtime_ns) for x in BASE for p in (pathlib.Path(root) / x).rglob("*") if p.is_file()}
 
 
 class Cut(Exception):
@@ -630,15 +708,17 @@ def rehearse(a):
             raise SystemExit(f"{home} is not a folder of an earlier rehearsal: not removed")
         shutil.rmtree(home)
     real, mock, loop = pn.PILOT, home / "pilot", home / "loop"
-    before = prints(real)
+    before = prints(real)                                 # BASE only: the lead may be sending in the lane meanwhile
     mock.mkdir(parents=True)
-    copy_pilot(mock)
-    kw = dict(plan_cmd=a.plan_cmd or f"{STANDINS} plan", show_cmd=a.show_cmd or f"{STANDINS} show", first_plan=a.first_plan or PLAN_L,
+    taken = [pathlib.Path(a.adopt).resolve().name] if a.adopt else []
+    copy_pilot(mock, [f"{x}/{d.name}" for x in taken for d in sorted((real / x).glob("p*")) if (d / "journal.jsonl").exists()])
+    kw = dict(plan_cmd=a.plan_cmd or f"{STANDINS} plan", show_cmd=a.show_cmd or f"{STANDINS} show", first_plan=a.first_plan or (None if a.adopt else PLAN_L),
+              adopt=mock / taken[0] if taken else None,
               max_cycles=a.max_cycles or 3, max_views=a.max_views, mock_root=mock, limit_gb=a.limit_gb, min_free_gb=a.min_free_gb)
     t0, ends = time.perf_counter(), []
     pn.PILOT = real
     ends.append(Loop(loop, **kw).go())                    # without approval.json: held before the first send
-    posts0 = posts(mock)
+    posts0 = posts(mock, taken)
     pn.jdump(loop / "approval.json", dict(cap_total=9000, words="rehearsal on the mock, nothing is paid", mock=True))
     pn.PILOT = real
     try:
@@ -648,9 +728,9 @@ def rehearse(a):
     pn.PILOT = real
     ends.append(Loop(loop, **kw).go())
     s, same = jload(loop / "state.json"), prints(real) == before
-    per = [n for n in posts(mock).values()]
-    n_ops = sum(len(c.get("operations", [])) for c in s["cycles"])
-    want = sum(bool(o.get("done")) for c in s["cycles"] for o in c.get("operations", []))
+    per = list(posts(mock, taken).values())
+    own = [o for c in s["cycles"] if not c.get("adopted") for o in c.get("operations", [])]
+    n_ops, want = len(own), sum(bool(o.get("done")) for o in own)
     ok = ends[0] == "approval" and not posts0 and ends[-1] == "done" and per == [1] * want and want == n_ops and same
     print(f"\nends: {ends}; POSTs without the approval {len(posts0)}; operations {n_ops}, POSTs per operation {sorted(set(per))}; the paid "
           f"folders unchanged: {same}; {time.perf_counter() - t0:.0f} s in all: {'PASSED' if ok else 'FAILED'}")
@@ -659,20 +739,20 @@ def rehearse(a):
         raise SystemExit("rehearsal failed")
 
 
-def posts(mock):
+def posts(mock, taken=()):
     """{operation folder: lines "submitting"} of the operations the rehearsal sent (the copies were sent before)."""
-    paid = {j.parent.relative_to(ROOT / "work" / "pilot") for j in (ROOT / "work" / "pilot").glob("t2_*/*/journal.jsonl")}
-    return {str(r): sum(x["state"] == "submitting" for x in p1.journal_lines(j)) for j in pathlib.Path(mock).glob("t2_*/*/journal.jsonl")
-            for r in [j.parent.relative_to(mock)] if r not in paid}
+    return {r: sum(x["state"] == "submitting" for x in p1.journal_lines(j)) for j in pathlib.Path(mock).glob("t2_*/*/journal.jsonl")
+            for r in [j.parent.relative_to(mock).as_posix()] if r not in BASE and r.split("/")[0] not in taken}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("stage", choices=["run", "rehearse", "status"])
-    ap.add_argument("--first-plan", help="an existing plan folder as cycle 1 (only while there is no cycle 1 yet)")
+    ap.add_argument("--adopt", help="a batch folder of work/pilot that was sent by hand and is finished: it is cycle 1, read only")
+    ap.add_argument("--first-plan", help="an existing plan folder as cycle 1 (both only while there is no cycle 1 yet)")
     ap.add_argument("--plan-cmd", help=f"default {PLAN_CMD} (rehearse: a stand-in)")
     ap.add_argument("--show-cmd", help=f"default {SHOW_CMD} (rehearse: a stand-in)")
-    ap.add_argument("--max-cycles", type=int, default=0, help="stop after this many cycles in all (0 = until a stop; rehearse 3)")
+    ap.add_argument("--max-cycles", type=int, default=0, help="stop after this many cycles, an adopted one not counted (0 = until a stop; rehearse 3)")
     ap.add_argument("--max-views", type=int, default=MAX_VIEWS)
     ap.add_argument("--reviewed", action="store_true", help="the lead looked at the two bad batches: go on")
     ap.add_argument("--limit-gb", type=float, default=2.5, help="memory limit of every step")
@@ -688,9 +768,12 @@ def main(argv=None):
     plan_cmd = a.plan_cmd or PLAN_CMD
     if not pathlib.Path(command(plan_cmd)[0][3]).exists():
         print(f"note: {plan_cmd} is not there yet: the loop will stop when it needs the next plan")
+    if a.first_plan and a.adopt:
+        raise SystemExit("cycle 1 is either --adopt or --first-plan")
     if a.first_plan and not (pathlib.Path(a.first_plan) / "requests.json").exists():
         raise SystemExit(f"{a.first_plan} has no requests.json")
-    end = Loop(LOOP, plan_cmd, a.show_cmd or SHOW_CMD, a.first_plan, a.max_cycles, a.max_views, None, a.limit_gb, a.min_free_gb).go(a.reviewed)
+    end = Loop(LOOP, plan_cmd, a.show_cmd or SHOW_CMD, a.first_plan, a.max_cycles, a.max_views, None, a.adopt, a.limit_gb,
+               a.min_free_gb).go(a.reviewed)
     sys.exit(EXIT[end])
 
 

@@ -793,6 +793,8 @@ def stage_after(d, make_client=None):
     print("\n".join(tp.rate_lines(rates)))
     v["prediction"], lines = batch_rates(d, plan, o, rates)
     jdump(vfile, v)
+    if (d / "verdict_v2.json").exists():                    # the loop's copy (or this file itself): never older than the check
+        jdump(d / "verdict_v2.json", v)
     print("\n".join(lines))
     left = o["order"][o["order"].index(o["op"]) + 1:] if o["op"] else []
     if left:
