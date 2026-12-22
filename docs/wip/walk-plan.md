@@ -21,8 +21,40 @@ and the ring). No paid call, no network to World Labs.
       His walk splits into 36 lines at branch points (nearest earlier camera, sizes 2-11).
 - [x] 2 Walk plan in code: `gigasplat/plan/walk_plan.py` (`WalkMould`, `load_atlas_walk`, `walk_lines`,
       `walk_settings`), wired in `tree_plan.plan` (setting `walk_variant` foot / drone; defaults in `VIEWER_DEFAULTS`).
-      Tests `tests/test_walk_plan.py` (8, synthetic bridge with two lines + the real frame check).
-- [ ] 3 Mexica run, both variants, cap 32: table and maps.
+      Tests `tests/test_walk_plan.py` (8 passed, synthetic bridge with two lines + the real frame check); NEG OK
+      against 19d834e (the test fails on the old code: no walk plan). After the mexica run: extra keys kept out of C
+      (the ring's `chain_station` extends every key of C), high tiers above the geodesic field take the band of the eye
+      point under them, a tier short of points keeps the eye tier's spacing.
+- [x] 3 Mexica, cap 32 (`walk_run.py plan foot|drone`, `work/walk/<variant>/`; empty share `s19_y7pics.py`; rows
+      `growth-planner/work/s22/table.py`; S22b row from `s22-requests.md`, his 65 from `s18_run.py his`):
+
+      | row | coverage x1 | empty share | views (targets) | requests | sky max | copy flags (dropped) | R9 pair share |
+      |---|---|---|---|---|---|---|---|
+      | S22b default (known_lo 0) | 0.7583 | 0.194 | 33 (32) | 1 | 0.2454 | 0 | 0.3747 pass |
+      | his 65 alone | 0.3735 | 0.205 | 65 (64) | - | - | - | pair 0.1253 |
+      | walk foot | 0.6312 | 0.256 | 31 (30) | 1 (30; ctx 1) | 0.2485 | 0 | 0.3997 pass |
+      | walk drone | **0.7636** | 0.337 | 33 (32): eye 12, +12 m 7, +48 m 13 | 1 (32; ctx 1) | 0.1736 | 0 | **0.4777** pass |
+      | walk foot, his frames as context | 0.5439 | 0.322 | 22 (21) | 1 (21; ctx 11) | 0.2485 | 9 (9) | 0.269 fail |
+
+      - Plan time 45 s foot, 29 s drone (memguard 3 GB, peak 2.74 GB). Candidates: his lines 617 m, 1303 samples, 64
+        stations per tier (s0 4.3-5.1 m); 16 samples without ground; the ground lies 7.5 / 33.7 / 49.2 m (p10/50/90)
+        under his line. Stations stand 1.0 / 2.0 / 4.7 m (XY) from his nearest camera.
+      - Context decision measured: with poses only, 12 of 30 foot targets (18 of 32 drone) would be copies of one of
+        his frames (known1 >= 0.5, e.g. N0-W81P0 0.75 of frame 001); with his frames as context the copy check drops 9,
+        coverage falls 0.631 -> 0.544 and R9 fails. Default stays "poses".
+      - Drone: the +3 m tier gets no view (the eye tier next to it wins the gain); the 6 ring goals were refused for
+        no gain (`ring_gain`), the 48 m views give the coverage. Empty share is worse than S22b (stations only on his
+        lines, and the walk-plan stations sit in the centre, see the maps).
+      - Maps `work/walk/foot/show/walk_map.png`: the 30 foot views sit at the deck level along his lines in the centre
+        while his orange cameras hang 10-45 m above them in the side view; views 24-31 drop to the lower ground under
+        his chasm segments. `work/walk/drone/show/walk_map.png`: eye views on the deck, +12 m among his cameras, a row
+        of +48 m views looking down; none of the stations reach his far north-east and south arms. The header's
+        "охват" is the planner's coverage_plan (0.717 / 0.833), not the measured x1 of the table.
+- Not done / open: (1) the map draws his cameras joined in creation order, not the 36 split lines the planner uses;
+  (2) no station reaches his far arms (north-east to y ~ +70, south): the samples there have no reachable ground in
+  the viewer zone / geodesic field (reachable 593 of 1287 for the eye tier); a walk-mode zone along his lines would be
+  the next step; (3) the +3 m tier is redundant next to eye height on mexica; (4) full suite and browser checks
+  (lead); kitchen2 not run (no walk of his there).
 
 ## Decisions
 
@@ -47,3 +79,7 @@ and the ring). No paid call, no network to World Labs.
   against them.
 
 ## Cost notes
+- 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
+  rerun-after-crash cycles on the drone (extra keys in C, unreachable 48 m tier). Cheaper: a walk-style fixture with
+  the ring and high tiers in the synthetic test from the start (the bridge drone test did not hit the ring's
+  chain_station), and an agent-map line on which code extends C.

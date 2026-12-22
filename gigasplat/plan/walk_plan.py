@@ -187,6 +187,7 @@ class WalkMould(ViewerMould):
                 "weight_r_m": round(r_w, 2), "weight_p10_50_90": _q(w), "ground_from_zone": int((src == 0).sum()),
                 "ground_below_camera": int(((src == 1) & np.isfinite(gb)).sum()), "no_ground": int((~np.isfinite(gz)).sum()),
                 "drop_below_line_m": _q(Q[:, 2] - gz), "target_per_tier": n_t, "tiers": []}
+        s_ref = None
         for t, h in enumerate(heights):
             ok = np.isfinite(gz)
             P, wt, li, q0 = np.c_[Q[ok, :2], gz[ok] + h], w[ok], lid[ok], int(ok.sum())
@@ -196,6 +197,11 @@ class WalkMould(ViewerMould):
             k = self.node_ok(P, T)
             P, T, wt, li = P[k], T[k], wt[k], li[k]
             geo = self.field.at(P)
+            hi_ = ~np.isfinite(geo) & (T > 0)          # high tiers above the geodesic field: the band of the eye
+            if hi_.any():                              # point under them (the same place on his line)
+                E = P[hi_].copy()
+                E[:, 2] += float(S["cam_height"]) - h
+                geo[hi_] = self.field.at(E)
             k = np.isfinite(geo) & (np.linalg.norm(P - trunk_pos, axis=1) > 0.25)
             ti = {"tier": t, "height_m": h, "with_ground": q0, "valid": int(len(P)), "reachable": int(k.sum())}
             P, T, wt, li, geo = P[k], T[k], wt[k], li[k], geo[k]
@@ -211,6 +217,9 @@ class WalkMould(ViewerMould):
                     lo = mid
                 else:
                     hi = mid
+            if lo <= 0.05 + 1e-9 and s_ref:            # too few points for n_t: the eye tier's spacing
+                lo = s_ref
+            s_ref = s_ref or lo
             keep = _poisson(P, lo * rel, order)
             hag = P[keep, 2] - g.walk_at(P[keep])
             out["pos"].append(P[keep])
@@ -231,6 +240,8 @@ class WalkMould(ViewerMould):
         C["band"] = (np.floor(C["geo"] / self.band_w) + 1).astype(np.int64)
         C["fov"] = np.where(T > 0, S["fov_up"] or S["fov_deg"], S["fov_deg"]).astype(np.float64)
         C["b"] = 2.0 * C["r"]
+        # the planner's own keys only (the ring's chain_station extends every key of C); his weight and line apart
+        self.walk_extra = {k: C.pop(k) for k in ("r", "w", "line")}
         self.cinfo = {"stations": int(len(T)), "per_tier": {int(t): int((T == t).sum()) for t in np.unique(T)},
                       "band_m": round(self.band_w, 3), "walk": True}
         info["stations"] = int(len(T))

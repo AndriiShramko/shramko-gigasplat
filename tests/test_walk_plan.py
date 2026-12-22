@@ -102,7 +102,8 @@ def test_station_density_follows_his_walk(bridge):
     x = C["pos"][:, 0]
     dense, sparse = ((x >= 16) & (x <= 26)).sum() / 10.0, ((x >= 4) & (x < 16)).sum() / 12.0
     assert dense > 1.3 * sparse, (dense, sparse)
-    assert C["w"][x >= 17].mean() > C["w"][x < 15].mean()
+    w = P.walk_extra["w"][:len(x)]
+    assert w[x >= 17].mean() > w[x < 15].mean()
 
 
 def test_drone_adds_tiers_over_the_ground_under_his_line(bridge, drone):
