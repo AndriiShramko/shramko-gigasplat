@@ -115,7 +115,7 @@ def against(pred_file, total, done, order):
         return None, ["prediction: the plan has no prediction.json: the rates above stand alone"]
     k, n = with_earlier(total)
     rec = dict(file=str(pred_file), sha1=sha(pred_file), failed_pairs_with_earlier=k, pairs_with_earlier=n, operations=list(done),
-               complete=len(done) == max(len(order), 1), separating_count=None)
+               complete=len(done) >= len(order), separating_count=None)
     try:
         pred = json.loads(pred_file.read_text(encoding="utf-8"))
     except ValueError as e:

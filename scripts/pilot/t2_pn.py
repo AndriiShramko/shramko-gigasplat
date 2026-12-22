@@ -695,6 +695,7 @@ def paid_stage(d, paid, budget, make_client, retry_failed=False):
         print("held: this is the paid step; only the lead runs it, with --paid-send:")
         print("  " + (plan.get("command") or command(n, budget, plan.get("operation"),
                                                           plan["plan"] if plan.get("batch") else None)))
+        print("  (GIGASPLAT_KEY_ENV has to name the variable that holds the key; without it the run refuses)")
         return "held"
     if q["estimate"] > budget:
         raise SystemExit(f"cap {budget:g} < estimate {q['estimate']:g}: refused before any upload or POST")
@@ -797,7 +798,7 @@ def batch_rates(d, plan, o, rates):
     if not kept.exists() and late.exists():
         kept = late
         lines.append("prediction.json was not there when this was built: its numbers were NOT fixed before the send")
-    rec, more = tp.against(kept, total, [x for x in done if x], o["order"]) if o["op"] else tp.against(kept, total, [n], [n])
+    rec, more = tp.against(kept, total, [x for x in done if x], o["order"])
     return rec, lines + more
 
 

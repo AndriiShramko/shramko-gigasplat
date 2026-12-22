@@ -51,8 +51,9 @@ def test_arm_b_order_limit_and_what_never_enters():
 
 
 def test_arm_a_keeps_the_shared_frames_and_the_old_order():
-    M = fake({"T1": dict(pos=[0, 0, 0], request="2", old_context=["photo", "a", "b", "s"], pairs=[pair("b", 0.3), pair("a", 0.1)]),
-              "T2": dict(pos=[5, 0, 0], request="3", old_context=["photo", "s", "c", "d"], pairs=[pair("d", 0.4), pair("a", 0.9)])})
+    un = sorted(m.UNCHECKED)[0]                                # it stood in both old contexts: out all the same
+    M = fake({"T1": dict(pos=[0, 0, 0], request="2", old_context=["photo", un, "a", "b", "s"], pairs=[pair("b", 0.3), pair("a", 0.1)]),
+              "T2": dict(pos=[5, 0, 0], request="3", old_context=["photo", "s", un, "c", "d"], pairs=[pair("d", 0.4), pair("a", 0.9)])})
     ctx, dropped = m.arm_a(M, ["T1", "T2"], 4)
     assert ctx == ["photo", "s", "b", "d"]                     # a sees 0.9 of T2, but it was never in T2's context
     assert dropped == {"a": 0.1, "c": 0.0}
@@ -130,7 +131,8 @@ def test_the_contexts_follow_the_rules_of_the_brief(built):
     plan = m.jload(built / "plan.json")
     M = m.jload(LANE / m.NAME / "pairs.json") if (LANE / m.NAME / "pairs.json").exists() else m.measure()
     T, (A, B) = [t["view"] for t in plan["targets"]], (plan["contexts"][a] for a in m.ARMS)
-    assert not set(B) & m.UNCHECKED and "N11-Y90P-45" in A     # never added to B, kept in A as it was
+    assert not set(A + B) & m.UNCHECKED and plan["a_unchecked"]["kept_in_a"] == []       # in no arm (P5-R)
+    assert "N11-Y90P-45" in plan["a_unchecked"]["in_the_old_contexts"]
     assert B[0] == A[0] == "photo" and not set(A + B) & set(m.too_close(M, T))
     out = {(x["target"], x["judge"]) for x in plan["b_left_out"]}
     assert out == {(t, j) for t in T for j in m.checked(M, t)} - {(t, j) for t in T for j in B}
@@ -212,7 +214,7 @@ def test_the_old_failed_views_read_as_failed(built, tmp_path):
 @lane
 def test_power_is_repeatable_and_honest(built):
     pw = m.jload(built / "plan.json")["power"]
-    assert pw["p0d_inside"] == [7, 104] and pw["p0d_outside"] == [16, 63]
+    assert pw["p0d_inside"] == [7, 100] and pw["p0d_outside"] == [16, 63]
     s = pw["scenarios"]
     assert max(s["none_luck"]["net_ge_3"], s["none_view"]["net_ge_3"]) < 0.08
     assert s["luck"]["net_ge_3"] < 0.3 and s["view"]["net_ge_3"] < 0.3 and s["cause"]["net_ge_3"] > 0.8
