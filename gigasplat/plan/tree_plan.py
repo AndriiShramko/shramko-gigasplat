@@ -973,7 +973,8 @@ VIEWER_DEFAULTS = {"fov_schedule": "photo:1,144:*", "trunk_fill_fov": 144.0, "no
                    # N1k W18, row C; N1l: C (outside-in sphere + path pull-back 2 m) is the path-scene default (both
                    # are read in path scenes only: non-path plans are unchanged)
                    "walk_photo_sphere_mode": "outside", "walk_pullback_m": 2.0,
-                   "walk_second_look": "pair"}                                   # N1k row D
+                   "walk_second_look": "pair",                                   # N1k row D
+                   "walk_end_sphere": False}                                     # N1l W21
 STATION_ALIASES = (("views_per_station_min", "node_views_min"), ("views_per_station_max", "node_views_max"))
 
 

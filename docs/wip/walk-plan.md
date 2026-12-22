@@ -857,7 +857,19 @@ Lead decisions:
   (`work/t2/n1l/tests1.log`, `tests2.log`, `tests3.log`); NEG OK against 591ac02 (`neg_defaults.log`). Mexica drone
   64 (`walk_run.py plan drone --cap 65`, 58 s, peak 2.75 GB) identical to `work/t2/n1k/mex_new` (121 views,
   requests identical; `work/t2/n1l/same.py`).
-- [ ] 2 W21 end sphere + test, NEG.
+- [x] 2 W21 in code (setting `walk_end_sphere`, default off until the pick; registered in both dicts).
+  `WalkMould.grow_bands` -> `end_sphere` after the wave: the last point of `path_stations` (his last camera), W18's
+  `outside_sphere` there (heading of his last segment), the greedy W9 pick shared with W15 (`sphere_take`, factored out
+  of `photo_sphere`), seeded by his frames within 4 m and the kept views (photo, spheres) only: path views near the
+  end get pruned once the sphere sees their cells (synthetic: 2 of 4, W9 planned 0.90, kept 0.86). New node, one
+  generation, last in order, round = the last round (check_order (b)), views `E<yaw>P<pitch>` with `end_sphere`;
+  report `walk.w21`. `pack`: the end sphere + the nearest whole stacks up to the balanced size form the last request;
+  its context = his frames nearest the end that see its cells, then `patch_context` of the earlier views without the
+  views an end-sphere view would copy (the export copy check dropped E180P25 as a copy of a path view in the context;
+  checking the sphere against every emitted view instead refused too much: W9 0.46). Test
+  `tests/test_walk_n1l.py` (cap 60): last station W9 0.31 without, >= 0.9 with W21; cameras behind the station along
+  their view at R in SPHERE_OUT_R_M, >= 0.5 m from his frames; last in order; all in the last request with his
+  nearest frames in its context. NEG OK against bcd6721 (`work/t2/n1l/neg_w21.log`).
 - [ ] 3 t2 foot3 cap 160, `walk_path_views` 3: C, C+W21, C+W21+D; table + W9 at the last station; pick.
 - [ ] 4 Export the pick to `work/t2/plan_i/` + show/top, side, sphere_top, end_top; commit, push.
 

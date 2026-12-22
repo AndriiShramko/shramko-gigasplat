@@ -78,7 +78,9 @@ WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk
                    "walk_photo_sphere_mode": "outside", "walk_pullback_m": 2.0,
                    # N1k row D: "pair" (Y3: a second look needs a near-pair gain) or "w9" (it also passes when it adds
                    # >= SECOND_W9_SHARE of the W9 direction set at its own camera)
-                   "walk_second_look": "pair"}
+                   "walk_second_look": "pair",
+                   # N1l W21: the outside-in sphere at the last station of his path, in the last request
+                   "walk_end_sphere": False}
 SECOND_W9_SHARE = 0.05      # row D: the new W9 direction share that lets a second look pass
 
 
@@ -874,6 +876,33 @@ class WalkMould(ViewerMould):
         if not keep:
             self.walk_info["w15"] = dict(rep, views=0)
             return
+        # N1k W20: his frames within W9_NEAR_M of the photo (the photo = his 000 included) are in the fusion and count
+        # for W9 at station 0, so the sphere only adds the directions they miss
+        hv = [v for v in his_w9_views(S.get("walk_frames") or [])
+              if float(np.linalg.norm(v["c2w"][:3, 3] - p0)) <= W9_NEAR_M]
+        cov = np.zeros(len(D), bool)
+        for v in hv:
+            cov |= frustum_mask(D, v["c2w"][:3, :3], v["fov_h"], v["fov_v"])
+        rep.update(his_frames_near=len(hv), w9_station0_his=round(float(cov.mean()), 4))
+        mv = int(S.get("max_views") or 0)             # the cap holds (the budget cut would drop the rest)
+        room = max(0, mv - len(st["views"])) if mv > 0 else 10 ** 6
+        pick, share, n_ring = self.sphere_take(st, keep, O, Rs, frames, k1, deg, D, cov, target, room, fov, fv, h0, rep)
+        rep["w9_station0_sphere"] = share
+        rep["ring_views_to_target"] = n_ring
+        st["generated"] = len(st["views"])
+        rep.update(views=len(pick), up_down=int(sum(abs(keep[i][1]) >= 90.0 - 1e-9 for i in pick)),
+                   camera_m=[round(float(np.linalg.norm(O[i] - p0)), 2) for i in pick], fov_deg=fov,
+                   fov_v_deg=round(fv, 2))
+        self.walk_info["w15"] = rep
+
+    def sphere_take(self, st, keep, O, Rs, frames, k1, deg, D, cov, target, room, fov, fv, h0, rep, order0=None,
+                    prefix="S", flags=None):
+        """W15 / W18 / W21: cast the standing sphere views ``keep`` (yaw offset, pitch) from cameras ``O``, drop copies
+        of ``frames`` and refused poles (``rep`` copy / view_ok), take ring views greedily by the W9 directions ``D``
+        they add to ``cov`` until its share reaches ``target`` (at most ``room`` views), then up / down while room is
+        left; emit them at station ``st`` as one generation (order ``self.n_gen``, or ``order0`` + k), dir
+        ``prefix``<yaw>P<pitch>, ``sphere`` True (prune and the known gate keep them) plus ``flags``.
+        -> (picked indices of keep, W9 share reached, ring views taken)"""
         A = self.cast_rays(O, Rs, [fov] * len(O), tp.RAYS_W, tp.RAYS_H)
         ok = np.ones(len(keep), bool)
         for i, (y, p) in enumerate(keep):
@@ -883,26 +912,9 @@ class WalkMould(ViewerMould):
             elif abs(p) >= 90.0 - 1e-9 and not self.sphere_pole_ok(A, i):
                 ok[i] = False
                 rep["view_ok"] += 1
-        hh, hv = math.radians(fov) / 2, math.radians(fv) / 2
-        M = []
-        for R in Rs:
-            dc = D @ R
-            f = -dc[:, 2]
-            M.append((f > 1e-9) & (np.abs(np.arctan2(dc[:, 0], f)) <= hh) & (np.abs(np.arctan2(dc[:, 1], f)) <= hv))
+        M = [frustum_mask(D, R, fov, fv) for R in Rs]
         ring = [i for i in range(len(keep)) if ok[i] and abs(keep[i][1]) < 90.0 - 1e-9]
-        # N1k W20: his frames within W9_NEAR_M of the photo (the photo = his 000 included) are in the fusion and count
-        # for W9 at station 0, so the sphere only adds the directions they miss
-        cov, pick = np.zeros(len(D), bool), []
-        hv = [v for v in his_w9_views(S.get("walk_frames") or [])
-              if float(np.linalg.norm(v["c2w"][:3, 3] - p0)) <= W9_NEAR_M]
-        for v in hv:
-            dc = D @ v["c2w"][:3, :3]
-            f = -dc[:, 2]
-            a, b = math.radians(v["fov_h"]) / 2, math.radians(v["fov_v"]) / 2
-            cov |= (f > 1e-9) & (np.abs(np.arctan2(dc[:, 0], f)) <= a) & (np.abs(np.arctan2(dc[:, 1], f)) <= b)
-        rep.update(his_frames_near=len(hv), w9_station0_his=round(float(cov.mean()), 4))
-        mv = int(S.get("max_views") or 0)             # the cap holds (the budget cut would drop the rest)
-        room = max(0, mv - len(st["views"])) if mv > 0 else 10 ** 6
+        cov, pick = np.asarray(cov, bool).copy(), []
         while cov.mean() < target - 1e-12 and ring and len(pick) < room:
             add = [int((M[i] & ~cov).sum()) for i in ring]
             j = int(np.argmax(add))
@@ -910,25 +922,106 @@ class WalkMould(ViewerMould):
                 break
             pick.append(ring.pop(j))
             cov |= M[pick[-1]]
-        rep["w9_station0_sphere"] = round(float(cov.mean()), 4)
-        rep["ring_views_to_target"] = len(pick)
+        n_ring = len(pick)
         pick.sort(key=lambda i: (keep[i][0] % 360.0, keep[i][1]))
         pick += [i for i in range(len(keep)) if ok[i] and abs(keep[i][1]) >= 90.0 - 1e-9][:max(0, room - len(pick))]
         g_new = self.gen_cnt + 1
-        for i in pick:
+        for k, i in enumerate(pick, 1):
             y, p = keep[i]
             kf, hits = self.known_frac(A, [i])
             e = self.emit(st, h0 + y, p, fov, A, i, float(self.gains(A, [i])[0]), float(kf[0]), float(hits[0]), 0)
             e["o"] = np.asarray(O[i], np.float64)
-            e.update(dir=f"S{int(round(y)) % 360}P{int(round(p))}", sphere=True, order=self.n_gen, g0=g_new, round=0)
+            e.update(dict(dict(dir=f"{prefix}{int(round(y)) % 360}P{int(round(p))}", sphere=True,
+                                    order=self.n_gen if order0 is None else int(order0) + k, g0=g_new, round=0),
+                               **(flags or {})))
         if pick:
             self.gen_cnt = g_new
             self.commit_known()
-        st["generated"] = len(st["views"])
-        rep.update(views=len(pick), up_down=int(sum(abs(keep[i][1]) >= 90.0 - 1e-9 for i in pick)),
-                   camera_m=[round(float(np.linalg.norm(O[i] - p0)), 2) for i in pick], fov_deg=fov,
-                   fov_v_deg=round(fv, 2))
-        self.walk_info["w15"] = rep
+        return pick, round(float(cov.mean()), 4), n_ring
+
+    # ---- N1l W21: the end sphere at the last station of his path
+    def grow_bands(self, C):
+        stop = super().grow_bands(C)
+        if self.path and self.S.get("walk_end_sphere"):
+            stop += f"; W21 end sphere: {self.end_sphere()} views"
+        return stop
+
+    def end_his(self, pe, n):
+        """His ``n`` frames nearest the point ``pe`` (``his_views`` dicts): the end sphere's copy check and the last
+        request's context."""
+        his = self.his_views()
+        return sorted(his, key=lambda h: (float(np.linalg.norm(np.asarray(h["o"], np.float64) - pe)), h["dir"]))[:n]
+
+    def end_sphere(self):
+        """W21 (N1l): the viewer stops at the end of his path and looks around. The last station of his path (the last
+        point of ``path_stations``: his last camera) gets W18's outside-in sphere (cameras behind the station, looking
+        through it), taken by the W9 directions they add there until ``walk_sphere_w9``; the emitted views and his
+        frames within W9_NEAR_M seed that cover. Out of the second-look rule and the gain floor like W15; kept: the
+        copy check (against the photo and his frames nearest the station, which ``pack`` makes the last request's
+        context) and HIS_MIN_M from his frames. A new station node after the wave, one generation, last in order, views
+        ``E<yaw>P<pitch>`` with ``end_sphere``; ``pack`` puts them into the last request. -> views emitted"""
+        S, g = self.S, self.g
+        target = float(S.get("walk_sphere_w9") or 0.9)
+        pe = path_stations(self.lines, 2.0)[-1].astype(np.float64)
+        L = self.lines[-1]
+        seg = L[-1] - L[-2] if len(L) >= 2 else np.array([1.0, 0.0, 0.0])
+        h0 = tp.heading_of(seg) if np.hypot(seg[0], seg[1]) > 1e-6 else float(self.nodes[0]["heading"])
+        fov = float(S["fov_deg"])
+        fv = math.degrees(2 * math.atan(math.tan(math.radians(fov) / 2) * float(S["render_h"]) / float(S["render_w"])))
+        lay = [(float(y), float(p)) for p in SPHERE_PITCH for y in np.arange(0.0, 360.0, SPHERE_YAW_DEG)]
+        lay += [(0.0, 90.0), (0.0, -90.0)]
+        k1, deg = float(S.get("copy_known1", 0.5)), float(S.get("copy_heading_deg", 5.0))
+        near_his = self.end_his(pe, max(0, int(S.get("request_context_max", 10))))
+        # the copy check against the photo and his nearest frames; ``pack`` keeps the views a sphere view would copy
+        # out of the last request's context (checking against every emitted view here refused too much: synthetic
+        # path W9 at the end 0.46)
+        frames = [self.nodes[0]["views"][0]] + near_his
+        rep = {"mode": "outside", "station": np.round(pe, 2).tolist(), "heading_deg": round(float(h0), 1),
+               "candidates": len(lay), "blocked": 0, "his_min": 0, "copy": 0, "view_ok": 0, "target_w9": target,
+               "copy_frames_his": [h["dir"] for h in near_his]}
+        D = w9_dirs()
+        cov = np.zeros(len(D), bool)
+        own = [e for nd in self.nodes for e in nd["views"] if e.get("order")
+               and float(np.linalg.norm(np.asarray(e["o"], np.float64) - pe)) <= W9_NEAR_M]
+        # only views pruning keeps seed the cover (the photo, a sphere): the path views near the end may be pruned once
+        # the sphere sees their cells (synthetic path: 2 of 4 were, W9 at the end 0.90 planned, 0.86 kept)
+        for e in [e for e in own if e["photo"] or e.get("sphere")]:
+            fe = float(e["fov"])
+            cov |= frustum_mask(D, e["R"], fe, math.degrees(2 * math.atan(math.tan(math.radians(fe) / 2) *
+                                                                          float(S["render_h"]) / float(S["render_w"]))))
+        hv = [v for v in his_w9_views(S.get("walk_frames") or []) if float(np.linalg.norm(v["c2w"][:3, 3] - pe)) <= W9_NEAR_M]
+        for v in hv:
+            cov |= frustum_mask(D, v["c2w"][:3, :3], v["fov_h"], v["fov_v"])
+        n_all = sum(1 for nd in self.nodes for e in nd["views"] if e.get("order"))
+        mv = int(S.get("max_views") or 0)             # the cap holds
+        room = max(0, mv - n_all) if mv > 0 else 10 ** 6
+        rep.update(own_views_near=len(own), seed_views=int(sum(bool(e["photo"] or e.get("sphere")) for e in own)),
+                   his_frames_near=len(hv), w9_end_before=round(float(cov.mean()), 4), room=room)
+        keep, O, Rs = self.outside_sphere(lay, pe, h0, fov, rep, frames, k1, deg)
+        if not keep or room <= 0:
+            self.walk_info["w21"] = dict(rep, views=0)
+            return 0
+        geo = float(np.asarray(self.field.at(pe)).reshape(-1)[0])
+        if not np.isfinite(geo):
+            geo = max([float(n["geo"]) for n in self.nodes if np.isfinite(n.get("geo", np.inf))] + [0.0])
+        gz = float(self.seen_ground(pe[None])[0])
+        nd = self.new_node(pe.copy(), h0, fov, pe[2] - gz if np.isfinite(gz) else 0.0, 0,
+                           max(int(n["ring"]) for n in self.nodes), geo, float(self.nodes[-1].get("b") or self.nodes[0]["b"]),
+                           g0=self.gen_cnt + 1)
+        nd["end_sphere"] = True
+        order0 = max([int(e["order"] or 0) for n in self.nodes for e in n["views"]] + [0])
+        rnd = max([int(e.get("round") or 0) for n in self.nodes for e in n["views"]] + [0])   # check_order (b): the
+        pick, share, n_ring = self.sphere_take(nd, keep, O, Rs, frames, k1, deg, D, cov, target, room, fov, fv, h0, rep,
+                                               order0=order0, prefix="E", flags={"end_sphere": True, "round": rnd})
+        # last round of the last ring (it closes the walk like the look-back round)
+        if not pick:
+            self.nodes.remove(nd)
+        nd["generated"] = len(nd["views"])
+        rep.update(node=nd["id"] if pick else None, views=len(pick), w9_end_sphere=share, ring_views_to_target=n_ring,
+                   up_down=int(sum(abs(keep[i][1]) >= 90.0 - 1e-9 for i in pick)),
+                   camera_m=[round(float(np.linalg.norm(O[i] - pe)), 2) for i in pick])
+        self.walk_info["w21"] = rep
+        return len(pick)
 
     def sphere_pole_ok(self, A, i):
         """N1i: may the photo sphere take its up / down view ``i`` of cast ``A``? ``view_ok`` (Z4 sky, Z5 near and
@@ -1339,6 +1432,48 @@ class WalkMould(ViewerMould):
         return self._his
 
     def pack(self, kgen):
+        """W21 (N1l): the end sphere goes into the last request, with the views nearest to it (whole height stacks, up
+        to the balanced request size) and his frames nearest the end station first in its context (then the earlier
+        views that border it, ``patch_context``, at least half the slots when there are any); the rest packs as
+        before (``pack_his``)."""
+        E = [e for e in kgen if e.get("end_sphere") and not e["photo"]]
+        if not E:
+            return self.pack_his(kgen)
+        S = self.S
+        tmax = max(1, int(S.get("request_targets_max") or 32))
+        cmax = max(0, int(S.get("request_context_max", 10)))
+        ids = {id(e) for e in E}
+        vs = [e for e in kgen if id(e) not in ids and not e["photo"]]
+        n = len(vs) + len(E)
+        size = -(-n // -(-n // tmax))
+        pe = np.asarray(E[0]["node"]["pos"], np.float64)
+        stk = vpl.height_stacks(vs, bool(getattr(self, "stack_by_node", False))) if vs else []
+        dist = [min(float(np.linalg.norm(np.asarray(vs[j]["o"], np.float64) - pe)) for j in s) for s in stk]
+        last = list(E)
+        for k in np.argsort(dist, kind="stable"):
+            if len(last) + len(stk[k]) <= min(size, tmax):
+                last += [vs[j] for j in stk[k]]
+        lid = {id(e) for e in last}
+        reqs, ctx = self.pack_his([e for e in kgen if id(e) not in lid]) if len(last) < len(vs) + len(E) else ([], [])
+        reqs, ctx = list(reqs), list(ctx)
+        last.sort(key=lambda e: (e["order"] or 0))
+        # bordering context without the views an end-sphere view would be a copy of (the export copy check runs
+        # against the context; synthetic path: E180P25 was dropped as a copy of a path view in the context)
+        k1, deg = float(S.get("copy_known1", 0.5)), float(S.get("copy_heading_deg", 5.0))
+        prev = [c for r in reqs for c in r
+                if not any(copy_flags(e, [c], k1, deg, lambda f: self.chain_step_m(f["node"], f)) for e in E)]
+        cx = vpl.patch_context(last, prev, cmax) if prev else []
+        U = np.unique(np.concatenate([np.asarray(e["hu4"], np.int64) for e in last]))
+        nh = cmax - min(len(cx), cmax // 2)
+        his = [h for h in self.end_his(pe, len(self.his_views())) if np.isin(h["hu4"], U).any()][:nh]
+        reqs.append(last)
+        ctx.append((his + list(cx))[:cmax])
+        self.walk_info.setdefault("w21", {})["last_request"] = {"targets": len(last), "end_sphere": len(E),
+                                                                "his_context": [h["dir"] for h in his],
+                                                                "context": min(cmax, len(his) + len(cx))}
+        return reqs, ctx
+
+    def pack_his(self, kgen):
         reqs, ctx = super().pack(kgen)
         if self.ctx_mode != "frames" or not self.his_views():
             return reqs, ctx
