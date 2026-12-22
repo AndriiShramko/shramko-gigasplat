@@ -912,6 +912,33 @@ Lead decisions:
 - [ ] 4 Export the trimmed pick to `work/t2/plan_i/` (`t2_run.py export <run dir> work/t2/plan_i`) and pictures
   (`t2_run.py pics <run dir> work/t2/plan_i/show` with system python: top, side, sphere_top and the new `end_top`,
   d925104); look at each, one phrase each; commit, push walk-plan.
+  (3b, 4a and 4 are done in N1m below.)
+
+## N1m
+
+Brief N1m (22.12.2026): budget trim, the end sphere on by default, the final plan_i for «тест 2». Scripts and logs
+`work/t2/n1m/` (not in git). Lead decisions: the pick is C+W21; 10 000 credits = refined fusion 5 000 + draft fusion
+after request 1 500 + 4 480 for new views = 112 views, 6 of them reserved for overlap probes chosen later (each
+request rebuilt on purchased depth): **plan budget 106 new views**. Never cut with the cap (growth order: the path end
+and the end sphere go first).
+
+### Status
+- [x] 1 Budget trim `walk_view_budget` (int new views, the photo not counted; None = off; in `WALK_DEFAULTS` and
+  `tree_plan.VIEWER_DEFAULTS`). `WalkMould.copy_check`: the copy check, then `budget_trim`, then the copy check again
+  on the trimmed set (it packs into new requests; dropped views of both passes add up in `copy_info`); without z14
+  packing `make_generations` trims (no copy check there). `budget_trim`: greedy, one view at a time, the least loss of
+  the planner objective (tW weight only that view covers; local delta by per-target counts, the final value checked
+  against a full recompute in the report); ties: weight it holds as a second view, then W9 directions it alone gives
+  over the path stations, then the later order. Kept: W9 at station 0 >= min(walk_sphere_w9, untrimmed), at the last
+  station >= min(walk_sphere_w9, untrimmed - BUDGET_W9_SLACK 0.03) (his frames count); photo, rungs, goal ring never
+  removed; removed views order None, `skip_reason` "budget_trim", orders 1..n; report `walk.budget_trim` (removed
+  views with kind path / sphere / end_sphere, nearest path station, pitch; `blocked` with the count and reason if the
+  floors stop it). Test `tests/test_walk_n1m.py` (synthetic path, cap 60, W21 on, budget = full - 6): 2 passed
+  (`work/t2/n1m/tests2.log`); NEG OK against 75936ba (`neg_trim.log`; the budget test fails, the old code ignores the
+  setting).
+- [ ] 2 W21 on by default for path scenes; test pins; mexica drone 64 identical.
+- [ ] 3 t2 C+W21 at budget 106: table full vs trimmed.
+- [ ] 4 Export `work/t2/plan_i/` + pictures top, side, sphere_top, end_top; push walk-plan.
 
 ## Cost notes
 - 2026-12-22, N1l (~70 calls, steps 1-3 of 4; 3b, the budget trim and the export left): most turns went to three t2

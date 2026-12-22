@@ -974,7 +974,8 @@ VIEWER_DEFAULTS = {"fov_schedule": "photo:1,144:*", "trunk_fill_fov": 144.0, "no
                    # are read in path scenes only: non-path plans are unchanged)
                    "walk_photo_sphere_mode": "outside", "walk_pullback_m": 2.0,
                    "walk_second_look": "pair",                                   # N1k row D
-                   "walk_end_sphere": False}                                     # N1l W21
+                   "walk_end_sphere": False,                                     # N1l W21
+                   "walk_view_budget": None}                                     # N1m budget trim
 STATION_ALIASES = (("views_per_station_min", "node_views_min"), ("views_per_station_max", "node_views_max"))
 
 

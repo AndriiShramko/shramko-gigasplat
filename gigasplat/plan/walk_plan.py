@@ -59,6 +59,7 @@ SPHERE_OUT_R_M = (3.0, 2.5, 2.0, 1.5, 1.0, 0.5)
 GROUND_MIN_M = 0.3          # W18 / row C: a pulled camera stands at least this high over the seen ground
 PULL_R_M = (2.0, 1.5, 1.0, 0.5)   # row C: path views pulled back along their view (largest that stays in the tube)
 W9_NEAR_M = 4.0             # W9 / W20: views (and his frames) within this distance count for a station
+BUDGET_W9_SLACK = 0.03      # N1m: the budget trim may lower W9 at the last station by this much (floor walk_sphere_w9)
 
 SAMPLE_M = 0.5              # line sampling step (m)
 CLIP = 3.0                  # station radius within [s0 / CLIP, s0 * CLIP]
@@ -80,7 +81,9 @@ WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk
                    # >= SECOND_W9_SHARE of the W9 direction set at its own camera)
                    "walk_second_look": "pair",
                    # N1l W21: the outside-in sphere at the last station of his path, in the last request
-                   "walk_end_sphere": False}
+                   "walk_end_sphere": False,
+                   # N1m: at most this many new views (None: off), trimmed by least objective loss (budget_trim)
+                   "walk_view_budget": None}
 SECOND_W9_SHARE = 0.05      # row D: the new W9 direction share that lets a second look pass
 
 
@@ -1513,7 +1516,121 @@ class WalkMould(ViewerMould):
         default mode (N1: as context they make copies)."""
         return [f"his-{int(f['id']):03d}" for f in (self.S.get("walk_frames") or [])]
 
+    # ---- N1m: the view budget (lead, 22.12: 10 000 credits = 5 000 fusion + 500 draft + 112 views x 40, 6 for probes)
+    def copy_check(self, kgen):
+        """The copy check, then the budget trim (``budget_trim``) on the views it kept, then the copy check again: the
+        trimmed set packs into new requests whose contexts may differ (the dropped views of both passes count)."""
+        kgen = super().copy_check(kgen)
+        if self.S.get("walk_view_budget") is None:
+            return kgen
+        first = dict(self.copy_info)
+        kgen = super().copy_check(self.budget_trim(kgen))
+        info = self.copy_info
+        self.copy_info = dict(info, flagged=first["flagged"] + info["flagged"], dropped=first["dropped"] + info["dropped"],
+                              rounds=first["rounds"] + info["rounds"], after_budget_trim=info["dropped"])
+        return kgen
+
     def make_generations(self, kgen):
+        if self.S.get("walk_view_budget") is not None and not (self.packing and not self.req_mode):
+            kgen = self.budget_trim(kgen)              # no copy check runs in this mode
+        self._make_generations(kgen)
+
+    def budget_trim(self, kgen):
+        """N1m (lead, 22.12): at most ``walk_view_budget`` new views (the photo is not one). After pruning and the
+        copy check, remove one view at a time: the one whose removal lowers the planner objective least (the target
+        weight ``tW`` only it covers: the mean of corridor known and shell coverage, W10; ties: the weight it holds
+        as a second view, then the W9 directions it alone gives over all path stations, then the later order). Kept:
+        W9 at station 0 (the photo) >= min(walk_sphere_w9, untrimmed) and at the last station >= min(walk_sphere_w9,
+        untrimmed - BUDGET_W9_SLACK) (his frames count, W20); the photo, rungs and the goal ring are never removed.
+        Removed views: ``order`` None, reason "budget_trim"; orders renumbered 1..n (requests form on the trimmed
+        set, so order and context hold). Report ``walk.budget_trim``; if the W9 floors block the budget it stops and
+        says how many views it could not remove. -> the kept views"""
+        S = self.S
+        B = max(0, int(S["walk_view_budget"]))
+        new = [j for j, e in enumerate(kgen) if not e["photo"]]
+        rep = {"budget": B, "views_before": len(new)}
+        if len(new) <= B:
+            self.walk_info["budget_trim"] = dict(rep, removed=0, views_after=len(new))
+            return kgen
+        W = self.tW
+        tcs = [np.unique(np.asarray(e.get("tc", []), np.int64)) for e in kgen]
+        cnt = np.zeros(len(W), np.int64)
+        for t in tcs:
+            cnt[t] += 1
+        st = path_stations(self.lines, 2.0)
+        D = w9_dirs()
+        asp = float(S["render_h"]) / float(S["render_w"])
+        M = np.zeros((len(kgen), len(st), len(D)), bool)
+        for j, e in enumerate(kgen):
+            fe = float(e["fov"])
+            fv = math.degrees(2 * math.atan(math.tan(math.radians(fe) / 2) * asp))
+            near = np.flatnonzero(np.linalg.norm(st - np.asarray(e["o"], np.float64), axis=1) <= W9_NEAR_M)
+            if len(near):
+                m = frustum_mask(D, e["R"], fe, fv)
+                M[j, near] = m
+        dc = M.sum(0).astype(np.int64)
+        for v in his_w9_views(S.get("walk_frames") or []):
+            near = np.flatnonzero(np.linalg.norm(st - v["c2w"][:3, 3], axis=1) <= W9_NEAR_M)
+            if len(near):
+                dc[near] += frustum_mask(D, v["c2w"][:3, :3], v["fov_h"], v["fov_v"])
+        w9 = (dc > 0).mean(1)
+        tgt = float(S.get("walk_sphere_w9") or 0.9)
+        ends = (0, len(st) - 1)
+        floor = (min(tgt, float(w9[0])), min(tgt, float(w9[-1]) - BUDGET_W9_SLACK))
+        cov0 = float(W[cnt > 0].sum())
+        alive = np.ones(len(kgen), bool)
+        cand = [j for j in new if not kgen[j].get("chain") and not kgen[j].get("ring_goal")]
+        removed, lost, blocked = [], 0.0, {}
+        while int(alive[new].sum()) > B:
+            best, why = None, {}
+            for j in cand:
+                if not alive[j]:
+                    continue
+                bad = [s for s, f in zip(ends, floor) if M[j, s].any() and ((dc[s] - M[j, s]) > 0).mean() < f - 1e-12]
+                if bad:
+                    why[j] = "photo" if bad[0] == 0 else "last"
+                    continue
+                t = tcs[j]
+                key = (float(W[t[cnt[t] == 1]].sum()), float(W[t[cnt[t] == 2]].sum()),
+                       int((M[j] & (dc == 1)).sum()), -int(kgen[j]["order"] or 0))
+                if best is None or key < best[0]:
+                    best = (key, j)
+            if best is None:
+                blocked = {"views_left_over_budget": int(alive[new].sum()) - B,
+                           "why": "every remaining view lowers W9 at station 0 or the last station under its floor",
+                           "by_station": {k: int(sum(1 for x in why.values() if x == k)) for k in ("photo", "last")}}
+                break
+            (u, p, _, _), j = best
+            alive[j] = False
+            cnt[tcs[j]] -= 1
+            dc -= M[j]
+            lost += u
+            e = kgen[j]
+            si = int(np.argmin(np.linalg.norm(st - np.asarray(e["o"], np.float64), axis=1)))
+            kind = "end_sphere" if e.get("end_sphere") else "sphere" if e.get("sphere") else "path"
+            removed.append({"view": f"{e['node']['id']}-{e['dir']}", "order": int(e["order"]), "kind": kind,
+                            "station": si, "ring": int(e["node"]["ring"]), "pitch": round(float(e["pitch"]), 1),
+                            "unique_w": round(u, 6), "second_w": round(p, 6)})
+        for j, e in enumerate(kgen):
+            if not alive[j]:
+                e["budget_trim_from"], e["order"], e["reason"] = e["order"], None, "budget_trim"
+        out = [e for j, e in enumerate(kgen) if alive[j]]
+        for o, e in enumerate(out, 1):
+            e["order"] = o
+        full = np.zeros(len(W), bool)
+        for j in np.flatnonzero(alive):
+            full[tcs[j]] = True
+        w9a = (dc > 0).mean(1)
+        rep.update(removed=len(removed), views_after=int(alive[new].sum()), floors=[round(f, 4) for f in floor],
+                   w9_station0=[round(float(w9[0]), 4), round(float(w9a[0]), 4)],
+                   w9_last=[round(float(w9[-1]), 4), round(float(w9a[-1]), 4)],
+                   w9_mean=[round(float(w9.mean()), 4), round(float(w9a.mean()), 4)],
+                   objective_plan=[round(cov0, 5), round(cov0 - lost, 5)],
+                   objective_full_recompute=round(float(W[full].sum()), 5), views=removed, blocked=blocked or None)
+        self.walk_info["budget_trim"] = rep
+        return out
+
+    def _make_generations(self, kgen):
         super().make_generations(kgen)
         his = self.his_views()
         if not his:
