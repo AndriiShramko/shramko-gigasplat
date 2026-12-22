@@ -1,452 +1,503 @@
-"""T2a (lane T, test bed): the PAID generation run of the six plan variants on World Labs Atlas.
+"""Lane walk-plan N1d (docs/wip/walk-plan.md, "## N1d"): the walk plan along «тест 2» (his straight foot path, 11
+frames). Inputs read in place (read only): C:/dev/gigasplat-wt/web-import/work/web_t2 (README.txt there).
 
-One atlasGenerate per exported request (``work/t_bed/plans/t2_requests.json``), in the export's order inside each
-variant, variants in the order A, E, C, D, D-wide, B; ``returnDepth: true``, 1280x720 targets, ``enhancePrompt:
-false``, one seed, no prompt. Context of request k = the photo (its depth and camera from the scan render, as every
-variant shares) + up to 10 generated views of earlier requests of the SAME variant, ranked by overlap with request
-k's targets (their returned depth back-projected into the targets' frusta; views with no overlap are left out).
-
-Frames: the export's cameras are rub c2w in the scan's z-up frame; Atlas's world is y-up (convert.py), so every
-camera goes out as ``A4.T @ c2w`` (growth rounds 1-2 did the same) and the returned cameras are kept as returned,
-plus ``c2w_grid = A4 @ c2w`` for the comparison stage.
-
-Cost guard: Atlas has no free balance call (billing.md: balance and usage live only in the signed-in platform),
-so the 6,200-credit ceiling is held against the unknown-price rule, 40 credits per slot (targets + context), the
-same estimate the journal's budget guard uses. A request that would take that bound over the ceiling is not sent.
-
-    plan                          free, no network: the bound per request and variant, where the ceiling stops
-    rehearse                      the whole path on the mock transport with a dummy key (work/t_bed/t2_mock), twice
-    send [--paid-send]            the paid run; resumes from state.json and the journal, never re-POSTs a done step
+  venv, under memguard, from the worktree root:
+  ... t2_run.py check                                        -> his 11 cameras vs tree_his, grid load, W9 of his own
+  ... t2_run.py plan foot|foot3 --cap N [--out DIR] [--set k=v ...]   (cap = new views; foot3 = foot + one tier +3 m)
+  ... t2_run.py sweep work/t2/sweep                         -> table.md, rows.json, elbow per variant
+  ... t2_run.py export DIR [OUT]                            -> work/t2/plan/ or OUT (tree.json, requests.json, fusion.json)
+  ... t2_run.py r9 DIR                                      -> N1f W13: R9 pair share without / with his fusion-only frames
+  system python (matplotlib): t2_run.py pics DIR OUTDIR      -> top.png, side.png (Russian labels)
 """
-from __future__ import annotations
-
-import argparse
 import json
 import math
-import os
-import pathlib
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
 
-HERE = pathlib.Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts" / "proto"))
 
-from gigasplat.api import convert  # noqa: E402
-from gigasplat.api import models as M  # noqa: E402
-from gigasplat.api.assets import AssetCache, LocalAsset  # noqa: E402
-from gigasplat.geometry.exr import read_depth, write_depth  # noqa: E402
-from gigasplat.jobs import journal as J  # noqa: E402
-from gigasplat.jobs.budget import BudgetGuard  # noqa: E402
-from gigasplat.jobs.prices import api_data, quote  # noqa: E402
-
-EXPORT = ROOT / "work" / "t_bed" / "plans" / "t2_requests.json"
-PHOTO_DEPTH = ROOT / "work" / "t_bed" / "photo" / "photo_depth.npy"
-OUT = ROOT / "work" / "t_bed" / "t2"
-MOCK_OUT = ROOT / "work" / "t_bed" / "t2_mock"
-ORDER = ("A", "E", "C", "D", "D-wide", "B")
-CEILING = 6200.0
-PROFILE, KEY_ENV = "maze2", "WLT_API_KEY_2"  # the profile, key and account of growth rounds 1 and 2
-ACCOUNT = "acct_9d149e8d7a354f75ac8368f6c02de760"  # ownerId of round 2's operation (growth round2/real)
-ROUND2_OP = "0e565a2ed5dc4e24b5230fdad55d655e"
-SEED = 59
-MAX_GEN = 10  # generated context views per request; + the photo = 11, the returnDepth context limit
-ONE_POS_M = 1.0  # a request whose cameras all lie within this of each other is not sent (depth needs 2 centres)
-A4 = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)  # p_grid (z up) = A4 @ p_api (y up)
-BALANCE_NOTE = ("no free balance call: the OpenAPI has none and billing.md puts balance and usage in the signed-in "
-                "platform only; the ceiling is held against the unknown-price bound (40 credits per slot)")
-COUNTED = ("submitting", "submitted", "done", "failed")
+T2 = Path("C:/dev/gigasplat-wt/web-import/work/web_t2")
+OUT = ROOT / "work" / "t2"
 
 
-def rel(p):
-    return pathlib.Path(p).resolve().relative_to(ROOT).as_posix()
+def load():
+    from gigasplat.plan import tree_plan as tp
+    from gigasplat.plan import walk_plan as wp
+    grid = tp.load_grid(str(T2 / "grid_t2.npz"))
+    k = np.load(T2 / "grid_known.npz")               # N1e W10: the seen-occupied voxels apart from unknown space
+    grid.known_occ = np.unpackbits(k["seen_occupied"], count=int(np.prod(grid.shape))).astype(bool)
+    his = json.loads((T2 / "tree_his.json").read_text(encoding="utf-8"))
+    v0 = min((v for v in his["views"] if v.get("order")), key=lambda v: v["order"])
+    c2w = np.asarray(v0["c2w"], np.float64)
+    f = -c2w[:3, 2]
+    pose = {"c2w": c2w, "position": c2w[:3, 3], "heading": tp.heading_of(f),
+            "pitch": math.degrees(math.asin(float(np.clip(f[2], -1, 1)))), "hfov": float(v0["fov_h_deg"])}
+    fr = wp.load_atlas_walk(T2 / "cameras.json", his["frame_fix"])
+    # N1g W14: the grid covers his whole path tube plus PAD_M around it (unknown voxels; web-import files untouched)
+    grid, _ = wp.pad_grid(grid, np.array([np.asarray(f["c2w"], np.float64)[:3, 3] for f in fr]))
+    return grid, his, pose, fr
 
 
-# ------------------------------------------------------------------------------------------------ cameras
-def grid_to_api(cam):
-    """An export camera (rub c2w in the scan's z-up frame) -> an Atlas pinhole dict in the y-up API world."""
-    fr = convert.c2w_to_frame(A4.T @ convert.frame_to_c2w(cam["extrinsics"]))
-    return {"extrinsics": fr.model_dump(mode="json"), "intrinsics": dict(cam["intrinsics"])}
-
-
-def c2w_of(pin):
-    return convert.frame_to_c2w(pin["extrinsics"])
-
-
-def cloud(depth_path, pin):
-    """World points (API frame) of a frame's depth, about 80 x 45 samples."""
-    z = read_depth(ROOT / depth_path)
-    h, w = z.shape
-    it = pin["intrinsics"]
-    step = max(1, h // 45)
-    vs, us = np.mgrid[step // 2:h:step, step // 2:w:step]
-    zz = z[vs, us]
-    ok = np.isfinite(zz) & (zz > 0)
-    u = (us[ok] + 0.5) * it["width"] / w
-    v = (vs[ok] + 0.5) * it["height"] / h
-    zz = zz[ok]
-    pc = np.stack([(u - it["cx"]) / it["fx"] * zz, -(v - it["cy"]) / it["fy"] * zz, -zz], 1)
-    c = c2w_of(pin)
-    return pc @ c[:3, :3].T + c[:3, 3]
-
-
-def seen_share(pts, pin):
-    if not len(pts):
-        return 0.0
-    c, it = c2w_of(pin), pin["intrinsics"]
-    pc = (pts - c[:3, 3]) @ c[:3, :3]
-    z = -pc[:, 2]
-    ok = z > 0.05
-    u = it["cx"] + it["fx"] * pc[ok, 0] / z[ok]
-    v = it["cy"] - it["fy"] * pc[ok, 1] / z[ok]
-    return float(((u >= 0) & (u < it["width"]) & (v >= 0) & (v < it["height"])).sum() / len(pts))
-
-
-_CLOUDS: dict = {}
-
-
-def rank(frames, targets):
-    """Earlier generated views ranked by overlap with the request's targets: the mean share of a view's depth
-    points that fall inside each target's frustum (occlusion ignored)."""
+def view_list(tree, his_only=False):
+    """Views of a tree for W9: [{"c2w", "fov_h", "fov_v", "id"}] (new views: order set, not the photo)."""
     out = []
-    for f in frames:
-        if not f.get("depth"):
+    for v in tree["views"]:
+        if not v.get("order") or (not his_only and (v.get("photo") or v["order"] == 1)):   # N1e: order 1 = photo
             continue
-        if f["depth"] not in _CLOUDS:
-            _CLOUDS[f["depth"]] = cloud(f["depth"], f["camera"])
-        pts = _CLOUDS[f["depth"]]
-        out.append((f, float(np.mean([seen_share(pts, t) for t in targets]))))
-    return sorted(out, key=lambda x: -x[1])
+        fh = float(v.get("fov_h_deg") or v.get("fov") or 0)
+        w, h = float(v.get("w") or 16), float(v.get("h") or 9)
+        fv = float(v.get("fov_v_deg") or math.degrees(2 * math.atan(math.tan(math.radians(fh) / 2) * h / w)))
+        out.append({"c2w": v["c2w"], "fov_h": fh, "fov_v": fv, "id": v.get("id")})
+    return out
 
 
-def match(returned, sent):
-    """Returned frame i -> sent target index (position + rotation); and whether Atlas kept the order."""
-    def cost(a, b):
-        ca, cb = c2w_of(a), c2w_of(b)
-        ang = math.degrees(math.acos(max(-1.0, min(1.0, (np.trace(ca[:3, :3].T @ cb[:3, :3]) - 1) / 2))))
-        return float(np.linalg.norm(ca[:3, 3] - cb[:3, 3])) + ang / 100.0
-    C = np.array([[cost(r, s) for s in sent] for r in returned])
-    if len(returned) == len(sent) and np.all(np.diag(C) < 0.02):
-        return list(range(len(sent))), True, float(np.diag(C).max())
-    idx, used = [], set()
-    for i in range(len(returned)):
-        j = min((j for j in range(len(sent)) if j not in used), key=lambda j: C[i, j])
-        used.add(j)
-        idx.append(j)
-    return idx, False, float(max(C[i, j] for i, j in enumerate(idx)))
+def w9(lines, views, frames=None):
+    """W9 (N1k W20: his frames ``frames`` count as views too, they are in the fusion)."""
+    from gigasplat.plan import walk_plan as wp
+    return wp.w9_cover(lines, views, frames)
 
 
-# ------------------------------------------------------------------------------------------------ state
-class Run:
-    def __init__(self, out):
-        self.out = pathlib.Path(out)
-        self.path = self.out / "state.json"
-        if self.path.exists():
-            self.state = json.loads(self.path.read_text(encoding="utf-8"))
-        else:
-            self.state = dict(ceiling=CEILING, profile=PROFILE, seed=SEED, account=ACCOUNT, balance=BALANCE_NOTE,
-                              order=list(ORDER), variants={})
-
-    def save(self):
-        self.out.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.state, indent=1), encoding="utf-8")
-        os.replace(tmp, self.path)
-
-    def ent(self, V, k):
-        return self.state["variants"].setdefault(V, {}).setdefault(str(k), {})
-
-    def bound_spent(self):
-        return sum(e.get("bound", 0.0) for v in self.state["variants"].values() for e in v.values()
-                   if e.get("status") in COUNTED)
-
-    def earlier(self, V, k):
-        ents = sorted(self.state["variants"].get(V, {}).items(), key=lambda x: int(x[0]))
-        return [f for kk, e in ents if int(kk) < k and e.get("status") == "done" for f in e["frames"]]
+def sphere_views(tree):
+    """The photo sphere's views (W15 / W18: node N0, dir S<yaw>P<pitch>) as direction_cover dicts."""
+    sub = dict(tree, views=[v for v in tree["views"] if str(v.get("dir", "")).startswith("S") and v.get("node") == "N0"])
+    return view_list(sub)
 
 
-def photo_frame(run, export):
-    exr = run.out / "photo" / "photo-depth.exr"
-    if not exr.exists():
-        write_depth(exr, np.load(PHOTO_DEPTH))
-    return dict(name="photo", image=export["photo"]["image"], depth=rel(exr), confidence=None,
-                camera=grid_to_api(export["photo"]["camera"]))
+def check():
+    from gigasplat.plan import walk_plan as wp
+    grid, his, pose, fr = load()
+    P = np.array([f["position"] for f in fr])
+    Q = np.array([np.asarray(v["c2w"])[:3, 3] for v in sorted(his["views"], key=lambda v: v["order"])])
+    lines = [P[ln] for ln in wp.walk_lines(P)]
+    rep = {"cams_vs_tree_his_max_m": round(float(np.abs(P - Q).max()), 6), "lines": [len(x) for x in lines],
+           "hfov": round(pose["hfov"], 3), "grid_shape": list(grid.shape),
+           "his_over_walk_m": np.round(P[:, 2] - grid.walk_at(P), 2).tolist(),
+           "w9_his_11": {k: v for k, v in w9(lines, view_list(his, True)).items() if k != "shares"}}
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "check.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    print(json.dumps(rep))
 
 
-# ------------------------------------------------------------------------------------------------ one request
-def ctx_entry(client, f):
-    def aid(p):
-        return {"assetId": client.upload(LocalAsset.from_path(ROOT / p))}
-    depth = {"depthAsset": aid(f["depth"])}
-    if f.get("confidence"):
-        depth["confidenceAsset"] = aid(f["confidence"])
-    return {"imageAsset": aid(f["image"]), "camera": f["camera"], "depth": depth}
+VARIANTS = {"foot": {"walk_variant": "foot"},
+            "foot3": {"walk_variant": "drone", "walk_tiers_m": [3.0], "walk_ring": False}}
 
 
-def check_limits(body):
-    lim = api_data()["limits"]
-    n_t, n_c = len(body["targetCameras"]), len(body["contextFrames"])
-    if n_t > lim["generate_depth_max_targets"] or n_c > lim["generate_depth_max_context"]:
-        raise SystemExit(f"limits: {n_t} targets / {n_c} context over {lim['generate_depth_max_targets']} / "
-                         f"{lim['generate_depth_max_context']}")
-    bad = list(lim["generate_depth_forbidden_resolution"])
-    if any([c["intrinsics"]["width"], c["intrinsics"]["height"]] == bad for c in body["targetCameras"]):
-        raise SystemExit(f"limits: {bad} is rejected with returnDepth")
+PLAN_I = OUT / "plan_i"
+P1 = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p1/p1")      # N1o: the bought request 1 (read only)
+P2 = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p2/p2")      # N1p: the bought request 2 (read only)
+BOUGHT = ((P1, PLAN_I / "tree.json"), (P2, OUT / "plan_j" / "P_full" / "tree.json"))   # with the tree each was made of
+P3_O2 = Path("C:/dev/gigasplat-wt/pilot-run/work/pilot/t2_p3/p3_o2")  # N2: request 3, its operation 2 (read only)
+BOUGHT_ALL = BOUGHT + ((P3_O2, OUT / "plan_k" / "tree.json"),)        # N2: everything bought and checked so far
 
 
-def build(run, client, V, r, photo):
-    k = r["request"]
-    tg = [grid_to_api(t["camera"]) for t in r["targets"]]
-    ranked = rank(run.earlier(V, k), tg)
-    chosen = [(f, s) for f, s in ranked if s > 0][:MAX_GEN]
-    ctx = [photo] + [f for f, _ in chosen]
-    P = np.array([f["camera"]["extrinsics"]["position"] for f in ctx] + [t["extrinsics"]["position"] for t in tg])
-    spread = float(np.linalg.norm(P[:, None] - P[None], axis=2).max())
-    slots = len(tg) + len(ctx)
-    q = quote("atlasGenerate", backend="atlas", targets=len(tg), slots=slots, return_depth=True)
-    meta = dict(variant=V, request=k, targets=[t["frame"] for t in r["targets"]],
-                context_only=[bool(t["context_only"]) for t in r["targets"]], context=[f["name"] for f in ctx],
-                overlap={f["name"]: round(s, 4) for f, s in ranked}, slots=slots, bound=q.credits,
-                bound_display=q.display(), price_known=q.known, camera_spread_m=round(spread, 3), sent_cameras=tg)
-    return meta, ctx, tg
+def load_bought(grid, his, p1=P1, plan_tree=PLAN_I / "tree.json", now=False):
+    """N1o: the accepted views of the bought request 1 (cameras of plan_i's tree, the request was made from them) and
+    their real depth put into ``grid`` / ``grid.known_occ`` in place. ``now`` (N2): the verdicts of today (``wb.read_verdict``
+    ``compared``): a view compared with nothing is not known ground. -> (walk_bought setting, report)."""
+    from gigasplat.plan import walk_bought as wb
+    t = json.loads(Path(plan_tree).read_text(encoding="utf-8"))
+    acc, bad = wb.accepted_views(p1, t["views"], his["frame_fix"], compared=now)
+    rep = wb.add_depth(grid, grid.known_occ, acc, wb.file_loader(Path(p1) / "real"))
+    rep.update(accepted=[a["id"] for a in acc], failed=bad,
+               camera_pos_err_max_m=max(a.get("pos_err_m", 0.0) for a in acc))
+    return [{"id": a["id"], "c2w": a["c2w"], "fov": a["fov"]} for a in acc], rep
 
 
-def do_request(run, client, journal, guard, V, r, photo, real):
-    from gigasplat.api.client import RunStopped
+def load_bought_n(grid, his, n=None, bought=None, now=False):
+    """N1p: the first ``n`` bought requests: accepted views (their real depth goes into ``grid`` in place, in order)
+    and the poses that are bought but not known (failed, holdout). ``bought``: other (folder, tree.json) pairs than
+    BOUGHT (P3-R: with the checked operations of a request). ``now`` (N2): the verdicts of today; the
+    report then lists the ``unchecked`` views, neither known nor refused. -> (walk_bought, walk_refused, report)."""
+    from gigasplat.plan import walk_bought as wb
+    acc, ref, rep = [], [], {"requests": [], "accepted": [], "failed": [], "holdout": []}
+    for q, (d, tree) in enumerate((bought or BOUGHT)[:n], 1):
+        a, r = load_bought(grid, his, d, tree, now)
+        x = wb.refused_views(d, json.loads(Path(tree).read_text(encoding="utf-8"))["views"], compared=now)
+        if now:
+            rep["unchecked"] = rep.get("unchecked", []) + wb.unchecked_views(wb.read_verdict(d, compared=True))
+        acc += [dict(b, request=q) for b in a]
+        ref += [dict(b, request=q) for b in x]
+        rep["requests"].append({k: v for k, v in r.items() if k not in ("accepted", "failed")})
+        rep["accepted"] += r["accepted"]
+        rep["failed"] += [b["id"] for b in x if b["why"] == "failed"]
+        rep["holdout"] += [b["id"] for b in x if b["why"] == "holdout"]
+    return acc, ref, rep
 
-    k = r["request"]
-    e = run.ent(V, k)
-    d = run.out / V / f"req{k}"
-    if e.get("status") == "done":
-        return "done"
-    if e.get("status") in ("failed", "rejected", "one_position", "stopped", "foreign_account"):
-        print(f"{V} req{k}: {e['status']} earlier ({e.get('error')}); not resent")
-        return e["status"]
-    t0 = time.time()
-    if e.get("status") in ("submitting", "submitted") and (d / "request_meta.json").exists():
-        meta = json.loads((d / "request_meta.json").read_text(encoding="utf-8"))  # resume: same body, no new POST
-        body = json.loads((d / "request.json").read_text(encoding="utf-8"))
-    else:
-        meta, ctx, tg = build(run, client, V, r, photo)
-        common = dict(slots=meta["slots"], bound=meta["bound"], context=meta["context"], targets=meta["targets"])
-        if meta["camera_spread_m"] < ONE_POS_M:
-            e.update(status="one_position", **common)
-            run.save()
-            print(f"{V} req{k}: all cameras within {meta['camera_spread_m']} m: rejected for depth, NOT sent")
-            return "one_position"
-        if run.bound_spent() + meta["bound"] > CEILING:
-            e.update(status="held_ceiling", **common)
-            run.save()
-            print(f"{V} req{k}: bound {run.bound_spent():g} + {meta['bound']:g} > ceiling {CEILING:g}: NOT sent")
-            return "ceiling"
-        body = M.body(M.AtlasGenerateRequest.model_validate(dict(
-            contextFrames=[ctx_entry(client, f) for f in ctx], targetCameras=tg, enhancePrompt=False,
-            returnDepth=True, modelParameters={"seed": SEED})))
-        check_limits(body)
-        meta["asset_hashes"] = {a: client.asset_hashes[a] for a in _asset_ids(body)}
-        d.mkdir(parents=True, exist_ok=True)
-        (d / "request.json").write_text(json.dumps(body, indent=1), encoding="utf-8")
-        (d / "request_meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
-        e.clear()
-        e.update(status="submitting", op_id=None, **common)
-        run.save()
-    req = J.TaskRequest(project="gigasplat-testbed", scene="kitchen2-t2", level=k, request_id=f"t2-{V}-req{k}",
-                        task="atlasGenerate", body=body, credits_est=meta["bound"], price_known=meta["price_known"],
-                        profile=PROFILE, backend="atlas", asset_hashes=meta["asset_hashes"], step=f"t2/{V}/req{k}")
-    orig = client.submit
 
-    def submit(task, b, key):
-        op = orig(task, b, key)
-        e.update(status="submitted", op_id=op)
-        run.save()
-        return op
-    client.submit = submit
+def plan(variant, cap, extra, out, bought=0):
+    from gigasplat.plan import tree_plan as tp
+    from gigasplat.plan import tree_requirements as tr
+    from gigasplat.plan import viewer_cover as vc
+    from gigasplat.plan import walk_plan as wp
+    import s18_run as s18
+    t0 = time.perf_counter()
+    grid, his, pose, fr = load()
+    ws = wp.walk_settings(fr, variant=VARIANTS[variant]["walk_variant"])
+    # zone_reach off: Z13c chain_free tries every viewer-zone cell (valid + node_ok) and took > 8 min on t2 (stack
+    # dumps, work/t2/stack_foot_c32.txt); with it off the plan takes ~50 s
+    S = {"max_views": cap + 1, **ws, "walk_height": "his", "walk_context": "frames", "zone_reach": False,
+         "walk_scene": "path", **VARIANTS[variant], **extra}          # N1e W10: «тест 2» has no splat
+    brep = None
+    if bought:                                        # N1o: request 1 bought; its accepted views and depth are known
+        S["walk_bought"], S["walk_refused"], brep = load_bought_n(grid, his, int(bought))
+        print(json.dumps({"bought": {k: v for k, v in brep.items() if k != "accepted"}}), flush=True)
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    tree = tp.plan(grid, S, pose)
+    if brep is not None:
+        tree["bought"] = brep
+    tree["photo_pose"] = {k: (np.asarray(v).round(6).tolist() if isinstance(v, np.ndarray) else v)
+                          for k, v in pose.items()}
+    lines = [np.asarray(x) for x in ws["walks"]]
+    tree["w9"] = {k: v for k, v in w9(lines, view_list(tree), ws["walk_frames"]).items()}   # N1k W20
+    tree["w9_own_views"] = {k: v for k, v in w9(lines, view_list(tree)).items() if k != "shares"}
+    tree["anchor"] = wp.anchor_share(grid, grid.known_occ, sphere_views(tree))                 # N1k W19
+    (out / "tree.json").write_text(json.dumps(tree, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
+    hm = dict(his, nodes=[{"id": v["id"], "position": np.asarray(v["c2w"])[:3, 3].tolist()} for v in his["views"]],
+              views=[dict(v, node=v["id"]) for v in his["views"]])     # his 11 as a tree for tree_measure
     try:
-        res = client.run_task(journal, req, guard)
-    except RunStopped as exc:
-        e.update(status="stopped", journal_state=exc.line.get("state"), error=exc.line.get("error_code"),
-                 detail=(exc.line.get("error_detail") or "")[:300])
-        run.save()
-        print(f"{V} req{k}: run stopped ({e['error']}): {e['detail']}")
-        return "stopped"
-    finally:
-        client.submit = orig
-    line = res.line
-    e.update(op_id=line.get("op_id") or e.get("op_id"), journal_state=line["state"])
-    if not res.succeeded:
-        e.update(status="failed" if line.get("op_id") else "rejected", error=line.get("error_code"),
-                 detail=(line.get("error_detail") or "")[:300])
-        run.save()
-        print(f"{V} req{k}: {e['status']} {e['error']} {e['detail']}")
-        return e["status"]
-    raw = client._call("operations.get", operation=line["op_id"])  # free; the operation exactly as returned
-    (d / "operation.json").write_text(json.dumps(raw, indent=1), encoding="utf-8")
-    if real and raw.get("ownerId") != ACCOUNT:
-        e.update(status="foreign_account", error=f"ownerId {raw.get('ownerId')}")
-        run.save()
-        print(f"{V} req{k}: charged to another account ({raw.get('ownerId')}); stop")
-        return "foreign_account"
-    resp = M.AtlasGenerateResponse.model_validate(raw["response"])
-    rets = [fr.camera.model_dump(mode="json") for fr in resp.frames or []]
-    idx, kept, worst = match(rets, meta["sent_cameras"])
-    recs = []
-    for fr, j, cam in zip(resp.frames or [], idx, rets):
-        name = meta["targets"][j]
-        img = client.download(fr.imageAsset, d / f"{name}.img")
-        head = img.read_bytes()[:4]
-        ext = ".png" if head.startswith(b"\x89PNG") else ".webp" if head == b"RIFF" else ".jpg"
-        img = img.replace(img.with_suffix(ext))
-        rec = dict(name=name, request=k, context_only=meta["context_only"][j], image=rel(img), depth=None,
-                   confidence=None, camera=cam, sent=meta["sent_cameras"][j],
-                   c2w_grid=(A4 @ c2w_of(cam)).tolist())
-        if fr.depth is not None:
-            rec["depth"] = rel(client.download(fr.depth.depthAsset, d / f"{name}-depth.exr"))
-            if getattr(fr.depth, "confidenceAsset", None) is not None:
-                rec["confidence"] = rel(client.download(fr.depth.confidenceAsset, d / f"{name}-confidence.png"))
-        recs.append(rec)
-    (d / "frames.json").write_text(json.dumps(recs, indent=1), encoding="utf-8")
-    e.update(status="done", frames=recs, order_kept=kept, pose_worst=round(worst, 4), n_frames=len(recs),
-             n_depth=sum(1 for x in recs if x["depth"]), seconds=round(time.time() - t0, 1),
-             files=sorted(p.name for p in d.iterdir()))
-    run.save()
-    print(f"{V} req{k}: done op {e['op_id'][:8]} {len(recs)}/{len(meta['targets'])} frames "
-          f"({e['n_depth']} with depth), ctx {len(meta['context'])}, slots {meta['slots']}, bound {meta['bound']:g}, "
-          f"spent bound {run.bound_spent():g}, order kept {kept}, {e['seconds']} s", flush=True)
-    return "done"
+        hr = vc.tree_measure(grid, hm)[0]
+        k = np.flatnonzero(np.asarray(hr["curve"]) >= tr.VIEWER_R5)
+        ref = {"views_for_0.5": hr["views_for_0.5"] or 11, "views_for_R5": int(k[0]) + 1 if len(k) else 11}
+    except ValueError as e:                            # his photo camera has no surface under it in grid_t2
+        hr, ref = {"error": str(e)}, {"views_for_0.5": 11, "views_for_R5": 11}
+    his_pos = [np.asarray(f["c2w"], np.float64)[:3, 3] for f in fr]
+    # N1e: R checks on the corridor; N1f W13: his fusion-only frames count in the pair share (R9)
+    krep, w10 = wp.w10_measure(grid, grid.known_occ, tree, lines, his_pos, his_frames=ws["walk_frames"],
+                               nmv_at=wp.path_stations(lines, 2.0)[:4])                        # N1k W19 NMV
+    tree["w10_measure"] = w10
+    (out / "tree.json").write_text(json.dumps(tree, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
+    rep = tr.check_requirements(tree, grid, ref=ref, viewer_report=krep)
+    (out / "req.json").write_text(json.dumps(rep, indent=1, default=float), encoding="utf-8")
+    st = s18.stats(tree, rep)
+    st.update(scene="t2", variant=variant, settings={k: v for k, v in S.items() if k not in ("walks", "walk_frames")},
+              walk=tree["viewer"].get("walk"), his11_coverage=hr.get("coverage"), his11_pair_share=hr.get("pair_share"),
+              w9={k: v for k, v in tree["w9"].items() if k != "shares"}, w10=w10,
+              w9_shares=tree["w9"]["shares"], w9_own_views=tree["w9_own_views"], anchor=tree["anchor"],
+              nmv=w10.get("nmv"), w15=(tree["viewer"].get("walk") or {}).get("w15"),
+              total_s=round(time.perf_counter() - t0, 1))
+    (out / "summary.json").write_text(json.dumps(st, indent=1, default=float), encoding="utf-8")
+    print(json.dumps({k: st.get(k) for k in ("variant", "views", "coverage", "pair_share", "w9", "w10",
+                                             "total_s")}, default=float)[:2000], flush=True)
 
 
-def _asset_ids(body):
-    out = []
-
-    def walk(x):
-        if isinstance(x, dict):
-            if "assetId" in x and x["assetId"]:
-                out.append(x["assetId"])
-            for v in x.values():
-                walk(v)
-        elif isinstance(x, list):
-            for v in x:
-                walk(v)
-    walk(body)
-    return list(dict.fromkeys(out))
-
-
-def contact(run, V):
-    recs = [f for _, e in sorted(run.state["variants"].get(V, {}).items(), key=lambda x: int(x[0]))
-            if e.get("status") == "done" for f in e["frames"]]
-    if not recs:
-        return None
-    cols, tw, th, lh = 4, 320, 180, 16
-    sheet = Image.new("RGB", (cols * tw, math.ceil(len(recs) / cols) * (th + lh)), "white")
-    dr = ImageDraw.Draw(sheet)
-    for i, f in enumerate(recs):
-        x, y = (i % cols) * tw, (i // cols) * (th + lh)
-        sheet.paste(Image.open(ROOT / f["image"]).convert("RGB").resize((tw, th)), (x, y + lh))
-        dr.text((x + 3, y + 2), f"req{f['request']} {f['name']}" + (" (ctx only)" if f["context_only"] else ""),
-                fill="black")
-    p = run.out / V / "contact.png"
-    sheet.save(p)
-    return p
+def _row(d):
+    import walk_run as wr
+    r = wr._row(d)
+    s = json.loads((d / "summary.json").read_text(encoding="utf-8"))
+    t = json.loads((d / "tree.json").read_text(encoding="utf-8"))
+    r["w9_mean"], r["w9_min"] = s["w9"]["mean"], s["w9"]["min"]
+    r["w9_worst"] = s["w9"]["worst"]
+    sh = s.get("w9_shares") or []                                   # N1k: stations 0-3 and 20-23, NMV, ANCHOR
+    r["w9_0_3"], r["w9_20_23"] = sh[:4], sh[20:24]
+    nm, an, w15 = s.get("nmv") or {}, s.get("anchor") or {}, s.get("w15") or {}
+    r["nmv2"], r["nmv3"], r["anchor_med"], r["anchor_min"] = nm.get("ge2"), nm.get("ge3"), an.get("median"), an.get("min")
+    r["sphere"], r["sphere_ring_to_w9"] = w15.get("views"), w15.get("ring_views_to_target")
+    r["copy_vs_his"] = ((t["viewer"].get("walk") or {}).get("copy_vs_his") or {}).get("flagged")
+    r["second_w9"] = (((t["viewer"].get("walk") or {}).get("w10") or {}).get("second_w9") or {}).get("passed")  # row D
+    r["his_in_ctx"] = sum(c.startswith("his") for q in t["requests"] for c in q.get("context", []))
+    w = s.get("w10") or {}
+    r["known"], r["shell"], r["objective"] = w.get("known_coverage"), w.get("shell_coverage"), w.get("objective")
+    r["his_min"] = w.get("min_dist_to_his_m")
+    r["overlap"] = [x["shared_share"] for x in (t["viewer"].get("export") or {}).get("per_request", [])[1:]]
+    r["r9_own"] = w.get("known_pair_share_own_views")             # N1f W13: R9 without his fusion-only frames
+    V = [v for v in t["views"] if (v.get("order") or 0) > 1]
+    per = {}
+    for v in V:
+        per[v["node"]] = per.get(v["node"], 0) + 1
+    r["per_station_max"] = max(per.values()) if per else 0
+    st = ((t["viewer"].get("walk") or {}).get("start") or {}).get("stations") or []
+    near = [v for v in V if (v["c2w"][0][3] - t["photo_pose"]["position"][0]) ** 2 + (v["c2w"][1][3] -
+            t["photo_pose"]["position"][1]) ** 2 <= wp_start() ** 2]
+    r["start_stations"], r["start_views"] = len(st), len(near)    # N1f W11: the first 6 m (views: xy from the photo)
+    return r
 
 
-def run_all(run, client, journal_path, variants, real):
-    export = json.loads(EXPORT.read_text(encoding="utf-8"))
-    photo = photo_frame(run, export)
-    journal = J.Journal(journal_path)
-    client.settle_submitted(journal)
-    guard = BudgetGuard.for_backend("atlas", CEILING, profile=PROFILE)
-    for V in variants:
-        for r in export["variants"][V]["requests"]:
-            st = do_request(run, client, journal, guard, V, r, photo, real)
-            if st != "done":
-                contact(run, V)
-                print(f"stopped at {V} req{r['request']}: {st}; spent bound {run.bound_spent():g}")
-                return st
-        p = contact(run, V)
-        print(f"variant {V} done: contact sheet {rel(p) if p else '-'}; spent bound {run.bound_spent():g}", flush=True)
-    return "done"
+def wp_start():
+    from gigasplat.plan import walk_plan as wp
+    return wp.START_M
 
 
-# ------------------------------------------------------------------------------------------------ commands
-def cmd_plan(_):
-    export = json.loads(EXPORT.read_text(encoding="utf-8"))
-    spent, stop = 0.0, None
-    for V in ORDER:
-        gen, vb = 0, 0.0
-        for r in export["variants"][V]["requests"]:
-            slots = r["n_targets"] + 1 + min(gen, MAX_GEN)
-            b = quote("atlasGenerate", backend="atlas", targets=r["n_targets"], slots=slots, return_depth=True).credits
-            if stop is None and spent + b > CEILING:
-                stop = f"{V} req{r['request']}"
-            if stop is None:
-                spent += b
-            vb += b
-            gen += r["n_targets"]
-        print(f"{V}: {len(export['variants'][V]['requests'])} requests, {gen} views, bound <= {vb:g} "
-              f"(targets only {40 * gen})")
-    print(f"ceiling {CEILING:g}: the bound stops before {stop}, after {spent:g}")
+def sweep_table(root):
+    from gigasplat.plan import cap_sweep as cs
+    rows = {d.name: _row(d) for d in sorted(root.iterdir()) if (d / "summary.json").exists()}
+    f = lambda x, n=4: "-" if x is None else (f"{x:.{n}f}" if isinstance(x, float) else str(x))
+    L = ["| run | corridor known | shell | objective (mean) | W9 mean / min | W9 worst 3 (i: share) | targets | "
+         "per station max | start 6 m stations / views | requests | cross pairs | overlap share (req 2..) | "
+         "copy flags (dropped) | copy vs his | R9 own / with his | fusion frames | min m to his |", "|" + "---|" * 17]
+    for k, r in rows.items():
+        wst = ", ".join(f"{x[0]}: {x[2]:.2f}" for x in r["w9_worst"])
+        L.append(f"| {k} | {f(r['known'])} | {f(r['shell'])} | {f(r['objective'])} | {f(r['w9_mean'], 3)} / "
+                 f"{f(r['w9_min'], 3)} | {wst} | {r['targets']} | {r['per_station_max']} | {r['start_stations']} / "
+                 f"{r['start_views']} | {r['requests']} | {f(r['cross'])} | {r['overlap']} | "
+                 f"{r['copy']} ({r['dropped']}) | {r['copy_vs_his']} | {f(r['r9_own'])} / {f(r['pair'])} "
+                 f"{'pass' if r['R9'] else 'fail'} | {r['fusion']} | {r['his_min']} |")
+    picks = {}
+    for v in sorted({k.split("_c")[0] for k in rows}):
+        cov = {int(k.split("_c")[1]): r["objective"] for k, r in rows.items() if k.startswith(v + "_c") and
+               k.split("_c")[1].isdigit()}
+        if cov:
+            picks[v] = cs.elbow_cap(cov)
+            L.append(f"\nelbow {v}: cap {picks[v][0]} ({picks[v][1]})")
+    txt = "\n".join(L)
+    (root / "table.md").write_text(txt + "\n", encoding="utf-8")
+    (root / "rows.json").write_text(json.dumps({"rows": rows, "picks": picks}, indent=1), encoding="utf-8")
+    print(txt)
 
 
-def cmd_rehearse(a):
-    import shutil
+def diag(d):
+    """N1e step 1: where the measured coverage of an N1d t2 plan (0.105) came from: the viewer measure's targets
+    (tree_measure: zone from the trunk, tiers 3, 100k sample seed 0) split by seen-occupied / unknown voxel and by the
+    15 m corridor (xy) around his line; the grid faces next to his line."""
+    from gigasplat.plan import viewer_cover as vc
+    from gigasplat.plan import walk_plan as wp
+    grid, his, pose, fr = load()
+    tree = json.loads((Path(d) / "tree.json").read_text(encoding="utf-8"))
+    rep, tg, sample, cov, pair = vc.tree_measure(grid, tree)
+    P = np.array([f["position"] for f in fr])
+    lines = [P[ln] for ln in wp.walk_lines(P)]
+    m = np.zeros(len(tg), bool)
+    m[sample if sample is not None else np.arange(len(tg))] = True
+    kn = grid.known_occ[tg.voxel]
+    ins = wp.seg_dist(tg.pos, lines, horizontal=True) <= wp.CORRIDOR_M
+    W = np.where(m, tg.weight, 0.0)
+    tot = W.sum()
+    rows = {}
+    for name, sel in (("known, in corridor", kn & ins), ("known, outside", kn & ~ins), ("unknown voxel, in corridor",
+                      ~kn & ins), ("unknown voxel, outside", ~kn & ~ins)):
+        rows[name] = {"targets": int((sel & m).sum()), "weight_share": round(float(W[sel].sum() / tot), 4),
+                      "covered_share_of_all": round(float(W[sel & cov].sum() / tot), 4),
+                      "coverage_within": round(float(W[sel & cov].sum() / max(W[sel].sum(), 1e-12)), 4)}
+    lo, hi = grid.bounds()
+    out = {"tree": str(d), "coverage_reproduced": rep["coverage"], "targets_all": int(len(tg)),
+           "sampled": int(m.sum()), "zone_m2": rep.get("zone_m2"), "zone_reach": (tree.get("settings") or {}).get(
+               "zone_reach"), "rows": rows,
+           "grid_faces_from_his_cameras_m": {"x-": round(float((P[:, 0] - lo[0]).min()), 1), "x+": round(float(
+               (hi[0] - P[:, 0]).min()), 1), "y-": round(float((P[:, 1] - lo[1]).min()), 1), "y+": round(float(
+               (hi[1] - P[:, 1]).min()), 1), "z+": round(float((hi[2] - P[:, 2]).min()), 1)},
+           "target_xy_dist_m_p10_50_90": np.round(np.percentile(wp.seg_dist(tg.pos[m], lines, True), [10, 50, 90]),
+                                                  1).tolist()}
+    (OUT / "n1e").mkdir(parents=True, exist_ok=True)
+    (OUT / "n1e" / "diag.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    print(json.dumps(out))
 
-    from gigasplat.api.client import AtlasClient
-    from gigasplat.api.mock import MockAtlas
-    from gigasplat.jobs.profiles import SecretKey
 
-    if MOCK_OUT.exists():
-        shutil.rmtree(MOCK_OUT)
-    mock = MockAtlas()
-    posts = []
-    for i in range(2):
-        run = Run(MOCK_OUT)
-        with AtlasClient(SecretKey("dummy"), profile=PROFILE, backend="atlas", transport=mock.transport,
-                         asset_cache=AssetCache(MOCK_OUT / "assets.jsonl"), sleep=lambda s: None) as client:
-            st = run_all(run, client, MOCK_OUT / "journal.jsonl", a.variants.split(","), real=False)
-        posts.append(mock.posts_by_task["atlasGenerate"])
-        print(f"rehearsal run {i + 1}: {st}, atlasGenerate POSTs so far {posts[-1]}")
-    print(f"rehearsal: POSTs {posts} (the second run must add none)")
+def r9(d):
+    """N1f W13: the corridor pair share (R9) of a planned tree without and with his fusion-only frames."""
+    from gigasplat.plan import tree_requirements as tr
+    from gigasplat.plan import walk_plan as wp
+    grid, his, pose, fr = load()
+    tree = json.loads((Path(d) / "tree.json").read_text(encoding="utf-8"))
+    ws = wp.walk_settings(fr, variant="foot")
+    lines = [np.asarray(x) for x in ws["walks"]]
+    rep, w = wp.w10_measure(grid, grid.known_occ, tree, lines, [f["position"] for f in fr], his_frames=ws["walk_frames"])
+    out = {"tree": str(d), "own_views": rep["pair_share_own_views"], "with_his": rep["pair_share"],
+           "his_frames": rep["his_frames_in_pairs"], "R9_min": tr.VIEWER_R9, "coverage": rep["coverage"]}
+    print(json.dumps(out))
+    return out
 
 
-def cmd_send(a):
-    from gigasplat.api.client import AtlasClient
-    from gigasplat.jobs.profiles import get_profile
+def export(d, out=None):
+    t = json.loads((Path(d) / "tree.json").read_text(encoding="utf-8"))
+    out = Path(out) if out else OUT / "plan"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "tree.json").write_text(json.dumps(t, indent=1, ensure_ascii=False), encoding="utf-8")
+    (out / "requests.json").write_text(json.dumps(t["requests"], indent=1, ensure_ascii=False), encoding="utf-8")
+    (out / "fusion.json").write_text(json.dumps(t["fusion"], indent=1, ensure_ascii=False), encoding="utf-8")
+    nv = sum(len(q["views"]) for q in t["requests"])
+    print(json.dumps({"from": str(d), "requests": len(t["requests"]), "new_views": nv,
+                      "fusion_frames": len(t["fusion"]["frames"]), "context": [len(q["context"]) for q in t["requests"]]}))
 
-    print(f"T2a: variants {a.variants}, ceiling {CEILING:g} by the unknown-price bound; {BALANCE_NOTE}")
-    if not a.paid_send:
-        cmd_plan(a)
-        print("held: run again with --paid-send")
+
+def pics(d, outdir):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    t = json.loads((Path(d) / "tree.json").read_text(encoding="utf-8"))
+    his = json.loads((T2 / "tree_his.json").read_text(encoding="utf-8"))
+    z = np.load(T2 / "points.npz")
+    P, C = z["P"], z["C"]
+    rng = np.random.default_rng(0)
+    k = rng.choice(len(P), min(60000, len(P)), replace=False)
+    P, C = P[k], C[k] / 255.0
+    H = sorted(his["views"], key=lambda v: v["order"])
+    Hc = np.array([np.asarray(v["c2w"])[:3, 3] for v in H])
+    Hf = np.array([-np.asarray(v["c2w"])[:3, 2] for v in H])
+    V = [v for v in t["views"] if (v.get("order") or 0) > 1]          # order 1 = the photo (his 000)
+    req = {}
+    for q, r in enumerate(t["requests"], 1):
+        for vid in r["views"]:
+            req[vid] = q
+    Vc = np.array([np.asarray(v["c2w"])[:3, 3] for v in V])
+    Vf = np.array([-np.asarray(v["c2w"])[:3, 2] for v in V])
+    Vq = np.array([req.get(v.get("id"), 0) for v in V])
+    nq = max(1, len(t["requests"]))
+    req_col = ["#1f77b4", "#2ca02c", "#9467bd", "#e377c2", "#17becf", "#8c564b"]   # no orange: his colour
+    cmap = lambda i: req_col[i % len(req_col)]
+    w9 = t.get("w9") or {}
+    ex = t["viewer"].get("export") or {}
+    m10 = t.get("w10_measure") or {}
+    nb = sum(bool(v.get("bought")) for v in V)        # N1o: plan_j draws the bought request 1 too
+    head = (f"«тест 2»: план по его пешей прогулке · новых кадров {len(V) - nb}"
+            f"{f' + куплено {nb}' if nb else ''} · запросов {nq} · "
+            f"охват известного в коридоре 15 м {m10.get('known_coverage')} · охват неизвестных направлений "
+            f"{m10.get('shell_coverage')}\nвсе направления (W9) среднее {w9.get('mean')} / мин {w9.get('min')} · "
+            f"кадров в слиянии {(ex.get('fusion') or {}).get('frames')} (фото + его 11 + новые)")
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    lo = np.r_[Hc, Vc].min(0) - 12
+    hi = np.r_[Hc, Vc].max(0) + 12
+    for name, (a, b), lab in (("top", (0, 1), ("x, м", "y, м")), ("side", (0, 2), ("x, м", "высота z, м"))):
+        fig, ax = plt.subplots(figsize=(13, 9 if name == "top" else 6), dpi=110)
+        m = (P[:, 0] > lo[0]) & (P[:, 0] < hi[0]) & (P[:, 1] > lo[1]) & (P[:, 1] < hi[1])
+        if name == "side":
+            m &= np.abs(P[:, 1] - np.interp(P[:, 0], Hc[:, 0], Hc[:, 1])) < 6
+        ax.scatter(P[m, a], P[m, b], s=0.3, c=C[m], alpha=0.5, linewidths=0)
+        L = 2.5
+        for q in range(1, nq + 1):
+            s = Vq == q
+            ax.quiver(Vc[s, a], Vc[s, b], Vf[s, a], Vf[s, b], color=cmap((q - 1) % 10), angles="xy",
+                      scale_units="xy", scale=1 / L, width=0.003)
+            ax.scatter(Vc[s, a], Vc[s, b], s=22, color=cmap((q - 1) % 10), edgecolors="k", linewidths=0.3,
+                       label=(f"запрос {q} (куплен, принятые): {int(s.sum())} кадров" if
+                              t["requests"][q - 1].get("bought") else f"запрос {q}: {int(s.sum())} новых кадров"),
+                       zorder=3)
+        ax.plot(Hc[:, a], Hc[:, b], "-", color="#ff7f00", lw=1.0, zorder=4)
+        ax.quiver(Hc[:, a], Hc[:, b], Hf[:, a], Hf[:, b], color="#ff7f00", angles="xy", scale_units="xy",
+                  scale=1 / 1.5, width=0.002, zorder=4)
+        ax.scatter(Hc[:, a], Hc[:, b], s=10, color="#ff7f00", zorder=5, label="его 11 кадров (000 = фото), стрелка = куда смотрит")
+        for i, c in enumerate(Hc):
+            ax.annotate(f"{i:03d}", (c[a], c[b]), fontsize=7, color="#b35900", xytext=(3, 3),
+                        textcoords="offset points", zorder=6)
+        ax.set_xlabel(lab[0])
+        ax.set_ylabel(lab[1])
+        ax.set_aspect("equal")
+        ax.set_xlim(lo[a], hi[a])
+        ax.set_ylim(lo[b], hi[b] if name == "top" else hi[b] + 4)
+        ax.set_title(("Вид сверху. " if name == "top" else "Вид сбоку (полоса ±6 м вдоль пути). ") + head,
+                     fontsize=8)
+        ax.legend(fontsize=7, loc="upper left")
+        fig.tight_layout()
+        fig.savefig(outdir / f"{name}.png")
+        plt.close(fig)
+    sphere_top(t, P, C, Hc, Hf, V, Vc, Vf, outdir, plt)
+    end_top(t, P, C, Hc, Hf, V, Vc, Vf, outdir, plt)               # N1l W21
+    print("pics", outdir)
+
+
+def sphere_title(t, n, half=5.0):
+    """Title of sphere_top.png: ``n`` is the number of views DRAWN (after the trim and pruning), not the planner's
+    count before the trim."""
+    w15 = (t["viewer"].get("walk") or {}).get("w15") or {}
+    return (f"Сфера у первой точки, вид сверху ±{half:g} м · режим {w15.get('mode')} · кадров {n} · "
+            f"камеры в {sorted(set(w15.get('camera_m') or []))} м от фото\nW9 в точке фото "
+            f"{w15.get('w9_station0_sphere')} (стрелка 1 м = куда смотрит)")
+
+
+def end_title(t, n, half=5.0):
+    """Title of end_top.png: ``n`` views drawn; the long text is wrapped to fit the 9 inch picture."""
+    import textwrap
+    w21 = (t["viewer"].get("walk") or {}).get("w21") or {}
+    sh = (t.get("w9") or {}).get("shares") or [None]
+    lr = w21.get("last_request") or {}
+    parts = [f"Сфера в конце его пути, вид сверху ±{half:g} м · кадров {n} · камеры в "
+             f"{sorted(set(w21.get('camera_m') or []))} м от последней точки",
+             f"W9 в последней точке {sh[-1]} (до сферы {w21.get('w9_end_before')}) · последний запрос: "
+             f"{lr.get('targets')} кадров, его кадры в контексте {lr.get('his_context')} (стрелка 1 м = куда смотрит)"]
+    return "\n".join("\n".join(textwrap.wrap(x, 85)) for x in parts)
+
+
+def sphere_top(t, P, C, Hc, Hf, V, Vc, Vf, outdir, plt, half=5.0):
+    """N1k2: a close top view of the photo sphere (``half`` m around the photo): the sphere views (node of the photo,
+    dir S...) as arrows coloured by elevation, the other new views grey, his frames orange, the photo a star."""
+    p0 = np.asarray(t["photo_pose"]["position"], np.float64)
+    n0 = next((v["node"] for v in t["views"] if v.get("order") == 1), "N0")      # the photo's station
+    sph = np.array([str(v.get("dir", "")).startswith("S") and v["node"] == n0 for v in V]) if V else np.zeros(0, bool)
+    title = sphere_title(t, int(sph.sum()), half)
+    close_top(P, C, Hc, Hf, Vc, Vf, sph, p0, title, Path(outdir) / "sphere_top.png", plt, half,
+              f"сфера у фото: {int(sph.sum())} кадров (цвет = наклон)", "точка фото")
+
+
+def end_top(t, P, C, Hc, Hf, V, Vc, Vf, outdir, plt, half=5.0):
+    """N1l: a close top view of the W21 end sphere (``half`` m around the last station of his path)."""
+    w21 = (t["viewer"].get("walk") or {}).get("w21") or {}
+    if not w21.get("station"):
         return
-    prof = get_profile(PROFILE)
-    if prof.key_env != KEY_ENV:
-        raise SystemExit(f"profile {PROFILE} must read {KEY_ENV}")
-    run = Run(OUT)
-    with AtlasClient(prof.api_key(), profile=PROFILE, backend="atlas",
-                     asset_cache=AssetCache(OUT / "assets.jsonl")) as client:
-        r2 = client._call("operations.get", operation=ROUND2_OP)  # free: round 2's operation must be visible
-        if r2.get("ownerId") != ACCOUNT:
-            raise SystemExit(f"the key does not see round 2's account ({r2.get('ownerId')}); nothing sent")
-        run.state["account_check"] = dict(round2_op=ROUND2_OP, ownerId=r2["ownerId"], at=time.strftime("%Y-%m-%d %H:%M"))
-        run.save()
-        print(f"account check: the key sees round 2's operation, owner {r2['ownerId']}")
-        st = run_all(run, client, OUT / "journal.jsonl", a.variants.split(","), real=True)
-    print(f"T2a send: {st}; spent bound {run.bound_spent():g} of {CEILING:g}")
+    pe = np.asarray(w21["station"], np.float64)
+    sph = np.array([str(v.get("dir", "")).startswith("E") for v in V]) if V else np.zeros(0, bool)
+    title = end_title(t, int(sph.sum()), half)
+    close_top(P, C, Hc, Hf, Vc, Vf, sph, pe, title, Path(outdir) / "end_top.png", plt, half,
+              f"сфера в конце: {int(sph.sum())} кадров (цвет = наклон)", "последняя точка его пути")
+
+
+def close_top(P, C, Hc, Hf, Vc, Vf, sph, p0, title, path, plt, half, label, star):
+    """A close top view around ``p0``: the sphere views ``sph`` coloured by elevation, other new views grey, his
+    frames orange, ``p0`` a star."""
+    m = (np.abs(P[:, 0] - p0[0]) < half) & (np.abs(P[:, 1] - p0[1]) < half) & (P[:, 2] > p0[2] - 8.0) & (P[:, 2] < p0[2] + 3.0)
+    near = (np.abs(Vc[:, 0] - p0[0]) < half) & (np.abs(Vc[:, 1] - p0[1]) < half) if len(Vc) else np.zeros(0, bool)
+    fig, ax = plt.subplots(figsize=(9, 9), dpi=110)
+    ax.scatter(P[m, 0], P[m, 1], s=1.5, c=C[m], alpha=0.6, linewidths=0)
+    o = near & ~sph
+    ax.quiver(Vc[o, 0], Vc[o, 1], Vf[o, 0], Vf[o, 1], color="0.55", angles="xy", scale_units="xy", scale=1.0,
+              width=0.003, label=f"другие новые кадры рядом: {int(o.sum())}")
+    if sph.any():
+        el = np.degrees(np.arcsin(np.clip(Vf[sph, 2], -1, 1)))
+        q = ax.quiver(Vc[sph, 0], Vc[sph, 1], Vf[sph, 0], Vf[sph, 1], el, cmap="coolwarm", angles="xy",
+                      scale_units="xy", scale=1.0, width=0.005, clim=(-90, 90), zorder=4)
+        ax.scatter(Vc[sph, 0], Vc[sph, 1], s=18, c=el, cmap="coolwarm", vmin=-90, vmax=90, edgecolors="k",
+                   linewidths=0.3, zorder=5, label=label)
+        fig.colorbar(q, ax=ax, shrink=0.6, label="наклон взгляда, градусы")
+    h = (np.abs(Hc[:, 0] - p0[0]) < half) & (np.abs(Hc[:, 1] - p0[1]) < half)
+    ax.quiver(Hc[h, 0], Hc[h, 1], Hf[h, 0], Hf[h, 1], color="#ff7f00", angles="xy", scale_units="xy", scale=1.0,
+              width=0.004, zorder=6, label="его кадры (000 = фото)")
+    for i in np.flatnonzero(h):
+        ax.annotate(f"{i:03d}", (Hc[i, 0], Hc[i, 1]), fontsize=7, color="#b35900", xytext=(3, 3),
+                    textcoords="offset points", zorder=6)
+    ax.scatter([p0[0]], [p0[1]], marker="*", s=220, color="k", zorder=7, label=star)
+    ax.set_xlim(p0[0] - half, p0[0] + half)
+    ax.set_ylim(p0[1] - half, p0[1] + half)
+    ax.set_aspect("equal")
+    ax.set_xlabel("x, м")
+    ax.set_ylabel("y, м")
+    ax.set_title(title, fontsize=9)
+    ax.legend(fontsize=7, loc="upper left")
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("plan")
-    p = sub.add_parser("rehearse")
-    p.add_argument("--variants", default=",".join(ORDER))
-    p = sub.add_parser("send")
-    p.add_argument("--variants", default=",".join(ORDER))
-    p.add_argument("--paid-send", action="store_true")
-    a = ap.parse_args()
-    {"plan": cmd_plan, "rehearse": cmd_rehearse, "send": cmd_send}[a.cmd](a)
+    cmd = sys.argv[1]
+    if cmd == "check":
+        check()
+    elif cmd == "plan":
+        import s18_run as s18
+        a = sys.argv[3:]
+        cap = int(a[a.index("--cap") + 1]) if "--cap" in a else 32
+        out = a[a.index("--out") + 1] if "--out" in a else OUT / f"{sys.argv[2]}_c{cap}"
+        sets = a[a.index("--set") + 1:] if "--set" in a else []
+        bought = 0                                    # N1o: before --set (everything after --set is k=v)
+        if "--bought" in a:                           # N1p: --bought [N]: the first N bought requests (default all)
+            i = a.index("--bought")
+            bought = int(a.pop(i + 1)) if i + 1 < len(a) and a[i + 1].isdigit() else len(BOUGHT)
+            a.pop(i)
+            sets = a[a.index("--set") + 1:] if "--set" in a else []
+        plan(sys.argv[2], cap, {k: s18._val(v) for k, v in (x.split("=", 1) for x in sets)}, out, bought)
+    elif cmd == "sweep":
+        sweep_table(Path(sys.argv[2]))
+    elif cmd == "diag":
+        diag(sys.argv[2])
+    elif cmd == "export":
+        export(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)   # N1f: work/t2/plan_f until the lead swaps
+    elif cmd == "r9":
+        r9(sys.argv[2])
+    elif cmd == "pics":
+        pics(sys.argv[2], sys.argv[3])
 
 
 if __name__ == "__main__":
