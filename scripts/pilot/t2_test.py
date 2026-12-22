@@ -255,7 +255,10 @@ def pair_problems(bodies):
 MEASURE = dict(
     primary="per target and arm: FAIL when the new view fails (unchanged thresholds: pair detectors, copy, depth scale "
             "against the photo) against at least one of the accepted frames of requests 1-3, the same frames for both "
-            "arms (his 11 and ours that had a checked pair of their own); pass and warn are PASS. A target missing in one arm is left out of both.",
+            "arms (his 11 and ours that had a checked pair of their own); pass and warn are PASS. Only the "
+            "frames that make a checked pair (overlap >= 0.2 both ways) with the new view in BOTH arms count, so both are "
+            "judged by the same ones; a copy or a scale fail counts anyway. A target without such a frame was not checked: "
+            "it is no pass, it is left out of both arms, like a target missing in one.",
     number="net = targets failed in A - targets failed in B",
     secondary=["failing / checked pairs of the targets with the accepted frames, by the place of the frame: in both "
                "contexts, in A only, in B only, in neither (does the conflict only move to a frame that is in neither?)",
@@ -265,9 +268,10 @@ MEASURE = dict(
 MEANING = dict(
     b_better=f"net >= {NEED}: the context is a cause and putting the judging frames in fixes it: the planner takes the rule",
     a_better=f"net <= -{NEED}: against the finding of P0d: no rule, look for what arm B lost (his frames near the target)",
-    luck=f"at most {LOW} of 6 fail in both arms: the failures were luck of the roll: a failed view is simply rolled again",
-    not_context=f"at least {HIGH} of 6 fail in both arms and |net| <= 1: the context is not it: look at the poses and depth",
-    undecided="anything else (net = 2 is a hint, not a proof): no rule from this test alone; the same pair with a new seed")
+    luck=f"at most {LOW} of 6 (a third) fail in both arms: the failures were luck of the roll: a failed view is simply rolled again",
+    not_context=f"at least {HIGH} of 6 (two thirds) fail in both arms and |net| <= 1: the context is not it: look at the poses and depth",
+    undecided="anything else (net = 2 is a hint, not a proof): no rule from this test alone; the same pair with a new seed; "
+              "fewer than 5 checked targets decide only by net")
 LIMITS = ("6 targets, one roll per arm: only a large effect can show (power below); one seed for both arms does not make the rolls "
           "equal (another context changes the picture); the targets were chosen because they failed, so arm A alone is not a "
           "fair failure rate; two of the 17 judge pairs are outside B's context; three targets were made with 27 and "
@@ -275,16 +279,17 @@ LIMITS = ("6 targets, one roll per arm: only a large effect can show (power belo
 
 
 def decide(n_a, n_b, n=6):
+    """``n`` targets that count; the shares LOW and HIGH of 6 are kept for 5, with fewer only ``net`` can decide."""
     net = n_a - n_b
-    if n != 6:
-        return "undecided"
     if net >= NEED:
         return "b_better"
     if net <= -NEED:
         return "a_better"
-    if max(n_a, n_b) <= LOW:
+    if n < 5:
+        return "undecided"
+    if 6 * max(n_a, n_b) <= LOW * n:
         return "luck"
-    if min(n_a, n_b) >= HIGH and abs(net) <= 1:
+    if 6 * min(n_a, n_b) >= HIGH * n and abs(net) <= 1:
         return "not_context"
     return "undecided"
 
@@ -557,7 +562,9 @@ def table(plan, M):
     lo, hi = sorted((s["luck"]["net_ge_3"], s["view"]["net_ge_3"]))
     n0 = max(s["none_luck"]["net_ge_3"], s["none_view"]["net_ge_3"])
     L += ["", "## Как читаем результат (записано до отправки)", "",
-          f"Камера не прошла, если новый кадр спорит хотя бы с одним из {plan['judge_frames']} принятых кадров. Судьи и пороги в А и Б одни и те же.", "",
+          f"Камера не прошла, если новый кадр спорит хотя бы с одним из {plan['judge_frames']} принятых кадров. Пороги прежние. "
+          "Считаем только судей, с которыми новый кадр можно сверить в обеих половинах, чтобы А и Б проверяли одни и те же кадры. "
+          "Если сверить не с кем, камера не считается ни прошедшей, ни провалившейся.", "",
           "| Итог | Что это значит |", "|---|---|",
           "| в Б не прошло на 3 или больше камер меньше, чем в А | контекст и есть причина, меняем правило планировщика |",
           "| в А и в Б не прошло не больше 2 | прошлые провалы были невезением, такие кадры просто переснимаем |",
@@ -741,7 +748,7 @@ def read_arm(d, plan, no_depth=(), placeholder=()):
                               normal_verdict=r["verdict"], reasons=r["reasons"], pairs=[p for p in ps if p["checked"] or p["weak"]],
                               inside_request=inner)
     jdump(d / "verdict.json", dict(request=jload(d / "plan.json")["request_id"], report=str(d / "report" / "report.html"),
-                                   views=out, passing=[x["name"] for x in out.values() if not x["missing"] and not x["fail"]
+                                   views=out, passing=[x["name"] for x in out.values() if not x["missing"] and not x["fail"] and x["checked"]
                                                        and x["normal_verdict"] != "fail"],
                                    no_depth=list(no_depth), confidence_placeholder=list(placeholder)))
     return out
@@ -749,8 +756,12 @@ def read_arm(d, plan, no_depth=(), placeholder=()):
 
 def compare(plan, res):
     """The numbers fixed before the send. ``res``: {arm: read_arm(..)}."""
-    use = [t["view"] for t in plan["targets"] if not any(res[a][t["view"]]["missing"] for a in ARMS)]
-    n = {a: sum(res[a][t]["fail"] for t in use) for a in ARMS}
+    here = [t["view"] for t in plan["targets"] if not any(res[a][t["view"]]["missing"] for a in ARMS)]
+    met = {t: set.intersection(*({p["judge"] for p in res[a][t]["pairs"] if p["checked"]} for a in ARMS)) for t in here}
+    use = [t for t in here if met[t]]
+    bad = {a: {t: [p for p in res[a][t]["failed_against"] if p["judge"] in met[t] or "copy" in p["fails"]] for t in use} for a in ARMS}
+    fail = {a: {t: bool(bad[a][t]) or res[a][t]["scale_fail"] for t in use} for a in ARMS}
+    n = {a: sum(fail[a].values()) for a in ARMS}
     groups, weak = {}, {}
     for a in ARMS:
         for store, key, field in ((groups, "checked", "verdict"), (weak, "weak", "would_be")):
@@ -760,13 +771,13 @@ def compare(plan, res):
     inner = {a: [k // 2 for k in (sum(p["checked"] and p["verdict"] == "fail" for t in use for p in res[a][t]["inside_request"]),
                                   sum(p["checked"] for t in use for p in res[a][t]["inside_request"]))] for a in ARMS}
     own = {"A": ("both", "A only"), "B": ("both", "B only")}
-    moved = {a: [t for t in use if res[a][t]["failed_against"] and not any(p["place"] in own[a] for p in res[a][t]["failed_against"])]
-             for a in ARMS}
+    moved = {a: [t for t in use if bad[a][t] and not any(p["place"] in own[a] for p in bad[a][t])] for a in ARMS}
     word = decide(n["A"], n["B"], len(use))
-    return dict(test=plan["test"], targets=use, missing=[t["view"] for t in plan["targets"] if t["view"] not in use],
+    return dict(test=plan["test"], targets=use, missing=[t["view"] for t in plan["targets"] if t["view"] not in here],
+                not_checked=[t for t in here if t not in use], judges_in_both_arms={t: sorted(met[t]) for t in here},
                 failed=n, net=n["A"] - n["B"], says=word,
-                meaning=MEANING[word], per_target={t: {a: dict(fail=res[a][t]["fail"], worst=res[a][t]["worst"],
-                                                               failed_against=res[a][t]["failed_against"],
+                meaning=MEANING[word], per_target={t: {a: dict(fail=fail[a][t], worst=res[a][t]["worst"],
+                                                               failed_against=bad[a][t], fail_against_any=res[a][t]["fail"],
                                                                normal_verdict=res[a][t]["normal_verdict"]) for a in ARMS} for t in use},
                 pairs_failed_of_checked=groups, weak_pairs_failed_of=weak, pairs_inside_the_arm=inner,
                 fails_only_outside_own_context=moved)
@@ -790,6 +801,8 @@ def result_md(c):
     L += ["", f"Споры с кадрами, которых нет ни в одном контексте: А {g_['A'][0]} из {g_['A'][1]}, Б {g_['B'][0]} из {g_['B'][1]}.", ""]
     if c["missing"]:
         L += [f"Не вернулись и не считаются: {', '.join(c['missing'])}.", ""]
+    if c["not_checked"]:
+        L += [f"Сверить не с кем, не считаются ни прошедшими, ни провалившимися: {', '.join(c['not_checked'])}.", ""]
     return "\n".join(L)
 
 
@@ -806,7 +819,8 @@ def stage_after(d, make_client=None):
     c = compare(plan, res)
     jdump(d / "result.json", c)
     (d / "result.md").write_text(result_md(c), encoding="utf-8")
-    print(f"after: failed A {c['failed']['A']}, B {c['failed']['B']} of {len(c['targets'])} (missing {c['missing']}); net "
+    print(f"after: failed A {c['failed']['A']}, B {c['failed']['B']} of {len(c['targets'])} (missing {c['missing']}, not checked "
+          f"{c['not_checked']}); net "
           f"{c['net']} -> {c['says']}: {c['meaning']}")
     print(f"  pairs failed / checked by the place of the judge: {c['pairs_failed_of_checked']}; inside the arm "
           f"{c['pairs_inside_the_arm']}; -> {d / 'result.json'}")

@@ -62,25 +62,42 @@ def test_the_words_of_the_result():
     say = {k: m.decide(*k) for k in ((6, 1), (5, 2), (1, 5), (2, 1), (2, 2), (6, 5), (4, 4), (5, 3), (3, 3), (6, 4))}
     assert say == {(6, 1): "b_better", (5, 2): "b_better", (1, 5): "a_better", (2, 1): "luck", (2, 2): "luck",
                    (6, 5): "not_context", (4, 4): "not_context", (5, 3): "undecided", (3, 3): "undecided", (6, 4): "undecided"}
-    assert m.decide(5, 0, 5) == "undecided"                    # the levels were fixed for six targets
+    assert [m.decide(*k) for k in ((1, 1, 5), (2, 2, 5), (4, 4, 5), (3, 0, 5), (0, 0, 4), (3, 0, 3))] == \
+        ["luck", "undecided", "not_context", "b_better", "undecided", "b_better"]     # fewer checked targets: the same shares
 
 
 def test_compare_counts_by_the_place_of_the_judge():
-    p = lambda place, v="pass", weak=False: dict(judge="j", place=place, overlap=0.3, checked=not weak, weak=weak, verdict="pass" if weak else v,  # noqa: E731
+    p = lambda place, v="pass", weak=False, j=None: dict(judge=j or place, place=place, overlap=0.3, checked=not weak, weak=weak, verdict="pass" if weak else v,  # noqa: E731
                                                  would_be=v, fails=[], badness=1.0)
-    r = lambda ps: dict(missing=False, fail=any(x["verdict"] == "fail" for x in ps), worst=1.0, normal_verdict="pass",  # noqa: E731
-                        failed_against=[dict(judge="j", place=x["place"], overlap=0.3, fails=[]) for x in ps if x["verdict"] == "fail"],
+    r = lambda ps: dict(missing=False, scale_fail=False, fail=any(x["verdict"] == "fail" for x in ps), worst=1.0, normal_verdict="pass",  # noqa: E731
+                        failed_against=[dict(judge=x["judge"], place=x["place"], overlap=0.3, fails=[]) for x in ps if x["verdict"] == "fail"],
                         pairs=ps, inside_request=[])
     plan = dict(test="t", targets=[dict(view=v) for v in ("T1", "T2", "T3")])
     res = dict(A={"T1": r([p("B only", "fail"), p("neither")]), "T2": r([p("both")]), "T3": dict(missing=True)},
-               B={"T1": r([p("B only"), p("neither", "fail"), p("neither", "fail", weak=True)]), "T2": r([p("both")]),
+               B={"T1": r([p("B only"), p("neither", "fail"), p("neither", "fail", weak=True, j="w")]), "T2": r([p("both")]),
                   "T3": r([p("both", "fail")])})
     c = m.compare(plan, res)
     assert c["targets"] == ["T1", "T2"] and c["missing"] == ["T3"] and c["failed"] == dict(A=1, B=1)
+    assert c["not_checked"] == []
     assert c["pairs_failed_of_checked"]["neither"] == dict(A=[0, 1], B=[1, 1])
     assert c["pairs_failed_of_checked"]["B only"] == dict(A=[1, 1], B=[0, 1])
     assert c["weak_pairs_failed_of"]["neither"]["B"] == [1, 1]
     assert c["fails_only_outside_own_context"] == dict(A=["T1"], B=["T1"])
+
+
+def test_a_view_nobody_could_check_is_no_pass():
+    """Both arms are judged by the same frames; a target without one is left out, it does not become "luck"."""
+    row = lambda *ps: dict(missing=False, scale_fail=False, fail=any(v == "fail" for _, v in ps), worst=0.0, normal_verdict="pass",  # noqa: E731
+                           failed_against=[dict(judge=j, place="both", overlap=0.3, fails=["colour"]) for j, v in ps if v == "fail"],
+                           pairs=[dict(judge=j, place="both", overlap=0.3, checked=True, weak=False, verdict=v, would_be=v) for j, v in ps],
+                           inside_request=[])
+    T = [f"T{i}" for i in range(6)]
+    plan = dict(test="t", targets=[dict(view=t) for t in T])
+    c = m.compare(plan, {a: {t: row() for t in T} for a in m.ARMS})
+    assert c["targets"] == [] and c["not_checked"] == T and c["says"] == "undecided"
+    c = m.compare(plan, dict(A={t: row(("j", "pass"), ("k", "fail")) for t in T}, B={t: row(("j", "pass")) for t in T}))
+    assert c["failed"] == dict(A=0, B=0)                       # k could not be checked in B, so it does not count in A
+    assert c["per_target"]["T0"]["A"]["fail_against_any"] and c["judges_in_both_arms"]["T0"] == ["j"]
 
 
 # --------------------------------------------------------------------------------------------- on the bought requests
