@@ -85,7 +85,9 @@ def _upload(sc):
              opac=torch.from_numpy(np.ascontiguousarray(sc.op, np.float32)).to(dev))
     sh = getattr(sc, "sh", None)
     if sh is not None:
-        d["colors"] = torch.from_numpy(np.ascontiguousarray(sh, np.float32)).to(dev)
+        if not torch.is_tensor(sh):    # to the card once; the host copy (1.4 GB of commit) is dropped, and copies of
+            sh = sc.sh = torch.from_numpy(np.ascontiguousarray(sh, np.float32)).to(dev)   # the scene share the tensor
+        d["colors"] = sh
         d["sh_degree"] = int(round(np.sqrt(sh.shape[1]))) - 1
     else:
         d["colors"] = torch.from_numpy(np.clip(0.5 + C0 * np.asarray(sc.f_dc, np.float32), 0, 1)).to(dev)

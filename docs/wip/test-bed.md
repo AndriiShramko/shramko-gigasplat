@@ -99,7 +99,20 @@ Script: `scripts/proto/t_bed.py` (inv, look, grid, zone, photo, gt, sheet; syste
   - Contact sheet: v03 and v42 now pass on coverage, but much of what they cover is blurred near foliage or a wall. About 8 views (v18, v22, v33, v50, v51 and others) are mostly near leaves. That is the scan's hedges, and it stays as it is.
   - Source photo (`work/t_bed/photo/photo.png`, GPU with full SH): the conservatory's glass door full of plants, the hose on the paving, the greenhouse at the right and the garden path at the left are sharp, with no square blocks. The scan's dark haze cloud above the conservatory roof is still there.
   - **To show the maintainer:** the photo `work/t_bed/photo/photo.png` and GT `work/t_bed/gt/v02.png`, `v09.png`, `v36.png`, `v47.png` (all four together in `show/gt_samples.png`).
-- [ ] 5 `scripts/proto/t_compare.py` is written (PSNR, SSIM, LPIPS when installed, Laplacian sharpness, coverage, depth_rel, floater pixels and floater mass in the zone's free air, split seen / generated, `--align` for a similarity). **Not run yet; it needs the GT set.** Self-test: `python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- python -X utf8 scripts/proto/t_compare.py --selftest --n 4`. It must print `self_perfect: true, blur_worse: true`; this takes 8 renders, about 10–40 min. Record the numbers here.
+- [x] T1b-3 **compare self-test passes** (22.12.2026, GPU full SH, all 52 views; `t_compare.py --selftest`, log `work/t_bed/selftest.log`, per-view rows in `work/t_bed/compare/selftest_*.json`). It printed `self_perfect: true, blur_worse: true, drop_worse: true` in 107 s wall for 3 × 52 renders and scores. Peak commit was 6.92 GB under the 7.5 GB limit. GPU 76 °C before, 78–79 °C after each run. The first try crashed with an access violation at the 7.5 GB limit; `gpu_render` now keeps the SH on the card only and drops the 1.4 GB host copy. Medians, seen part (27 views with seen pixels) / generated part (52 views):
+
+  | copy | PSNR dB | SSIM | sharpness ratio | depth_rel | floater px | cover | floater mass in zone air (per m²) |
+  |---|---|---|---|---|---|---|---|
+  | scan vs itself | inf / inf | 1.0 / 1.0 | 1.0 / 1.0 | 0 / 0 | 0 / 0 | 1.0 / 1.0 | 305.1 (1.394), 3403 splats |
+  | blur, every scale ×2 | 16.81 / 16.44 | 0.576 / 0.626 | 0.096 / 0.096 | 0.118 / 0.270 | 0.139 / 0.474 | 1.0 / 1.0 | 305.1 (1.394) |
+  | 20 % dropped | 28.06 / 26.71 | 0.943 / 0.932 | 1.056 / 1.039 | 0.009 / 0.010 | 0 / 0 | 1.000 / 0.995 | 249.5 (1.140), 2758 splats |
+
+  How to read them:
+  - PSNR, SSIM and depth separate both degradations from the truth.
+  - Sharpness falls 10× under blur, but it **rises** about 5 % when splats are dropped, because the holes add speckle. Sharpness alone is not a quality score; read it together with SSIM.
+  - Floater mass counts splat centres and opacity, so it does not see blur, and thinning lowers it. It measures stray matter in the air, not quality.
+  - The scan itself already has 1.39 opacity per m² of zone in free air: that is the floor for any variant.
+- [x] 5 `scripts/proto/t_compare.py` is written (PSNR, SSIM, LPIPS when installed, Laplacian sharpness, coverage, depth_rel, floater pixels and floater mass in the zone's free air, split seen / generated, `--align` for a similarity). **Not run yet; it needs the GT set.** Self-test: `python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- python -X utf8 scripts/proto/t_compare.py --selftest --n 4`. It must print `self_perfect: true, blur_worse: true`; this takes 8 renders, about 10–40 min. Record the numbers here.
 - [ ] 6 **S19 has landed** on growth-planner: 5 commits ahead of HEAD, ffe0986..b685c67 (Y1–Y6 viewer planner, prune gate, mexica results). It is not merged into test-bed yet. Next: merge carefully (no force), then plan A/B/C with an equal view budget of 1–2 requests × 12 views, the plan stats and a top view per variant.
 
 ## Cost notes
