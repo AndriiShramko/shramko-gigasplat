@@ -644,3 +644,46 @@ the t2 window (pid 16132, still open). World Labs never called.
 ## Cost notes (SH-T2h)
 - Most turns: three shot passes; the top fit was too small because the bounding box of his diagonal path line is far
   wider than the line. Cheaper: `t2_window.View.fit` on the cameras' frames only (never on the path line).
+
+## SH-T2i
+
+Request 3 part 1 (bought, 21 views: 1 pass, 11 warn, 9 fail; `pilot-run/work/pilot/t2_p3/p3_o2`) by verdict in the t2
+window (pid 16132). World Labs never called.
+
+### Status
+- [x] 1 Code + background test. `scripts/proto/t2_req3.py` (no bpy: `prep`, `disagreements`, `problems`, `align`,
+  `caption`) -> `work/show/t2/req3/{points_window.npz, views.json, prep.json}`; `scripts/proto/t2_req3_blend.py` (window
+  builder; purges every trace of an earlier copy first and after a failed build). `tests/test_show_t2i.py`: build, failed
+  build, build again on `work/show/t2/old_world/t2_before_t2i.blend`.
+- [x] 2 Window (pid 16132, saved; before: `old_world/t2_before_t2i.blend`): `python -X utf8 -m gigasplat blender exec
+  scripts/proto/t2_req3_blend.py --work work/studio_show_t2`. One collection «запрос 3 · часть 1» with «· виды» (1 green,
+  11 yellow, 9 red, white outline = holdout 3·21, pictures attached as camera backgrounds, off, as request 2),
+  «· точки» (149,999 from the 11 `use_for_fusion` views; the four clouds of the window together 1,015,676), «· споры»,
+  «· легенда» (Russian, on a dark plate beside the path). plan k: 3A hidden (`gs_sent`), 3B and 3C renamed
+  «… · не отправлено», thinner. Re-run order after t2_plan_k_blend.py: this script again (that one brings 3A back).
+  - Lines, first failing pair with an earlier frame: orange 5 (3·04 -> 2·05, 3·09 and 3·13 -> his 006, 3·14 and 3·15 ->
+    2·19), grey 2 (3·02 and 3·19 -> 1·23). 3·07 and 3·18 have no failing pair with any earlier frame (gen_checks): teal,
+    to their first failing partner inside the request (3·18, 3·06). Lines over 4 m are bowed sideways: straight ones lay
+    on his path line. 3·09 and 3·13 each ALSO fail against a context frame (1·23; 2·15).
+  - `t2_req3.py align` -> `req3/align.json` (window cameras, gradient NCC at 0 px, turned +4 / -4 deg = control):
+    3·06 0.240 (0.030 / 0.109), 3·10 0.221 (0.103 / 0.110), 3·16 0.212 (0.120 / 0.134), 3·21 0.218 (0.046 / 0.082), best
+    shift 0-1 px; his 005 0.139 (0.074 / 0.034), 1 px. His 006 0.082 and 007 -0.017: NO peak, while his own points give
+    0.223 / 0.240 there: the frame convention is right, part 1's points do not match his video at 006-007.
+  - Why: 3,410 of the 3,495 accepted points that stand > 30 % in front of what his 006 sees come from 3·12
+    (K36-Y180P-45, a rock where his picture has the root ring; `req3/align/sheet_his.png`). 3·12 is «warn» and goes to
+    fusion with 0 checked pairs: its pair with 006 is 72 deg apart (`max_axis_deg` 60), free-space share 0.76 (fail level
+    0.1233). Accepted with 0 checked pairs: 3·08, 3·11, 3·12, 3·17.
+- [x] 3 Shots (`scripts/proto/show_t2i_shots.py` twice, then `t2_req3.py caption`), each looked at:
+  - `work/show/t2/t2m_top.png`: path 000-008, lines with their labels, legend; numbers in the clusters at 005, 006, 007
+    partly overlap the plan's blue and violet frames.
+  - `work/show/t2/t2m_start.png`: from 000, 7 m to the left and 11 m up, forward; 000-002 are below the frame.
+  - `work/show/t2/t2m_red.png`: 3·09, 3·13 and his 006 only. Extra: `t2m_through_raw.png` (through 3·10 with its picture
+    half transparent over the points), `t2m_window_raw.png` (the window as it stands).
+- [x] 4 `tests/test_show_t2i.py` 3 passed; the run with T2f, T2g, T2h: 11 passed, 1 failed on a wrong assertion of the
+  new test, fixed after it. NEG OK against 68bc075 (T2i files absent: collection error; old t2_plan_k files: T2h's window
+  test fails on the hidden 3A). Logs `work/show/t2/t2i_{test,test2,neg,neg2}.log`.
+- Not verified: a reopen of the saved t2.blend in a new window (background Blender only).
+
+## Cost notes (SH-T2i)
+- Most turns: three shot passes (line boxes instead of line points in the fit; labels lost on dark points). Cheaper: fit on
+  curve points and put every label on a plate from the start (both now in t2_req3_blend.py / show_t2i_shots.py).

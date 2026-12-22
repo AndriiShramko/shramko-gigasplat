@@ -90,13 +90,16 @@ def problems(dump: dict, sp: dict | None = None) -> list:
         w = dict(cameras=len(p["views"]), ids=sorted(v["id"] for v in p["views"]),
                  probes=sorted(v["id"] for v in p["views"] if v["probe"]),
                  holdout=sorted(v["id"] for v in p["views"] if v["holdout"]), frames=len(p["views"]),
-                 outlines=sum(v["probe"] + v["holdout"] for v in p["views"]), colour_ok=True, shown=True)
+                 outlines=sum(v["probe"] + v["holdout"] for v in p["views"]), colour_ok=True,
+                 shown=not got.get("sent"))      # a part that was sent is hidden here: SH-T2i draws it by verdict
         for k, x in w.items():
             if got.get(k) != x:
                 bad.append(f"{key} {k}: {got.get(k)} != {x}" if not isinstance(x, list) else
                            f"{key} {k}: {len(got.get(k, []))} != {len(x)} or other ids")
         if got["pose_diff_m"] > 1e-3:
             bad.append(f"{key}: cameras {got['pose_diff_m']} m off the plan")
+    if [k for k, v in dump["parts"].items() if v.get("sent") and k != "3A"]:
+        bad.append("a part other than 3A is marked as sent")
     if set(dump["parts"]) - set(want):
         bad.append(f"extra parts {sorted(set(dump['parts']) - set(want))}")
     ctx = next(p for q in sp["requests"] if q["request"] == MAIN for p in q["parts"] if p["part"] == "A")["context"]

@@ -37,21 +37,21 @@ HFOV = 68.014
 SPENT = "потрачено 1 140 из 10 000 по прайсу"
 
 
-def verdicts() -> dict:
-    """{view name: pass | warn | fail} of the bought request 2, straight from verdict.json."""
-    return {v["name"]: v["verdict"] for v in td.jload(P2 / "verdict.json")["views"]}
+def verdicts(folder=P2) -> dict:
+    """{view name: pass | warn | fail} of a bought request (default: request 2), straight from verdict.json."""
+    return {v["name"]: v["verdict"] for v in td.jload(folder / "verdict.json")["views"]}
 
 
-def bought_views(M=None) -> list[dict]:
+def bought_views(M=None, folder=P2, tag="2") -> list[dict]:
     M = td.rub_to_window() if M is None else M
-    ver = verdicts()
+    ver = verdicts(folder)
     out = []
-    for f in td.jload(P2 / "real" / "frames.json")["frames"]:
+    for f in td.jload(folder / "real" / "frames.json")["frames"]:
         cam = f["camera"]
-        out.append(dict(name=f["name"], view=f["view"], label=f"2·{f['name'][:2]}",
+        out.append(dict(name=f["name"], view=f["view"], label=f"{tag}·{f['name'][:2]}",
                         c2w=td.rub_c2w(cam["extrinsics"], M).tolist(), intr=cam["intrinsics"], verdict=ver[f["name"]],
-                        image=str(P2 / "real" / f["image"]), depth=str(P2 / "real" / f["depth"]),
-                        confidence=str(P2 / "real" / f["confidence"])))
+                        image=str(folder / "real" / f["image"]), depth=str(folder / "real" / f["depth"]),
+                        confidence=str(folder / "real" / f["confidence"])))
     return out
 
 
@@ -77,7 +77,7 @@ def make_points(views, skip=("fail",), n=N_POINTS, seed=0) -> dict:
     """P, C (uint8), V (index into ``views``), S (radius: 0.6 of the sample spacing at that depth), per-view counts."""
     from PIL import Image
 
-    maps = {k: confident_depth(v) for k, v in enumerate(views) if v["verdict"] not in skip}
+    maps = {k: confident_depth(v) for k, v in enumerate(views) if v.get("fusion", v["verdict"] not in skip)}
     total = sum(int(m.sum()) for _, m in maps.values())
     rate = min(1.0, n / total)
     stride = 1.0 / math.sqrt(rate)

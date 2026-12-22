@@ -143,7 +143,7 @@ def dump():
         sample = [[names[V[i]], *p] for i, p in zip(pick, C.round(5).tolist())]
     r1 = {}
     for o in bpy.data.objects:
-        if o.type == "CAMERA" and "gs_verdict" in o and o.get("gs_bought_request") != 2:
+        if o.type == "CAMERA" and "gs_verdict" in o and o.get("gs_bought_request", 1) == 1:
             r1[o["gs_verdict"]] = r1.get(o["gs_verdict"], 0) + 1
     lc = planned()
     return dict(views=views, views_shown=shown[r2.VIEWS], points=n, points_shown=shown[r2.POINTS], points_per_view=per,
