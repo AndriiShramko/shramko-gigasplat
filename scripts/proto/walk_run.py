@@ -43,7 +43,7 @@ def place(grid, P, R, F):
     wk, gb = grid.walk_at(P), grid.ground_below(P)
     occ = np.asarray(grid.occupied(P), bool)
     clr = np.asarray(grid.clearance(P), np.float64)
-    hit = (pg.cast_views(grid, list(P), list(R), list(F), 300.0)["cell"] >= 0).mean(1)
+    hit = (pg.cast_views(grid, list(P), list(R), list(F), 300.0)[0] >= 0).mean(1)
     fw = np.array([-r[:, 2] for r in R])
     return {"n": int(len(P)), "z_range": [round(float(P[:, 2].min()), 2), round(float(P[:, 2].max()), 2)],
             "over_walk_map_m_p10_50_90": q3(P[:, 2] - wk), "no_walk_map": int((~np.isfinite(wk)).sum()),

@@ -8,7 +8,17 @@ and the ring). No paid call, no network to World Labs.
 
 ## Status
 
-- [ ] 1 His frame (numbers, test).
+- [x] 1 His frame: **right, no transform needed**; his cameras are in the air, not at eye height.
+      `scripts/proto/walk_run.py frame` -> `work/walk/frame.json` (planner grid of s18_run.mexica). Atlas rub -> planner
+      = frame_fix @ (x, z, -y) (`walk_plan.rub_to_plan`, the chain SH2 proved by reprojection, 0.286 against <= 0.113
+      for every alternative): his frame 000 = our photo pose 0.0000 m, 0.0125 deg, hfov 81.315 both; all 65 equal the
+      calibration's web65 tree to 0.0 m (test `test_his_65_land_on_the_planner_frame`). Looking at content: ray hit
+      share (48 x 27 rays to 300 m) p10/50/90 0.81 / 0.88 / 0.97, min 0.77 (S22b default views 0.86 / 0.94 / 0.99).
+      Free space: 3 of 65 inside an occupied voxel (floaters), clearance p10 at the 1.5 m cap. Height over the first
+      surface below p10/50/90 2.9 / 14.8 / 40.2 m, 9 with no surface below (over the void), 3 of 65 within 1.5 m of
+      eye height (S22b default: 1.6 / 1.9 / 12.6 m, 20 of 33). Pitch median 6.2 deg up. He flew the web camera
+      through the air between the decks; the foot variant brings his line down to eye height, the drone keeps tiers.
+      His walk splits into 36 lines at branch points (nearest earlier camera, sizes 2-11).
 - [x] 2 Walk plan in code: `gigasplat/plan/walk_plan.py` (`WalkMould`, `load_atlas_walk`, `walk_lines`,
       `walk_settings`), wired in `tree_plan.plan` (setting `walk_variant` foot / drone; defaults in `VIEWER_DEFAULTS`).
       Tests `tests/test_walk_plan.py` (8, synthetic bridge with two lines + the real frame check).
