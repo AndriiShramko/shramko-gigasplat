@@ -22,6 +22,8 @@ from gigasplat.plan import walk_context as wc
 
 TURN_MAX_DEG = 60.0          # a pair turned further than this is not compared
 CHECK_OVERLAP = 0.20         # gen_checks PIX verdict_overlap: both frames see this share of each other
+CTX_LIMIT = 0.12             # predicted overlap both ways from here: the frame goes into the context (finds 161 of 163 judges)
+JUDGE_MIN = 0.20             # predicted overlap both ways a target's best judge needs (35 of 35 such views had one)
 # accepted views no checked pair ever tested: never in a context, not known ground, no judges
 UNCHECKED = (
     "N0-S120P50", "N0-S180P25", "N0-S240P50", "N0-S270P25", "N0-S0P90", "N11-Y90P-45",       # request 1
