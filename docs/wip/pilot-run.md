@@ -55,8 +55,21 @@ case (1900); old journal lines are not rewritten. t2_p1.py stays as it is (its q
   already bought and passed is refused; probes / holdout per request (or flagged tree views) carried into plan.json and
   verdict.json (holdout out of context and fusion); seed = next unused (53 for request 2); build refuses once sent.
   plan_i request 2 build: refused, `N2-Y90P0: failed its check in request 1 (verdict fail: free_space ... doubled ...)`.
-- [ ] P2-2 rehearse request 2 on the mock (plan_i refusal, then a test plan copy with N2-Y90P0 replaced).
-- [ ] P2-3 tests `tests/test_pilot_t2_pn.py` + NEG for the failed-view refusal.
+- [x] P2-2 rehearse request 2 (logs in `work/pilot/t2_p2/`): plan_i refused at build (`rehearse_plan_i.log`, exit 1,
+  nothing written). Test plan copy `work/pilot/t2_p2/plan_test` (N2-Y90P0 -> N0-S180P25, the nearest passing request-1
+  view not in the context yet): 29 targets + 11 context (5 bought views of request 1), seed 53, quote 330 / 412.5 worst;
+  lane journal `t2_p2/p2/journal.jsonl` absent: empty; paid run 1 POST, again refused (already sent), journal resume
+  without POST, cap 411.5 refused before any POST, no flag held, POSTs in all 1: PASSED; after on the mock views with
+  earlier = his 000-010 + the 27 accepted views of request 1: 20 of 29 pass or warn, 9 fail (the mock renders his point
+  world), confidence placeholders 29; 35 s, peak 0.69 GB (`rehearse.log`). Lane line unchanged: 820 cost, 1900 booked.
+- [x] P2-3 `tests/test_pilot_t2_pn.py`: 8 passed in 1.6 s (`work/pilot/t2_p2/tests.log`): context mapped to bought
+  files (asset paths, returned camera with None fields dropped, context_map, seed 53 kept on rebuild, quote 70 / 87.5);
+  failed view refused, nothing written; not bought / failed / bad his id in one refusal, holdout, not checked, not
+  bought yet; probe and holdout flags in plan.json, a probe outside the views refused; rate-card quote (1 target 50 /
+  62.5, 28 targets 320 / 400, RGB 40 and 256); lane cost 820 / 1900 and a failed draft not counted; send held without
+  --paid-send (also through main, no client, no journal); one POST + refused rerun + journal resume + build refused once
+  sent + cap 74 < 75 refused (mock). NEG OK for the failed-view refusal vs mutant 9f18577 (the check disabled; a
+  dangling commit, not on a branch; `neg_failed_view.log`).
 
 ## For the lead (the paid steps; from `C:\dev\gigasplat-wt\pilot-run`, request 1 is built in work/pilot/t2_p1/p1)
 1. `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 --
@@ -65,7 +78,17 @@ case (1900); old journal lines are not rewritten. t2_p1.py stays as it is (its q
 2. same prefix + `scripts/pilot/t2_p1.py draft-build`, then same prefix + `scripts/pilot/t2_p1.py draft-send
    --paid-send --budget 500` (then `draft-after`: `draft/report.json`, `draft/show/disc_{red,blue}.png`).
 
+3. Request n >= 2 (after request n-1's `after`; plan = `C:\dev\gigasplat-wt\walk-plan\work\t2\plan_j\<B77|B62>` once it
+   exists): same prefix + `scripts/pilot/t2_pn.py rehearse --request n --plan <dir>`, then `... t2_pn.py build --request
+   n --plan <dir>`, then `... t2_pn.py send --request n --paid-send --budget <the worst case build printed>` (then
+   `after` runs by itself: `p<n>/verdict.json`, `p<n>/report/report.html`). A context refusal at build goes back to the
+   planner (plan_i request 2: N2-Y90P0 failed in request 1).
+
 ## Not verified (no real POST from this lane)
+- P2-R: the plan_j schema of `probes` / `holdout` is assumed (per request lists of view ids or dicts with id / view, or
+  flagged tree views, or a dict-form requests.json); `t2_pn.py mock` was not run on the lane (request 2 of plan_i is
+  refused at build; its paid path is the one the rehearsal and the tests ran); the rate card numbers are the
+  coordinator's reading of the settings page, not read here; t2_p1.py still quotes views x 40 (left as it is).
 - The real answer: base64Outputs true as in his walk (28 frames inline: a large operation body); confidence maps come
   back (the mock gave none, `after` writes all-ones placeholders only when missing and lists them).
 - The real draft SPZ is read as the rub world of the posed frames (S17 G2 holds it for PLY; SPZ not checked); the
@@ -79,3 +102,6 @@ case (1900); old journal lines are not rewritten. t2_p1.py stays as it is (its q
   growth_round1.run_request, the client, journal, budget, mock and the planner-frame chain before writing one script.
   Cheaper: an agent-map section for the paid path (run_request -> run_task -> J.execute, mock hooks, the rub <->
   planner chain `walk_plan.rub_to_plan`) so a runner can be written from the map.
+- 2026-12-22, P2-R (~22 calls, all 3 steps): most turns went to reading t2_p1.py whole (1048 lines) to reuse its helpers;
+  the mutant commit for the NEG of a new file took one call with a temp index. Cheaper: a short index of t2_p1's
+  reusable functions at its top, and neg_control accepting a patch file for new-file mutants.
