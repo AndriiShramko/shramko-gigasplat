@@ -120,8 +120,9 @@ def caption_lines(kind: str, dump: dict) -> list:
     return [title, legend, legend2, legend3, money]
 
 
-def caption(raw: Path, kind: str, dump: dict | None = None) -> dict:
-    """The window shot ``raw`` (…_raw.png) with the Russian strip under it -> the same name without «_raw»."""
+def caption(raw: Path, kind: str, dump: dict | None = None, rows: list | None = None) -> dict:
+    """The window shot ``raw`` (…_raw.png) with the Russian strip under it -> the same name without «_raw».
+    ``rows``: the strip's rows (default ``caption_lines``)."""
     from PIL import Image, ImageDraw, ImageFont
 
     dump = dump or json.loads(WINDOW_JSON.read_text(encoding="utf-8"))
@@ -132,7 +133,7 @@ def caption(raw: Path, kind: str, dump: dict | None = None) -> dict:
     fs = max(18, W // 80)
     font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", fs)
     bold = ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", fs + 2)
-    rows = caption_lines(kind, dump)
+    rows = rows or caption_lines(kind, dump)
     row_h = int(fs * 1.6)
     strip = Image.new("RGB", (W, row_h * len(rows) + fs), (24, 24, 24))
     dr = ImageDraw.Draw(strip)

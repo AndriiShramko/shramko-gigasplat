@@ -557,3 +557,25 @@ holdout 1 / 0 / 2 / 0) in the t2 window (pid 23108). World Labs never called.
 - Most turns: framing the shots (3 passes: the sidebar overlaps the 3D region, so a whole-path view ran under it;
   the start view along the path is foreshortened). Cheaper: `fit()` in show_t2f_shots.py (projection fit to the
   free part of the view) reused from the start for any later window shot.
+
+## SH-T2g
+
+The bought request 2 (28 views; 8 pass, 14 warn, 6 fail; `pilot-run/work/pilot/t2_p2/p2`) in the t2 window. World Labs
+never called. The window pid 23108 was gone when the worker started (no blender.exe; its last watchdog line 19:30:38;
+t2.blend saved by it at 19:12): reopened with the studio command of SH-T2.
+
+### Status
+- [x] 1a Code + points. `scripts/proto/t2_req2.py` (no bpy: `prep`, `ncc`, `problems`, `caption`) ->
+  `work/show/t2/req2/{points_window.npz, views.json, prep.json, ncc.json}`; `scripts/proto/t2_req2_blend.py` (window
+  builder, re-runnable; before: `work/show/t2/old_world/t2_before_t2g.blend`). Points: z-depth of the 22 accepted
+  views (confidence >= 0.3, gen_checks' `conf_min`), uniform sample 299,999 of 13,782,409 pixels; the holdout view 26
+  passed and is included (picture only, not fusion). Bought cameras = plan_j's request 2 (max 0.0 m). Lowest camera
+  0.95 m above the ground points under it (view 03).
+- [x] 1b Alignment in his frame 004 (SH-T2e's measure, 320 x 180): the window's points gradient NCC 0.168 at 0 px, best
+  shift (1, -1) px (0.24 deg), covered 0.965; turned +4 / -4 deg about the vertical through 004: 0.051 / 0.047, best
+  shift -16 / +18 px (= 4 deg). Denser (1.5 M points) 0.244, shift (0, -1); passed views only 0.33; the draft splat
+  from 004 0.761 (blended splats have no gaps). Sheet `work/show/t2/req2/diag/sheet.png`: shell, mushrooms, root arch
+  lie on his picture.
+- [ ] 2 Window built and saved
+- [ ] 3 Shots t2k_top, t2k_start
+- [ ] 4 Window test, NEG, push
