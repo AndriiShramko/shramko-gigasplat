@@ -933,8 +933,9 @@ def settings_defaults() -> dict:
             # its hits, or looks within copy_heading_deg of its heading from within 1/3 of the frame's median depth;
             # copy_drop drops flagged views before export
             "copy_known1": 0.5, "copy_heading_deg": 5.0, "copy_drop": True,
-            # S22 step 4 (experiment): the known-share lower bound (None = tree_requirements.KNOWN_LO; 0 = off)
-            "known_lo": None}
+            # S22b Z14b (lead): the known-share lower bound is off by default (0); None = tree_requirements.KNOWN_LO
+            # (0.30, S19 Y3), or any number to set it
+            "known_lo": 0.0}
 
 
 MIN_GAIN_SHARE, MIN_GAIN_FLOOR = 0.001, 50   # auto min_gain_cells = max(50, 0.1 % of the reachable cells)

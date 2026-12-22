@@ -129,6 +129,11 @@ ladder's premise (a far camera needs rungs to keep the structure) is not support
 4. **The copy check from T2b goes into the export check:** a view whose one context frame shows half of it, or that
    shares a context frame's heading within 5 degrees at a short distance, is flagged before any paid send.
 
+### Z14b (lead, 22.12.2026): the known-share lower bound off by default
+The known-share lower bound is off by default (`known_lo` = 0). Evidence S22 (82f7704, `s22-requests.md`): at cap 32,
+mexica coverage 0.611 -> 0.758, empty 0.214 -> 0.194, the south-arm bulb 0 -> 4 stations; kitchen2 empty 0.322 -> 0.234,
+coverage flat; sky max 0.245, under the 0.25 cap. The setting stays; 0.30 is available by setting it.
+
 
 ## Status
 - Stage S21d (planner worker, 22.12.2026), from 6a123d3.

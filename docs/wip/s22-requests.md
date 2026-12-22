@@ -103,3 +103,15 @@ requests), and per-request rescaling does not change that.
   table calls) and to the oblique picture (3 draws: wrong grid layout, then the view keys `yaw_deg` / `pitch_deg`);
   reading one tree.json view's keys and the grid's `dist` layout before writing the picture script would have saved
   3 calls, and putting the table and the pictures into the run script would have saved the polling calls.
+
+## S22b
+
+Lead decision Z14b (written into `z13-ladder.md` after Z13e): the known-share lower bound is off by default.
+
+### Status
+- Stage S22b (worker, 22.12.2026), from 82f7704. Runs: `work/s22b/run.sh t1 neg suites` (memguard 3 GB).
+  - [ ] 1 `known_lo` default 0 in code (`tree_plan` settings `"known_lo": 0.0`; None = 0.30 as before). Test
+    `tests/test_known_lo_s22b.py` (slow): the default mexica plan (cap 32, one request) has a station in the bulb
+    (y -35..-22) and coverage x1 >= 0.74. Result and NEG: running.
+  - [ ] 2 S20 suites s20c-f, z7a, cover, viewer_cover under the new default: running.
+  - [ ] 3 Push growth-planner.

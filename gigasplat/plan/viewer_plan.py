@@ -448,7 +448,7 @@ class ViewerMould(mp.MouldPlanner):
         self.exact_gate_dropped = 0
         self.full_cache, self.full_cache_hits = {}, 0  # S19c: try_emit's full casts (geometry only), exact keys
         self.trunk_rounds = True                      # S19 Y4
-        self.known_lo = KNOWN_LO                      # S19 Y3; S22 step 4: setting known_lo (0 = no lower bound)
+        self.known_lo = KNOWN_LO                      # S19 Y3; S22b Z14b: setting known_lo, default 0 (no lower bound)
         if S.get("known_lo") is not None:
             self.known_lo = float(S["known_lo"])
         # S22 Z14 1 / 3: export packing and the copy check
