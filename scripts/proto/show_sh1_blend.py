@@ -87,6 +87,47 @@ def plain_frusta(label, items, d, yaw, rgb, numbered=True):
     return coll
 
 
+CONTEXT = "опора"  # SH3: D-wide's context-only skeleton frames (show_sh1.CONTEXT)
+CONTEXT_RGB = (0.95, 0.1, 0.85)  # magenta: outside the generation ramps, distinct from every plan colour
+
+
+def cards(meta, context, known_na):
+    """SH3: every view's card text on its camera (``gs_card``, Object Properties › Custom Properties; the panel's
+    card for the active plan says the same), with the export's request number. Context-only views (``context``
+    ids) are renamed «опора #002 S1-…» (collection and objects), drawn in ``CONTEXT_RGB`` with a white number, and
+    their card ends «опора (только контекст)». ``known_na``: the plan has no known share, the card leaves it out.
+    Returns the number of context views."""
+    from gigasplat.studio import tree_nav
+
+    white = gb.colour_mat("белый", (1.0, 1.0, 1.0)) if "белый" not in bpy.data.materials else bpy.data.materials["белый"]
+    lin = (*bl.srgb_to_linear(np.asarray(CONTEXT_RGB, float)).tolist(), 1.0)
+    n = 0
+    for m in meta:
+        if known_na:
+            m["known"] = None
+        cam = bpy.data.objects[m["cam"]]
+        card = tree_nav.caption(m)
+        if m["id"] in context:
+            card += f" · {CONTEXT} (только контекст)"
+            tag = f"#{m['order']:03d} {m['id']}"
+            mat = bpy.data.materials[m["mat"]]
+            mat.diffuse_color = lin
+            for nd in mat.node_tree.nodes:
+                if nd.type == "EMISSION":
+                    nd.inputs["Color"].default_value = lin
+            mat.name = f"{CONTEXT} {tag} цвет"
+            m["mat"] = mat.name
+            bpy.data.objects[m["ink"]].data.materials[0] = white
+            c = bpy.data.collections[tag]
+            for o in c.objects:
+                o.name = o.name.replace(tag, f"{CONTEXT} {tag}", 1)
+            c.name = f"{CONTEXT} {tag}"
+            m["cam"] = cam.name
+            n += 1
+        cam["gs_card"] = card
+    return n
+
+
 def build(args):
     from growth_tree_show import display_rotation, drop_cut_views, ply_to_tree_frame, reframe_tree
 
@@ -109,10 +150,13 @@ def build(args):
         d, yaw, _, _, view = gb.tree_view(tree, p["frustum_m"])
         before = snapshot()
         meta, cams, _, n_skip = gb.build_tree(scene, tree, tree_path.parent, d, yaw)
+        n_ctx = cards(meta, set(p.get("context") or []), bool(p.get("known_na")))
         gens = sorted({m["gen"] for m in meta if m.get("gen") is not None})
         reqs = sorted({m["request"] for m in meta if m.get("request") is not None})
+        pos = np.array([nd["position"] for nd in tree["nodes"]], float)
         info = dict(views=len(meta), skipped=n_skip, generations=len(gens), requests=len(reqs), frustum_m=round(d, 3),
-                    tree=str(tree_path), active=i == 0)
+                    tree=str(tree_path), active=i == 0, short=p.get("short"), context=n_ctx,
+                    lo=pos.min(0).tolist(), hi=pos.max(0).tolist())
         if i == 0:
             parent, _ = regroup(p["label"], (gb.TREE_C, gb.SKIP_C, gb.PRUNED_C))
             pos = np.array([nd["position"] for nd in tree["nodes"]], float)
@@ -221,9 +265,11 @@ def check(args):
         if PLAN_KEY not in c.keys():
             continue
         info = json.loads(c[PLAN_KEY])
-        cams = [o for o in c.all_objects if o.type == "CAMERA"]
+        cams = sorted((o for o in c.all_objects if o.type == "CAMERA"), key=lambda o: o.name)
+        ctx = [o for o in cams if CONTEXT in o.name]
         res["plans"][c.name] = dict(cameras=len(cams), generations=info.get("generations"), visible=not lc.hide_viewport,
-                                    views=info.get("views"))
+                                    views=info.get("views"), requests=info.get("requests"), context=len(ctx),
+                                    cards=[o.get("gs_card") for o in (cams[:1] + cams[-1:] + ctx[:1])])
     view = json.loads(scene["gs_view"])
     nodes = json.loads(scene["gs_nodes"])
     meta = json.loads(scene["gs_views"])
@@ -262,22 +308,8 @@ def check(args):
     scene.render.engine = "BLENDER_WORKBENCH"
     sh.light, sh.color_type = "FLAT", "TEXTURE"
     scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = 1600, 1000, 100
-    lo, hi = np.array(args["lo"]), np.array(args["hi"])
-    c = (lo + hi) / 2
-    ext = float(max(np.ptp([lo[0], hi[0]]), np.ptp([lo[1], hi[1]]) * 1.6))
     d = float(args["d"])
-    top = Matrix.Translation((float(c[0]), float(c[1]), float(hi[2] + 3.0)))
-    cams = dict(top=render_cam("SH1 сверху", top, ortho=1.15 * ext + 8 * d))
-    pitch = math.radians(50.0)
-    dist = 0.75 * max(ext, 10 * d) / math.tan(math.radians(30.0))
-    fov = 60.0
-    if args.get("dome"):  # closed sphere world (World Labs): from outside the camera sees only the dome; stay inside,
-        dist, fov = (hi[2] + 3.0 - c[2]) / math.cos(pitch), 90.0  # at the top render's clip height, wider lens
-    R = Euler((pitch, 0.0, 0.0), "XYZ").to_matrix()
-    look = np.array(R) @ np.array([0.0, 0.0, -1.0])
-    M = R.to_4x4()
-    M.translation = (c - look * dist).tolist()
-    cams["oblique"] = render_cam("SH1 наискось", M, fov=fov)
+    cams = proof_cams("SH1", args["lo"], args["hi"], d, args.get("dome"))
     # renders follow the eye icon (as the window shows it); a hidden plain set (His 65) gets its own oblique alone
     plans = [(lc, json.loads(lc.collection[PLAN_KEY])) for lc in vl.layer_collection.children
              if PLAN_KEY in lc.collection.keys()]
@@ -287,11 +319,43 @@ def check(args):
     for k, cam in cams.items():
         for lc, info in plans:
             lc.collection.hide_render = (lc not in hidden_plain) if k == "plain" else lc.hide_viewport
-        scene.camera = cam
-        scene.render.filepath = str(Path(args["png_prefix"] + f"_{k}.png"))
-        bpy.ops.render.render(write_still=True)
-        res[f"png_{k}"] = scene.render.filepath
+        render(scene, cam, args["png_prefix"] + f"_{k}.png", res, f"png_{k}")
+    # SH3: a hidden plan named in ``also`` (D-wide) alone, with the shown plain sets (the photo), framed on its stations
+    for lab in args.get("also") or []:
+        info = next(i for lc, i in plans if lc.collection.name == lab)
+        slug = "".join(ch for ch in info["short"].lower() if ch.isalnum())
+        for lc, i in plans:
+            lc.collection.hide_render = not (lc.collection.name == lab or (i.get("plain") and not lc.hide_viewport))
+        for k, cam in proof_cams(f"SH3 {slug}", info["lo"], info["hi"], d, args.get("dome")).items():
+            render(scene, cam, args["png_prefix"] + f"_{slug}_{k}.png", res, f"png_{slug}_{k}")
     return res
+
+
+def proof_cams(name, lo, hi, d, dome):
+    """Top (orthographic, clipped 3 m over the highest station) and oblique (50° down) cameras over [lo, hi]."""
+    lo, hi = np.array(lo), np.array(hi)
+    c = (lo + hi) / 2
+    ext = float(max(np.ptp([lo[0], hi[0]]), np.ptp([lo[1], hi[1]]) * 1.6))
+    top = Matrix.Translation((float(c[0]), float(c[1]), float(hi[2] + 3.0)))
+    cams = dict(top=render_cam(f"{name} сверху", top, ortho=1.15 * ext + 8 * d))
+    pitch = math.radians(50.0)
+    dist = 0.75 * max(ext, 10 * d) / math.tan(math.radians(30.0))
+    fov = 60.0
+    if dome:  # closed sphere world (World Labs): from outside the camera sees only the dome; stay inside,
+        dist, fov = (hi[2] + 3.0 - c[2]) / math.cos(pitch), 90.0  # at the top render's clip height, wider lens
+    R = Euler((pitch, 0.0, 0.0), "XYZ").to_matrix()
+    look = np.array(R) @ np.array([0.0, 0.0, -1.0])
+    M = R.to_4x4()
+    M.translation = (c - look * dist).tolist()
+    cams["oblique"] = render_cam(f"{name} наискось", M, fov=fov)
+    return cams
+
+
+def render(scene, cam, path, res, key):
+    scene.camera = cam
+    scene.render.filepath = str(Path(path))
+    bpy.ops.render.render(write_still=True)
+    res[key] = scene.render.filepath
 
 
 def run(args: dict) -> dict:

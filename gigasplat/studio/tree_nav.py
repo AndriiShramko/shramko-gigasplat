@@ -72,7 +72,9 @@ def caption(v: dict) -> str:
     """The card / overlay caption of one view (its meta): «2·4 · #9 · узел N2 · смотрит вперёд · известно 41 % ·
     запрос 3 · небо 5 % · близко 0 %». S20 plans add the view's ``request`` (also without ``gen``), ``sky`` and
     ``near`` (tree.json ``sky_share`` / ``near_share``); an older plan lacks them and the caption ends earlier."""
-    known = "фото" if v["order"] == 1 else f"известно {pct(v['known'])} %"
+    # SH3: a plan without a known share per view (test-bed skeleton plans D, D-wide) gives known None: no part
+    known = "фото" if v["order"] == 1 else (f"известно {pct(v['known'])} %" if v.get("known") is not None else "")
+    known = f" · {known}" if known else ""
     tier = f" · ярус {tier_mark(v['tier'])}" if v.get("tier") else ""
     gk = f"{v['gen']}·{v['k']} · " if v.get("gen") is not None else ""  # C6: «gen·k» as on the label
     extra = ""
@@ -82,7 +84,7 @@ def caption(v: dict) -> str:
         extra += f" · небо {pct(v['sky'])} %"
     if v.get("near") is not None:
         extra += f" · близко {pct(v['near'])} %"
-    return f"{gk}#{v['order']} · узел {v['node']} · {look_ru(v['dir'])} · {known}{tier}{extra}"
+    return f"{gk}#{v['order']} · узел {v['node']} · {look_ru(v['dir'])}{known}{tier}{extra}"
 
 
 def move(views: dict, nodes: dict, step: int, action: str) -> tuple[int, int, str]:

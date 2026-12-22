@@ -1,17 +1,23 @@
-"""Lane Show SH1: work/show/mexica.blend and work/show/kitchen2.blend for the maintainer's windows.
+"""Lane Show SH1-SH3: work/show/<scene>.blend for the maintainer's windows.
 
-    python -X utf8 scripts/proto/show_sh1.py build|check mexica|kitchen2
+    python -X utf8 scripts/proto/show_sh1.py build|check|rebuild mexica|kitchen2|mexica_v2|kitchen2_v2
 
 build: copies of the plans' tree.json under work/show/<scene>/<plan>/ (the live panel writes beside its tree; the
 planner folders stay read-only), points.npz from the PLY in the tree frame (for the up gate), the up gate of every
 plan (``growth_tree_show.up_gate``, as the builder), the splats decimated to at most 1.5 M (``scene_splats``), then
 ``show_sh1_blend.py`` in background Blender under the memory guard. check: background Blender opens the .blend,
-counts and renders work/show/<scene>_top.png and _oblique.png."""
+counts and renders work/show/<scene>_top.png and _oblique.png (and one pair per plan in the scene's ``also``).
+rebuild: build, then check (SH3: one command for kitchen2_v2 after every planner stage).
+
+SH3 kitchen2_v2: the six test-bed variants (``VARIANTS``, test-bed commit e2ad9b4 and later): A the main plan with the
+slider and the 12 keys, B, C, D, D-wide and E hidden with all views shown. Every view's ``request`` is its Atlas request
+in the export (t2_requests.json, by frame id); D-wide's context-only skeleton frames are «опора»."""
 from __future__ import annotations
 
 import json
 import os
 import pathlib
+import shutil
 import sys
 
 import numpy as np
@@ -29,6 +35,9 @@ GP = pathlib.Path("C:/dev/gigasplat-wt/growth-planner/work")
 TB = pathlib.Path("C:/dev/gigasplat-wt/test-bed/work/t_bed")
 MAX_SPLATS = 1_500_000
 NPZ_POINTS = 300_000
+VARIANTS = ("A", "B", "C", "D", "D-wide", "E")  # test-bed T1f; the first is the main plan
+CONTEXT = "опора"  # D-wide's skeleton frames: context only (sources for the fill, not targets of their own)
+KITCHEN2_PLY = r"C:\Users\andri\Downloads\TUTOR\LCC_PLY_USDZ\PLY\point_cloud\iteration_100\point_cloud_1.ply"
 
 
 def newest_s20_mexica():
@@ -61,10 +70,102 @@ def scenes():
             cams=[dict(label="His 65", path=pathlib.Path("C:/dev/gigasplat-wt/web-import/work/web/cameras.json"))],
             dome=True),
         "kitchen2": dict(
-            ply=r"C:\Users\andri\Downloads\TUTOR\LCC_PLY_USDZ\PLY\point_cloud\iteration_100\point_cloud_1.ply",
+            ply=KITCHEN2_PLY,
             plans=[dict(label=f"Plan {k}, {{n}} views", short=k, tree=TB / f"plans/{k}/tree.json") for k in "ABC"],
             photo=True),
+        # SH3: all six test-bed variants, the request numbers of the export; splats from kitchen2's cache
+        "kitchen2_v2": dict(
+            ply=KITCHEN2_PLY,
+            plans=[dict(label=f"Plan {k}, {{n}} views{{ctx}}", short=k, tree=TB / f"plans/{k}/tree.json")
+                   for k in VARIANTS],
+            requests=TB / "plans/t2_requests.json", photo=True, splats_from="kitchen2", also=["D-wide"]),
     }
+
+
+def export_requests(path) -> dict:
+    """t2_requests.json -> {variant: {frame id: Atlas request number}} (the numbers the paid run will send)."""
+    r = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    return {k: {t["frame"]: int(q["request"]) for q in v["requests"] for t in q["targets"]}
+            for k, v in r["variants"].items()}
+
+
+def skeleton_to_v3(tree: dict, base: dict) -> dict:
+    """test-bed skeleton plans (D, D-wide; ``kind`` «t_bed skeleton plan (T1d)») -> the builder's contract v3.
+    They stand on the same kitchen2 grid and photo station as the base plan A (N0 at the same point), so the frame
+    fields (``frame``, ``up``, ``frame_fix``, ``up_check``) come from A. A node looks where its first view looks; a
+    station hangs on the photo view. The plan has no known share and no coverage per view: known 0 for the validator,
+    ``known_na`` drops it from the card; its ``sky`` / ``near`` / ``depth_median`` are the S20 names."""
+    t = {k: v for k, v in tree.items() if k not in ("nodes", "views")}
+    for k in ("frame", "up", "frame_fix", "up_check"):
+        if k in base:
+            t[k] = base[k]
+    views = [dict(v) for v in tree["views"]]
+    nodes = [dict(n) for n in tree["nodes"]]
+    first: dict = {}
+    for v in sorted((v for v in views if not v["skipped"]), key=lambda v: v["order"]):
+        first.setdefault(v["node"], v)
+    photo = next(v["id"] for v in views if v.get("order") == 1)
+    for n in nodes:
+        if "forward" not in n:
+            n["forward"] = (-np.asarray(first[n["id"]]["c2w"], float)[:3, 2]).round(6).tolist()
+        n.setdefault("coverage", 0.0)
+        n.setdefault("via_view", photo if n.get("parent") else None)
+        n["level"] = n["depth"]  # contract v2: level is the depth (the skeleton writes level 0 under depth 1)
+    level = {n["id"]: n["level"] for n in nodes}
+    for v in views:
+        v.setdefault("level", level[v["node"]])
+        v.setdefault("covers", 0.0)
+        v.setdefault("skip_reason", None)
+        if not v["skipped"]:
+            v.setdefault("image", f"views/{v['order']:03d}_{v['id']}.png")
+        if "known" not in v:
+            v["known"], v["known_na"] = 0.0, True
+        v.setdefault("empty", 0.0)
+        for a, b in (("sky", "sky_share"), ("near", "near_share"), ("depth_median", "depth_median_m")):
+            if a in v:
+                v.setdefault(b, v[a])
+    t["nodes"], t["views"] = nodes, views
+    t["n_generated"] = sum(not v["skipped"] for v in views)
+    return t
+
+
+def apply_requests(tree: dict, reqs: dict) -> None:
+    """Every generated view's ``request`` = its request in the export (by frame id); a view no request makes (the
+    source photo, #1) gets none. Refuses a generated view other than #1 missing from the export and an export target
+    missing from the plan: the plan and the export must be the same run."""
+    ids = set()
+    missing = []
+    for v in tree["views"]:
+        if v["skipped"]:
+            continue
+        ids.add(v["id"])
+        v["request"] = reqs.get(v["id"])
+        if v["request"] is None and v["order"] != 1:
+            missing.append(v["id"])
+    extra = sorted(set(reqs) - ids)
+    if missing or extra:
+        raise ValueError(f"plan and export differ: views without a request {missing}, targets not in the plan {extra}")
+
+
+def prepare(name: str) -> list[dict]:
+    """The show copies of a scene's plans, in memory: [{label, short, tree, source, context}] (``context``: ids of the
+    context-only views). Skeleton plans are lifted to v3 on the first plan's frame, the export's request numbers set."""
+    sc = scenes()[name]
+    reqs = export_requests(sc["requests"]) if sc.get("requests") else None
+    out, base = [], None
+    for p in sc["plans"]:
+        tree = json.loads(pathlib.Path(p["tree"]).read_text(encoding="utf-8"))
+        if str(tree.get("kind", "")).startswith("t_bed skeleton"):
+            tree = skeleton_to_v3(tree, base)
+        base = base or tree
+        if reqs is not None:
+            apply_requests(tree, reqs[p["short"]])
+        ctx = [v["id"] for v in tree["views"] if v.get("context_only") and not v["skipped"]]
+        n = sum(not v["skipped"] for v in tree["views"])
+        label = p["label"].format(n=n, rel=p.get("rel", ""), ctx=f", {len(ctx)} {CONTEXT}" if ctx else "")
+        out.append(dict(label=label, short=p["short"], tree=tree, source=str(p["tree"]), context=ctx,
+                        known_na=any(v.get("known_na") for v in tree["views"])))
+    return out
 
 
 def frustum_for(tree):
@@ -123,21 +224,18 @@ def build(name):
     sc = scenes()[name]
     out = OUT / name
     out.mkdir(parents=True, exist_ok=True)
+    cache = OUT / sc.get("splats_from", name)  # SH3: kitchen2_v2 reuses kitchen2's decimated splats and points.npz
+    if cache != out and (cache / "points.npz").is_file() and not (out / "points.npz").is_file():
+        shutil.copy2(cache / "points.npz", out / "points.npz")
     plans, gates = [], {}
-    Rt = None
-    for p in sc["plans"]:
-        tree = json.loads(pathlib.Path(p["tree"]).read_text(encoding="utf-8"))
-        n = sum(not v["skipped"] for v in tree["views"])
-        label = p["label"].format(n=n, rel=p.get("rel", ""))
+    for p in prepare(name):
+        tree, label = p["tree"], p["label"]
         d = out / p["short"]
         d.mkdir(exist_ok=True)
         Rt = gts.ply_frame(tree) @ gts.ply_to_tree_frame()
         points_npz(sc["ply"], Rt, out / "points.npz")
         tree["points"] = "../points.npz"
-        tree["show_source"] = str(p["tree"])
-        for v in tree["views"]:  # test-bed plans write unwrapped yaws of skipped views (kitchen2 A: 399, 363)
-            if isinstance(v.get("yaw_deg"), (int, float)) and abs(v["yaw_deg"]) > 360:
-                v["yaw_deg"] = round(float(np.remainder(v["yaw_deg"] + 180.0, 360.0) - 180.0), 3)
+        tree["show_source"] = p["source"]
         tp = d / "tree.json"
         tp.write_text(json.dumps(tree), encoding="utf-8")
         gts.load_tree(tp, allow_missing_images=True)  # the builder's validator
@@ -154,8 +252,9 @@ def build(name):
                 raise
             gates[label] = dict(builder_gate="refused on raw splats", reason=str(e).split("): ")[-1][:400],
                                 planner_up_check=uc)
-        plans.append(dict(label=label, short=p["short"], tree=str(tp), frustum_m=frustum_for(tree)))
-    ply = str(gts.scene_splats(sc["ply"], out, MAX_SPLATS))
+        plans.append(dict(label=label, short=p["short"], tree=str(tp), frustum_m=frustum_for(tree),
+                          context=p["context"], known_na=p["known_na"]))
+    ply = str(gts.scene_splats(sc["ply"], cache, MAX_SPLATS))
     args = dict(mode="build", blend=str(OUT / f"{name}.blend"), ply=ply, ply_frame=gts.ply_frame(tree).tolist(),
                 plans=plans, cams=[dict(label=c["label"], frames=plain_cams(c["path"])) for c in sc.get("cams", [])],
                 dome=bool(sc.get("dome")))
@@ -176,8 +275,10 @@ def check(name):
     os.environ["GIGASPLAT_MIN_FREE_GB"] = str(gts.MIN_FREE_GB)
     b = json.loads((OUT / name / "build.json").read_text(encoding="utf-8"))
     a = b["active"]
+    sc = scenes()[name]
+    also = [lab for lab, info in b["plans"].items() if info.get("short") in sc.get("also", [])]
     args = dict(mode="check", blend=str(OUT / f"{name}.blend"), lo=a["lo"], hi=a["hi"], d=a["d"],
-                png_prefix=str(OUT / name), dome=bool(scenes()[name].get("dome")))
+                png_prefix=str(OUT / name), dome=bool(sc.get("dome")), also=also)
     r = run_script(HERE / "show_sh1_blend.py", args, OUT / name / "blender_logs", timeout_s=900, tag=f"check_{name}")
     (OUT / name / "check.json").write_text(json.dumps(r, indent=1, ensure_ascii=False), encoding="utf-8")
     return r
@@ -185,5 +286,9 @@ def check(name):
 
 if __name__ == "__main__":
     mode, name = sys.argv[1], sys.argv[2]
-    res = build(name) if mode == "build" else check(name)
+    if mode == "rebuild":
+        build(name)
+        res = check(name)
+    else:
+        res = build(name) if mode == "build" else check(name)
     print(json.dumps({k: v for k, v in res.items() if k not in ("log",)}, ensure_ascii=False, default=str)[:2500])

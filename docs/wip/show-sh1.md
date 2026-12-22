@@ -134,6 +134,30 @@ Worktree `C:\dev\gigasplat-wt\growth-tree-360-blend`, branch `growth-tree-360-bl
 - Open items: His 65 visible only on request (true poses, 12 m median over the decks); the top proof render cannot
   show legible numbers at the whole-plan scale (the window can).
 
+## SH3: the six test-bed variants in kitchen2_v2 (worker 4, 22.12.2026)
+
+Plans `C:\dev\gigasplat-wt\test-bed\work\t_bed\plans\{A,B,C,D,D-wide,E}\tree.json` and `t2_requests.json` (test-bed
+e2ad9b4, read-only). Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe`.
+
+### Status
+
+- [x] 1 Builder. `show_sh1.py` scene `kitchen2_v2`: A main (slider, 12 keys), B, C, D, D-wide, E hidden with all views
+  shown; source-photo camera kept. `prepare(name)` makes the show copies in memory: D and D-wide (kind «t_bed skeleton
+  plan (T1d)», no frame fields) are lifted to contract v3 on A's frame (same grid, N0 at the same point; `skeleton_to_v3`:
+  node forward from its first view, via_view the photo view, level = depth, known 0 with `known_na`, sky / near /
+  depth_median under the S20 names); every view's `request` = its request in t2_requests.json by frame id
+  (`apply_requests`, refuses a plan / export mismatch; the photo #1 gets none, B's widened N0-F gets 1). The SH1b yaw
+  wrap is dropped: all plans of all four scenes validate without it. Blender side (`show_sh1_blend.cards`): every
+  camera carries `gs_card` (the panel's caption text, Object Properties › Custom Properties); D-wide's 12 context-only
+  skeleton views are renamed «опора #0NN S…» (collection, objects, material), drawn magenta (0.95, 0.1, 0.85) with
+  white numbers, card ending «опора (только контекст)». `tree_nav.caption` leaves out «известно» when known is None
+  (D, D-wide). Check renders a hidden plan in the scene's `also` (D-wide) alone with the photo, framed on its stations.
+  Test `tests/test_show_sh3.py` (5): 5 passed; with test_show_sh1 + _validate 13 passed; NEG OK against b5b058d
+  (5 errors; show_sh1.py, tree_nav.py, show_sh1_blend.py swapped). tree_nav + generations tests: 40 passed.
+- [ ] 2 Build work/show/kitchen2_v2.blend and check; look at the pictures.
+- [ ] 3 One-command rebuild written here.
+- [ ] 4 Window swap: close kitchen2 pid 21092, open kitchen2_v2 (`--work work/studio_show_kitchen2_v2`).
+
 ## Cost notes
 
 - SH1 worker 1 (22.12.2026): 46 calls; most went to reading the 477-line lane status and four builder / panel files
