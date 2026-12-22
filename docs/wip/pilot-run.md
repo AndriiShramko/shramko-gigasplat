@@ -156,6 +156,22 @@ Brief P5-R (22.12.2026), base 3b7be36, `origin/pilot-checks` 0bc1794 merged (rul
   (9 of 9 fail) and against 16 faults put in one at a time (`work/pilot/p5r_mutants.log`).
 - `t2_test1` was built again under the new verdicts (arm A lost N11-Y90P-45, which came back unchecked); still not sent.
 
+## L1: the loop, batches back to back (`scripts/pilot/t2_loop.py`, outputs `work/pilot/loop/`, rehearsals `work/pilot/loop_rehearsal/`)
+Brief L1 (22.12.2026), base ece36b2; the contract of three lanes: plan -> show -> send -> check -> show -> next, no model in between. Mock only.
+- [x] L1-1 `t2_loop.py run | rehearse | status`; every step a subprocess in its worktree under memguard (2.5 GB, waits up to 15 min for 1.5 GB free),
+  state.json before and after every step, one line per step with its time (log.txt). `t2_pn.py`: `--no-after`, `--mock-root` (a marked copy of
+  work/pilot only), a later `after` keeps the loop's verdict_v2.json up to date. `t2_loop_context.py`: walk-plan's context command with the loop's batches.
+- [x] L1-2 Cycle 1 is a batch sent by hand (`--adopt work/pilot/t2_p3_l`: read only, counted from its journals: 1,390 + 470 = 1,860 by the rate card)
+  or a plan that exists (`--first-plan`). state.json "bought" also gets what was sent by hand. It does not plan over an operation without a verdict.
+- [x] L1-3 Money: rate card of everything the loop did not send + quote x 1.25 of everything it sent + that of the next one <= cap_total; the file is
+  read before every send. Directions that failed twice (same id or camera) and unchecked ones without a judge are cut out of the plan (a copy `<plan>_cut`).
+- [x] L1-4 `tests/test_pilot_t2_loop.py` 31 passed; 36 faults put in one at a time, in a copy of the lane: each makes its test fail (`l1_mutants_1.log`: 35, the
+  36th after its test was made sharper).
+- [x] L1-5 Rehearsal on the mock, plan_l adopted + 3 cycles of made-up plans, 15 operations, 558 s (`l1_rehearse.log`): held without approval.json (0 POSTs), cut
+  between send and check and continued (1 POST per operation), stopped at two bad batches and went on with --reviewed; the files of t2_p3_l unchanged.
+  Steps, mean (longest) s: context 10 (37), rehearse 34 (48), build 1.4 (2.2), send 3 (6, mock), check 17 (44). Before that plan_l itself as
+  `--first-plan`: 5 operations in 3.1 min (`l1_rehearse_first_plan.log`). On the mock nearly every view fails (it shows his point world next to real frames).
+
 ## For the lead (the paid steps; from `C:\dev\gigasplat-wt\pilot-run`, request 1 is built in work/pilot/t2_p1/p1)
 1. `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 --
    C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8 scripts/pilot/t2_p1.py send --paid-send --budget 1400`
@@ -202,7 +218,15 @@ Brief P5-R (22.12.2026), base 3b7be36, `origin/pilot-checks` 0bc1794 merged (rul
    every bought folder, plan_k's `t2_p3\p3_o2` too, or the runner refuses it as older than that verdict.
    A plan of one operation: the same without `--operation`. Step 4 (plan_k's operations 1 and 3) is replaced by this.
 
+7. The loop (L1). `$env:GIGASPLAT_KEY_ENV` = the name of the key's variable; approval.json = `{"cap_total": N, "words": "..."}` in `work/pilot/loop/`, N over
+   the whole lane (1,860 before cycle 2; a cycle of 27 views is about 590 at worst). From `C:\dev\gigasplat-wt\pilot-run`:
+   `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -X utf8 scripts/pilot/t2_loop.py run --adopt work/pilot/t2_p3_l`
+   The same command again continues after any stop; `... t2_loop.py status` reads only. plan_l counts as the first bad batch (14 of 27 failed or
+   unchecked), so one more such batch stops the loop; `--reviewed` starts that count anew. Remove approval.json to hold it before the next send.
+
 ## Not verified (no real POST from this lane)
+- L1: a real send from the loop; the real show command inside it (rehearsed with a stand-in, the t2 window is the maintainer's); the show command
+  reads only verdict_v2.json, the hand-sent folders of t2_p3_l have verdict.json: without a copy it leaves plan_l's views out of the picture.
 - P5-R: plan_l was not there yet: the runner was tried on the stand-in and on made-up plans; the shape of its `prediction.json`
   and the use of `rebuy` are this lane's proposal; walk-plan's `t2_ops_context.py` was not run on a batch folder.
 - P4-R: a real answer; whether Atlas really refuses a context camera 0.39 m away (0.53 m was accepted); the power model holds the overlaps of the
@@ -239,3 +263,5 @@ Brief P5-R (22.12.2026), base 3b7be36, `origin/pilot-checks` 0bc1794 merged (rul
 - 2026-12-22, P5-R (~19 calls): most of the context went to reading `t2_pn.py`, `t2_test.py` and their tests whole, and to a second
   reading of outputs over the display limit; edits went as scripts of exact replacements, the faults as one script. Cheaper: the
   prediction's format agreed with the planner's lane before both sides write it.
+- 2026-12-22, L1 (~32 calls): most turns went to waiting for rehearsals under low RAM and to the change of the start (plan_l was sent by hand while this was
+  made). Cheaper: the state of the lane and the commands' arguments (`--state`) fixed in the contract before three lanes start.

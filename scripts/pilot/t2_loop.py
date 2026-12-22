@@ -570,9 +570,11 @@ class Loop:
         if gap:
             raise Stop("step", f"request {', '.join(gap)} is sent but not checked", "finish it (t2_pn.py after, free), then run again")
 
-    def cycles(self):
+    def cycles(self, reviewed=False):
         if self.adopted and not self.s["cycles"]:
             self.adopt(self.adopted)
+        if reviewed:
+            self.s["reviewed"] = max([c["n"] for c in self.s["cycles"] if c.get("done")], default=0)
         while True:
             c = self.s["cycles"][-1] if self.s["cycles"] else None
             if c is None or c.get("done"):
@@ -601,12 +603,10 @@ class Loop:
             return e.code
         try:
             self.s["stop"] = None
-            if reviewed:
-                self.s["reviewed"] = max([c["n"] for c in self.s["cycles"] if c.get("done")], default=0)
             self.sync_bought()
             self.save()
             try:
-                self.cycles()
+                self.cycles(reviewed)
             except Stop as e:
                 stop = e
             except SystemExit as e:                       # a refusal of the runner's own functions
