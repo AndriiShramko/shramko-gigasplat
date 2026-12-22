@@ -607,3 +607,40 @@ t2.blend saved by it at 19:12): reopened with the studio command of SH-T2.
 - Most turns: the shots (sidebar over the view, then stale label discs covering the bought views, then a re-run bug in
   the copied `drop()`). Cheaper: one shared module with `drop`, `layer_colls` and `fit` for the t2 window scripts, and
   a look at the window as it stands before writing the shot script.
+
+## SH-T2h
+
+plan_k (`walk-plan/work/t2/plan_k`: requests 3-5 = 31 / 32 / 30 views, three operations each; 4 and 5 provisional) in
+the t2 window (pid 16132, still open). World Labs never called.
+
+### Status
+- [x] 1 Window. `scripts/proto/t2_plan_k.py` (no bpy: `spec`, `problems`, `clearance`, `caption_rows`) +
+  `scripts/proto/t2_plan_k_blend.py` (`python -X utf8 -m gigasplat blender exec scripts/proto/t2_plan_k_blend.py --work
+  work/studio_show_t2`; re-runnable; before: `work/show/t2/old_world/t2_before_t2h.blend`) + `scripts/proto/t2_window.py`
+  (shared `drop`, `layer_colls`, `frustum`, `View.fit` for the next t2 window scripts; the older builders keep their
+  copies). «план k · запросы 3–5»: one child per request, one grandchild per operation. Request 3 bold: part A (21, the
+  largest operation, goes first) red-orange, B (5, the file's first operation) blue, C (5, the file's third) violet;
+  request 4 (13 / 10 / 9) brown and 5 (12 / 14 / 4) slate, thin. Numbers «3A·01». Probes cyan, holdout white outline
+  (request 3: 3 and 1, K23-Y90P0 is both). «план k · контекст части A (11, розовые)»: photo, his 002-004, seven bought.
+  «план j · запросы 2–5» hidden as a whole by its eye icon (its 105 cameras and 11 context frames kept). The 56 bought
+  cameras: lines at 0.4 and numbers at 0.6 of their size (old size in `gs_size0`), verdict colours kept; a re-run of
+  t2_req2_blend.py brings request 2 back to full thickness, run t2_plan_k_blend.py after it. t2.blend saved.
+- [x] 2 Heights of request 3 above the ground points under it (T2g's measure: 10 % quantile of z within 1 m): lowest
+  2.32 m (3A·20 and 3B·02), median 3.49 m, ground found under all 31.
+- [x] 3 Shots: `scripts/proto/show_t2h_shots.py` (run twice, as T2g's), then `t2_plan_k.py caption <raw> <top|req3>`:
+  - `work/show/t2/t2l_top.png`: his path 000-010 across the view; part A from after 004 to past 007, B at 003-004 and
+    005, C at 007; 4 around 008-009, 5 at 009-010; pink frames 000 to after 004. View numbers too small to read.
+  - `work/show/t2/t2l_req3.png`: request 3 from the side, all 31 frusta inside the view, three colours apart; one probe
+    of A after 004 stands inside pink context frames; context and bought views run out of the left edge (the title says
+    so); view numbers lie flat and overlap in the clusters at 005 and 007.
+  - `work/show/t2/t2l_window_raw.png`: the window as it stands (all shown layers, dark background, whole path left of
+    the sidebar).
+- [x] 4 `tests/test_show_t2h.py` 3 passed (with T2f, T2g: 9 passed): ids per request and operation = requests.json read
+  raw, poses, probe / holdout outlines, colours, plan_j kept and hidden, for a double background build and for the saved
+  t2.blend; the window file before this stage and a plan with one view in the wrong part are refused. NEG OK against
+  0a4edcb (files absent: collection error). Logs `work/show/t2/t2h_{test,neg}.log`.
+- Not verified: a window reopen from the saved t2.blend (the test opens it in background Blender only).
+
+## Cost notes (SH-T2h)
+- Most turns: three shot passes; the top fit was too small because the bounding box of his diagonal path line is far
+  wider than the line. Cheaper: `t2_window.View.fit` on the cameras' frames only (never on the path line).
