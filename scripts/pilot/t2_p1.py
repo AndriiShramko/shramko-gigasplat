@@ -350,7 +350,7 @@ def real_client(d):
     return AtlasClient(account_key(), profile=PROFILE, backend="atlas", asset_cache=AssetCache(d / "assets.jsonl"))
 
 
-def run_paid(client, d, kind, budget, backend="atlas", profile=PROFILE):
+def run_paid(client, d, kind, budget, backend="atlas", profile=PROFILE, retry_failed=False):
     """Upload (free), one task through the journal d/journal.jsonl and the budget guard, wait. -> TaskResult."""
     from gigasplat.api.assets import LocalAsset
     from gigasplat.jobs import journal as J
@@ -368,7 +368,7 @@ def run_paid(client, d, kind, budget, backend="atlas", profile=PROFILE):
                         backend=backend, asset_hashes={a: client.asset_hashes[a] for a in ids.values()},
                         step=f"t2/p1/{spec['req_id']}")
     guard = BudgetGuard.for_backend(backend, budget, profile=profile)
-    res = client.run_task(J.Journal(d / "journal.jsonl"), req, guard)
+    res = client.run_task(J.Journal(d / "journal.jsonl"), req, guard, retry_failed=retry_failed)
     print(f"journal: state {res.line['state']}, op {res.line.get('op_id')}, estimate {est:g}")
     if not res.succeeded:
         raise SystemExit(f"not succeeded: {res.line.get('state')} {res.line.get('error_code')}")
@@ -466,7 +466,7 @@ def show_existing(kind, d):
               "with free GETs")
 
 
-def paid_stage(kind, d, paid, budget, make_client):
+def paid_stage(kind, d, paid, budget, make_client, retry_failed=False):
     """THE PAID PATH of ``send`` / ``draft-send``. -> "already-sent" | "held" | "sent"."""
     spec = PAID[kind]
     q = jload(d / "plan.json")["quote"]
@@ -487,8 +487,12 @@ def paid_stage(kind, d, paid, budget, make_client):
         return "held"
     if q["estimate"] > budget:
         raise SystemExit(f"cap {budget:g} < estimate {q['estimate']:g}: refused before any upload or POST")
+    if retry_failed:
+        fails = [x for x in journal_lines(jp) if x.get("request_id") == spec["req_id"] and x["state"] == "failed"]
+        if not fails or any(x.get("op_id") for x in fails):
+            raise SystemExit("--retry-failed only after a failure that created no operation (e.g. 422 on the body)")
     with make_client(d) as client:
-        res = run_paid(client, d, kind, budget)
+        res = run_paid(client, d, kind, budget, retry_failed=retry_failed)
         found = download(kind, client, res, d)
     s1 = spent(jp)
     print(f"cost after: this journal has spent {s1:g} (+{s1 - s0:g} by the estimate); charge fields in the "
@@ -1008,6 +1012,8 @@ def main(argv=None):
     ap.add_argument("stage", choices=["build", "mock", "rehearse", "send", "after", "draft-build", "draft-mock",
                                       "draft-rehearse", "draft-send", "draft-after"])
     ap.add_argument("--paid-send", action="store_true", help="send / draft-send: the paid POST (the lead only)")
+    ap.add_argument("--retry-failed", action="store_true",
+                    help="send / draft-send: resend after a failure that created no operation (no charge), new key")
     ap.add_argument("--budget", type=float, help="send: cap (default the worst-case quote); draft-send: cap (500)")
     a = ap.parse_args(argv)
     if a.stage == "build":
@@ -1018,7 +1024,7 @@ def main(argv=None):
         stage_rehearse(a.budget)
     elif a.stage == "send":
         cap = a.budget if a.budget is not None else jload(P1 / "quote.json")["cap"]
-        if paid_stage("p1", P1, a.paid_send, cap, real_client) == "sent":
+        if paid_stage("p1", P1, a.paid_send, cap, real_client, a.retry_failed) == "sent":
             stage_after(P1)
     elif a.stage == "after":
         stage_after(P1)
@@ -1032,7 +1038,7 @@ def main(argv=None):
         cap = a.budget if a.budget is not None else DRAFT_CAP
         if cap > DRAFT_CAP:
             raise SystemExit(f"draft cap {cap:g} over {DRAFT_CAP:g}")
-        if paid_stage("draft", DRAFT, a.paid_send, cap, real_client) == "sent":
+        if paid_stage("draft", DRAFT, a.paid_send, cap, real_client, a.retry_failed) == "sent":
             stage_draft_after(DRAFT)
     elif a.stage == "draft-after":
         stage_draft_after(DRAFT)
