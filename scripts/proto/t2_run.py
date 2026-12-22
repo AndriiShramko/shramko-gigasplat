@@ -38,6 +38,8 @@ def load():
     pose = {"c2w": c2w, "position": c2w[:3, 3], "heading": tp.heading_of(f),
             "pitch": math.degrees(math.asin(float(np.clip(f[2], -1, 1)))), "hfov": float(v0["fov_h_deg"])}
     fr = wp.load_atlas_walk(T2 / "cameras.json", his["frame_fix"])
+    # N1g W14: the grid covers his whole path tube plus PAD_M around it (unknown voxels; web-import files untouched)
+    grid, _ = wp.pad_grid(grid, np.array([np.asarray(f["c2w"], np.float64)[:3, 3] for f in fr]))
     return grid, his, pose, fr
 
 

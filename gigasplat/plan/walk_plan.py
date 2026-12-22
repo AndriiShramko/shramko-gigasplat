@@ -49,6 +49,7 @@ TUBE_M = 1.5                # stations may stand in unknown space within this ra
 HIS_MIN_M = 0.5             # no new view within this distance of one of his frames (Atlas 422: a pure rotation)
 SHELL_KEY_M = 0.25          # shell visibility cached per station bin (planning approximation)
 START_M = 6.0               # N1f: the path start reported apart (the first metres of his walk from the photo)
+PAD_M = 10.0                # N1g W14: a path scene's grid covers his path tube plus this much on every side
 
 SAMPLE_M = 0.5              # line sampling step (m)
 CLIP = 3.0                  # station radius within [s0 / CLIP, s0 * CLIP]
@@ -240,6 +241,71 @@ def fill_walk(g, lines, hag, r=TUBE_M) -> int:
             g.walk[ii[k], jj[k]] = a[2] + t[k] * (b[2] - a[2]) - hag
             n += int(k.sum())
     return n
+
+
+def pad_grid(g, points, margin=TUBE_M + PAD_M):
+    """N1g W14: the grid of a path scene grown to cover ``points`` (his path cameras) plus ``margin`` m on every
+    side. New voxels are unknown space as the depth grid stores it: blocked (dist 0), not seen-occupied (``known_occ``
+    False, so transparent for the shell targets; ``carve_tube`` frees the tube in them), no ground, no walk map, no
+    surface / reach cell. Each low side grows by whole coverage cells, so old voxels and cells keep their world
+    positions; the old distance field is clamped to the distance to a grown face (the blocked voxels next to it). The
+    probe lattice's cell indices are renumbered. ``g`` is not changed. -> (grid, info)."""
+    P = np.asarray(points, np.float64).reshape(-1, 3)
+    c, old = int(g.cell), np.array(g.shape, np.int64)
+    lo = np.maximum(0, np.ceil((g.origin - (P.min(0) - margin)) / g.vox - 1e-9)).astype(np.int64)
+    lo = -(-lo // c) * c
+    hi = np.maximum(0, np.ceil(((P.max(0) + margin) - (g.origin + old * g.vox)) / g.vox - 1e-9)).astype(np.int64)
+    info = {"margin_m": round(float(margin), 3), "pad_lo_vox": lo.tolist(), "pad_hi_vox": hi.tolist(),
+            "shape_old": old.tolist()}
+    if not (lo.any() or hi.any()):
+        return g, dict(info, shape=old.tolist())
+    new = old + lo + hi
+    sl = tuple(slice(int(a), int(a + n)) for a, n in zip(lo, old))
+    d3 = np.zeros(tuple(new), np.uint8)
+    d3[sl] = g.dist.reshape(tuple(old))
+    D, cap = d3[sl], int(min(255, max(1, int(g.dist.max()))))
+    for a in range(3):
+        w = int(min(old[a], cap))
+        sh = [1, 1, 1]
+        sh[a] = w
+        for grown, part, ramp in ((lo[a], slice(0, w), np.arange(1, w + 1)),
+                                  (hi[a], slice(int(old[a]) - w, int(old[a])), np.arange(w, 0, -1))):
+            if grown:
+                ix = [slice(None)] * 3
+                ix[a] = part
+                v = D[tuple(ix)]
+                np.minimum(v, ramp.astype(np.uint8).reshape(sh), out=v)
+    k3 = np.zeros(tuple(new), bool)
+    if getattr(g, "known_occ", None) is not None:
+        k3[sl] = np.asarray(g.known_occ, bool).reshape(tuple(old))
+
+    def cols(m):
+        if m is None:
+            return None
+        out = np.full((int(new[0]), int(new[1])), np.nan, np.asarray(m).dtype)
+        out[sl[0], sl[1]] = m
+        return out
+
+    oc, nc, co = -(-old // c), -(-new // c), lo // c
+    csl = tuple(slice(int(a), int(a + n)) for a, n in zip(co, oc))
+
+    def cells(m):
+        out = np.zeros(tuple(nc), bool)
+        out[csl] = np.asarray(m, bool).reshape(tuple(oc))
+        return out.ravel()
+
+    meta = dict(g.meta, w14_pad=info)
+    G = tp.Grid(g.origin - lo * g.vox, g.vox, tuple(new), None, d3.ravel(), cols(g.ground), cells(g.surf),
+                cells(g.reach), c, meta, walk=cols(g.walk))
+    G.known_occ = k3.ravel()
+    if g.lat is not None:
+        G.lat = dict(g.lat)
+        if len(g.lat["pc"]):
+            q = np.unravel_index(np.asarray(g.lat["pc"], np.int64), tuple(oc))
+            G.lat["pc"] = np.ravel_multi_index(tuple(q[a] + co[a] for a in range(3)), tuple(nc)).astype(
+                np.asarray(g.lat["pc"]).dtype)
+    info.update(shape=new.tolist(), voxels_added=int(np.prod(new) - np.prod(old)))
+    return G, info
 
 
 class Shell:

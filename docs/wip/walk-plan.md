@@ -489,6 +489,31 @@ Lead decisions:
   the final code, `walk_path_views` 1 and 3 at 64 / 96 / 128, re-pick, re-export to plan_f; W9 0.6 / 0.3 is not
   reached (best mean 0.556, min 0.0) and no ceiling is proven yet; (4) full suite, browser - lead.
 
+## N1g
+
+Brief N1g (22.12.2026): «тест 2» grid past the photo, start stations, final sweep and export to `work/t2/plan_g/`.
+
+Lead decisions:
+- **W14** The planner grid of a path scene covers his whole path tube plus 10 m around it: the t2 loader pads the
+  grid with unknown voxels (blocked for standing except the W10 tube, transparent for seeing shell targets). Pad in
+  the walk-plan loader, never by editing web-import files. Then W11 fills ground under the first 2.14 m too.
+- **Start stations.** The path start (0-8 m from the photo) is the most valuable part of the path: the spacing rule
+  that removes the 7 start stations is found by name and relaxed for path scenes, keeping the 0.5 m camera distance
+  to the photo and his frames.
+- **W12b** Views per station for path scenes: the final sweep runs `walk_path_views` 1 and 3; at the elbow cap pick
+  the one with the higher W9 mean unless its objective is lower by more than 0.01.
+
+### Status
+- [~] 1 W14 + the start-station rule (tests, NEG OK), start stations of the real t2 scene, mexica drone 64 identical.
+  **W14 done**: `walk_plan.pad_grid(g, points, TUBE_M + PAD_M)` (PAD_M 10 m) grows every side that his path tube
+  plus 10 m leaves: new voxels dist 0 and `known_occ` False (blocked, transparent for the shell), no ground / walk /
+  surf / reach; low sides grow by whole cells (old voxels and cells keep their world positions, the lattice's cell
+  indices renumbered), the old distance field clamped near a grown face. Called in `t2_run.load` (web-import files
+  untouched). Tests `tests/test_walk_n1g.py::test_w14_*` (2 passed): NEG OK against 5b930e6
+  (`work/t2/n1g/neg_w14.log`). Start rule: next.
+- [ ] 2 Final sweep foot3 at caps 96 / 128, `walk_path_views` 1 / 3; pick by the elbow and W12b
+- [ ] 3 Export the pick to `work/t2/plan_g/`, top and side pictures; commit, push
+
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
   rerun-after-crash cycles on the drone (extra keys in C, unreachable 48 m tier). Cheaper: a walk-style fixture with
