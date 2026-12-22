@@ -685,11 +685,31 @@ the true elbow, R9 analysis, export to `work/t2/plan_h/`. Scripts `work/t2/n1j/`
   comes from the line sampling; not changed). Test `tests/test_walk_n1j.py` (2 passed: unknown roof 0.6 m over the
   camera is no wall and no sky; a seen wall 0.45 m ahead still is); NEG OK against 3ed6362
   (`work/t2/n1j/neg_n1j.log`); n1e-n1i 13 passed (`work/t2/n1j/tests_reg.log`).
-- [ ] 2 Thin end diagnosis (`work/t2/n1j/diag_end.py`; `w10.emit_by_geo4` counts every exact view test by 4 m
-  geodesic band and outcome).
-- [ ] 3 Sweep v3 caps 128 / 160 / 192 (`work/t2/n1j/run3.sh`, `table.py`).
-- [ ] 4 R9 analysis on the pick.
-- [ ] 5 Export `work/t2/plan_h/` with pictures.
+  Measured on t2 (one run foot3 v3 cap 128 with W17, `work/t2/n1j/diag_c128`, 3 min): **R14 0 flags** (was 16;
+  min median depth 2.85 m), the plan itself unchanged (objective 0.7347, W9 0.635 / 0.147, 108 views; planner Z5
+  refused 0 views before and after). Failing rows now R3 R4 R5 R6 R7 R9 R13.
+- [x] 2 Thin end diagnosis (`work/t2/n1j/diag_end.py` on `diag_c128`; new report fields `w10.emit_by_geo4` = every
+  exact view test by 4 m geodesic band and outcome, `tiers[].arc_max_valid / arc_max_reachable /
+  his_min_refused_last_6m`). Path 45.9 m; W9 st 20-23 0.70 / 0.55 / 0.38 / 0.15. **Not** the budget (108 of 128
+  views, stop "no stations beyond band 19"), **not** the grid pad (tier 0 has valid ground to arc 45.45 m), **not** the
+  growth front (tier 0 stations reach arc 44.96 m; 1 sample in the last 6 m refused by HIS_MIN_M at his last frame).
+  Causes, with numbers: (a) the +3 m tier ends 6.3 m early (valid to arc 39.56 m; tier 1 valid 68 of 98 against
+  tier 0 90): the last 4 m band holds 2 stations (geo 44.3, 44.7) where mid-path bands hold 5-8; (b) the Y3 second-look
+  rule (`try_emit`: known > KNOWN_HI and no near-pair gain) refuses 27 of 29 exact tests in band 44 and 116 of 126 in
+  band 40, against 31 of 47 (band 32) to 49 of 69 (band 8) mid-path; every refused view had gain >= the floor
+  (`gain` refusals 0, `second` 793 in all): at the end there is nothing new ahead, so every forward view is a
+  "second look" at what the forward views from 10-15 m behind already saw. Result: no view within 4 m of stations
+  22-23 looks within +-40 deg of forward (yaws 126 / 171 / 81 / -99 / -54). Fix **not made**: the rule binds along
+  the whole path (793 refusals, budget left unused), so changing it is a planner-wide A/B, not an end rule; it waits
+  with the sweep. Not verified: why the +3 m tier is invalid at the end (`valid` vs `node_ok`; likely its points leave
+  the 1.5 m tube into unknown space).
+- [ ] 3-5 Sweep v3 caps 128 / 160 / 192, R9 analysis, export `work/t2/plan_h/`: **skipped by the lead** (22.12.2026).
+  The sweep waits for W18 (the photo sphere outside-in: cameras pulled back, looking through the photo point, an A/B
+  in the next stage) and the recheck of the t2 world's alignment around frame 000 (inputs may change). The started
+  sweep was stopped before any row finished (folders `work/t2/n1j/sweep/foot3v3_c128`, `_c192` kept, empty).
+  Ready for it: `work/t2/n1j/run3.sh` (2 streams, done markers, `$1` = one extra cap), `table.py` (N1i columns + W9
+  st 20-23, R14 flags, emit by band, W4 elbow), `r9_split.py` (R9's corridor targets by xy distance, height, arc,
+  covered-unpaired vs not covered; R9 already excludes shell, sky and targets beyond 15 m).
 
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
@@ -720,4 +740,8 @@ the true elbow, R9 analysis, export to `work/t2/plan_h/`. Scripts `work/t2/n1j/`
   harness moves waits over 180 s to the background) and to finding why up / down were refused (the raw grid probe
   showed nothing; the tube wall only exists in the planner's carved copy). Cheaper: report sky / near / depth per
   refused sphere candidate in `walk.w15`, and keep the sweep rows' table script in git (`table.py` lives in work/).
+- 2026-12-22, N1j (~35 calls, steps 1-2; 3-5 skipped by the lead): most turns went to finding where the end views die
+  (the tree keeps no per-band refusal record, so it took an instrumented 3-min rerun) and to a sweep started and then
+  stopped by the lead's change. Cheaper: keep `emit_by_geo4` and the tiers' arc reach in every walk report (now in),
+  and launch long sweeps only after the lead confirms the inputs are frozen.
 - 2026-12-22, N1h (~35 calls, steps 1-2 done, step 3 skipped by the lead): most turns went to reading the trunk / zone / spacing / prune / pack chain to place the sphere (5 files), and to one 3-min test run that showed the old cap-13 path fixtures starving under the sphere. Cheaper: an agent-map line for path-scene hooks (place_trunk -> zone_source, path_ground, photo_sphere, exact_gate / prune fixed) and a fixture cap that leaves room for the trunk's own views.
