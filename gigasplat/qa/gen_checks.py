@@ -20,8 +20,10 @@ and leave the overlap; the overlap is the co-visible rest. A pair overlaps when 
 - copies: direct image similarity (NCC of 80-px greys, no warp) against similarity after the depth warp; a frame
   that matches another frame better unwarped than warped while the poses predict visible motion is a copy.
 
-Which pairs give a verdict: the full check needs a mutual overlap >= ``verdict_overlap`` ("checked"). A pair with only
-one side above it gets the geometry check (P0e): free space and front regions (doubled + new object together: the split
+Which pairs give a verdict: the full check needs a mutual overlap >= ``verdict_overlap`` and a turn <= ``verdict_turn``
+("checked"). The turn: two frames that look at each other see the two sides of a trunk or a leaf, a few percent apart in
+depth and of different colour. Renders of two finished worlds, which cannot contradict themselves, failed the colour test in 1 %
+of 566 pairs up to 60 deg, 5 % of 292 at 60-90 and 37 % of 87 above 90. Any other pair gets the geometry check (P0e): free space and front regions (doubled + new object together: the split
 between them is a colour test, which a turn breaks) of the directions whose own overlap is large enough, with
 thresholds and turn limits of their own (gen_thresholds_geometry.json, scripts/qa/calibrate_turn.py). It can fail
 a frame, never accept one: planted defects in the frame such a pair would accept are mostly missed (a wide partner
@@ -50,7 +52,7 @@ GEO_FILE = pathlib.Path(__file__).with_name("gen_thresholds_geometry.json")
 
 # pixel-level parameters of the detectors (part of their definition, not calibrated per request)
 PIX = {"conf_min": 0.3, "hidden_rel": 0.2, "front_k": 4.0, "front_min": 0.1, "front_max": 0.3, "col_new": 0.12,
-       "col_k": 2.0, "min_region": 0.002, "min_overlap": 0.10, "verdict_overlap": 0.2, "copy_sdir_min": 0.8,
+       "col_k": 2.0, "min_region": 0.002, "min_overlap": 0.10, "verdict_overlap": 0.2, "verdict_turn": 90.0, "copy_sdir_min": 0.8,
        "copy_motion_min": 0.02, "ssim_win": 3, "wide_hfov_deg": 100.0,
        # noise filters (P0c, calibrated in docs/wip/pilot-checks.md): free space / doubled / new objects skip source
        # pixels deeper than far_k x the frame's median confident depth (generated sky depth follows the camera);
@@ -394,7 +396,8 @@ def check_pair(a, b, keep_maps=False):
     rec = {"a": a.name, "b": b.name, "overlap_ab": round(ab["overlap"], 3), "overlap_ba": round(ba["overlap"], 3),
            "rot_deg": round(rot_deg(a.R, b.R), 2), "dist": round(float(np.linalg.norm(a.p - b.p)), 3),
            "overlapping": bool(dirs),
-           "checked": bool(dirs) and min(ab["overlap"], ba["overlap"]) >= PIX["verdict_overlap"]}
+           "checked": bool(dirs) and min(ab["overlap"], ba["overlap"]) >= PIX["verdict_overlap"]
+           and rot_deg(a.R, b.R) <= PIX["verdict_turn"]}
     sc = {}
     if dirs:
         for m in ("depth_med_rel", "depth_share10", "colour_l1", "freespace_share", "doubled_share", "new_share"):

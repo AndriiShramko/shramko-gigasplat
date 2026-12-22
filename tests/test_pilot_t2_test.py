@@ -21,6 +21,32 @@ lane = pytest.mark.skipif(not (LANE / "t2_p3" / "p3_o2" / "verdict.json").exists
                           reason="the bought requests 1-3 are not on this PC")
 
 
+OLD = "_before_turn90.json"   # the verdicts the test was designed on, kept next to the ones judged again under the turn limit
+
+
+@pytest.fixture(scope="module", autouse=True)
+def as_designed():
+    """The state the test was designed on, whatever was bought or judged since: the first batch of every request only (the
+    test belongs to requests 1-3), its kept verdicts and reports, no turn limit on a pair."""
+    from gigasplat.qa import gen_checks as g
+    read, report = p1.verdict_file, p1.report_dir
+
+    def kept(d):
+        for f in ("verdict_v2", "verdict"):
+            if (pathlib.Path(d) / (f + OLD)).exists():
+                return pathlib.Path(d) / (f + OLD)
+        return read(d)
+
+    def kept_report(d):
+        return pathlib.Path(d) / "report_v2" if kept(d).name == "verdict_v2" + OLD else report(d)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(p1, "verdict_file", kept)
+        mp.setattr(p1, "report_dir", kept_report)
+        mp.setattr(pn, "batches", lambda n: [("", pn.out_dir(n))])
+        mp.setitem(g.PIX, "verdict_turn", 180.0)
+        yield
+
+
 def boom(d):
     raise AssertionError("a client was made: the paid path went past its refusal")
 
@@ -105,8 +131,10 @@ def test_a_view_nobody_could_check_is_no_pass():
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
     d = tmp_path_factory.mktemp("t2test") / "test"
-    cache = LANE / m.NAME / "pairs.json"
-    m.stage_build(d, cache if cache.exists() else d.parent / "pairs.json", sim=2000)
+    cache, kept = d.parent / "pairs.json", LANE / m.NAME / "pairs.json"
+    if kept.exists():                                      # a copy: a measure that does not fit is made again, never over it
+        shutil.copyfile(kept, cache)
+    m.stage_build(d, cache, sim=2000)
     return d
 
 

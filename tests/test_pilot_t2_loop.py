@@ -85,6 +85,8 @@ class World:
         # "running" is on disk before the command starts: a crash cannot leave it unknown
         assert '"state": "running"' in (loop.home / "state.json").read_text(encoding="utf-8")
         if kind == "plan":
+            if self.plan == "elsewhere":
+                return 0
             if self.plan != "ok":
                 pathlib.Path(log).write_text(self.plan, encoding="utf-8")
                 return 3
@@ -223,6 +225,16 @@ def test_planner_finds_nothing(w):
     assert loop(w, 2).go() == "done" and len(w.posts) == 4
 
 
+def test_a_plan_that_is_not_there_is_asked_for_again(w, monkeypatch):
+    approve(w)
+    w.plan = "elsewhere"
+    assert loop(w, 2).go() == "step" and w.calls.count("plan") == 1
+    w.plan = "ok"
+    assert loop(w, 2).go() == "done" and w.calls.count("plan") == 2
+    monkeypatch.chdir(w.tmp)
+    assert L.Loop("home").home == (w.tmp / "home").resolve()           # the commands get whole paths
+
+
 def test_two_bad_batches_in_a_row(w):
     approve(w)
     w.verdict = lambda v: "pass" if v in ("A1", "P2a") else "fail" if v[-1] in "a2" else "unchecked"
@@ -234,10 +246,10 @@ def test_two_bad_batches_in_a_row(w):
 
 def test_half_or_one_bad_batch_goes_on(w):
     approve(w)
-    w.verdict = lambda v: "pass" if v in ("A1", "A2") or v[0] == "P" and v[1] == "2" else "fail"
-    assert loop(w, 3).go() == "done"                       # 2 of 4 (not more than half), 3 of 4, then 0 of 4
+    w.verdict = lambda v: "pass" if v in ("A1", "A2", "P2a", "P2b") else "fail"
+    assert loop(w, 3).go() == "done"                       # 2 of 4 twice (not more than half), then 0 of 4 once
     s = pn.jload(w.home / "state.json")
-    assert [c["bad_share"] for c in s["cycles"]] == [0.5, 0.25, 1.0]
+    assert [c["bad_share"] for c in s["cycles"]] == [0.5, 0.5, 1.0]
 
 
 @pytest.mark.parametrize("how, code", [("rejected", "api"), ("cut", "unknown"), ("held", "unknown")])
@@ -395,6 +407,18 @@ def test_adopts_a_finished_batch_and_begins_with_the_plan(w):
     assert len(w.posts) == 2 and all("request4" in x for x in w.posts)
     assert [pathlib.Path(x).name for x in s["bought"]] == ["p3_o1", "p4_o1", "p4_o2"]      # t2_p3/p3_o2 is known by name (BASE)
     assert files(d) == before                              # nothing is written into the batch sent by hand
+
+
+def test_an_adopted_batch_counts_as_the_first_bad_one(w):
+    w.verdict = lambda v: "fail"
+    d = sent_by_hand(w)
+    approve(w)
+    assert loop(w, 0, adopt=d).go() == "bad" and w.calls.count("plan") == 1
+    w.home, w.calls = w.tmp / "home4", []
+    w.home.mkdir()
+    approve(w)                                             # the lead has seen it: the count begins with cycle 2
+    assert loop(w, 0, adopt=d).go(reviewed=True) == "bad" and w.calls.count("plan") == 2
+    assert pn.jload(w.home / "state.json")["reviewed"] == 1
 
 
 def test_an_unfinished_batch_is_not_adopted(w):

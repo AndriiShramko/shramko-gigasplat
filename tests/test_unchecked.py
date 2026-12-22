@@ -143,3 +143,16 @@ def test_a_far_photo_does_not_judge_a_tied_view(views, tmp_path, monkeypatch):
     assert by["near"]["detectors"]["scale"] == by["other"]["detectors"]["scale"] == "fail", by
     _, by = report([near], [views["wide"]], views["wide"], tmp_path / "close")  # the photo sees the view well: judged
     assert by["near"]["detectors"]["scale"] == "fail", by["near"]
+
+
+def test_frames_that_look_at_each_other_do_not_accept(views):
+    """Above 90 deg the colour test fails 37 % of the pairs of a world without contradictions: geometry only, no acceptance."""
+    a = floor_view("s/a", (0, 4, 3), 0, -60)
+    for yaw, full in ((60, True), (180, False)):
+        b = floor_view("s/b", (3.2, 4, 0.5) if yaw == 60 else (0, 4, -5), yaw, -60)
+        rec, _ = g.check_pair(a, b)
+        assert min(rec["overlap_ab"], rec["overlap_ba"]) >= 0.2 and rec["checked"] == full, (yaw, rec)
+    x = b.clone()
+    x.rgb = 1 - x.rgb                                           # the other side of everything has another colour
+    rec = g.judge_pair(g.check_pair(a, x)[0], g.load_thresholds(), g.load_geometry())
+    assert rec["verdicts"]["colour"] == "n/a" and rec["verdict"] != "fail", rec
