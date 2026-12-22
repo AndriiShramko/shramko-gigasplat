@@ -25,7 +25,10 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from gigasplat import memguard  # noqa: E402
 from gigasplat.geometry.spz import read_spz  # noqa: E402
 
-W = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "work/web")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import wi_out  # noqa: E402
+
+W = wi_out.out_dir()
 SHOW, A = W / "show", W / "analysis_np"
 memguard.require_free("web contact sheets")
 T = json.loads((A / "triage.json").read_text(encoding="utf-8"))

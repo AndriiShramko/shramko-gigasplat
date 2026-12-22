@@ -13,8 +13,9 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import atlas_read as ar  # noqa: E402
+import wi_out  # noqa: E402
 
-out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "work/web")
+out = wi_out.out_dir()
 (out / "ops").mkdir(parents=True, exist_ok=True)
 
 ops, token, pages = [], None, 0

@@ -1,0 +1,211 @@
+{
+ "date": "2026-12-22",
+ "source": {
+  "t2": "C:/dev/gigasplat-wt/web-import/work/web_t2",
+  "mexica": "C:/dev/gigasplat-wt/web-import/work/web"
+ },
+ "method": "scripts/qa/calibrate_gen_checks.py: per profile, warn = clean p95; fail = geometric midpoint of clean p99 and planted p10 when separable (ssim mirrored), else clean p99",
+ "excluded_known_defects": {
+  "t2": [],
+  "mexica": [
+   "web/000"
+  ]
+ },
+ "plants": {
+  "paste": [
+   [
+    0.42,
+    0.35,
+    0.58,
+    0.6
+   ],
+   0.5
+  ],
+  "push": [
+   [
+    0.3,
+    0.3,
+    0.7,
+    0.7
+   ],
+   1.5
+  ],
+  "turn_deg": 30
+ },
+ "params": {
+  "conf_min": 0.3,
+  "hidden_rel": 0.2,
+  "front_k": 4.0,
+  "front_min": 0.1,
+  "front_max": 0.3,
+  "col_new": 0.12,
+  "col_k": 2.0,
+  "min_region": 0.002,
+  "min_overlap": 0.1,
+  "verdict_overlap": 0.2,
+  "copy_sdir_min": 0.8,
+  "copy_motion_min": 0.02,
+  "ssim_win": 3,
+  "wide_hfov_deg": 100.0
+ },
+ "profiles": {
+  "narrow": {
+   "scenes": [
+    "t2"
+   ],
+   "metrics": {
+    "depth_med_rel": {
+     "warn": 0.0799,
+     "fail": 0.1844,
+     "bad": "high",
+     "rule": "midpoint(clean p99, planted p10)",
+     "planted_defect": "turn30",
+     "planted_fail_rate": 1.0,
+     "clean_fail_rate": 0.0
+    },
+    "depth_share10": {
+     "warn": 0.4046,
+     "fail": 0.6095,
+     "bad": "high",
+     "rule": "midpoint(clean p99, planted p10)",
+     "planted_defect": "turn30",
+     "planted_fail_rate": 1.0,
+     "clean_fail_rate": 0.0
+    },
+    "colour_l1": {
+     "warn": 0.0713,
+     "fail": 0.0986,
+     "bad": "high",
+     "rule": "midpoint(clean p99, planted p10)",
+     "planted_defect": "turn30",
+     "planted_fail_rate": 1.0,
+     "clean_fail_rate": 0.0
+    },
+    "ssim": {
+     "warn": 0.4871,
+     "fail": 0.2687,
+     "bad": "low",
+     "rule": "midpoint(clean p1, planted p90)",
+     "planted_defect": "turn30",
+     "planted_fail_rate": 1.0,
+     "clean_fail_rate": 0.0
+    },
+    "freespace_share": {
+     "warn": 0.1243,
+     "fail": 0.1369,
+     "bad": "high",
+     "rule": "clean p99 (planted p10 not above it)",
+     "planted_defect": "push",
+     "planted_fail_rate": 0.4,
+     "clean_fail_rate": 0.059
+    },
+    "doubled_share": {
+     "warn": 0.0328,
+     "fail": 0.0355,
+     "bad": "high",
+     "rule": "clean p99 (planted p10 not above it)",
+     "planted_defect": "push",
+     "planted_fail_rate": 0.9,
+     "clean_fail_rate": 0.059
+    },
+    "new_share": {
+     "warn": 0.0013,
+     "fail": 0.0057,
+     "bad": "high",
+     "rule": "midpoint(clean p99, planted p10)",
+     "planted_defect": "paste",
+     "planted_fail_rate": 0.9,
+     "clean_fail_rate": 0.059
+    },
+    "copy_score": {
+     "warn": 0.0871,
+     "fail": 0.1741,
+     "bad": "high",
+     "rule": "clean all 0: planted p10 / 2",
+     "planted_defect": "copy",
+     "planted_fail_rate": 1.0,
+     "clean_fail_rate": 0.0
+    }
+   }
+  },
+  "wide": {
+   "scenes": [
+    "mexica"
+   ],
+   "metrics": {
+    "depth_med_rel": {
+     "warn": 0.1396,
+     "fail": 0.1926,
+     "bad": "high",
+     "rule": "midpoint(clean p99, planted p10)",
+     "planted_defect": "turn30",
+     "planted_fail_rate": 0.909,
+     "clean_fail_rate": 0.003
+    },
+    "depth_share10": {
+     "warn": 0.6914,
+     "fail": 0.868,
+     "bad": "high",
+     "rule": "clean p99 (planted p10 not above it)",
+     "planted_defect": "turn30",
+     "planted_fail_rate": 0.545,
+     "clean_fail_rate": 0.01
+    },
+    "colour_l1": {
+     "warn": 0.1621,
+     "fail": 0.1798,
+     "bad": "high",
+     "rule": "clean p99 (planted p10 not above it)",
+     "planted_defect": "turn30",
+     "planted_fail_rate": 0.091,
+     "clean_fail_rate": 0.01
+    },
+    "ssim": {
+     "warn": 0.1074,
+     "fail": 0.0808,
+     "bad": "low",
+     "rule": "clean p1 (planted p90 not below it)",
+     "planted_defect": "turn30",
+     "planted_fail_rate": 0.273,
+     "clean_fail_rate": 0.01
+    },
+    "freespace_share": {
+     "warn": 0.1143,
+     "fail": 0.1517,
+     "bad": "high",
+     "rule": "clean p99 (planted p10 not above it)",
+     "planted_defect": "push",
+     "planted_fail_rate": 0.667,
+     "clean_fail_rate": 0.01
+    },
+    "doubled_share": {
+     "warn": 0.0313,
+     "fail": 0.0474,
+     "bad": "high",
+     "rule": "clean p99 (planted p10 not above it)",
+     "planted_defect": "push",
+     "planted_fail_rate": 0.5,
+     "clean_fail_rate": 0.01
+    },
+    "new_share": {
+     "warn": 0.0168,
+     "fail": 0.0257,
+     "bad": "high",
+     "rule": "clean p99 (planted p10 not above it)",
+     "planted_defect": "paste",
+     "planted_fail_rate": 0.25,
+     "clean_fail_rate": 0.01
+    },
+    "copy_score": {
+     "warn": 0.1737,
+     "fail": 0.3473,
+     "bad": "high",
+     "rule": "clean all 0: planted p10 / 2",
+     "planted_defect": "copy",
+     "planted_fail_rate": 1.0,
+     "clean_fail_rate": 0.0
+    }
+   }
+  }
+ }
+}

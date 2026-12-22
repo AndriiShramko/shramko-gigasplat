@@ -11,6 +11,7 @@ import re
 import time
 import urllib.error
 import urllib.request
+import os
 import winreg
 
 BASE = "https://api.atlas.worldlabs.ai/api/v2"
@@ -25,7 +26,7 @@ _ALLOWED = [
 
 def _key() -> str:
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
-        return winreg.QueryValueEx(k, "WLT_API_KEY")[0]
+        return winreg.QueryValueEx(k, os.environ.get("WLT_KEY_VAR", "WLT_API_KEY"))[0]
 
 
 _KEY = None
