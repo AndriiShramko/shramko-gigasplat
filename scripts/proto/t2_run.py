@@ -84,7 +84,10 @@ def plan(variant, cap, extra, out):
     t0 = time.perf_counter()
     grid, his, pose, fr = load()
     ws = wp.walk_settings(fr, variant=VARIANTS[variant]["walk_variant"])
-    S = {"max_views": cap + 1, **ws, "walk_height": "his", "walk_context": "frames", **VARIANTS[variant], **extra}
+    # zone_reach off: Z13c chain_free tries every viewer-zone cell (valid + node_ok) and took > 8 min on t2 (stack
+    # dumps, work/t2/stack_foot_c32.txt); with it off the plan takes ~50 s
+    S = {"max_views": cap + 1, **ws, "walk_height": "his", "walk_context": "frames", "zone_reach": False,
+         **VARIANTS[variant], **extra}
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     tree = tp.plan(grid, S, pose)
@@ -93,7 +96,9 @@ def plan(variant, cap, extra, out):
     lines = [np.asarray(x) for x in ws["walks"]]
     tree["w9"] = {k: v for k, v in w9(lines, view_list(tree)).items()}
     (out / "tree.json").write_text(json.dumps(tree, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
-    hr = vc.tree_measure(grid, his)[0]
+    hm = dict(his, nodes=[{"id": v["id"], "position": np.asarray(v["c2w"])[:3, 3].tolist()} for v in his["views"]],
+              views=[dict(v, node=v["id"]) for v in his["views"]])     # his 11 as a tree for tree_measure
+    hr = vc.tree_measure(grid, hm)[0]
     k = np.flatnonzero(np.asarray(hr["curve"]) >= tr.VIEWER_R5)
     ref = {"views_for_0.5": hr["views_for_0.5"] or 11, "views_for_R5": int(k[0]) + 1 if len(k) else 11}
     rep = tr.check_requirements(tree, grid, ref=ref)

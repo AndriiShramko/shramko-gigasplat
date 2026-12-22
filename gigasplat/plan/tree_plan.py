@@ -219,6 +219,9 @@ GRID_FORMAT = 3                  # 2: walkable-ground map ``walk``; reach from p
 _OFF26 = np.array([(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1) if (i, j, k) != (0, 0, 0)])
 
 
+OPEN_CHUNK = 16384          # points per open_share batch (x 64 rays)
+
+
 def fib_dirs(n):
     """n evenly spread unit directions (Fibonacci sphere), z from +1 to -1."""
     i = np.arange(n) + 0.5
@@ -367,10 +370,12 @@ class Grid:
         """Share of n rays from each point that travel >= reach without hitting an occupied voxel."""
         p = np.atleast_2d(np.asarray(p, np.float64))
         D = fib_dirs(n)
-        o = np.repeat(p, n, 0)
-        d = np.tile(D, (len(p), 1))
-        hit, t = self.march(o, d, tmax=reach)
-        return ((hit < 0) | (t >= reach)).reshape(len(p), n).mean(1)
+        out = np.empty(len(p))
+        for s in range(0, len(p), OPEN_CHUNK):        # N1d: in chunks (t2's 181k zone points = 11.6M rays, > 3 GB)
+            q = p[s:s + OPEN_CHUNK]
+            hit, t = self.march(np.repeat(q, n, 0), np.tile(D, (len(q), 1)), tmax=reach)
+            out[s:s + len(q)] = ((hit < 0) | (t >= reach)).reshape(len(q), n).mean(1)
+        return out
 
     def march(self, o, d, tmax=np.inf, maxit=1000):
         """Sphere-traced rays through the grid: (flat index of the first occupied voxel or -1, distance)."""
