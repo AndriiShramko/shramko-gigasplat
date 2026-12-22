@@ -954,7 +954,11 @@ MOULD_DEFAULTS = {"tiers_up": 3, "tier_density_up": 1.0, "tier_density_down": 1.
 # S19 Y1 / Y2: one FOV (resolved from the photo in viewer_plan), one view per station, no narrow trunk views
 # S22 Z14 2: capped at 32 generated views (max_views counts the photo), so a world is one coherent request
 VIEWER_DEFAULTS = {"fov_schedule": "photo:1,144:*", "trunk_fill_fov": 144.0, "node_views_min": 1, "node_views_max": 1,
-                   "trunk_narrow": 0, "max_views": 33}
+                   "trunk_narrow": 0, "max_views": 33,
+                   # walk plan (walk_plan.WALK_DEFAULTS): stations along his web walk; off while walk_variant is None
+                   "walk_variant": None, "walks": None, "walk_frames": None, "walk_tiers_m": [3.0, 12.0, 48.0],
+                   "walk_station_factor": 2.0, "walk_weight_power": 1.0, "walk_weight_r": 0.0,
+                   "walk_context": "poses", "walk_ring": True}
 STATION_ALIASES = (("views_per_station_min", "node_views_min"), ("views_per_station_max", "node_views_max"))
 
 
@@ -1942,6 +1946,8 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
     wave = S["growth"] in ("wave", "mould")       # both number views outward and pass check_order
     if S["growth"] == "wave":
         from gigasplat.plan.tree_wave import WavePlanner as Cls
+    elif S["growth"] == "mould" and S["objective"] == "viewer" and S.get("walk_variant"):
+        from gigasplat.plan.walk_plan import WalkMould as Cls           # walk plan: stations along his walk
     elif S["growth"] == "mould" and S["objective"] == "viewer":
         from gigasplat.plan.viewer_plan import ViewerMould as Cls       # S18 V1
     elif S["growth"] == "mould":

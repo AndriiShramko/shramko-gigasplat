@@ -1,0 +1,319 @@
+"""Walk plan (lane walk-plan, docs/wip/walk-plan.md): the world planned along the maintainer's own walk.
+
+He walks the path he wants most detailed in the World Labs web app (step, generate, step again; several lines to the
+places that need more). ``WalkMould`` is the viewer planner (``viewer_plan.ViewerMould``) with one change of input:
+its candidate stations stand on his lines instead of the whole walk lattice.
+
+- Lines: one or more walks, each a list of camera positions in the planner frame, in walk order (``walks``).
+  ``walk_lines`` splits one web walk into lines at its branch points (a step that starts from an earlier frame).
+- Stations: the lines are sampled every ``SAMPLE_M``; foot variant at ``cam_height`` over the ground under the line
+  (the viewer zone, else the first surface under his camera); drone variant adds ``walk_tiers_m`` (3, 12, 48 m) over
+  the same ground and the viewer-zone goal ring (``goal_ring``, direct). Spacing: one Poisson sample per tier,
+  outward by geodesic distance, radius r_i = s0 / w_i ** ``walk_weight_power`` (w = how densely he walked there:
+  his cameras within ``walk_weight_r`` of the sample, mean 1, clipped to [1/3, 3] x s0); s0 is set so each tier has
+  ``walk_station_factor`` x (max_views - 1) / node_views_max candidate stations, so the plan fits the cap with room
+  for the gain choice. ``b`` = 2 r (the planner's 0.5 b station rule = the line spacing).
+- Views: as the planner does (bands outward, gain over the whole sphere, the Y3 window, Z4 / Z5, pruning to
+  ``max_views``, Z14 packing, copy check). The frontier fallback is off (its stations leave his lines); in the drone
+  variant the 0.5 b rule and Z1 heaps count stations of the same tier only (the tiers stack by design).
+- His frames (``walk_frames``: id, c2w, fov) and ``walk_context``: "poses" (default) uses his poses only; "frames"
+  puts his frames first in every request's context (most overlapping, up to ``request_context_max``) and the copy
+  check runs against them. Both modes report how many kept targets would copy one of his frames (``copy_vs_his``).
+"""
+from __future__ import annotations
+
+import json
+import math
+import pathlib
+
+import numpy as np
+
+from gigasplat.plan import mould_plan as mp
+from gigasplat.plan import photogrammetry as pg
+from gigasplat.plan import tree_plan as tp
+from gigasplat.plan.tree_order import los_free
+from gigasplat.plan.viewer_plan import ViewerMould, copy_flags
+
+SAMPLE_M = 0.5              # line sampling step (m)
+CLIP = 3.0                  # station radius within [s0 / CLIP, s0 * CLIP]
+WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk_tiers_m": [3.0, 12.0, 48.0],
+                 "walk_station_factor": 2.0, "walk_weight_power": 1.0, "walk_weight_r": 0.0,
+                 "walk_context": "poses", "walk_ring": True}
+
+
+# ---------------------------------------------------------------- his web walk -> the planner frame
+def rub_to_plan(frame_fix) -> np.ndarray:
+    """Atlas "rub" world (= the raw PLY frame, S17 G2) -> the planner's corrected frame: frame_fix @ (x, z, -y).
+    The same chain as ``growth_tree_show.ply_to_tree_frame`` (PLY flip, then Y-up -> Z-up) under the scene's
+    frame_fix (SH2: his frame 000 lands on the planner's photo pose at 0 mm)."""
+    from gigasplat.blender.axes import to_blender
+
+    ff = np.asarray(frame_fix, np.float64)[:3, :3]
+    return ff @ (np.asarray(to_blender(np.eye(3)), np.float64).T @ np.diag([1.0, -1.0, -1.0]))
+
+
+def quat_xyzw(q) -> np.ndarray:
+    x, y, z, w = np.asarray(q, np.float64) / np.linalg.norm(q)
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def load_atlas_walk(cameras_json, frame_fix) -> list:
+    """web-import ``cameras.json`` (Atlas frames, rub, quaternion x y z w; frame 0 = the posed photo) -> frames in
+    the planner frame: [{"id", "c2w" (4x4, rub columns), "fov" (deg), "position"}] in file (creation) order."""
+    frames = json.loads(pathlib.Path(cameras_json).read_text(encoding="utf-8"))["frames"]
+    M = rub_to_plan(frame_fix)
+    out = []
+    for n, f in enumerate(frames):
+        e, k = f["camera"]["extrinsics"], f["camera"]["intrinsics"]
+        if e.get("coordinateSystem", "rub") != "rub":
+            raise ValueError(f"frame {n}: coordinate system {e.get('coordinateSystem')}")
+        c2w = np.eye(4)
+        c2w[:3, :3] = M @ quat_xyzw(e["quaternion"])
+        c2w[:3, 3] = M @ np.asarray(e["position"], np.float64)
+        out.append({"id": n, "c2w": c2w, "fov": math.degrees(2 * math.atan(k["width"] / 2 / k["fx"])),
+                    "position": c2w[:3, 3].copy()})
+    return out
+
+
+def walk_lines(P) -> list:
+    """One web walk (positions in creation order) -> lines (lists of indices). Each step starts from the nearest
+    earlier camera (the web app steps from the current view); a step whose start is not the previous camera opens
+    a new line from that start (a branch)."""
+    P = np.asarray(P, np.float64)
+    if len(P) == 0:
+        return []
+    lines, cur = [], [0]
+    for i in range(1, len(P)):
+        j = int(np.argmin(np.linalg.norm(P[:i] - P[i], axis=1)))
+        if j == cur[-1]:
+            cur.append(i)
+        else:
+            lines.append(cur)
+            cur = [j, i]
+    lines.append(cur)
+    return lines
+
+
+def walk_settings(frames, lines=None, variant="foot") -> dict:
+    """Settings for ``tp.plan`` from his frames: walks (positions per line) and walk_frames (generated frames, not
+    the photo, for the context modes and the copy report)."""
+    P = np.array([f["position"] for f in frames])
+    lines = walk_lines(P) if lines is None else lines
+    return {"walk_variant": variant, "walks": [P[ln].round(4).tolist() for ln in lines],
+            "walk_frames": [{"id": int(f["id"]), "c2w": np.round(f["c2w"], 7).tolist(), "fov": round(float(f["fov"]), 4)}
+                            for f in frames if int(f["id"]) != 0]}
+
+
+def _poisson(P, r, order):
+    acc, ar, keep = np.zeros((len(P), 3)), np.zeros(len(P)), []
+    na = 0
+    for i in order:
+        if na and (np.linalg.norm(acc[:na] - P[i], axis=1) < np.minimum(r[i], ar[:na])).any():
+            continue
+        acc[na], ar[na] = P[i], r[i]
+        na += 1
+        keep.append(i)
+    return np.asarray(keep, np.int64)
+
+
+def _q(a):
+    a = np.asarray(a, np.float64)
+    a = a[np.isfinite(a)]
+    return [round(float(x), 2) for x in np.percentile(a, [10, 50, 90])] if len(a) else None
+
+
+# ---------------------------------------------------------------- the planner
+class WalkMould(ViewerMould):
+    def __init__(self, grid, S):
+        super().__init__(grid, S)
+        self.variant = str(S.get("walk_variant") or "foot").strip().lower()
+        if self.variant not in ("foot", "drone"):
+            raise ValueError(f"walk_variant {self.variant!r}: foot or drone")
+        self.lines = [np.asarray(ln, np.float64).reshape(-1, 3) for ln in (S.get("walks") or []) if len(ln)]
+        if not self.lines:
+            raise ValueError("walk plan: no walks")
+        self.ctx_mode = str(S.get("walk_context") or "poses").strip().lower()
+        if self.ctx_mode not in ("poses", "frames"):
+            raise ValueError(f"walk_context {self.ctx_mode!r}: poses or frames")
+        self.z8 = False                               # the frontier fallback's stations leave his lines
+        if self.variant == "drone":
+            self.z1 = False                           # the tiers stack over his line by design
+            self.ring_on = bool(S.get("walk_ring", True))
+            self.chain_info["goal_ring"] = self.ring_on
+        self._his = None
+        self.walk_info = {"variant": self.variant, "context": self.ctx_mode, "lines": len(self.lines)}
+
+    # ---- stations along his lines
+    def grow_steps(self, st, pitch, hfov, D_photo):
+        """No trunk steps: they stand inside the photo frustum, off his lines; his walk is the way out of the photo
+        (the photo station's own views, Z2b, stay)."""
+        self.walk_info["trunk_steps"] = "off (his line leaves the photo)"
+
+    def candidates(self, trunk_pos, trunk_fov):
+        self.trunk_T = int(self.gen_cnt)
+        S, g = self.S, self.g
+        if not S.get("fov_deg"):
+            self.resolve_fov(trunk_fov)
+        Q, lid = [], []
+        for k, L in enumerate(self.lines):
+            for a, b in zip(L[:-1], L[1:]):
+                n = max(1, int(math.ceil(np.linalg.norm(b - a) / SAMPLE_M)))
+                Q.append(a + (np.arange(n) / n)[:, None] * (b - a))
+                lid += [k] * n
+            Q.append(L[-1:])
+            lid.append(k)
+        Q, lid = np.concatenate(Q), np.asarray(lid)
+        V = np.concatenate(self.lines)
+        steps = np.concatenate([np.linalg.norm(np.diff(L, axis=0), axis=1) for L in self.lines if len(L) > 1] or
+                               [np.zeros(0)])
+        r_w = float(S.get("walk_weight_r") or 0.0) or (2.0 * float(np.median(steps)) if len(steps) else 10.0)
+        cnt = np.array([(np.linalg.norm(V - q, axis=1) < r_w).sum() for q in Q], np.float64)
+        w = cnt / max(cnt.mean(), 1e-9)
+        # the ground under his line: the viewer zone (else the walk map), else the first surface under his camera
+        gz = g.walk_at(Q)
+        src = np.where(np.isfinite(gz), 0, 1)
+        gb = g.ground_below(Q)
+        gz = np.where(np.isfinite(gz), gz, gb)
+        heights = [float(S["cam_height"])] + ([float(h) for h in S.get("walk_tiers_m") or []]
+                                               if self.variant == "drone" else [])
+        cap = max(1, int(S.get("max_views") or 33) - 1)
+        n_t = max(1, int(round(float(S.get("walk_station_factor") or 2.0) * cap / max(1, int(S["node_views_max"])))))
+        pw = float(S.get("walk_weight_power") if S.get("walk_weight_power") is not None else 1.0)
+        deep = tp.fov_for_depth(S["fov_schedule"], 99, trunk_fov)
+        out = {k: [] for k in ("pos", "tier", "geo", "r", "w", "hag", "D", "line")}
+        info = {"samples": int(len(Q)), "length_m": round(float(sum(steps)) if len(steps) else 0.0, 1),
+                "weight_r_m": round(r_w, 2), "weight_p10_50_90": _q(w), "ground_from_zone": int((src == 0).sum()),
+                "ground_below_camera": int(((src == 1) & np.isfinite(gb)).sum()), "no_ground": int((~np.isfinite(gz)).sum()),
+                "drop_below_line_m": _q(Q[:, 2] - gz), "target_per_tier": n_t, "tiers": []}
+        for t, h in enumerate(heights):
+            ok = np.isfinite(gz)
+            P, wt, li, q0 = np.c_[Q[ok, :2], gz[ok] + h], w[ok], lid[ok], int(ok.sum())
+            T = np.full(len(P), t, np.int64)
+            k = self.valid(P)
+            P, T, wt, li = P[k], T[k], wt[k], li[k]
+            k = self.node_ok(P, T)
+            P, T, wt, li = P[k], T[k], wt[k], li[k]
+            geo = self.field.at(P)
+            k = np.isfinite(geo) & (np.linalg.norm(P - trunk_pos, axis=1) > 0.25)
+            ti = {"tier": t, "height_m": h, "with_ground": q0, "valid": int(len(P)), "reachable": int(k.sum())}
+            P, T, wt, li, geo = P[k], T[k], wt[k], li[k], geo[k]
+            if not len(P):
+                info["tiers"].append(dict(ti, stations=0))
+                continue
+            order = np.argsort(geo, kind="stable")
+            rel = np.clip(1.0 / np.maximum(wt, 1e-6) ** pw, 1.0 / CLIP, CLIP)
+            lo, hi = 0.05, max(1.0, float(np.ptp(P, axis=0).max()) * 2.0)
+            for _ in range(30):                       # s0: the largest radius that still gives n_t stations
+                mid = math.sqrt(lo * hi)
+                if len(_poisson(P, mid * rel, order)) >= n_t:
+                    lo = mid
+                else:
+                    hi = mid
+            keep = _poisson(P, lo * rel, order)
+            hag = P[keep, 2] - g.walk_at(P[keep])
+            out["pos"].append(P[keep])
+            out["tier"].append(T[keep])
+            out["geo"].append(geo[keep])
+            out["r"].append(lo * rel[keep])
+            out["w"].append(wt[keep])
+            out["hag"].append(hag)
+            out["D"].append(self.station_depth(P[keep], hag))
+            out["line"].append(li[keep])
+            info["tiers"].append(dict(ti, stations=int(len(keep)), s0_m=round(lo, 3)))
+        if not out["pos"]:
+            raise ValueError("walk plan: no station on his lines passed the planner's station tests")
+        C = {k: np.concatenate(v) for k, v in out.items()}
+        T = C["tier"]
+        b0 = pg.spacing(C["D"], deep)
+        self.band_w = float(np.median(b0[T == 0])) if (T == 0).any() else float(np.median(b0))
+        C["band"] = (np.floor(C["geo"] / self.band_w) + 1).astype(np.int64)
+        C["fov"] = np.where(T > 0, S["fov_up"] or S["fov_deg"], S["fov_deg"]).astype(np.float64)
+        C["b"] = 2.0 * C["r"]
+        self.cinfo = {"stations": int(len(T)), "per_tier": {int(t): int((T == t).sum()) for t in np.unique(T)},
+                      "band_m": round(self.band_w, 3), "walk": True}
+        info["stations"] = int(len(T))
+        self.walk_info.update(info)
+        return C
+
+    # ---- drone: the 0.5 b rule and Z1 within a tier
+    def spacing_at(self, p, b, band, gen=None, tier=0, ring_rule=True):
+        if self.variant != "drone":
+            return super().spacing_at(p, b, band, gen, tier=tier, ring_rule=ring_rule)
+        if not self.z_ok(p, b, tier, gen):
+            return False
+        ns = [n for n in self.nodes if n.get("b") is not None]
+        if not ns:
+            return True
+        p = np.asarray(p, np.float64)
+        Q = np.array([n["pos"] for n in ns], np.float64)
+        bb = 0.5 * (np.array([n["b"] for n in ns]) + b)
+        same = np.array([int(n.get("tier", 0)) == int(tier) for n in ns])
+        rg = np.array([n["ring"] for n in ns])
+        g0 = np.array([n.get("g0") or 0 for n in ns])
+        wall = np.array([bool(n.get("behind_wall")) for n in ns])
+        d = np.linalg.norm(Q - p, axis=1)
+        if ((d < mp.NN_MIN * bb) & same).any():       # Y2 within the tier
+            return False
+        far = (d < np.maximum(bb, self.band_w or 0.0)) & (rg < band - 1) & ~wall & bool(ring_rule)
+        if gen is not None:
+            far |= (d < bb) & (self.phase(g0) <= self.phase(gen) - mp.F1_GAP)
+        close = np.flatnonzero(far)
+        if not len(close):
+            return True
+        return not los_free(self.g, np.repeat(p[None], len(close), 0), Q[close]).any()
+
+    # ---- his frames: context ("frames") and the copy report
+    def his_views(self):
+        if self._his is None:
+            fr = self.S.get("walk_frames") or []
+            self._his = []
+            if fr:
+                O = [np.asarray(f["c2w"], np.float64)[:3, 3] for f in fr]
+                R = [np.asarray(f["c2w"], np.float64)[:3, :3] for f in fr]
+                A = self.cast_rays(O, R, [float(f["fov"]) for f in fr], tp.RAYS_W, tp.RAYS_H)
+                for i, f in enumerate(fr):
+                    c = np.asarray(A["c4"][i])
+                    hu, hc = np.unique(c[c >= 0], return_counts=True)
+                    fw = -R[i][:, 2]
+                    dm = float(A["dmed"][i]) if "dmed" in A and np.isfinite(A["dmed"][i]) else None
+                    self._his.append({"node": {"id": "his", "pos": O[i], "views": []}, "dir": f"{int(f['id']):03d}",
+                                      "yaw": tp.heading_of(fw), "pitch": math.degrees(math.asin(float(np.clip(fw[2], -1, 1)))),
+                                      "o": O[i], "photo": False, "hu4": hu, "hcnt4": hc, "nhit4": int((c >= 0).sum()),
+                                      "depth_median_m": dm})
+        return self._his
+
+    def pack(self, kgen):
+        reqs, ctx = super().pack(kgen)
+        if self.ctx_mode != "frames" or not self.his_views():
+            return reqs, ctx
+        cmax, his, out = max(0, int(self.S.get("request_context_max", 10))), self.his_views(), []
+        for vs, cx in zip(reqs, ctx):
+            U = np.unique(np.concatenate([np.asarray(e["hu4"], np.int64) for e in vs])) if vs else np.zeros(0, np.int64)
+            ov = [int(np.isin(h["hu4"], U).sum()) for h in his]
+            top = sorted((j for j in range(len(his)) if ov[j] > 0), key=lambda j: (-ov[j], j))[:cmax]
+            out.append(([his[j] for j in top] + list(cx))[:cmax])
+        return reqs, out
+
+    def make_generations(self, kgen):
+        super().make_generations(kgen)
+        his = self.his_views()
+        if not his:
+            return
+        k1, deg = float(self.S.get("copy_known1", 0.5)), float(self.S.get("copy_heading_deg", 5.0))
+        kept = [e for e in kgen if e.get("order") and not e["photo"]]
+        fl = [(f"{e['node']['id']}-{e['dir']}", copy_flags(e, his, k1, deg, lambda c: self.chain_step_m(c["node"], c)))
+              for e in kept]
+        self.walk_info["copy_vs_his"] = {"targets": len(kept), "flagged": int(sum(bool(f) for _, f in fl)),
+                                         "examples": [[v, [[k, c["dir"], x] for k, c, x in f][:2]] for v, f in fl if f][:8]}
+
+    def viewer_info(self):
+        d = super().viewer_info()
+        nodes = [n for n in self.nodes[1:]]
+        if nodes:
+            V = np.concatenate(self.lines)
+            dxy = [float(np.min(np.linalg.norm(V[:, :2] - np.asarray(n["pos"])[:2], axis=1))) for n in nodes]
+            self.walk_info["node_xy_to_his_cameras_m"] = _q(dxy)
+        d["walk"] = self.walk_info
+        return d
