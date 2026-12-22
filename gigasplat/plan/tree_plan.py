@@ -966,7 +966,9 @@ VIEWER_DEFAULTS = {"fov_schedule": "photo:1,144:*", "trunk_fill_fov": 144.0, "no
                    # walk plan (walk_plan.WALK_DEFAULTS): stations along his web walk; off while walk_variant is None
                    "walk_variant": None, "walks": None, "walk_frames": None, "walk_tiers_m": [3.0, 12.0, 48.0],
                    "walk_station_factor": 2.0, "walk_weight_power": 1.0, "walk_weight_r": 0.0,
-                   "walk_context": "poses", "walk_ring": True, "walk_reach": "walk"}
+                   "walk_context": "poses", "walk_ring": True, "walk_reach": "walk",
+                   # N1d walk_height (was not registered: normalize_settings dropped it); N1e W10 walk_scene
+                   "walk_height": "ground", "walk_scene": None}
 STATION_ALIASES = (("views_per_station_min", "node_views_min"), ("views_per_station_max", "node_views_max"))
 
 

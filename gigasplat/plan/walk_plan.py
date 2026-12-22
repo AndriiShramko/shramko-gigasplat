@@ -35,14 +35,27 @@ import numpy as np
 from gigasplat.plan import mould_plan as mp
 from gigasplat.plan import photogrammetry as pg
 from gigasplat.plan import tree_plan as tp
+from gigasplat.plan import tree_requirements as tr
+from gigasplat.plan import viewer_cover as vc
+from gigasplat.plan import viewer_plan as vpl
 from gigasplat.plan.tree_order import band_of, geo_field, los_free
 from gigasplat.plan.viewer_plan import ViewerMould, copy_flags
+
+# N1e W10, a path scene without a splat (``walk_scene: path``; the grid carries ``known_occ``, the seen-occupied
+# voxels; unknown space is stored blocked like occupied): corridor known targets + shell targets, tube for standing
+CORRIDOR_M = 15.0           # known targets count within this horizontal distance of his path line
+SHELL_STEP_M, SHELL_R_M, SHELL_ELEV_DEG, SHELL_NDIR = 2.0, 6.0, 60.0, 256
+TUBE_M = 1.5                # stations may stand in unknown space within this radius of his path line (he walked there)
+HIS_MIN_M = 0.5             # no new view within this distance of one of his frames (Atlas 422: a pure rotation)
+SHELL_KEY_M = 0.25          # shell visibility cached per station bin (planning approximation)
 
 SAMPLE_M = 0.5              # line sampling step (m)
 CLIP = 3.0                  # station radius within [s0 / CLIP, s0 * CLIP]
 WALK_DEFAULTS = {"walk_variant": None, "walks": None, "walk_frames": None, "walk_tiers_m": [3.0, 12.0, 48.0],
                  "walk_station_factor": 2.0, "walk_weight_power": 1.0, "walk_weight_r": 0.0,
-                 "walk_context": "poses", "walk_ring": True, "walk_reach": "walk"}
+                 "walk_context": "poses", "walk_ring": True, "walk_reach": "walk",
+                   # N1d walk_height (was not registered: normalize_settings dropped it); N1e W10 walk_scene
+                   "walk_height": "ground", "walk_scene": None}
 
 
 # ---------------------------------------------------------------- his web walk -> the planner frame
@@ -171,10 +184,155 @@ def direction_cover(stations, views, near=4.0, elev=60.0, ndir=4000) -> dict:
             "shares": np.round(sh, 4).tolist()}
 
 
+# ---------------------------------------------------------------- N1e W10: a path scene without a splat
+def seg_dist(P, lines, horizontal=False) -> np.ndarray:
+    """Distance of each point to the nearest segment of his lines (xy only with ``horizontal``)."""
+    P = np.atleast_2d(np.asarray(P, np.float64))
+    k = 2 if horizontal else 3
+    out = np.full(len(P), np.inf)
+    for L in lines:
+        L = np.asarray(L, np.float64).reshape(-1, 3)[:, :k]
+        for a, b in (zip(L[:-1], L[1:]) if len(L) > 1 else [(L[0], L[0])]):
+            ab = b - a
+            t = np.clip(((P[:, :k] - a) @ ab) / max(float(ab @ ab), 1e-12), 0.0, 1.0)
+            out = np.minimum(out, np.linalg.norm(P[:, :k] - (a + t[:, None] * ab), axis=1))
+    return out
+
+
+def carve_tube(g, known, lines, r=TUBE_M) -> int:
+    """W10 standing: unknown voxels (blocked, not seen-occupied) within ``r`` m of his path line (his heights) become
+    free space (dist 1, a safe sphere-tracing step; the rest of the field stays conservative). Seen-occupied voxels
+    stay. Mutates ``g.dist``. -> voxels carved."""
+    top, n = np.array(g.shape) - 1, 0
+    for L in lines:
+        L = np.asarray(L, np.float64).reshape(-1, 3)
+        for a, b in (zip(L[:-1], L[1:]) if len(L) > 1 else [(L[0], L[0])]):
+            q0 = np.clip(g.ijk(np.minimum(a, b) - r), 0, top)
+            q1 = np.clip(g.ijk(np.maximum(a, b) + r), 0, top)
+            Q = np.stack(np.meshgrid(*[np.arange(q0[d], q1[d] + 1) for d in range(3)], indexing="ij"), -1).reshape(-1, 3)
+            f = g.flat(Q[seg_dist(g.centre(Q), [[a, b]]) <= r])
+            m = (g.dist[f] == 0) & ~known[f]
+            g.dist[f[m]] = 1
+            n += int(m.sum())
+    return n
+
+
+class Shell:
+    """W10 "to generate" targets: at path samples every ``step`` m (his heights), the directions of ``tp.fib_dirs``
+    within +-``elev`` deg whose ray from the sample meets unknown space (or leaves the grid) before any seen-occupied
+    voxel: a direction his frames never saw; one target per direction at ``radius`` m. Seeing them: unknown voxels
+    are transparent, seen-occupied ones block (``visible``). The need is a known target's at ``radius`` m."""
+
+    def __init__(self, g, known, lines, step=SHELL_STEP_M, radius=SHELL_R_M, elev=SHELL_ELEV_DEG, ndir=SHELL_NDIR):
+        self.g, self.known = g, known
+        st = path_stations(lines, step)
+        D = tp.fib_dirs(int(ndir))
+        D = D[np.abs(D[:, 2]) <= math.sin(math.radians(elev)) + 1e-12]
+        o, d = np.repeat(st, len(D), 0), np.tile(D, (len(st), 1))
+        hit, _ = g.march(o, d, tmax=vpl.VIEW_TMAX, maxit=vc.MAXIT)
+        keep = (hit < 0) | ~known[np.maximum(hit, 0)]
+        self.pos, self.dir = o[keep] + radius * d[keep], d[keep]
+        self.sample = np.repeat(np.arange(len(st)), len(D))[keep]
+        self.need = float(np.clip(1000.0 * vc.ALPHA * radius, vc.G_MIN_MM, vc.BASE_MM) / 1000.0 * 2 ** vc.HOLE_OCTAVES)
+        self.info = {"samples": int(len(st)), "dirs_per_sample": int(len(D)), "candidates": int(len(o)),
+                     "targets": int(keep.sum()), "seen_dropped": int((~keep).sum()), "radius_m": radius,
+                     "need_m_per_px": round(self.need, 4)}
+
+    def __len__(self):
+        return len(self.pos)
+
+    def free(self, o, ids):
+        """True where the segment o -> target crosses no seen-occupied voxel (samples every voxel)."""
+        g, out = self.g, np.ones(len(ids), bool)
+        rel = self.pos[ids] - o
+        dist = np.linalg.norm(rel, axis=1)
+        u = rel / np.maximum(dist, 1e-12)[:, None]
+        for a in range(0, len(ids), 512):
+            dd, uu = dist[a:a + 512], u[a:a + 512]
+            s = (np.arange(int(math.ceil(dd.max() / g.vox)) + 1) + 0.5) * g.vox
+            q = g.ijk((o + uu[:, None, :] * s[None, :, None]).reshape(-1, 3))
+            ok = g.inb(q)
+            blk = np.zeros(len(q), bool)
+            blk[ok] = self.known[g.flat(q[ok])]
+            out[a:a + 512] = ~(blk.reshape(len(dd), len(s)) & (s[None, :] < dd[:, None] - g.vox)).any(1)
+        return out
+
+    def visible(self, o, gpx=vpl.GPX_FLOOR, ids=None):
+        """Shell targets a camera at ``o`` sees: within the need at ``gpx`` m per px per m, incidence on the shell
+        (the camera ray within INC_DEG of the shell direction), no seen-occupied voxel on the way. ``ids``: test
+        only these. -> (ids, rel float32, dist float32)."""
+        o = np.asarray(o, np.float64)
+        c = np.arange(len(self)) if ids is None else np.asarray(ids, np.int64)
+        rel = self.pos[c] - o
+        d = np.linalg.norm(rel, axis=1)
+        k = (gpx * d <= self.need) & (d > 1e-6) & (np.einsum("ij,ij->i", rel, self.dir[c])
+                                                  >= math.cos(math.radians(vc.INC_DEG)) * d)
+        c, rel, d = c[k], rel[k], d[k]
+        if ids is None and len(c):
+            f = self.free(o, c)
+            c, rel, d = c[f], rel[f], d[f]
+        return c, rel.astype(np.float32), d.astype(np.float32)
+
+    def covered(self, views):
+        """Shell targets inside a view's frame (border, Atlas aspect), at the frame's GSD within the need, seen
+        (``visible``). ``views``: vc.view_list dicts (c, R, hfov, w, h). -> bool per target."""
+        cov = np.zeros(len(self), bool)
+        for v in views:
+            ids, rel, d = self.visible(v["c"], gpx=2.0 * math.tan(math.radians(v["hfov"]) / 2) / v["w"])
+            loc = rel.astype(np.float64) @ np.asarray(v["R"], np.float64)
+            z, th = -loc[:, 2], math.tan(math.radians(v["hfov"]) / 2) * (1 - vc.BORDER)
+            m = (z > 1e-6) & (np.abs(loc[:, 0]) <= th * z) & (np.abs(loc[:, 1]) <= th * v["h"] / v["w"] * z)
+            cov[ids[m]] = True
+        return cov
+
+
+def w10_measure(g, known, tree, lines, his_pos, corridor=CORRIDOR_M, max_targets=100_000):
+    """The W10 row of a planned tree: corridor known coverage (the viewer measure's targets, tiers 3, on seen-occupied
+    voxels within ``corridor`` m of his line; its report feeds the R checks), shell coverage, their mean (the
+    objective), and how close the new views stand to his frames. -> (corridor report, w10 dict)."""
+    views = [dict(v, w=vc.ATLAS_W, h=vc.ATLAS_H) for v in vc.view_list(tree)]
+    v0 = min((v for v in tree["views"] if v.get("order")), key=lambda v: v["order"])
+    trunk = next(np.asarray(n["position"], np.float64) for n in tree["nodes"] if n["id"] == v0["node"])
+    Z, _ = vc.viewer_zone(g, trunk)
+    vps, tier = vc.zone_viewpoints(g, Z, tiers_up=vc.EVAL_TIERS, cam_height=vc.EYE_M)
+    tg = vc.Targets(g, vps, tier)
+    tg.need = tg.need * vc.NEED_FACTOR
+    on_known = known[tg.voxel]
+    dk = seg_dist(tg.pos, lines, horizontal=True)
+    inside = np.flatnonzero(on_known & (dk <= corridor))
+    if len(inside) > max_targets:
+        inside = np.sort(np.random.default_rng(0).choice(inside, max_targets, replace=False))
+    rep, cov, pair = vc.evaluate(g, tg, views, inside)
+    W = tg.weight
+    sh = Shell(g, known, lines)
+    scov = sh.covered(views)
+    new = [v for v in tree["views"] if (v.get("order") or 0) > 1]        # order 1 = the photo (his 000)
+    P = np.array([np.asarray(v["c2w"], np.float64)[:3, 3] for v in new]).reshape(-1, 3)
+    H = np.asarray(his_pos, np.float64).reshape(-1, 3)
+    dh = np.linalg.norm(P[:, None] - H[None], axis=2).min(1) if len(P) and len(H) else np.zeros(0)
+    kc, sc = rep["coverage"], round(float(scov.mean()), 4) if len(sh) else 0.0
+    out = {"known_coverage": kc, "shell_coverage": sc, "objective": round(0.5 * (kc + sc), 4),
+           "known_pair_share": rep["pair_share"], "targets_all": int(len(tg)), "on_unknown": int((~on_known).sum()),
+           "known_outside_corridor": int((on_known & (dk > corridor)).sum()), "corridor_targets": int(len(inside)),
+           "weight_share_corridor": round(float(W[on_known & (dk <= corridor)].sum() / W.sum()), 4),
+           "shell": dict(sh.info, covered=int(scov.sum())),
+           "views_within_his_min": int((dh < HIS_MIN_M).sum()),
+           "min_dist_to_his_m": round(float(dh.min()), 3) if len(dh) else None}
+    return rep, out
+
+
 # ---------------------------------------------------------------- the planner
 class WalkMould(ViewerMould):
     def __init__(self, grid, S):
+        # N1e W10: a path scene (no splat; unknown space stored blocked): the tube along his line is free to stand in
+        self.path = str(S.get("walk_scene") or "").strip().lower() == "path"
+        self.kocc = getattr(grid, "known_occ", None) if self.path else None   # not self.known (planner cells)
+        if self.path and self.kocc is None:
+            raise ValueError("walk_scene path: the grid carries no known_occ (seen-occupied voxels)")
+        tube = carve_tube(grid, self.kocc, S.get("walks") or [], TUBE_M) if self.path else 0
         super().__init__(grid, S)
+        self.w10 = {"tube_m": TUBE_M, "tube_carved_voxels": tube} if self.path else None
+        self._shell, self._shell_cache, self._vis10 = None, {}, {}
         self.variant = str(S.get("walk_variant") or "foot").strip().lower()
         if self.variant not in ("foot", "drone"):
             raise ValueError(f"walk_variant {self.variant!r}: foot or drone")
@@ -284,6 +442,8 @@ class WalkMould(ViewerMould):
                 E[:, 2] = G[hi_] + float(S["cam_height"])
                 geo[hi_] = self.field.at(E)
             k = np.isfinite(geo) & (np.linalg.norm(P - trunk_pos, axis=1) > 0.25)
+            if self.path:                              # W10: no view within HIS_MIN_M of one of his frames (422)
+                k &= self.his_dist(P) >= HIS_MIN_M
             ti = {"tier": t, "height_m": h, "with_ground": q0, "valid": int(len(P)), "reachable": int(k.sum())}
             P, T, wt, li, geo = P[k], T[k], wt[k], li[k], geo[k]
             if not len(P):
@@ -328,6 +488,93 @@ class WalkMould(ViewerMould):
         info["stations"] = int(len(T))
         self.walk_info.update(info)
         return C
+
+    # ---- N1e W10: a path scene without a splat
+    def his_dist(self, P):
+        """Distance of each point to the nearest of his frame positions (his line points without frames)."""
+        fr = self.S.get("walk_frames") or []
+        H = (np.array([np.asarray(f["c2w"], np.float64)[:3, 3] for f in fr]) if fr else np.concatenate(self.lines))
+        P = np.atleast_2d(np.asarray(P, np.float64))
+        return np.linalg.norm(P[:, None, :] - H[None], axis=2).min(1)
+
+    def trunk_pick_ok(self, st, yaw, pitch, fov, kind):
+        """W10: the photo station is his frame 000; a view there is a pure rotation of a context frame (Atlas 422)."""
+        if self.path:
+            self.w10["photo_station_views"] = "off (his frame 000)"
+            return False
+        return super().trunk_pick_ok(st, yaw, pitch, fov, kind)
+
+    def setup_targets(self, Z):
+        """W10: known targets only on seen-occupied voxels within CORRIDOR_M (xy) of his line, plus the shell
+        targets; weights half and half (coverage = mean of the corridor known and shell coverage)."""
+        super().setup_targets(Z)
+        if not self.path:
+            return
+        g = self.g
+        f = g.flat(np.clip(g.ijk(self.tpos), 0, np.array(g.shape) - 1))
+        on_known = self.kocc[f]
+        dk = seg_dist(self.tpos, self.lines, horizontal=True)
+        ins = on_known & (dk <= CORRIDOR_M)
+        sh = self._shell = Shell(g, self.kocc, self.lines)
+        self.n_known, ns = int(ins.sum()), len(sh)
+        wk = self.tW[ins] / max(float(self.tW[ins].sum()), 1e-12)
+        ws = np.full(ns, 1.0 / max(ns, 1))
+        a = 0.5 if (self.n_known and ns) else 1.0
+        self.tW = np.r_[wk * (a if self.n_known else 0.0), ws * (a if ns else 0.0)]
+        self.tpos = np.r_[self.tpos[ins], sh.pos]
+        self.tnrm = np.r_[self.tnrm[ins], -sh.dir]
+        self.tvd = np.r_[self.tvd[ins], sh.dir]
+        self.tneed = np.r_[self.tneed[ins], np.full(ns, sh.need)]
+        self.tflat = np.r_[self.tflat[ins], np.zeros(ns, bool)]
+        T = len(self.tpos)
+        self.vis_tmax = float(min(vpl.VIEW_TMAX, self.tneed.max() / vpl.GPX_FLOOR + 1.0)) if T else vpl.VIEW_TMAX
+        self.tcov, self.tpair = np.zeros(T, bool), np.zeros(T, bool)
+        self.tobs, self.tnobs = np.zeros((T, vpl.PAIR_OBS, 3), np.float32), np.zeros(T, np.int64)
+        self.vis_cache = {}
+        self.w10.update(corridor_m=CORRIDOR_M, known_sampled=int(len(ins)), known_on_unknown=int((~on_known).sum()),
+                        known_outside_corridor=int((on_known & (dk > CORRIDOR_M)).sum()), known_kept=self.n_known,
+                        known_max_xy_m=round(float(dk[ins].max()), 2) if self.n_known else None,
+                        shell=sh.info, weights={"known": round(float(self.tW[:self.n_known].sum()), 4),
+                                                "shell": round(float(self.tW[self.n_known:].sum()), 4)})
+        self.vinfo["targets_plan"] = int(T)
+
+    def cast_rays(self, O, R, FOV, w, h):
+        """W10: unknown is not sky. A ray that leaves the depth grid through a side or the bottom (or stops in its
+        free space) went where no frame looked; only rays leaving through the top face count as sky (Z4)."""
+        A = super().cast_rays(O, R, FOV, w, h)
+        if self.path and "sky" in A:
+            d = -np.asarray(A["u"], np.float64)
+            end_z = np.asarray(A["o"], np.float64)[:, None, 2] + d[..., 2] * np.asarray(A["t"], np.float64)
+            top = self.g.origin[2] + self.g.shape[2] * self.g.vox
+            hit = (np.asarray(A["c"]) >= 0) | (end_z < top - 2.0 * self.g.vox)
+            A["sky"] = tr.ray_shares(hit, A["t"], d[..., 2])[0]
+        return A
+
+    def station_vis(self, P):
+        """W10: known targets as the planner sees them (unknown blocks), shell targets through unknown space."""
+        if not self.path:
+            return super().station_vis(P)
+        k = self.n_known
+        full = (self.tpos, self.tnrm, self.tvd, self.tneed, self.tflat)
+        self.tpos, self.tnrm, self.tvd, self.tneed, self.tflat = (x[:k] for x in full)
+        try:
+            base = super().station_vis(P)
+        finally:
+            self.tpos, self.tnrm, self.tvd, self.tneed, self.tflat = full
+        out = []
+        for p, b in zip(np.asarray(P, np.float64).reshape(-1, 3), base):
+            key = tuple(np.round(p, 2))
+            if key not in self._vis10 or self._vis10[key][0] is not b:
+                bk = tuple(np.round(p / SHELL_KEY_M).astype(np.int64))
+                if bk not in self._shell_cache:
+                    self._shell_cache[bk] = self._shell.visible(p)[0]
+                ids, rel, d = self._shell.visible(p, ids=self._shell_cache[bk])
+                self._vis10[key] = (b, (np.r_[b[0], ids + k], np.r_[b[1], rel], np.r_[b[2], d]))
+            out.append(self._vis10[key][1])
+        if len(self._vis10) > vpl.CACHE_MAX:
+            for x in list(self._vis10)[:len(self._vis10) - vpl.CACHE_MAX]:
+                del self._vis10[x]
+        return out
 
     # ---- N1b W1: reach follows his walk
     def walk_reach(self, Q, gz, arc, cam, sfree, trunk_pos):
@@ -453,5 +700,7 @@ class WalkMould(ViewerMould):
             V = np.concatenate(self.lines)
             dxy = [float(np.min(np.linalg.norm(V[:, :2] - np.asarray(n["pos"])[:2], axis=1))) for n in nodes]
             self.walk_info["node_xy_to_his_cameras_m"] = _q(dxy)
+        if self.w10 is not None:
+            self.walk_info["w10"] = self.w10
         d["walk"] = self.walk_info
         return d

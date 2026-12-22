@@ -321,6 +321,42 @@ Lead decisions:
   stays 0.13-0.21; (2) W7b raised cross-request pairs on mexica drone (0.42 -> 0.57 at 96); (3) t2 zone reach off;
   (4) full suite, browser, other lanes' numbers after the open_share chunk (identical result, not rerun) - lead.
 
+## N1e
+
+Brief N1e (22.12.2026): targets for a path scene without a splat (W10), then the t2 sweep, export, pictures. The N1d
+t2 sweep (work/t2/sweep, sweep_poses) was stopped by the lead; its numbers are not used.
+
+Lead decision **W10, a path scene without a splat** (setting `walk_scene: path`; the grid carries `known_occ`, the
+seen-occupied voxels of grid_known.npz; mexica and every scene without the setting are unchanged):
+- Corridor: known targets count only within 15 m (xy) of his path line (and only on seen-occupied voxels: a target on
+  an unknown voxel is the wall of unseen space, not a known surface); report how many fall outside.
+- Shell targets ("to generate"): path samples every 2 m at his heights, `tp.fib_dirs` directions within +-60 deg; one
+  target per direction at 6 m, kept only where the ray from the sample meets unknown space (or leaves the grid) before
+  any seen-occupied voxel. Same machinery as known targets (gain, pruning, packing); objective = mean of corridor known
+  and shell coverage (half the target weight each).
+- Seeing vs standing: rays to shell targets pass unknown voxels, seen-occupied blocks. Stations stand in seen-free
+  space plus a 1.5 m tube around his path line (unknown voxels there carved free); the rest of unknown stays blocked.
+- No new view within 0.5 m of one of his frames (Atlas 422 on a pure rotation of a context frame with depth); no
+  generated view at the photo station (his frame 000); the W8 copy check against his frames stays.
+- W9 stays the report and must rise.
+
+### Status
+- [x] 1a W10 in code (`gigasplat/plan/walk_plan.py`: `seg_dist`, `carve_tube`, `Shell`, `w10_measure`;
+  `WalkMould` `setup_targets` / `station_vis` / `cast_rays` / `trunk_pick_ok` / candidates filter). Two defects found
+  on the way: (a) **`walk_height` was never registered** in `tree_plan.VIEWER_DEFAULTS`, so `normalize_settings`
+  dropped it and every N1d t2 plan ran at eye height over the ground, not at his heights (foot_c32 tier 0 height 1.6);
+  registered now with `walk_scene`; (b) Z4 counted rays leaving the depth grid sideways as sky: in a path scene only
+  rays leaving through the top face are sky now (the rest went where no frame looked). Tests
+  `tests/test_walk_n1e.py` (4: corridor + shell targets; views turn to the never-seen directions only with W10, shell
+  coverage up, none within 0.5 m of his frames; shell seen through unknown, blocked by seen-occupied; tube): NEG OK
+  against 644ad49 (`work/t2/n1e/neg_w10.log`, 4 failed); walk tests n1e + plan + n1c + n1d 25 passed
+  (`work/t2/n1e/tests2.log`). Note: the N1d planner already looks back on the cone (3 of 12 views): the deck behind a
+  station was seen by his first frame, so "back views only with W10" is tested as shell coverage rising.
+- [ ] 1b diagnosis of 0.105 (`t2_run.py diag`), mexica drone 64 unchanged (old vs new code) - running
+  (`work/t2/n1e/run.sh`).
+- [ ] 2 t2 sweep with W10 (`work/t2/n1e/sweep/<variant>_c<cap>`, done markers `<dir>.done`).
+- [ ] 3 export + pictures.
+
 ## Cost notes
 - 2026-12-22, walk plan: most turns went to reading the planner to find the one hook (candidates) and to two
   rerun-after-crash cycles on the drone (extra keys in C, unreachable 48 m tier). Cheaper: a walk-style fixture with

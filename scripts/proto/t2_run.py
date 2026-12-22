@@ -28,6 +28,8 @@ def load():
     from gigasplat.plan import tree_plan as tp
     from gigasplat.plan import walk_plan as wp
     grid = tp.load_grid(str(T2 / "grid_t2.npz"))
+    k = np.load(T2 / "grid_known.npz")               # N1e W10: the seen-occupied voxels apart from unknown space
+    grid.known_occ = np.unpackbits(k["seen_occupied"], count=int(np.prod(grid.shape))).astype(bool)
     his = json.loads((T2 / "tree_his.json").read_text(encoding="utf-8"))
     v0 = min((v for v in his["views"] if v.get("order")), key=lambda v: v["order"])
     c2w = np.asarray(v0["c2w"], np.float64)
@@ -42,7 +44,7 @@ def view_list(tree, his_only=False):
     """Views of a tree for W9: [{"c2w", "fov_h", "fov_v", "id"}] (new views: order set, not the photo)."""
     out = []
     for v in tree["views"]:
-        if not v.get("order") or (not his_only and v.get("photo")):
+        if not v.get("order") or (not his_only and (v.get("photo") or v["order"] == 1)):   # N1e: order 1 = photo
             continue
         fh = float(v.get("fov_h_deg") or v.get("fov") or 0)
         w, h = float(v.get("w") or 16), float(v.get("h") or 9)
@@ -87,7 +89,7 @@ def plan(variant, cap, extra, out):
     # zone_reach off: Z13c chain_free tries every viewer-zone cell (valid + node_ok) and took > 8 min on t2 (stack
     # dumps, work/t2/stack_foot_c32.txt); with it off the plan takes ~50 s
     S = {"max_views": cap + 1, **ws, "walk_height": "his", "walk_context": "frames", "zone_reach": False,
-         **VARIANTS[variant], **extra}
+         "walk_scene": "path", **VARIANTS[variant], **extra}          # N1e W10: «тест 2» has no splat
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     tree = tp.plan(grid, S, pose)
@@ -104,14 +106,19 @@ def plan(variant, cap, extra, out):
         ref = {"views_for_0.5": hr["views_for_0.5"] or 11, "views_for_R5": int(k[0]) + 1 if len(k) else 11}
     except ValueError as e:                            # his photo camera has no surface under it in grid_t2
         hr, ref = {"error": str(e)}, {"views_for_0.5": 11, "views_for_R5": 11}
-    rep = tr.check_requirements(tree, grid, ref=ref)
+    his_pos = [np.asarray(f["c2w"], np.float64)[:3, 3] for f in fr]
+    krep, w10 = wp.w10_measure(grid, grid.known_occ, tree, lines, his_pos)   # N1e: R checks on the corridor
+    tree["w10_measure"] = w10
+    (out / "tree.json").write_text(json.dumps(tree, indent=1, ensure_ascii=False, default=float), encoding="utf-8")
+    rep = tr.check_requirements(tree, grid, ref=ref, viewer_report=krep)
     (out / "req.json").write_text(json.dumps(rep, indent=1, default=float), encoding="utf-8")
     st = s18.stats(tree, rep)
     st.update(scene="t2", variant=variant, settings={k: v for k, v in S.items() if k not in ("walks", "walk_frames")},
               walk=tree["viewer"].get("walk"), his11_coverage=hr.get("coverage"), his11_pair_share=hr.get("pair_share"),
-              w9={k: v for k, v in tree["w9"].items() if k != "shares"}, total_s=round(time.perf_counter() - t0, 1))
+              w9={k: v for k, v in tree["w9"].items() if k != "shares"}, w10=w10,
+              total_s=round(time.perf_counter() - t0, 1))
     (out / "summary.json").write_text(json.dumps(st, indent=1, default=float), encoding="utf-8")
-    print(json.dumps({k: st.get(k) for k in ("variant", "views", "coverage", "pair_share", "w9", "his11_coverage",
+    print(json.dumps({k: st.get(k) for k in ("variant", "views", "coverage", "pair_share", "w9", "w10",
                                              "total_s")}, default=float)[:2000], flush=True)
 
 
@@ -124,6 +131,10 @@ def _row(d):
     r["w9_worst"] = s["w9"]["worst"]
     r["copy_vs_his"] = ((t["viewer"].get("walk") or {}).get("copy_vs_his") or {}).get("flagged")
     r["his_in_ctx"] = sum(c.startswith("his") for q in t["requests"] for c in q.get("context", []))
+    w = s.get("w10") or {}
+    r["known"], r["shell"], r["objective"] = w.get("known_coverage"), w.get("shell_coverage"), w.get("objective")
+    r["his_min"] = w.get("min_dist_to_his_m")
+    r["overlap"] = [x["shared_share"] for x in (t["viewer"].get("export") or {}).get("per_request", [])[1:]]
     return r
 
 
@@ -131,15 +142,17 @@ def sweep_table(root):
     from gigasplat.plan import cap_sweep as cs
     rows = {d.name: _row(d) for d in sorted(root.iterdir()) if (d / "summary.json").exists()}
     f = lambda x, n=4: "-" if x is None else (f"{x:.{n}f}" if isinstance(x, float) else str(x))
-    L = ["| run | coverage x1 | W9 mean / min | targets | requests | cross pairs | overlap share (req 2..) | "
-         "copy flags (dropped) | copy vs his (all 10) | R9 pair share | fusion frames |", "|" + "---|" * 11]
+    L = ["| run | corridor known | shell | objective (mean) | W9 mean / min | targets | requests | cross pairs | "
+         "overlap share (req 2..) | copy flags (dropped) | copy vs his | R9 pair share (corridor) | fusion frames | "
+         "min m to his |", "|" + "---|" * 14]
     for k, r in rows.items():
-        L.append(f"| {k} | {f(r['coverage'])} | {f(r['w9_mean'], 3)} / {f(r['w9_min'], 3)} | {r['targets']} | "
-                 f"{r['requests']} | {f(r['cross'])} | {r['shared']} | {r['copy']} ({r['dropped']}) | "
-                 f"{r['copy_vs_his']} | {f(r['pair'])} {'pass' if r['R9'] else 'fail'} | {r['fusion']} |")
+        L.append(f"| {k} | {f(r['known'])} | {f(r['shell'])} | {f(r['objective'])} | {f(r['w9_mean'], 3)} / "
+                 f"{f(r['w9_min'], 3)} | {r['targets']} | {r['requests']} | {f(r['cross'])} | {r['overlap']} | "
+                 f"{r['copy']} ({r['dropped']}) | {r['copy_vs_his']} | {f(r['pair'])} {'pass' if r['R9'] else 'fail'} | "
+                 f"{r['fusion']} | {r['his_min']} |")
     picks = {}
     for v in sorted({k.split("_c")[0] for k in rows}):
-        cov = {int(k.split("_c")[1]): r["coverage"] for k, r in rows.items() if k.startswith(v + "_c") and
+        cov = {int(k.split("_c")[1]): r["objective"] for k, r in rows.items() if k.startswith(v + "_c") and
                k.split("_c")[1].isdigit()}
         if cov:
             picks[v] = cs.elbow_cap(cov)
@@ -148,6 +161,43 @@ def sweep_table(root):
     (root / "table.md").write_text(txt + "\n", encoding="utf-8")
     (root / "rows.json").write_text(json.dumps({"rows": rows, "picks": picks}, indent=1), encoding="utf-8")
     print(txt)
+
+
+def diag(d):
+    """N1e step 1: where the measured coverage of an N1d t2 plan (0.105) came from: the viewer measure's targets
+    (tree_measure: zone from the trunk, tiers 3, 100k sample seed 0) split by seen-occupied / unknown voxel and by the
+    15 m corridor (xy) around his line; the grid faces next to his line."""
+    from gigasplat.plan import viewer_cover as vc
+    from gigasplat.plan import walk_plan as wp
+    grid, his, pose, fr = load()
+    tree = json.loads((Path(d) / "tree.json").read_text(encoding="utf-8"))
+    rep, tg, sample, cov, pair = vc.tree_measure(grid, tree)
+    P = np.array([f["position"] for f in fr])
+    lines = [P[ln] for ln in wp.walk_lines(P)]
+    m = np.zeros(len(tg), bool)
+    m[sample if sample is not None else np.arange(len(tg))] = True
+    kn = grid.known_occ[tg.voxel]
+    ins = wp.seg_dist(tg.pos, lines, horizontal=True) <= wp.CORRIDOR_M
+    W = np.where(m, tg.weight, 0.0)
+    tot = W.sum()
+    rows = {}
+    for name, sel in (("known, in corridor", kn & ins), ("known, outside", kn & ~ins), ("unknown voxel, in corridor",
+                      ~kn & ins), ("unknown voxel, outside", ~kn & ~ins)):
+        rows[name] = {"targets": int((sel & m).sum()), "weight_share": round(float(W[sel].sum() / tot), 4),
+                      "covered_share_of_all": round(float(W[sel & cov].sum() / tot), 4),
+                      "coverage_within": round(float(W[sel & cov].sum() / max(W[sel].sum(), 1e-12)), 4)}
+    lo, hi = grid.bounds()
+    out = {"tree": str(d), "coverage_reproduced": rep["coverage"], "targets_all": int(len(tg)),
+           "sampled": int(m.sum()), "zone_m2": rep.get("zone_m2"), "zone_reach": (tree.get("settings") or {}).get(
+               "zone_reach"), "rows": rows,
+           "grid_faces_from_his_cameras_m": {"x-": round(float((P[:, 0] - lo[0]).min()), 1), "x+": round(float(
+               (hi[0] - P[:, 0]).min()), 1), "y-": round(float((P[:, 1] - lo[1]).min()), 1), "y+": round(float(
+               (hi[1] - P[:, 1]).min()), 1), "z+": round(float((hi[2] - P[:, 2]).min()), 1)},
+           "target_xy_dist_m_p10_50_90": np.round(np.percentile(wp.seg_dist(tg.pos[m], lines, True), [10, 50, 90]),
+                                                  1).tolist()}
+    (OUT / "n1e").mkdir(parents=True, exist_ok=True)
+    (OUT / "n1e" / "diag.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    print(json.dumps(out))
 
 
 def export(d):
@@ -242,6 +292,8 @@ def main():
         plan(sys.argv[2], cap, {k: s18._val(v) for k, v in (x.split("=", 1) for x in sets)}, out)
     elif cmd == "sweep":
         sweep_table(Path(sys.argv[2]))
+    elif cmd == "diag":
+        diag(sys.argv[2])
     elif cmd == "export":
         export(sys.argv[2])
     elif cmd == "pics":
