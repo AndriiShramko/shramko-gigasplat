@@ -166,7 +166,19 @@ of the photo 000 was wrong, his walk is straight.
       001->002 control is 7.5 deg off poses that agree). His splats run (op 7cc0f05a) got the walk camera for the photo
       too. Touches 1 of 65 frames: 000's depth cloud and frustum in web_light.blend, its rays in the coverage/triage
       and its points in the alignment check; the 64 generated frames and the splats are not touched. Not rebuilt.
-- [ ] 4. Regenerate the t2 outputs that depend on 000's pose (old ones in `work/web_t2/old_pose/`), path_report, pictures.
+- [x] 4. t2 rebuilt with the walk camera (old outputs in `work/web_t2/old_pose/`, incl. show/ and analysis_np/):
+      download (no network: assets on disk; prints the one swapped frame), light_prep, path_report (3 GB guard, peak
+      0.71 GB, 3 s), depth_grid (3 GB guard, peak 2.18 GB, 41 s), blender_build_light (4 GB guard, peak 0.35 GB, 2 s),
+      path_pics, sha_manifest (225 files, 122.3 MB, old_pose included). Path: view turn 000->001 -1.2 deg (was 35.0),
+      0.0 after; travel turns 0.1 / 0.0; view vs travel 0.1 deg at 000 (was -0.4). Up: ground normal 6.5 deg from rub
+      +Y (was 6.1), RANSAC 73,860 of 192,014, all 11 cameras above, 2.4 % of points below (was 3.3 %). Heights over
+      the ground plane 1.22, 1.12, 1.29, 1.75, 2.20, 2.70, 3.20, 3.69, 4.24, 4.88, 5.62 (was 1.15 .. 5.50); over the
+      local surface -, 1.27 .. 4.97. Pitch 6.6 (photo) / 5.7; roll -0.1 / -2.4 (was -1.8 / -0.5: the plane tilt
+      direction moved). Steps and length unchanged (45.94). Grid 725 x 1040 x 207 at 0.15 (was 828 x 1040 x 206):
+      seen occupied 0.99 %, seen free 21.78 %, unknown 77.23 %; his cameras 0 inside, clearance p50 1.5, 2 of 11 without
+      a walk-map cell. Pictures: `show/01_top.png` (all 11 arrows, 0 included, along one straight line; the photo's
+      cloud now continues the others), `show/02_side.png` (the camera climbs 1.2 -> 5.6 along its view, trees on the
+      ground plane); old ones in `old_pose/show/`. Mexica outputs not rebuilt (brief: report only).
 
 ## Cost notes
 - 2026-12-21, web import: most turns went to the coverage model (splat-centre grid full of floaters, frames only
@@ -180,3 +192,7 @@ of the photo 000 was wrong, his walk is straight.
 - 2026-12-22, T3 steps 4-5: most turns went to the planner grid (reading build_grid, finish_grid, save_grid and the
   frame chain: rub_to_plan is frame_fix @ (x, z, -y), not the Blender (x, -z, y)). Cheaper: a grid builder for
   depth maps inside the planner package, and the frame chain written in one line in walk_plan.py.
+- 2026-12-22, T3 pose: most turns went to the image check (no OpenCV/scipy in the venv: features, essential matrix
+  and FOV resampling for mexica's 144 deg frames written in numpy); the cause itself was one context-vs-response
+  comparison of the trace JSON. Cheaper: audit "camera sent as context == camera in our manifest" in download.py from
+  the start, and opencv-python in the analysis venv.
