@@ -1244,5 +1244,5 @@ Loop contract (22.12.2026, evening): `scripts/proto/t2_plan_next.py`, the plan_l
 - plan_m: only 57 of 125 expected checks have their judge in the context (plan_l: 93 of 108): the relaxation went to "best" and stopped at 2
   operations; a third one (+40) would hold more judges.
 - `gains` of plan_k's end sphere (K81) carry half of plan_m's worth; exit 3 has been seen in a test only, not on a real state.
-- Not run: two t2_plan_next runs in a row with a made-up batch of my own (the pilot-run lane's loop rehearsal called it for requests 4 and 5);
-  full suite.
+- The command ran on two real states: before plan_l (3 folders, 380 s, before it was made faster) and after it (8 folders, 214 s). Not run:
+  on a made-up batch; from the loop itself (the pilot-run rehearsal of 23:06 used a stand-in planner, its views are plan_l's); full suite.
