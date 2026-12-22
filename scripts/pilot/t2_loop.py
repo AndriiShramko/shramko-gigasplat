@@ -150,7 +150,7 @@ class Lock:
 class Loop:
     def __init__(self, home, plan_cmd=PLAN_CMD, show_cmd=SHOW_CMD, first_plan=None, max_cycles=0, max_views=MAX_VIEWS,
                  mock_root=None, adopt=None, limit_gb=2.5, min_free_gb=1.5, ram_wait_s=900):
-        self.home, self.mock_root = pathlib.Path(home), mock_root
+        self.home, self.mock_root = pathlib.Path(home).resolve(), mock_root      # the commands run in other folders
         self.plan_cmd, self.show_cmd = command(plan_cmd), command(show_cmd)
         self.first_plan, self.max_cycles, self.max_views, self.adopted = first_plan, max_cycles, max_views, adopt
         self.limit_gb, self.min_free_gb, self.ram_wait_s = limit_gb, min_free_gb, ram_wait_s
@@ -260,6 +260,7 @@ class Loop:
                            "run again asks the planner again")
             self.must(st, name)
         if not (pathlib.Path(c["planned"]) / "requests.json").exists():
+            c["steps"].pop("plan", None)                  # the next run asks the planner again
             raise Stop("step", f"{c['planned']} has no requests.json")
         plan, gone = self.choose(pathlib.Path(c["planned"]))
         for v, why in gone.items():
@@ -705,7 +706,7 @@ class CutLoop(Loop):
 
 
 def rehearse(a):
-    home = pathlib.Path(a.home or REHEARSAL)
+    home = pathlib.Path(a.home or REHEARSAL).resolve()
     if home.exists():
         if not (home / "pilot" / pn.MOCK_MARK).exists():
             raise SystemExit(f"{home} is not a folder of an earlier rehearsal: not removed")
