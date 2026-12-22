@@ -338,16 +338,35 @@ def pics(d, outdir):
     print("pics", outdir)
 
 
+def sphere_title(t, n, half=5.0):
+    """Title of sphere_top.png: ``n`` is the number of views DRAWN (after the trim and pruning), not the planner's
+    count before the trim."""
+    w15 = (t["viewer"].get("walk") or {}).get("w15") or {}
+    return (f"Сфера у первой точки, вид сверху ±{half:g} м · режим {w15.get('mode')} · кадров {n} · "
+            f"камеры в {sorted(set(w15.get('camera_m') or []))} м от фото\nW9 в точке фото "
+            f"{w15.get('w9_station0_sphere')} (стрелка 1 м = куда смотрит)")
+
+
+def end_title(t, n, half=5.0):
+    """Title of end_top.png: ``n`` views drawn; the long text is wrapped to fit the 9 inch picture."""
+    import textwrap
+    w21 = (t["viewer"].get("walk") or {}).get("w21") or {}
+    sh = (t.get("w9") or {}).get("shares") or [None]
+    lr = w21.get("last_request") or {}
+    parts = [f"Сфера в конце его пути, вид сверху ±{half:g} м · кадров {n} · камеры в "
+             f"{sorted(set(w21.get('camera_m') or []))} м от последней точки",
+             f"W9 в последней точке {sh[-1]} (до сферы {w21.get('w9_end_before')}) · последний запрос: "
+             f"{lr.get('targets')} кадров, его кадры в контексте {lr.get('his_context')} (стрелка 1 м = куда смотрит)"]
+    return "\n".join("\n".join(textwrap.wrap(x, 85)) for x in parts)
+
+
 def sphere_top(t, P, C, Hc, Hf, V, Vc, Vf, outdir, plt, half=5.0):
     """N1k2: a close top view of the photo sphere (``half`` m around the photo): the sphere views (node of the photo,
     dir S...) as arrows coloured by elevation, the other new views grey, his frames orange, the photo a star."""
     p0 = np.asarray(t["photo_pose"]["position"], np.float64)
     n0 = next((v["node"] for v in t["views"] if v.get("order") == 1), "N0")      # the photo's station
     sph = np.array([str(v.get("dir", "")).startswith("S") and v["node"] == n0 for v in V]) if V else np.zeros(0, bool)
-    w15 = (t["viewer"].get("walk") or {}).get("w15") or {}
-    title = (f"Сфера у первой точки, вид сверху ±{half:g} м · режим {w15.get('mode')} · кадров {w15.get('views')} · "
-             f"камеры в {sorted(set(w15.get('camera_m') or []))} м от фото\nW9 в точке фото "
-             f"{w15.get('w9_station0_sphere')} (стрелка 1 м = куда смотрит)")
+    title = sphere_title(t, int(sph.sum()), half)
     close_top(P, C, Hc, Hf, Vc, Vf, sph, p0, title, Path(outdir) / "sphere_top.png", plt, half,
               f"сфера у фото: {int(sph.sum())} кадров (цвет = наклон)", "точка фото")
 
@@ -359,12 +378,7 @@ def end_top(t, P, C, Hc, Hf, V, Vc, Vf, outdir, plt, half=5.0):
         return
     pe = np.asarray(w21["station"], np.float64)
     sph = np.array([str(v.get("dir", "")).startswith("E") for v in V]) if V else np.zeros(0, bool)
-    sh = (t.get("w9") or {}).get("shares") or [None]
-    lr = w21.get("last_request") or {}
-    title = (f"Сфера в конце его пути, вид сверху ±{half:g} м · кадров {int(sph.sum())} · камеры в "
-             f"{sorted(set(w21.get('camera_m') or []))} м от последней точки\nW9 в последней точке {sh[-1]} "
-             f"(до сферы {w21.get('w9_end_before')}) · последний запрос: {lr.get('targets')} кадров, его кадры в "
-             f"контексте {lr.get('his_context')} (стрелка 1 м = куда смотрит)")
+    title = end_title(t, int(sph.sum()), half)
     close_top(P, C, Hc, Hf, Vc, Vf, sph, pe, title, Path(outdir) / "end_top.png", plt, half,
               f"сфера в конце: {int(sph.sum())} кадров (цвет = наклон)", "последняя точка его пути")
 

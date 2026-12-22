@@ -1029,3 +1029,8 @@ and the end sphere go first).
   stopped by the lead's change. Cheaper: keep `emit_by_geo4` and the tiers' arc reach in every walk report (now in),
   and launch long sweeps only after the lead confirms the inputs are frozen.
 - 2026-12-22, N1h (~35 calls, steps 1-2 done, step 3 skipped by the lead): most turns went to reading the trunk / zone / spacing / prune / pack chain to place the sphere (5 files), and to one 3-min test run that showed the old cap-13 path fixtures starving under the sphere. Cheaper: an agent-map line for path-scene hooks (place_trunk -> zone_source, path_ground, photo_sphere, exact_gate / prune fixed) and a fixture cap that leaves room for the trunk's own views.
+
+## N1n
+- [x] 1 Picture titles (`t2_run.sphere_title` / `end_title`): the count is the views drawn (17, was the planner's 19 before the
+      trim), the end title is wrapped (was clipped). `tests/test_t2_pics_titles.py`, NEG OK against 2c78cee. Pictures regenerated.
+- [ ] 2 Full suite under memguard, log `work/logs/n1n_suite.log`.
