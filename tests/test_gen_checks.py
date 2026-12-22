@@ -162,6 +162,10 @@ def test_multiview_support_drops_for_a_turned_frame(env):
 
 
 # --- noise filters (P0c): far / sky layer, angle cap; the report page -------------------------------------------------
+def _med(f):
+    return float(np.median(f.depth[f.valid]))
+
+
 def _sky(f, depth, q=90):
     """f with its far pixels (deeper than its own p``q`` depth: background, haze) moved to one far layer at ``depth``
     (generated sky depth follows the camera). A band of image rows does not work: content crosses the band's edge
@@ -177,7 +181,7 @@ def test_far_layer_is_left_out_of_free_space(env, monkeypatch):
     """Sky that follows the camera: the far 10 % of 004 at 20 x 004's median depth, of 005 at 40 x. 004's far layer
     lies in front of 005's (rel -0.5): free space and doubled fail without the far limit, pass with it."""
     g, (f4, f5, _), th = env
-    (a, _), (b, _) = _sky(f4, 20.0 * f4.med_depth), _sky(f5, 40.0 * f4.med_depth)
+    (a, _), (b, _) = _sky(f4, 20.0 * _med(f4)), _sky(f5, 40.0 * _med(f4))
     on, _ = g.check_pair(a, b)                                  # default: far_k on
     assert on["checked"], on
     for det in ("free_space", "doubled", "new_object"):
@@ -195,12 +199,12 @@ def test_far_limit_keeps_a_near_object_in_front_of_the_sky(env):
     colours differ from 004's haze by less than col_thr."""
     from gigasplat.qa import plant
     g, (f4, f5, _), th = env
-    (a, _), (b, far) = _sky(f4, 20.0 * f4.med_depth), _sky(f5, 40.0 * f4.med_depth)
+    (a, _), (b, far) = _sky(f4, 20.0 * _med(f4)), _sky(f5, 40.0 * _med(f4))
     boxes = [(x0, y0, x0 + 0.16, y0 + 0.25) for x0 in np.arange(0.2, 0.66, 0.04) for y0 in np.arange(0.02, 0.5, 0.04)]
     box = max(boxes, key=lambda bx: (plant._ellipse(b, bx) & far).mean() / plant._ellipse(b, bx).mean())
     e = plant._ellipse(b, box)
     assert (e & far).sum() > 0.5 * e.sum(), box                # the paste goes mostly over the far layer
-    m = plant.paste_object(b, box, depth_factor=2.0 * f4.med_depth / float(np.median(b.depth[e & b.valid])))
+    m = plant.paste_object(b, box, depth_factor=2.0 * _med(f4) / float(np.median(b.depth[e & b.valid])))
     rec, _ = g.check_pair(a, b)
     hits = [r for r in rec["regions"] if r["frame"] == b.name and m.ravel()[r["_idx"]].mean() > 0.5]
     assert hits and hits[0]["median_rel_depth"] < -0.5, [(r["frame"], r["kind"], r["px"]) for r in rec["regions"]]
