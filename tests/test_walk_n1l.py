@@ -48,7 +48,8 @@ def test_w21_end_sphere_gives_the_last_station_all_directions(end_on, end_off):
     w21 = on["viewer"]["walk"]["w21"]
     E = [v for v in on["views"] if v.get("order") and str(v["dir"]).startswith("E")]
     assert len(E) >= 4 and w21["w9_end_sphere"] >= 0.9, (len(E), w21)
-    pe = wp.path_stations(line, 2.0)[-1]
+    pe = np.asarray(w21["station"], np.float64)       # the end, or up to 3 m back where the node clears 0.5 m
+    assert float(np.linalg.norm(pe - wp.path_stations(line, 2.0)[-1])) <= 3.0 + 1e-6, w21
     H = np.array([np.asarray(f["c2w"], np.float64)[:3, 3] for f in _frames()])
     for v in E:                                         # outside-in: behind the station, looking through it
         m = np.asarray(v["c2w"], np.float64)

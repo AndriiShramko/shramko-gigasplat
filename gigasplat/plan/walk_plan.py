@@ -964,6 +964,19 @@ class WalkMould(ViewerMould):
         target = float(S.get("walk_sphere_w9") or 0.9)
         pe = path_stations(self.lines, 2.0)[-1].astype(np.float64)
         L = self.lines[-1]
+        # the node must pass the planner's node gate (clearance >= NODE_CLEAR_MIN; t2: his last camera clears 0.48 m):
+        # the centre walks back along his last line in 0.25 m steps (up to 3 m) to the first point that clears it
+        back = path_stations([L], 0.25)[::-1][:13]
+        clr = self.g.clearance(back)
+        ok = np.flatnonzero(clr >= tp.NODE_CLEAR_MIN + 1e-6)
+        end_m = 0.0
+        if len(ok):
+            end_m = round(float(np.linalg.norm(back[ok[0]] - pe)), 2)
+            pe = back[ok[0]].astype(np.float64)
+        else:
+            self.walk_info["w21"] = {"views": 0, "why": "no point within 3 m of the end clears NODE_CLEAR_MIN",
+                                     "end": np.round(pe, 2).tolist()}
+            return 0
         seg = L[-1] - L[-2] if len(L) >= 2 else np.array([1.0, 0.0, 0.0])
         h0 = tp.heading_of(seg) if np.hypot(seg[0], seg[1]) > 1e-6 else float(self.nodes[0]["heading"])
         fov = float(S["fov_deg"])
@@ -976,7 +989,8 @@ class WalkMould(ViewerMould):
         # out of the last request's context (checking against every emitted view here refused too much: synthetic
         # path W9 at the end 0.46)
         frames = [self.nodes[0]["views"][0]] + near_his
-        rep = {"mode": "outside", "station": np.round(pe, 2).tolist(), "heading_deg": round(float(h0), 1),
+        rep = {"mode": "outside", "station": np.round(pe, 2).tolist(), "back_from_end_m": end_m,
+               "clearance_m": round(float(self.g.clearance(pe[None])[0]), 2), "heading_deg": round(float(h0), 1),
                "candidates": len(lay), "blocked": 0, "his_min": 0, "copy": 0, "view_ok": 0, "target_w9": target,
                "copy_frames_his": [h["dir"] for h in near_his]}
         D = w9_dirs()
