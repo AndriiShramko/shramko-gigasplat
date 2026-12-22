@@ -163,10 +163,27 @@ tbody th { font-weight: 600; }
 .st-now { background: rgba(245, 160, 79, .16); color: var(--hot2); }
 .st-next { background: rgba(111, 214, 234, .14); color: var(--cyan); }
 .st-later { background: rgba(142, 150, 166, .16); color: var(--muted); }
+@media (max-width: 760px) { .st { white-space: normal; border-radius: 12px; } .t-status th, .t-status td { padding: 10px 8px 10px 0; } }
 .t-why { min-width: 760px; }
 .t-why td:last-child, .t-why thead th:last-child { background: rgba(245, 160, 79, .07); }
 .t-levels { min-width: 620px; }
 .t-levels tbody th { font: 600 .88rem var(--mono); color: var(--cyan); white-space: nowrap; }
+
+/* ---------- what we did and what we learnt ---------- */
+.learnt { border-top: 1px solid var(--line); }
+.learnt-top { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 28px 48px; align-items: start; margin-bottom: 32px; }
+.learnt-top .table-wrap { margin-top: 0; }
+.t-batches td, .t-batches thead th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.t-batches tbody tr:last-child > * { font-weight: 600; color: var(--gold); }
+.learn-grid { list-style: none; padding: 0; margin-top: 0; margin-bottom: 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+.lcard { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+.lcard > p { margin: 0 0 12px; }
+.lcard dl { margin: 0; font-size: .95rem; }
+.lcard dt { font-weight: 600; font-size: .84rem; color: var(--cyan); }
+.lcard dd { margin: 0 0 12px; color: var(--muted); }
+.lcard .res { margin-bottom: 0; color: var(--ink); }
+@media (max-width: 900px) { .learnt-top { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .t-batches th, .t-batches td { padding: 10px 4px; font-size: .84rem; } .t-batches tr > :first-child { padding-left: 0; } .t-batches tr > :last-child { padding-right: 0; } }
 
 /* ---------- who ---------- */
 .who-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 16px; }

@@ -1,0 +1,9 @@
+{
+  "_note": "Numbers of the batches on the test scene, the same as in docs/journal.md. The table and the chart of every language are drawn from this file; labels are in content/<lang>.json under learnt.",
+  "rows": [
+    { "id": "batch1", "views": 28, "accepted": 27, "failed": 1, "credits": 320 },
+    { "id": "draft", "credits": 500 },
+    { "id": "batch2", "views": 28, "accepted": 22, "failed": 6, "credits": 320 },
+    { "id": "batch3", "views": 21, "accepted": 12, "failed": 9, "credits": 250, "part": true }
+  ]
+}

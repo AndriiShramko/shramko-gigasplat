@@ -6,12 +6,15 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statS
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { homePage, privacyPage, notFoundPage, homeMd, makeFmt } from './templates/pages.mjs';
-import { DIAGRAMS } from './templates/diagrams.mjs';
+import { DIAGRAMS, failures } from './templates/diagrams.mjs';
+import { diffContent } from './tools/parity.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const REPO = join(ROOT, '..');
 const DIST = join(ROOT, 'dist');
 const LANGS = ['en', 'es', 'pl', 'ru'];
+// date of the last change of the text, for sitemap.xml: change it together with the content
+const LASTMOD = { '': '2026-12-22', 'privacy/': '2026-12-20' };
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const read = (p) => readFileSync(p, 'utf8');
 const hash = (buf, n = 10) => createHash('sha256').update(buf).digest('hex').slice(0, n);
@@ -19,6 +22,7 @@ const hash = (buf, n = 10) => createHash('sha256').update(buf).digest('hex').sli
 // ---------- content ----------
 const links = JSON.parse(read(join(ROOT, 'content/links.json')));
 const en = JSON.parse(read(join(ROOT, 'content/en.json')));
+const batches = JSON.parse(read(join(ROOT, 'content/batches.json'))).rows;
 const merge = (base, over) => {
     if (Array.isArray(base) || typeof base !== 'object' || base === null) return over ?? base;
     const out = { ...base };
@@ -28,7 +32,10 @@ const merge = (base, over) => {
 const langs = LANGS.map((code) => {
     const f = join(ROOT, `content/${code}.json`);
     const translated = existsSync(f);
-    return { code, translated, content: translated ? merge(en, JSON.parse(read(f))) : en };
+    const own = translated ? JSON.parse(read(f)) : en;
+    const diff = diffContent(en, own);
+    if (diff.length) throw new Error(`content/${code}.json does not match content/en.json:\n  ${diff.join('\n  ')}`);
+    return { code, translated, content: translated ? merge(en, own) : en };
 });
 for (const l of langs) if (!l.translated) console.log(`note: content/${l.code}.json is missing, /${l.code}/ gets the English text (noindex)`);
 
@@ -83,12 +90,13 @@ const assets = { css, js: jsUrl['js/main.js'], preload };
 const site = links.site;
 const langList = langs.map((l) => ({ code: l.code, translated: l.translated }));
 for (const l of langs) {
-    const ctx = { c: l.content, lang: l.code, langs: langList, links, site, assets, translated: l.translated, F: makeFmt(links, l.code), agentPrompt };
+    const ctx = { c: l.content, lang: l.code, langs: langList, links, site, assets, translated: l.translated, F: makeFmt(links, l.code), agentPrompt, batches };
     put(`${l.code}/index.html`, homePage(ctx));
     put(`${l.code}/privacy/index.html`, privacyPage(ctx));
     put(`${l.code}/index.md`, homeMd(ctx));
+    put(`img/failed-views-${l.code}.svg`, failures(batches, l.content.learnt.chart, l.code));
 }
-const enCtx = { c: en, lang: 'en', langs: langList, links, site, assets, translated: true, F: makeFmt(links, 'en'), agentPrompt };
+const enCtx = { c: en, lang: 'en', langs: langList, links, site, assets, translated: true, F: makeFmt(links, 'en'), agentPrompt, batches };
 put('404.html', notFoundPage(enCtx));
 
 // ---------- files around the pages ----------
@@ -102,7 +110,7 @@ const tr = langs.filter((l) => l.translated);
 const urls = [];
 for (const page of ['', 'privacy/']) {
     for (const l of tr) {
-        urls.push(`  <url>\n    <loc>${site}/${l.code}/${page}</loc>\n${tr.map((x) => `    <xhtml:link rel="alternate" hreflang="${x.code}" href="${site}/${x.code}/${page}"/>`).join('\n')}\n    <xhtml:link rel="alternate" hreflang="x-default" href="${site}/en/${page}"/>\n  </url>`);
+        urls.push(`  <url>\n    <loc>${site}/${l.code}/${page}</loc>\n    <lastmod>${LASTMOD[page]}</lastmod>\n${tr.map((x) => `    <xhtml:link rel="alternate" hreflang="${x.code}" href="${site}/${x.code}/${page}"/>`).join('\n')}\n    <xhtml:link rel="alternate" hreflang="x-default" href="${site}/en/${page}"/>\n  </url>`);
     }
 }
 put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join('\n')}\n</urlset>\n`);
@@ -122,6 +130,8 @@ ${tr.map((l) => `- [Home, ${l.code}](${site}/${l.code}/index.md)`).join('\n')}
 - [Repository](${links.repo})
 - [Start here: first steps for contributors](${links.startHere})
 - [Status](${links.statusFile})
+- [Journal: what we did and what we learnt, failures included](${links.journal}) · [Open questions](${links.journalOpen})
+- [Quick start, free and offline](${links.quickstart})
 - [Architecture](${links.architecture}) · [Decisions](${links.decisions}) · [Detail presets](${links.presets})
 - [Warnings](${links.warnings}) · [Security](${links.security})
 - [Rules for AI agents in the repository](${links.agents}) · [Agent setup](${links.agentSetup})
