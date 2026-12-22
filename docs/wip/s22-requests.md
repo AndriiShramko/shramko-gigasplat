@@ -110,8 +110,30 @@ Lead decision Z14b (written into `z13-ladder.md` after Z13e): the known-share lo
 
 ### Status
 - Stage S22b (worker, 22.12.2026), from 82f7704. Runs: `work/s22b/run.sh t1 neg suites` (memguard 3 GB).
-  - [ ] 1 `known_lo` default 0 in code (`tree_plan` settings `"known_lo": 0.0`; None = 0.30 as before). Test
-    `tests/test_known_lo_s22b.py` (slow): the default mexica plan (cap 32, one request) has a station in the bulb
-    (y -35..-22) and coverage x1 >= 0.74. Result and NEG: running.
-  - [ ] 2 S20 suites s20c-f, z7a, cover, viewer_cover under the new default: running.
-  - [ ] 3 Push growth-planner.
+  - [x] 1 `known_lo` default 0 in code (`tree_plan` settings `"known_lo": 0.0`; None = 0.30 as before; commit
+    7a1923a). Test `tests/test_known_lo_s22b.py` (slow, 83 s, memguard peak 2.76 GB): the default mexica plan (cap 32,
+    one request) has stations in the bulb (y -35..-22) and coverage x1 >= 0.74: **1 passed**, printed coverage 0.7583,
+    33 views, bulb (-3.2, -26.5), (-11.6, -28.6), (-5.3, -28.6), (-15.8, -32.8) (= S22's `known_lo` 0 row).
+    **NEG OK against 82f7704** (1 failed; tree_plan.py and viewer_plan.py swapped). Log `work/s22b/t1.log`, `neg.log`.
+  - [x] 2 S20 suites (s20c, s20d, s20e, s20f, s20f_z7a, cover, viewer_cover) under the new default, memguard:
+    13 run, 6 failed, 7 passed (`work/s22b/suites.log`). The 6 run again on 82f7704 (`old6_full.log`): 3 passed there,
+    3 failed there too.
+    - Pinned (they test a mechanism of the 0.30 bound or of S20's request forming, which stays as a setting):
+      `test_kitchen2_s20c` fixture `known_lo` 0.30 (Z11 one-hop views pass R4); `test_kitchen2_s20d` `plan_d`
+      `request_packing` "z12" + `known_lo` 0.30 (Z12 per-generation requests: [23] under Z14 packing, then R4 with 4
+      views under 0.30), and its Z2b half-FOV plan `known_lo` 0.30; `test_kitchen2_s20e` fixture `known_lo` 0.30 (Z8a
+      fallback stations: none needed without the bound). After pinning: s20c + s20d 5 passed, 1 xpassed
+      (`test_z11_every_station_shown_empty_by_earlier_requests`, an xfail of S20c, now passes), s20e passed
+      (`pin1.log`, `pin2.log`).
+    - **Failing, not pinned** (fail on 82f7704 too, and still fail with all four old settings pinned: known_lo 0.30,
+      chains on, packing z12, copy_drop off; so no old default explains them; not bisected further):
+      `test_kitchen2_s20f::test_z8b_...behind_wall...` (old code: `frontier.behind_wall_views` 0; new: behind-wall
+      views counted but none exported) and `test_kitchen2_s20f_z7a::test_z7a_...` (`viewer.z7a.b_cap_m` 1.728 against
+      sqrt(zone area / (2.6 x 24)) = 1.873 from the reported zone area: the cap floor and the reported zone disagree).
+    - **R4 under the new default**: R4 judges every view against the constant `KNOWN_LO` 0.30, not the setting, so
+      the default mexica plan fails R4 (S22 `mex32_lo0`: R4 false, it passed at 0.30); kitchen2 fails R4 either way.
+      Not changed (a requirement row is the lead's).
+  - [x] 2b Z14 default plans for the Blender show (`run.sh plans`, no `--set`): `work/s22b/mexica_z14` coverage
+    0.7583, 32 targets, 1 request, bulb 4 stations, sky max 0.2454; `work/s22b/kitchen2_z14` coverage 0.5225, 31
+    targets, 1 request, copy check dropped 1 (`N1-Y3P0`, known1 0.574 against the photo).
+  - [x] 3 Pushed growth-planner (this commit).

@@ -15,7 +15,7 @@ from test_kitchen2_s20 import GRID, photo_pose, pytestmark  # noqa: F401  (skip 
 @pytest.fixture(scope="module")
 def plan_e():
     grid = tp.load_grid(str(GRID))
-    return grid, tp.plan(grid, {"max_views": 25}, photo_pose())
+    return grid, tp.plan(grid, {"max_views": 25, "known_lo": 0.30}, photo_pose())   # S22b: pinned to known_lo 0.30
 
 
 def test_z8a_fallback_stations_step_a_fraction_of_the_way_to_the_nearest_empty_cell(plan_e):

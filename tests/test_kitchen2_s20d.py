@@ -23,7 +23,8 @@ pytestmark = pytest.mark.skipif(not (GRID.exists() and PHOTO.exists()), reason="
 @pytest.fixture(scope="module")
 def plan_d():
     grid = tp.load_grid(str(GRID))
-    tree = tp.plan(grid, {"max_views": 25}, photo_pose())
+    tree = tp.plan(grid, {"max_views": 25, "request_packing": "z12", "known_lo": 0.30},
+                   photo_pose())   # S22b: pinned to S20 Z12 requests and known_lo 0.30
     kept = sorted((v for v in tree["views"] if v["order"]), key=lambda v: v["order"])
     return grid, tree, kept
 
@@ -93,7 +94,7 @@ def test_z2b_turns_by_exactly_half_the_fov_off_the_trunk_grid():
     FOV / 2 = 40.66), and one grid step further the known share is under the window. Z2b lays its level views at
     exactly FOV / 2 and FOV. kitchen2 at fov_deg 81.3 (photo grid 36 deg) has the same gap."""
     grid = tp.load_grid(str(GRID))
-    tree = tp.plan(grid, {"max_views": 25, "fov_deg": 81.3}, photo_pose())
+    tree = tp.plan(grid, {"max_views": 25, "fov_deg": 81.3, "known_lo": 0.30}, photo_pose())   # S22b: pinned
     kept = sorted((v for v in tree["views"] if v["order"]), key=lambda v: v["order"])
     at = [v for v in kept[1:] if v["node"] == kept[0]["node"]]
     assert 1 <= len(at) <= 3, [v["dir"] for v in at]
