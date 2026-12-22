@@ -201,9 +201,12 @@ def validate(tree, root=None, allow_missing_images=False) -> list[str]:
         if par not in nodes:
             errs.append(f"node {nid}: parent {par!r} is not in nodes")
             continue
-        if isinstance(n.get("depth"), int) and isinstance(nodes[par].get("depth"), int) \
-                and n["depth"] != nodes[par]["depth"] + 1:
-            errs.append(f"node {nid}: depth {n['depth']} != parent depth + 1")
+        # S17+ viewer plans (``generations``): depth is the band, a station may stay in its parent's band or skip
+        # bands outward (S19 mexica: N1 0 under N0 0, N96 8 under N89 6); it never goes inward
+        band = bool(tree.get("generations"))
+        if isinstance(n.get("depth"), int) and isinstance(nodes[par].get("depth"), int) and (
+                n["depth"] < nodes[par]["depth"] if band else n["depth"] != nodes[par]["depth"] + 1):
+            errs.append(f"node {nid}: depth {n['depth']} " + ("< parent depth" if band else "!= parent depth + 1"))
         via = views.get(n.get("via_view"))
         if via is None or via.get("node") != par:
             errs.append(f"node {nid}: via_view {n.get('via_view')!r} is not a view of the parent {par}")
