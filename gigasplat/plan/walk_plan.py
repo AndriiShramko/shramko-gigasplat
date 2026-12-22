@@ -992,13 +992,16 @@ class WalkMould(ViewerMould):
         hv = [v for v in his_w9_views(S.get("walk_frames") or []) if float(np.linalg.norm(v["c2w"][:3, 3] - pe)) <= W9_NEAR_M]
         for v in hv:
             cov |= frustum_mask(D, v["c2w"][:3, :3], v["fov_h"], v["fov_v"])
+        # the cap: the views emitted so far are not the views kept (t2 cap 160: 187 emitted, 108 kept after pruning),
+        # so the sphere is not limited by them; the budget cut at finalize holds the cap (whole generations in order:
+        # the end sphere, the last generation, goes first when the cap binds)
         n_all = sum(1 for nd in self.nodes for e in nd["views"] if e.get("order"))
-        mv = int(S.get("max_views") or 0)             # the cap holds
-        room = max(0, mv - n_all) if mv > 0 else 10 ** 6
+        mv = int(S.get("max_views") or 0)
+        room = max(0, mv - 1) if mv > 0 else 10 ** 6
         rep.update(own_views_near=len(own), seed_views=int(sum(bool(e["photo"] or e.get("sphere")) for e in own)),
-                   his_frames_near=len(hv), w9_end_before=round(float(cov.mean()), 4), room=room)
+                   his_frames_near=len(hv), w9_end_before=round(float(cov.mean()), 4), emitted_before=n_all)
         keep, O, Rs = self.outside_sphere(lay, pe, h0, fov, rep, frames, k1, deg)
-        if not keep or room <= 0:
+        if not keep:
             self.walk_info["w21"] = dict(rep, views=0)
             return 0
         geo = float(np.asarray(self.field.at(pe)).reshape(-1)[0])
