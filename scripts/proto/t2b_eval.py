@@ -257,7 +257,7 @@ def cmd_err(a):
     scale = {V: float(np.median(np.concatenate(rat[V]))) for V in VARS if rat[V]}
     s_all = float(np.median(np.concatenate([np.concatenate(r) for r in rat.values() if r])))
     print(f"err: median scan/atlas depth ratio per variant {scale}, all {s_all:.3f}")
-    # Atlas depth is not metric and its scale differs per view (0.65-7.1 in A), so the shape error ("invented") is
+    # Atlas depth is not metric and its scale differs per view (0.43-8.1 over A, E, C), so the shape error ("invented") is
     # taken after a per-view median scale (scale-invariant, the oracle scale from the scan); the raw (as returned)
     # numbers are kept as *_raw, and the per-view scale as `scale` / `scale_err` = |log2 scale|.
     rows, sv = {}, {}
