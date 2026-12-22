@@ -198,6 +198,32 @@ def check(args):
 
     res["captions"] = [tree_nav.caption(m) for m in meta[:3]]
     res["nodes_active"] = len(nodes)
+    # cameras against the splats: share of splats within 3 m (XY) under the camera, height over the surface right
+    # under it (90th percentile z of the splats under it within 1 m XY), per collection, display frame
+    P = []
+    for o in pc:
+        a = np.empty(len(o.data.attributes["position"].data) * 3, np.float32)
+        o.data.attributes["position"].data.foreach_get("vector", a)
+        M4 = np.array(o.matrix_world)
+        P.append(a.reshape(-1, 3) @ M4[:3, :3].T + M4[:3, 3])
+    P = np.concatenate(P)
+    for lc in vl.layer_collection.children:
+        if PLAN_KEY not in lc.collection.keys():
+            continue
+        share, h = [], []
+        for o in (o for o in lc.collection.all_objects if o.type == "CAMERA"):
+            p = np.array(o.matrix_world.translation)
+            r = np.linalg.norm(P[:, :2] - p[:2], axis=1)
+            near = P[r < 3.0]
+            if len(near) < 20:
+                continue
+            share.append(float(np.mean(near[:, 2] < p[2])))
+            under = P[(r < 1.0) & (P[:, 2] < p[2])]
+            if len(under) >= 5:
+                h.append(float(p[2] - np.percentile(under[:, 2], 90)))
+        res["plans"][lc.collection.name]["ground"] = dict(
+            cams=len(share), below_share_median=round(float(np.median(share)), 3) if share else None,
+            height_m_p10_p50_p90=[round(float(x), 2) for x in np.percentile(h, [10, 50, 90])] if h else None)
     sh = scene.display.shading
     scene.render.engine = "BLENDER_WORKBENCH"
     sh.light, sh.color_type = "FLAT", "TEXTURE"
@@ -210,12 +236,23 @@ def check(args):
     cams = dict(top=render_cam("SH1 сверху", top, ortho=1.15 * ext + 8 * d))
     pitch = math.radians(50.0)
     dist = 0.75 * max(ext, 10 * d) / math.tan(math.radians(30.0))
+    fov = 60.0
+    if args.get("dome"):  # closed sphere world (World Labs): from outside the camera sees only the dome; stay inside,
+        dist, fov = (hi[2] + 3.0 - c[2]) / math.cos(pitch), 90.0  # at the top render's clip height, wider lens
     R = Euler((pitch, 0.0, 0.0), "XYZ").to_matrix()
-    look = R @ np.array([0.0, 0.0, -1.0])
+    look = np.array(R) @ np.array([0.0, 0.0, -1.0])
     M = R.to_4x4()
-    M.translation = (c - np.asarray(look) * dist).tolist()
-    cams["oblique"] = render_cam("SH1 наискось", M, fov=60.0)
+    M.translation = (c - look * dist).tolist()
+    cams["oblique"] = render_cam("SH1 наискось", M, fov=fov)
+    # renders follow the eye icon (as the window shows it); a hidden plain set (His 65) gets its own oblique alone
+    plans = [(lc, json.loads(lc.collection[PLAN_KEY])) for lc in vl.layer_collection.children
+             if PLAN_KEY in lc.collection.keys()]
+    hidden_plain = [lc for lc, info in plans if info.get("plain") and lc.hide_viewport]
+    if hidden_plain:
+        cams["plain"] = cams["oblique"]
     for k, cam in cams.items():
+        for lc, info in plans:
+            lc.collection.hide_render = (lc not in hidden_plain) if k == "plain" else lc.hide_viewport
         scene.camera = cam
         scene.render.filepath = str(Path(args["png_prefix"] + f"_{k}.png"))
         bpy.ops.render.render(write_still=True)

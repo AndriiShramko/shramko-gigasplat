@@ -49,7 +49,8 @@ def scenes():
             plans=[dict(label="S19 plan, 59 views", short="S19", tree=GP / "s19/mexica_cache/tree.json")]
             + ([dict(label="S20 newest ({rel}), {n} views", short="S20", tree=s20, rel=s20.parent.relative_to(GP / "s20")
                      .as_posix())] if s20 else []),
-            cams=[dict(label="His 65", path=pathlib.Path("C:/dev/gigasplat-wt/web-import/work/web/cameras.json"))]),
+            cams=[dict(label="His 65", path=pathlib.Path("C:/dev/gigasplat-wt/web-import/work/web/cameras.json"))],
+            dome=True),  # World Labs closed sphere world: the oblique proof render stays inside
         "kitchen2": dict(
             ply=r"C:\Users\andri\Downloads\TUTOR\LCC_PLY_USDZ\PLY\point_cloud\iteration_100\point_cloud_1.ply",
             plans=[dict(label=f"Plan {k}, {{n}} views", short=k, tree=TB / f"plans/{k}/tree.json") for k in "ABC"],
@@ -166,7 +167,7 @@ def check(name):
     b = json.loads((OUT / name / "build.json").read_text(encoding="utf-8"))
     a = b["active"]
     args = dict(mode="check", blend=str(OUT / f"{name}.blend"), lo=a["lo"], hi=a["hi"], d=a["d"],
-                png_prefix=str(OUT / name))
+                png_prefix=str(OUT / name), dome=bool(scenes()[name].get("dome")))
     r = run_script(HERE / "show_sh1_blend.py", args, OUT / name / "blender_logs", timeout_s=900, tag=f"check_{name}")
     (OUT / name / "check.json").write_text(json.dumps(r, indent=1, ensure_ascii=False), encoding="utf-8")
     return r
