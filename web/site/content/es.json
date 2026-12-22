@@ -184,7 +184,7 @@
     "intro": "Una escena de prueba: una foto y 10 fotogramas hechos al caminar hacia delante en la aplicación web de World Labs. Alrededor de ese recorrido añadimos vistas en lotes pequeños y comprobamos cada una antes de planificar el lote siguiente. Lo que salió mal también está aquí, como un resultado más.",
     "chart": {
       "alt": "Gráfico de barras de los tres lotes. Lote 1: falló 1 de 28 vistas. Lote 2: 6 de 28. Lote 3, parte 1 de 3: 9 de 21.",
-      "caption": "Cada franja es una vista. Naranja: falló. Gris azulado: pasó, o pasó con aviso. Los umbrales fueron los mismos en los tres lotes. Todavía no sabemos por qué creció la proporción de fallos.",
+      "caption": "Cada franja es una vista. Naranja: falló. Gris azulado: pasó, o pasó con aviso. Los umbrales fueron los mismos en los tres lotes. El primer hallazgo sobre la causa está en la segunda tarjeta.",
       "bars": [
         "Lote 1",
         "Lote 2",
@@ -227,8 +227,8 @@
         "t": "En cada lote fallan más vistas",
         "tag": "pregunta abierta",
         "problem": "En el primer lote falló 1 de 28 vistas, en el segundo 6 de 28 y en el tercero 9 de 21.",
-        "tried": "Sospechábamos de un contexto pobre. En el tercer lote, cada vista nueva recibió los dos fotogramas conocidos que mejor debían ver su objetivo.",
-        "result": "Fallaron 9 de 21 de todos modos, así que esa explicación no se sostiene. Aún no conocemos la causa. No enviamos las dos últimas partes del lote y estudiamos los datos que ya tenemos."
+        "tried": "Sospechábamos de un contexto pobre y dimos a cada vista nueva del tercer lote los dos fotogramas conocidos que mejor debían ver su objetivo. Después comparamos las mismas superficies en los 88 fotogramas.",
+        "result": "Dos fotogramas no bastaron: fallaron 9 de 21. La causa no es una deriva del color ni de la profundidad. Las vistas nuevas contradicen fotogramas anteriores que no estaban en su petición: falla el 25 % de esos pares, frente al 7 % con los que sí estaban. Lo siguiente: una prueba pareada."
       },
       {
         "t": "Las máscaras funcionan, pero nadie limpia por nosotros",
