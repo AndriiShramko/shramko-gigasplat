@@ -125,6 +125,9 @@ def build(name):
         points_npz(sc["ply"], Rt, out / "points.npz")
         tree["points"] = "../points.npz"
         tree["show_source"] = str(p["tree"])
+        for v in tree["views"]:  # test-bed plans write unwrapped yaws of skipped views (kitchen2 A: 399, 363)
+            if isinstance(v.get("yaw_deg"), (int, float)) and abs(v["yaw_deg"]) > 360:
+                v["yaw_deg"] = round(float(np.remainder(v["yaw_deg"] + 180.0, 360.0) - 180.0), 3)
         tp = d / "tree.json"
         tp.write_text(json.dumps(tree), encoding="utf-8")
         gts.load_tree(tp, allow_missing_images=True)  # the builder's validator
