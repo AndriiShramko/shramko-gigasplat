@@ -165,12 +165,14 @@ Brief L1 (22.12.2026), base ece36b2; the contract of three lanes: plan -> show -
   or a plan that exists (`--first-plan`). state.json "bought" also gets what was sent by hand. It does not plan over an operation without a verdict.
 - [x] L1-3 Money: rate card of everything the loop did not send + quote x 1.25 of everything it sent + that of the next one <= cap_total; the file is
   read before every send. Directions that failed twice (same id or camera) and unchecked ones without a judge are cut out of the plan (a copy `<plan>_cut`).
-- [x] L1-4 `tests/test_pilot_t2_loop.py` 31 passed; 36 faults put in one at a time, in a copy of the lane: each makes its test fail (`l1_mutants_1.log`: 35, the
+- [x] L1-4 `tests/test_pilot_t2_loop.py` 32 passed; 36 faults put in one at a time, in a copy of the lane: each makes its test fail (`l1_mutants_1.log`: 35, the
   36th after its test was made sharper).
 - [x] L1-5 Rehearsal on the mock, plan_l adopted + 3 cycles of made-up plans, 15 operations, 558 s (`l1_rehearse.log`): held without approval.json (0 POSTs), cut
   between send and check and continued (1 POST per operation), stopped at two bad batches and went on with --reviewed; the files of t2_p3_l unchanged.
   Steps, mean (longest) s: context 10 (37), rehearse 34 (48), build 1.4 (2.2), send 3 (6, mock), check 17 (44). Before that plan_l itself as
   `--first-plan`: 5 operations in 3.1 min (`l1_rehearse_first_plan.log`). On the mock nearly every view fails (it shows his point world next to real frames).
+- [x] L1-6 One cycle with walk-plan's real `t2_plan_next.py` (4ffd608 + its uncommitted work) after plan_l, sends on the mock (`l1_rehearse_real_plan.log`): plan 245 s
+  (180 s before; that lane makes it faster), request 4 = 27 views in 2 operations (18 + 9), 350 credits, 437.5 at worst; the runner takes it as it is.
 
 ## For the lead (the paid steps; from `C:\dev\gigasplat-wt\pilot-run`, request 1 is built in work/pilot/t2_p1/p1)
 1. `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python.exe -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 --
@@ -225,6 +227,8 @@ Brief L1 (22.12.2026), base ece36b2; the contract of three lanes: plan -> show -
    unchecked), so one more such batch stops the loop; `--reviewed` starts that count anew. Remove approval.json to hold it before the next send.
 
 ## Not verified (no real POST from this lane)
+- `tests/test_pilot_t2_test.py`: 6 errors since plan_l was bought (its list of views without a checked pair is fixed in `t2_test.py`; L23-Y240P-45 is new);
+  not touched here, the paired test was never sent.
 - L1: a real send from the loop; the real show command inside it (rehearsed with a stand-in, the t2 window is the maintainer's); the show command
   reads only verdict_v2.json, the hand-sent folders of t2_p3_l have verdict.json: without a copy it leaves plan_l's views out of the picture.
 - P5-R: plan_l was not there yet: the runner was tried on the stand-in and on made-up plans; the shape of its `prediction.json`
