@@ -37,6 +37,8 @@ MAX_SPLATS = 1_500_000
 NPZ_POINTS = 300_000
 VARIANTS = ("A", "B", "C", "D", "D-wide", "E")  # test-bed T1f; the first is the main plan
 CONTEXT = "опора"  # D-wide's skeleton frames: context only (sources for the fill, not targets of their own)
+REQ_NAMES = ("оранжевые", "голубые", "зелёные", "фиолетовые")  # S22b: show_sh1_blend.REQ_RGB in the same order
+Z14_LABEL = "Z14 32 · {n} кадров с фото · {req}{copy}"  # S22b: the main plan's collection, in Russian
 KITCHEN2_PLY = r"C:\Users\andri\Downloads\TUTOR\LCC_PLY_USDZ\PLY\point_cloud\iteration_100\point_cloud_1.ply"
 
 
@@ -63,9 +65,12 @@ def scenes():
         # SH2: the S20d plan (57 views, coverage x1 0.8117 in s20-decisions.md, all rules on) is the main plan with the
         # slider and the 12 keys; S19 and His 65 hidden (His 65 frame proven, but his cameras fly over the decks:
         # docs/wip/show-sh1.md SH2 step 1).
+        # S22b (Z14b): the Z14 default plan (cap 32, one request, known_lo 0; growth-planner 7a1923a, no --set) is the
+        # main plan, coloured by request; S20d stays as a hidden comparison, S19 and His 65 hidden.
         "mexica_v2": dict(
             ply=r"C:\!AndriiShramko\work\!scans\!Worldlabs-worlds\v02\best\mexica-splats-1 (2).ply",
-            plans=[dict(label="S20d plan, {n} views", short="S20d", tree=GP / "s20/s20d/mex/tree.json"),
+            plans=[dict(label=Z14_LABEL, short="Z14", tree=GP / "s22b/mexica_z14/tree.json", colour="request"),
+                   dict(label="Сравнение S20d: {n} кадров", short="S20d", tree=GP / "s20/s20d/mex/tree.json"),
                    dict(label="S19 plan, {n} views", short="S19", tree=GP / "s19/mexica_cache/tree.json")],
             cams=[dict(label="His 65", path=pathlib.Path("C:/dev/gigasplat-wt/web-import/work/web/cameras.json"))],
             dome=True),
@@ -74,11 +79,13 @@ def scenes():
             plans=[dict(label=f"Plan {k}, {{n}} views", short=k, tree=TB / f"plans/{k}/tree.json") for k in "ABC"],
             photo=True),
         # SH3: all six test-bed variants, the request numbers of the export; splats from kitchen2's cache
+        # S22b: the new main variant «Z14 32» (the Z14 default plan of growth-planner); A..E hidden
         "kitchen2_v2": dict(
             ply=KITCHEN2_PLY,
-            plans=[dict(label=f"Plan {k}, {{n}} views{{ctx}}", short=k, tree=TB / f"plans/{k}/tree.json")
-                   for k in VARIANTS],
-            requests=TB / "plans/t2_requests.json", photo=True, splats_from="kitchen2", also=["D-wide"]),
+            plans=[dict(label=Z14_LABEL, short="Z14", tree=GP / "s22b/kitchen2_z14/tree.json", colour="request")]
+            + [dict(label=f"Plan {k}, {{n}} views{{ctx}}", short=k, tree=TB / f"plans/{k}/tree.json")
+               for k in VARIANTS],
+            requests=TB / "plans/t2_requests.json", photo=True, splats_from="kitchen2", also=["D-wide"], base="A"),
     }
 
 
@@ -153,19 +160,46 @@ def prepare(name: str) -> list[dict]:
     sc = scenes()[name]
     reqs = export_requests(sc["requests"]) if sc.get("requests") else None
     out, base = [], None
-    for p in sc["plans"]:
+    for p in sorted(sc["plans"], key=lambda p: p["short"] != sc.get("base", p["short"])):  # S22b: base plan first
         tree = json.loads(pathlib.Path(p["tree"]).read_text(encoding="utf-8"))
         if str(tree.get("kind", "")).startswith("t_bed skeleton"):
             tree = skeleton_to_v3(tree, base)
         base = base or tree
-        if reqs is not None:
+        if reqs is not None and p["short"] in reqs:  # S22b: the Z14 plan carries its own packed requests
             apply_requests(tree, reqs[p["short"]])
+        for v in tree["views"]:  # S22b: the Z14 kitchen2 plan has a yaw past 360 (N0-W324P0); show copy only
+            y = v.get("yaw_deg")
+            if isinstance(y, (int, float)) and abs(y) > 360:
+                v["yaw_raw"], v["yaw_deg"] = y, (y + 180.0) % 360.0 - 180.0
+        n_copy = copy_notes(tree)
         ctx = [v["id"] for v in tree["views"] if v.get("context_only") and not v["skipped"]]
         n = sum(not v["skipped"] for v in tree["views"])
-        label = p["label"].format(n=n, rel=p.get("rel", ""), ctx=f", {len(ctx)} {CONTEXT}" if ctx else "")
+        rq = sorted({v["request"] for v in tree["views"] if not v["skipped"] and v.get("request") is not None})
+        label = p["label"].format(n=n, rel=p.get("rel", ""), ctx=f", {len(ctx)} {CONTEXT}" if ctx else "",
+                                  req=", ".join(f"запрос {k} {REQ_NAMES[(k - 1) % len(REQ_NAMES)]}" for k in rq),
+                                  copy=f" · отброшено копий {n_copy} (серые)" if n_copy else "")
         out.append(dict(label=label, short=p["short"], tree=tree, source=str(p["tree"]), context=ctx,
-                        known_na=any(v.get("known_na") for v in tree["views"])))
-    return out
+                        known_na=any(v.get("known_na") for v in tree["views"]), colour=p.get("colour")))
+    order = [p["short"] for p in sc["plans"]]
+    return sorted(out, key=lambda p: order.index(p["short"]))
+
+
+def copy_notes(tree: dict) -> int:
+    """S22b: a view dropped by the export copy check (``skip_reason`` "copy") gets ``copy_note``, its reason in
+    Russian from ``viewer.export.copy_flags`` («копия фото 57 %», «тот же курс, что у N0-W0P0»); the builder puts it
+    in the grey frustum's name and label. Returns how many."""
+    flags = {c["view"]: c["flags"] for c in ((tree.get("viewer") or {}).get("export") or {}).get("copy_flags") or []}
+    n = 0
+    for v in tree["views"]:
+        if v.get("skipped") and v.get("skip_reason") == "copy":
+            notes = []
+            for kind, frame, val in flags.get(v["id"], []):
+                who = "фото" if frame == "photo" else str(frame)
+                notes.append(f"копия {who} {round(100 * float(val))} %" if kind == "known1" else
+                             f"тот же курс, что у {who}")
+            v["copy_note"] = ", ".join(notes) or "копия"
+            n += 1
+    return n
 
 
 def frustum_for(tree):
@@ -253,7 +287,7 @@ def build(name):
             gates[label] = dict(builder_gate="refused on raw splats", reason=str(e).split("): ")[-1][:400],
                                 planner_up_check=uc)
         plans.append(dict(label=label, short=p["short"], tree=str(tp), frustum_m=frustum_for(tree),
-                          context=p["context"], known_na=p["known_na"]))
+                          context=p["context"], known_na=p["known_na"], colour=p.get("colour")))
     ply = str(gts.scene_splats(sc["ply"], cache, MAX_SPLATS))
     args = dict(mode="build", blend=str(OUT / f"{name}.blend"), ply=ply, ply_frame=gts.ply_frame(tree).tolist(),
                 plans=plans, cams=[dict(label=c["label"], frames=plain_cams(c["path"])) for c in sc.get("cams", [])],

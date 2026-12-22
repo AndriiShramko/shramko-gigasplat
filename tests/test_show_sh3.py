@@ -31,16 +31,16 @@ def export():
 
 
 def test_six_variants_a_first_all_valid(plans):
-    assert list(plans) == ["A", "B", "C", "D", "D-wide", "E"]
+    assert list(plans) == ["Z14", "A", "B", "C", "D", "D-wide", "E"]  # S22b: «Z14 32» is the main variant
     for k, p in plans.items():
         tree = json.loads(json.dumps(dict(p["tree"], points="../points.npz")))
         gts.drop_cut_views(tree)  # as load_tree: skipped views of stations the planner cut
         assert gts.validate(tree) == [], k  # also: every yaw in -360..360 without the SH1b wrap
-        assert p["label"].startswith(f"Plan {k}, {tree['n_generated']} views")
+        assert k == "Z14" or p["label"].startswith(f"Plan {k}, {tree['n_generated']} views")
 
 
 def test_every_view_has_its_export_request(plans, export):
-    for k, p in plans.items():
+    for k, p in ((k, p) for k, p in plans.items() if k != "Z14"):  # S22b: Z14 has its own packed requests
         want = {t["frame"]: q["request"] for q in export[k]["requests"] for t in q["targets"]}
         got = {v["id"]: v["request"] for v in p["tree"]["views"] if not v["skipped"]}
         assert {i: r for i, r in got.items() if r is not None} == want, k

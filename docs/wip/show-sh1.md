@@ -212,3 +212,24 @@ e2ad9b4, read-only). Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\py
   run. Cheaper: test-bed writing its skeleton plans in the planner's v3 contract (or a «validate with
   growth_tree_show» line in its export check), and the bridge CLI (`python -m gigasplat blender exec <file> --work`)
   noted here, which SH2 had to find too.
+
+## S22b
+
+The Z14 default plan (Z14b: cap 32, one request, `known_lo` 0) as the main plan of both windows. Plans:
+`growth-planner/work/s22b/mexica_z14/tree.json` and `kitchen2_z14/tree.json` (growth-planner 7a1923a, `s18_run.py`
+with no `--set`; see growth-planner `docs/wip/s22-requests.md` S22b).
+
+### Status
+- [x] 1 Merge growth-planner b378038 (no-ff, merge 6416594, no conflict).
+- [x] 2 `show_sh1.py`: mexica_v2 = «Z14 32» (main, slider, 12 keys) + «Сравнение S20d» hidden + S19, His 65 hidden;
+  kitchen2_v2 = «Z14 32» main + A, B, C, D, D-wide, E hidden (skeleton plans still lifted on A's frame: scene `base`;
+  export request numbers only for the six). Main plan coloured by request (`show_sh1_blend.request_colours`: request 1
+  orange, 2 light blue, ...; label «Z14 32 · N кадров с фото · запрос 1 оранжевые · отброшено копий 1 (серые)»); a
+  view the copy check dropped stays a grey skipped frustum named «<id> отброшен (копия фото 57 %)», its label
+  «отброшен: копия фото 57 %» (`growth_tree_show.skip_label` reads `copy_note`, set by `show_sh1.copy_notes` from
+  `viewer.export.copy_flags`). The slider is unchanged (generation order). Show copy wraps a yaw past 360 (kitchen2 Z14
+  pruned view `N0-W324P0` yaw 399, a planner open item since SH1). Test `tests/test_show_s22b.py` (3) + SH1 / SH3
+  show tests (SH3's two «A first» tests now expect Z14 first and skip it for the export requests): 16 passed;
+  NEG OK against b75f320 (3 failed; show_sh1.py, growth_tree_show.py swapped).
+- [ ] 3 Rebuild both under memguard and check.
+- [ ] 4 Windows: close pid 16692 / 21948 after the check, open the new files, shots top and side.

@@ -331,6 +331,8 @@ def skip_label(v) -> str:
     """Label of a skipped view: «уже известно 93 %», «пусто (небо)» or (S16) «ничего нового» (v2/v3
     ``skip_reason``; v1: its ``known``)."""
     sr = v.get("skip_reason") or ""
+    if sr == "copy":  # S22 Z14 3: dropped by the export copy check (S22b: show_sh1.copy_notes says against what)
+        return f"отброшен: {v.get('copy_note') or 'копия'}"
     m = re.search(r"(\d+)\s*%", sr)
     if "empty" in sr or "sky" in sr:
         return "пусто (небо)"

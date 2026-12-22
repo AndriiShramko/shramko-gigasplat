@@ -91,6 +91,39 @@ CONTEXT = "опора"  # SH3: D-wide's context-only skeleton frames (show_sh1.C
 CONTEXT_RGB = (0.95, 0.1, 0.85)  # magenta: outside the generation ramps, distinct from every plan colour
 
 
+REQ_RGB = ((1.0, 0.55, 0.1), (0.15, 0.7, 1.0), (0.35, 0.85, 0.35), (0.7, 0.45, 1.0))  # show_sh1.REQ_NAMES order
+
+
+def set_rgb(mat, rgb):
+    lin = (*bl.srgb_to_linear(np.asarray(rgb, float)).tolist(), 1.0)
+    mat.diffuse_color = lin
+    for nd in mat.node_tree.nodes:
+        if nd.type == "EMISSION":
+            nd.inputs["Color"].default_value = lin
+
+
+def request_colours(meta, tree):
+    """S22b: the Z14 plan coloured by request (request 1 orange, request 2 light blue, ...) instead of by generation;
+    a view the export copy check dropped stays a grey skipped frustum, renamed «<id> отброшен (копия фото 57 %)».
+    Returns {request: views} and the dropped ids."""
+    per = {}
+    for m in meta:
+        r = m.get("request")
+        if r is None:
+            continue
+        set_rgb(bpy.data.materials[m["mat"]], REQ_RGB[(int(r) - 1) % len(REQ_RGB)])
+        per[int(r)] = per.get(int(r), 0) + 1
+    dropped = []
+    for v in tree["views"]:
+        if v.get("skipped") and v.get("skip_reason") == "copy":
+            old, new = f"{v['id']} пропущен", f"{v['id']} отброшен ({v.get('copy_note') or 'копия'})"
+            for o in list(bpy.data.objects):
+                if o.name.startswith(old):
+                    o.name = new + o.name[len(old):]
+            dropped.append(v["id"])
+    return per, dropped
+
+
 def cards(meta, context, known_na):
     """SH3: every view's card text on its camera (``gs_card``, Object Properties › Custom Properties; the panel's
     card for the active plan says the same), with the export's request number. Context-only views (``context``
@@ -151,12 +184,13 @@ def build(args):
         before = snapshot()
         meta, cams, _, n_skip = gb.build_tree(scene, tree, tree_path.parent, d, yaw)
         n_ctx = cards(meta, set(p.get("context") or []), bool(p.get("known_na")))
+        per_req, dropped = request_colours(meta, tree) if p.get("colour") == "request" else (None, None)
         gens = sorted({m["gen"] for m in meta if m.get("gen") is not None})
         reqs = sorted({m["request"] for m in meta if m.get("request") is not None})
         pos = np.array([nd["position"] for nd in tree["nodes"]], float)
         info = dict(views=len(meta), skipped=n_skip, generations=len(gens), requests=len(reqs), frustum_m=round(d, 3),
                     tree=str(tree_path), active=i == 0, short=p.get("short"), context=n_ctx,
-                    lo=pos.min(0).tolist(), hi=pos.max(0).tolist())
+                    lo=pos.min(0).tolist(), hi=pos.max(0).tolist(), per_request=per_req, copy_dropped=dropped)
         if i == 0:
             parent, _ = regroup(p["label"], (gb.TREE_C, gb.SKIP_C, gb.PRUNED_C))
             pos = np.array([nd["position"] for nd in tree["nodes"]], float)
