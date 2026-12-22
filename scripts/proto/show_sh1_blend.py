@@ -132,6 +132,8 @@ def build(args):
         parent[PLAN_KEY] = json.dumps(info)
         out["plans"][p["label"]] = info
     d, yaw = active["d"], active["yaw"]
+    if args.get("dome"):
+        out["dome_cut_z"] = dome_cut(po, active["hi"][2] + 3.0)
     for c in args.get("cams") or []:  # plain cameras (no tree): rub c2w in the PLY's raw frame -> display frame
         items = []
         for j, f in enumerate(c["frames"], 1):
@@ -160,6 +162,38 @@ def build(args):
     bpy.ops.wm.save_as_mainfile(filepath=args["blend"], compress=True)
     out.update(blend=args["blend"], active=active)
     return out
+
+
+def dome_cut(po, z_cut):
+    """World Labs sphere world: from the saved top view the dome hides the valley. A Geometry Nodes modifier hides the
+    splats above z_cut (world, 3 m over the highest station, as the top render's clip); the eye icon of the
+    modifier brings the dome back."""
+    bpy.context.view_layer.update()
+    M = np.array(po.matrix_world)
+    ng = bpy.data.node_groups.new("Срез купола", "GeometryNodeTree")
+    ng.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    ng.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    n = ng.nodes
+    gi, go = n.new("NodeGroupInput"), n.new("NodeGroupOutput")
+    pos, dot, add, cmp, dele = (n.new(t) for t in ("GeometryNodeInputPosition", "ShaderNodeVectorMath", "ShaderNodeMath",
+                                                    "FunctionNodeCompare", "GeometryNodeDeleteGeometry"))
+    dot.operation = "DOT_PRODUCT"
+    dot.inputs[1].default_value = M[2, :3].tolist()  # world z of a local point = row 2 of matrix_world
+    add.operation = "ADD"
+    add.inputs[1].default_value = float(M[2, 3])
+    cmp.data_type, cmp.operation = "FLOAT", "GREATER_THAN"
+    cmp.inputs[1].default_value = float(z_cut)
+    dele.domain = "POINT"
+    L = ng.links
+    L.new(pos.outputs[0], dot.inputs[0])
+    L.new(dot.outputs["Value"], add.inputs[0])
+    L.new(add.outputs[0], cmp.inputs[0])
+    L.new(gi.outputs[0], dele.inputs["Geometry"])
+    L.new(cmp.outputs[0], dele.inputs["Selection"])
+    L.new(dele.outputs[0], go.inputs[0])
+    mod = po.modifiers.new(f"Срез купола выше {z_cut:.1f} м", "NODES")
+    mod.node_group = ng
+    return round(float(z_cut), 2)
 
 
 def render_cam(name, M, ortho=None, fov=60.0, clip=(0.1, 5000.0)):

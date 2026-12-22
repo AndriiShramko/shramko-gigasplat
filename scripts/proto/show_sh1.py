@@ -148,7 +148,8 @@ def build(name):
         plans.append(dict(label=label, short=p["short"], tree=str(tp), frustum_m=frustum_for(tree)))
     ply = str(gts.scene_splats(sc["ply"], out, MAX_SPLATS))
     args = dict(mode="build", blend=str(OUT / f"{name}.blend"), ply=ply, ply_frame=gts.ply_frame(tree).tolist(),
-                plans=plans, cams=[dict(label=c["label"], frames=plain_cams(c["path"])) for c in sc.get("cams", [])])
+                plans=plans, cams=[dict(label=c["label"], frames=plain_cams(c["path"])) for c in sc.get("cams", [])],
+                dome=bool(sc.get("dome")))
     if sc.get("photo"):
         a = json.loads(pathlib.Path(sc["plans"][0]["tree"]).read_text(encoding="utf-8"))["photo_pose"]
         args["photo"] = dict(label="Photo (source camera)", c2w=a["c2w"], fov_h=a.get("hfov", 72.0))
