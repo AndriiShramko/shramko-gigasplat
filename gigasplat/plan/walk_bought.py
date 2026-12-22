@@ -24,12 +24,15 @@ CHUNK = 2000             # rays per carving chunk
 def verdict_parts(verdict):
     """N1p: a verdict file -> (accepted, failed, holdout) view ids. Reads the checks' ``report/verdict.json``
     ("frames") and the runner's ``p<n>/verdict.json`` ("views": the same verdicts with the probe / holdout flags).
-    Failed: verdict "fail", or not usable in context or fusion; holdout: passed, kept out of context and fusion."""
+    Failed: verdict "fail", or not usable in context or fusion; holdout: passed, kept out of context and fusion. N2: a
+    view with verdict "unchecked" (no full pair: compared with nothing) is in none of the three (``unchecked_views``)."""
     ok, bad, hold = [], [], []
     for f in verdict.get("views") or verdict["frames"]:
         vid = f.get("view") or Path(f["frame"]).name.split("_", 1)[1]
         if f.get("verdict") == "fail":
             bad.append(vid)
+        elif f.get("verdict") == "unchecked":
+            continue
         elif f.get("holdout"):
             hold.append(vid)
         else:
@@ -44,30 +47,56 @@ def verdict_split(verdict):
     return ok, bad + hold
 
 
-def read_verdict(p_dir):
-    """The runner's verdict (with holdout flags) of a bought request folder, else the checks' own."""
+def unchecked_views(verdict):
+    """N2: the views compared with nothing. Not accepted (neither context nor fusion nor known ground), not failed either:
+    a later accepted neighbour that makes a full pair with one settles it for free."""
+    return [f.get("view") or Path(f["frame"]).name.split("_", 1)[1] for f in verdict.get("views") or verdict["frames"]
+            if f.get("verdict") == "unchecked"]
+
+
+def read_verdict(p_dir, compared=False, rescored=None):
+    """The runner's verdict (with holdout flags) of a bought request folder, else the checks' own. ``compared`` (N2): the
+    states of the check since P0e: ``rescored`` (the verdict.json of a later re-score, or None) replaces the verdicts,
+    the flags stay; an accepted view without a checked pair in the folder's own report is "unchecked"."""
     p = Path(p_dir)
     f = p / "verdict.json"
-    return json.loads((f if f.exists() else p / "report" / "verdict.json").read_text(encoding="utf-8"))
+    v = json.loads((f if f.exists() else p / "report" / "verdict.json").read_text(encoding="utf-8"))
+    if not compared:
+        return v
+    key = "views" if v.get("views") else "frames"
+    name = lambda x: x.get("view") or Path(x["frame"]).name.split("_", 1)[1]
+    src = Path(rescored) if rescored else p / "report" / "verdict.json"
+    new = {name(x): x for x in json.loads(src.read_text(encoding="utf-8"))["frames"]} if src.exists() else {}
+    if rescored and set(new) != {name(x) for x in v[key]}:
+        raise ValueError(f"{rescored} is not a re-score of {p}")
+    rows = []
+    for x in v[key]:
+        n = new.get(name(x))
+        if n is not None and rescored:
+            x = dict(x, **{k: n[k] for k in ("verdict", "use_for_context", "use_for_fusion", "reasons") if k in n})
+        if x["verdict"] != "fail" and n is not None and not n.get("checked_pairs", 1):
+            x = dict(x, verdict="unchecked", use_for_context=False, use_for_fusion=False)
+        rows.append(x)
+    return dict(v, **{key: rows})
 
 
-def refused_views(p_dir, tree_views):
-    """N1p: the bought views that are not known (setting ``walk_refused``): [{"id", "c2w", "fov", "why": "failed" /
+def refused_views(p_dir, tree_views, **kw):
+    """``kw``: ``read_verdict``'s (N2: an unchecked view is not refused). N1p: the bought views that are not known (setting ``walk_refused``): [{"id", "c2w", "fov", "why": "failed" /
     "holdout"}]. Their poses are never planned again; they are in no context, no fusion and not in the grid."""
-    _, bad, hold = verdict_parts(read_verdict(p_dir))
+    _, bad, hold = verdict_parts(read_verdict(p_dir, **kw))
     by_id = {v["id"]: v for v in tree_views}
     return [{"id": x, "c2w": np.asarray(by_id[x]["c2w"], np.float64).round(7).tolist(),
              "fov": float(by_id[x]["fov_h_deg"]), "why": w} for w, xs in (("failed", bad), ("holdout", hold)) for x in xs]
 
 
-def accepted_views(p1_dir, tree_views, frame_fix=None):
+def accepted_views(p1_dir, tree_views, frame_fix=None, **kw):
     """The accepted views of a bought request: [{"id", "c2w" (planner frame, the camera the request was made from),
     "fov", "frame" (file stem in real/), "pos_err_m" (frames.json camera vs the planned one, when frame_fix is
-    given)}], and the failed ids (a holdout is in neither). ``tree_views``: the planned tree's views (id -> c2w,
+    given)}], and the failed ids (a holdout is in neither). ``kw``: ``read_verdict``'s. ``tree_views``: the planned tree's views (id -> c2w,
     fov_h_deg)."""
     p1 = Path(p1_dir)
     frames = json.loads((p1 / "real" / "frames.json").read_text(encoding="utf-8"))["frames"]
-    ok, bad, _ = verdict_parts(read_verdict(p1))
+    ok, bad, _ = verdict_parts(read_verdict(p1, **kw))
     by_id = {v["id"]: v for v in tree_views}
     M = None
     if frame_fix is not None:

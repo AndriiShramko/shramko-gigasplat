@@ -42,11 +42,10 @@ class World:
     """Everything bought and checked so far, in the grid; the real frames; the planner's measures."""
 
     def __init__(self, bought=None, frames=True):
-        from gigasplat.plan import walk_judges as wj
         from gigasplat.plan import walk_plan as wp
         self.bought = bought or t2_run.BOUGHT_ALL
         self.grid, self.his, _, self.fr = t2_run.load()
-        self.acc, self.ref, self.rep = t2_run.load_bought_n(self.grid, self.his, bought=self.bought, skip=wj.UNCHECKED)
+        self.acc, self.ref, self.rep = t2_run.load_bought_n(self.grid, self.his, bought=self.bought, now=True)
         self.ws = wp.walk_settings(self.fr, variant="drone")
         t = _load(PLAN_K / "tree.json")
         self.S, self.photo = t["settings"], next(v for v in t["views"] if v.get("order") == 1)
@@ -124,21 +123,14 @@ def _rub(M):
     return np.asarray(M, np.float64)[:3, :3]
 
 
-def judges(T, frames):
-    """[(frame id, overlap both ways, turn, how much of the target it sees)] of a predicted target, best first."""
-    from gigasplat.plan import walk_context as wc
-    from gigasplat.plan import walk_judges as wj
-    out = []
-    for f in frames:
-        a = wc.overlap(T, f)
-        b = wc.overlap(f, T) if a >= 0.05 else 0.0
-        out.append((f.id, round(min(a, b), 4), round(wj.turn_deg(T.R, f.R), 1), round(a, 4)))
-    return sorted(out, key=lambda r: -r[1])
+def _mat(f):
+    M = np.eye(4)
+    M[:3, :3], M[:3, 3] = f.R, f.p
+    return M
 
 
 def wanted(w):
     """The directions asked for: [(view with c2w, group)]: the 10 held views, the failed ones, the unchecked ones."""
-    from gigasplat.plan import walk_judges as wj
     k = next(r for r in _load(PLAN_K / "requests.json") if r["request"] == 3)
     done = {v["view"] for v in _load(t2_run.P3_O2 / "plan.json")["views"]}
     V = {}
@@ -146,11 +138,12 @@ def wanted(w):
         V.update({v["id"]: v for v in _load(tree)["views"] if v.get("c2w") and v["id"] not in V})
     out = [(V[x], "held") for x in k["views"] if x not in done]
     out += [(V[b["id"]], f"failed {b['request']}") for b in w.ref if b["why"] == "failed"]
-    return out + [(V[x], "unchecked") for x in wj.UNCHECKED]
+    return out + [(V[x], "unchecked") for x in w.rep["unchecked"]]
 
 
 def gains(out):
     from gigasplat.plan import walk_context as wc
+    from gigasplat.plan import walk_judges as wj
     t0 = time.time()
     w = World()
     C = Cover(w)
@@ -163,14 +156,14 @@ def gains(out):
     rows = []
     for v, grp in W:
         T = wc.splat_frame(wc.predicted_frame(w.grid, w.grid.known_occ, v["id"], _c2w(v), v["fov_h_deg"]), w.real)
-        J = judges(T, w.real)
+        J = wj.judges(T, w.real)
         rows.append(dict(id=v["id"], group=grp, arc_m=round(float(w.arc([v])[0]), 1), yaw=v.get("yaw_deg"), pitch=v.get("pitch_deg"),
                          gain_now=round(C.gain(v["id"], u), 5), shares=[round(x, 3) for x in shares(w.grid, _c2w(v), v["fov_h_deg"])],
                          near=[f.id for f in w.real if np.linalg.norm(f.p - T.p) < 0.5],
                          judges=[j for j in J if j[1] >= 0.10], best=wj.best_judge(J)))
         r = rows[-1]
-        print(f"{r['id']:14s} {grp:10s} arc {r['arc_m']:5.1f} gain {r['gain_now']:.4f} judges {sum(j[1] >= 0.12 for j in J):2d} best <= 60 deg "
-              f"{r['best'][0]} {r['best'][1]:.3f} at {r['best'][2]:.0f}; sky near med {r['shares']}", flush=True)
+        print(f"{r['id']:14s} {grp:10s} arc {r['arc_m']:5.1f} gain {r['gain_now']:.4f} judges {sum(j[1] >= wj.CTX_LIMIT for j in J):2d} "
+              f"best {r['best'][0]} {r['best'][1]:.3f} at {r['best'][2]:.0f} deg; sky near med {r['shares']}", flush=True)
     Path(out).mkdir(parents=True, exist_ok=True)
     (Path(out) / "gains.json").write_text(json.dumps({"objective": base, "accepted": [v["id"] for v in w.A], "rows": rows}, indent=1),
                                           encoding="utf-8")
@@ -195,15 +188,16 @@ def variants(g, v, frames):
         for dy in (0, -15, 15, -30, 30, -45, 45):
             for dp in (0, -15, 15, -30, 30):
                 b = pitch + dp
-                if -50 <= b <= 50:
+                if abs(b) <= max(50, abs(pitch) - 30):
                     y = (yaw + dy) % 360
                     out.append((pose(p, y, b), y, b, float(np.linalg.norm(p - M[:3, 3]))))
     return out
 
 
 def screen(out, part="1/1", keep=12):
-    """Per wanted view that nobody can judge: its variants with a predicted judge >= JUDGE_MIN at <= TURN_MAX_DEG, the
-    ``keep`` with the most unseen picture and with the least change, in turn."""
+    """Per wanted view that nobody can judge: its variants with a predicted judge (>= JUDGE_MIN both ways), the
+    ``keep`` with the most unseen picture and with the least change, in turn; those with a judge turned <= TURN_PREFER_DEG
+    before the others."""
     from gigasplat.plan import tree_requirements as tr
     from gigasplat.plan import walk_context as wc
     from gigasplat.plan import walk_judges as wj
@@ -211,30 +205,31 @@ def screen(out, part="1/1", keep=12):
     G = _load(Path(out) / "gains.json")["rows"]
     w = World()
     V = {v["id"]: v for v, _ in wanted(w)}
-    todo = [r for r in G if r["gain_now"] >= w.S["min_gain_weight"] and (r["best"] or [0, 0])[1] < wj.JUDGE_MIN][i - 1::n]
+    todo = [r for r in G if r["gain_now"] >= w.S["min_gain_weight"] and not wj.checkable(r["judges"])][i - 1::n]
+    light = [wc.Frame(f.id, _mat(f), f.fov, f.depth[::2, ::2]) for f in w.real]      # a quarter of the points
     res = {}
     for r in todo:
         t0, v, good = time.time(), V[r["id"]], []
         cand = variants(w.grid, v, w.real)
         for M, y, b, d in cand:
-            near = [f for f in w.real if wj.turn_deg(M[:3, :3], f.R) <= wj.TURN_MAX_DEG and np.linalg.norm(f.p - M[:3, 3]) < 30]
+            near = [f for f in light if np.linalg.norm(f.p - M[:3, 3]) < 30]
             blank = np.full((45, 80), np.nan)
             T = wc.splat_frame(wc.Frame("t", M, v["fov_h_deg"], blank, np.ones(blank.shape, bool)), near)
-            J = [(min(wc.overlap(T, f), wc.overlap(f, T)), f.id) for f in near]
-            best = max(J, default=(0.0, None))
-            if best[0] >= wj.JUDGE_MIN:
+            best = wj.best_judge(wj.judges(T, near))
+            if best is not None and best[1] >= wj.JUDGE_MIN:
                 good.append((round(float(T.unknown.mean()), 2), -(d + abs((y - v["yaw_deg"] + 180) % 360 - 180) / 15 +
                                                                    abs(b - v["pitch_deg"]) / 15), y, b, d, best, M))
-        a, b = sorted(good, key=lambda x: (-x[0], -x[1])), sorted(good, key=lambda x: (-x[1], -x[0]))
+        far = lambda x: x[5][2] > wj.TURN_PREFER_DEG
+        a, b = sorted(good, key=lambda x: (far(x), -x[0], -x[1])), sorted(good, key=lambda x: (far(x), -x[1], -x[0]))
         pick = []
         for x in (q for pair in zip(a, b) for q in pair):     # most unseen and least change in turn; no near doubles
             if len(pick) < keep and all(np.linalg.norm(x[6][:3, 3] - q[6][:3, 3]) > 1 or wj.turn_deg(x[6][:3, :3], q[6][:3, :3]) > 20
                                         for q in pick) and bool(tr.shares_ok(*shares(w.grid, x[6], v["fov_h_deg"]))):
                 pick.append(x)
-        res[r["id"]] = [dict(yaw=x[2], pitch=x[3], moved_m=round(x[4], 2), unseen=x[0], judge=x[5][1], both=round(x[5][0], 3),
+        res[r["id"]] = [dict(yaw=x[2], pitch=x[3], moved_m=round(x[4], 2), unseen=x[0], judge=x[5][0], both=x[5][1], turn=x[5][2],
                              c2w=np.round(x[6], 6).tolist()) for x in pick]
         print(f"{r['id']:14s} {len(cand)} poses, {len(good)} with a judge, kept {len(pick)}, {time.time() - t0:.0f} s; "
-              f"{[(p['yaw'], p['pitch'], p['moved_m'], p['unseen'], p['both']) for p in res[r['id']][:3]]}", flush=True)
+              f"{[(round(p['yaw']), p['pitch'], p['moved_m'], p['unseen'], p['both'], p['turn']) for p in res[r['id']][:3]]}", flush=True)
     (Path(out) / f"screen_{i}.json").write_text(json.dumps(res), encoding="utf-8")
 
 
@@ -260,19 +255,18 @@ def moves(out):
     each option covers), the unchecked bought views it would make comparable (``frees``), and the probe candidates."""
     from gigasplat.plan import walk_context as wc
     from gigasplat.plan import walk_judges as wj
-    from gigasplat.plan import walk_bought as wb
     t0, out = time.time(), Path(out)
     G = _load(out / "gains.json")["rows"]
     w = World()
     scr = {}
     for f in sorted(out.glob("screen_*.json")):
         scr.update(_load(f))
-    un = _unchecked_frames(w, wb, wc)
+    un = _unchecked_frames(w)
     opts = []
     for (v, grp), r in zip(wanted(w), G):
         if r["gain_now"] < w.S["min_gain_weight"]:
             continue
-        ok = (r["best"] or [0, 0])[1] >= wj.JUDGE_MIN
+        ok = wj.checkable(r["judges"])
         opts += [dict(v, item=v["id"], group=grp, moved_m=0.0, turned=[0, 0])] if ok and grp != "unchecked" else [
             dict(id=f"{v['id']}#{k}", item=v["id"], group=grp, c2w=x["c2w"], fov_h_deg=v["fov_h_deg"], yaw_deg=round(x["yaw"], 4),
                  pitch_deg=x["pitch"], moved_m=x["moved_m"], turned=[round((x["yaw"] - v["yaw_deg"] + 180) % 360 - 180, 1),
@@ -285,12 +279,12 @@ def moves(out):
     good = []
     for v in opts:
         T = wc.splat_frame(wc.predicted_frame(w.grid, w.grid.known_occ, v["id"], _c2w(v), v["fov_h_deg"]), w.real)
-        J = judges(T, w.real)
-        v["judges"], v["best"] = [j for j in J if j[1] >= 0.05 or j[3] >= 0.1], wj.best_judge(J)
-        if v["best"] is None or v["best"][1] < wj.JUDGE_MIN:
+        J = wj.judges(T, w.real)
+        v["judges"], v["best"] = [j for j in J if j[1] >= 0.02 or j[3] >= 0.05], wj.best_judge(J)
+        if not wj.checkable(J):
             continue
-        v["frees"] = [[u.id, round(min(wc.overlap(T, u), wc.overlap(u, T)), 3)] for u in un
-                      if wj.turn_deg(T.R, u.R) <= wj.TURN_MAX_DEG and min(wc.overlap(T, u), wc.overlap(u, T)) >= wj.JUDGE_MIN]
+        v["frees"] = [[u.id, round(wj.both_ways(wc.splat_frame(T, w.real + [u]), u), 3)] for u in un]
+        v["frees"] = [x for x in v["frees"] if x[1] >= wj.CHECK_OVERLAP]
         v["shares"] = [round(x, 3) for x in shares(w.grid, _c2w(v), v["fov_h_deg"])]
         good.append(v)
     print(f"{len(good)} of {len(opts)} options keep a judge on the full raster, {time.time() - t0:.0f} s", flush=True)
@@ -313,14 +307,15 @@ def moves(out):
     print(f"{time.time() - t0:.0f} s")
 
 
-def _unchecked_frames(w, wb, wc):
-    """The bought views nobody compared, with their real depth (only to see what a new view would make comparable)."""
-    from gigasplat.plan import walk_judges as wj
+def _unchecked_frames(w):
+    """The bought views nobody compared, with their real depth (only to see which of them a new view would settle)."""
+    from gigasplat.plan import walk_bought as wb
+    from gigasplat.plan import walk_context as wc
     out = []
     for d, tree in w.bought:
         a, _ = wb.accepted_views(d, _load(tree)["views"])
         load = wb.file_loader(Path(d) / "real")
-        out += [wc.real_frame(x["id"], x["c2w"], x["fov"], *load(x)) for x in a if x["id"] in wj.UNCHECKED]
+        out += [wc.real_frame(x["id"], x["c2w"], x["fov"], *load(x)) for x in a if x["id"] in w.rep["unchecked"]]
     return out
 
 

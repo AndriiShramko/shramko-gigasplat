@@ -1,8 +1,8 @@
 """Lane walk-plan N2 (docs/wip/walk-plan.md "## N2"): how well the overlap predicted BEFORE a request says which frames
 will judge its views, on the 77 bought views of requests 1-3 of «тест 2».
 
-For every bought view: the frames that were accepted and checked before its request (his 11 and ours without
-``walk_judges.UNCHECKED``), the overlap predicted from what was known then (the target's depth = the points of those frames)
+For every bought view: the frames that were accepted and checked before its request (his 11 and ours by today's verdicts,
+``t2_run.states``: without the unchecked ones), the overlap predicted from what was known then (the target's depth = the points of those frames)
 and the overlap gen_checks measured with the returned depth.
 
   venv, under memguard, from the worktree root:
@@ -49,6 +49,7 @@ def report_pairs(d):
 
 
 def calib(out):
+    from gigasplat.plan import walk_bought as wb
     from gigasplat.plan import walk_context as wc
     from gigasplat.plan import walk_judges as wj
     grid, his, _, fr = t2_run.load()
@@ -57,7 +58,7 @@ def calib(out):
     for q, (d, tree) in enumerate(t2_run.BOUGHT_ALL, 1):
         known, _ = pk.load_frames(c, t2_run.BOUGHT_ALL)          # his 11 + the accepted, checked views before request q
         V = {v["id"]: v for v in _load(tree)["views"] if v.get("c2w")}
-        plan, ver = _load(Path(d) / "plan.json"), {v["view"]: v for v in _load(Path(d) / "verdict.json")["views"]}
+        plan, ver = _load(Path(d) / "plan.json"), {v["view"]: v for v in wb.read_verdict(d, **t2_run.states(d))["views"]}
         ctx = plan["context"]
         meas = report_pairs(d)
         for w in plan["views"]:
@@ -75,7 +76,7 @@ def calib(out):
                                  pred={k: [round(wc.overlap(T[k], f), 4), round(wc.overlap(f, T[k]), 4)] for k in VARIANTS},
                                  **({k: m[k] for k in ("seen", "shows", "turn", "checked", "fails")} if m else {})))
         print(q, len(plan["views"]), "views,", len(known), "frames known before", flush=True)
-        a, x, _ = t2_run.load_bought_n(grid, his, bought=[(d, tree)], skip=wj.UNCHECKED)
+        a, x, _ = t2_run.load_bought_n(grid, his, bought=[(d, tree)], now=True)
         acc_all += [dict(b, request=q) for b in a]
         c.acc = list(acc_all)
     Path(out).mkdir(parents=True, exist_ok=True)
@@ -102,12 +103,12 @@ MEASURES = {"target seen by the frame": lambda t, f: t, "frame seen by the targe
 def score(out):
     from gigasplat.plan import walk_judges as wj
     R = [r for r in _load(Path(out) / "calib.json") if "checked" in r]
-    y = np.array([r["checked"] and r["turn"] <= wj.TURN_MAX_DEG for r in R])
+    y = np.array([r["checked"] for r in R])           # a full check: both ways >= CHECK_OVERLAP, at any turn
     fail = np.array([bool(r["fails"]) for r in R]) & y
     ins = np.array([r["inside"] for r in R])
     turn = np.array([r["turn_pred"] for r in R])
-    print("pairs", len(R), "judges", int(y.sum()), "of them turned over the limit, checked:",
-          sum(r["checked"] and r["turn"] > wj.TURN_MAX_DEG for r in R), "| failing pairs inside", int((fail & ins).sum()), "/",
+    print("pairs", len(R), "judges", int(y.sum()), "of them turned >= 60 deg:",
+          sum(r["checked"] and r["turn"] >= wj.TURN_PREFER_DEG for r in R), "| failing pairs inside", int((fail & ins).sum()), "/",
           int((y & ins).sum()), "outside", int((fail & ~ins).sum()), "/", int((y & ~ins).sum()))
     views = sorted({(r["request"], r["view"]) for r in R})
     has = {k: False for k in views}
@@ -118,7 +119,7 @@ def score(out):
     for name in VARIANTS:
         P = np.array([r["pred"][name] for r in R])
         for mn, f in MEASURES.items():
-            s = np.where(turn <= wj.TURN_MAX_DEG, f(P[:, 0], P[:, 1]), -1.0)
+            s = f(P[:, 0], P[:, 1])
             res.append(dict(variant=name, measure=mn, auc=auc(s, y), ap=average_precision(s, y), at={}))
             for rec in (0.8, 0.9, 0.95):
                 L = float(np.sort(s[y])[::-1][int(np.ceil(rec * y.sum())) - 1])
@@ -127,10 +128,10 @@ def score(out):
             print(f"{name:11s} {mn:26s} auc {res[-1]['auc']:.4f} ap {res[-1]['ap']:.3f}  limit / precision / frames per view at "
                   f"recall .8 .9 .95: {list(res[-1]['at'].values())}")
     P = np.array([r["pred"]["160"] for r in R]).min(1)
-    y_any = np.array([r["checked"] for r in R])                    # the check itself has no turn limit
     req = np.array([r["request"] for r in R])
     rows = {}
-    for tag, lab, s in ((f"turn <= {wj.TURN_MAX_DEG:g}", y, np.where(turn <= wj.TURN_MAX_DEG, P, -1)), ("any turn", y_any, P)):
+    near = turn <= wj.TURN_PREFER_DEG
+    for tag, lab, s in (("any turn", y, P), (f"turn <= {wj.TURN_PREFER_DEG:g}", y & near, np.where(near, P, -1))):
         t = rows[tag] = {"judges": int(lab.sum()), "ap": round(average_precision(s, lab), 3), "at": {}, "left_out": {}}
         for L in (0.10, 0.12, 0.15, 0.18, 0.20):
             k = s >= L
@@ -143,9 +144,9 @@ def score(out):
             t["left_out"][q] = [round(L, 3), int((k & lab).sum()), int((lab & ~o).sum()), int(k.sum())]
         print(tag, json.dumps(t))
     best, real = {}, {}
-    for r, p, j, g in zip(R, P, y, turn <= wj.TURN_MAX_DEG):
+    for r, p, j in zip(R, P, y):
         k = (r["request"], r["view"])
-        best[k], real[k] = max(best.get(k, 0.0), float(p) if g else 0.0), real.get(k, False) or bool(j)
+        best[k], real[k] = max(best.get(k, 0.0), float(p)), real.get(k, False) or bool(j)
     rows["checkable"] = {m: [sum(real[k] for k in best if best[k] >= m), sum(b >= m for b in best.values())]
                          for m in (0.10, 0.12, 0.15, 0.18, 0.20, 0.22, 0.25, 0.30)}
     print("views whose best predicted judge is >= m: with a real judge / all", rows["checkable"])
