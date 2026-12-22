@@ -687,3 +687,17 @@ window (pid 16132). World Labs never called.
 ## Cost notes (SH-T2i)
 - Most turns: three shot passes (line boxes instead of line points in the fit; labels lost on dark points). Cheaper: fit on
   curve points and put every label on a plate from the start (both now in t2_req3_blend.py / show_t2i_shots.py).
+
+## L2 (one command that shows a batch in the t2 window)
+
+Contract: scratchpad `loop_contract.md` (show plan, show result). BASE eabf84f. World Labs never called.
+
+### Status
+- [x] 1 PLAN_L SHOTS READY: `work/show/t2/plan_l_top.png` (his whole path from above) and `work/show/t2/plan_l_start.png`
+  (from behind his first frame): 27 planned views as solid pyramids coloured by operation in sending order (11 / 7 / 4 /
+  3 / 2 views, 150 / 110 / 80 / 70 / 60, together 470 credits), one label per operation, the 48 accepted views small and
+  grey, 311,997 points from these 48 only. The window (pid 16132, saved) shows the same, every other collection hidden by
+  its eye icon; before: `work/show/t2/old_world/t2_before_l2.blend`.
+- [ ] 2 `scripts/proto/t2_show_batch.py` (+ `t2_show_batch_blend.py`): written, step 1 was made with it (10 s); rehearse
+  `--bought` (request 3 part 1), a second plan folder, a window that is not open.
+- [ ] 3 Tests with a negative control for the caption counts.
