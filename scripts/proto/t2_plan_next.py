@@ -35,8 +35,10 @@ import t2_plan_l as pl  # noqa: E402
 import t2_state as ts  # noqa: E402
 
 FAILS_MAX = 2                  # a direction that failed so often is dropped
+NEXT_M, NEXT_DEG = 3.0, 20.0   # the same direction from a neighbouring place: as far as a pose is moved (``t2_plan_l.variants``),
+#                                turned less than two poses that count as different (``t2_plan_l.screen``)
 FEW_OPS = 3
-WORKERS = 6
+WORKERS = 4
 SCREEN_K = 2                   # directions looked at for a moved pose: so many times the free places, the most gain first
 _c2w, _load = pk._c2w, pl._load
 
@@ -62,10 +64,16 @@ def _same_camera(a, b):
     return np.linalg.norm(a[:3, 3] - b[:3, 3]) <= 0.05 and wj.turn_deg(a[:3, :3], b[:3, :3]) <= 3.0
 
 
+def fails_near(M, failed):
+    """The failed views {id: c2w} that looked the way ``M`` does from its place or a neighbouring one."""
+    from gigasplat.plan import walk_judges as wj
+    return {x for x, F in failed.items() if np.linalg.norm(F[:3, 3] - M[:3, 3]) <= NEXT_M + 1e-3 and wj.turn_deg(F[:3, :3], M[:3, :3]) <= NEXT_DEG}
+
+
 def directions(planned, bought):
     """What may still be bought. ``planned`` [(view, request of the walk plan)]; ``bought`` [(view, its state, request)] in the
     order of the batches; state: accepted, failed, unchecked, holdout. A view made for another one ("stands_for") or
-    standing on its camera belongs to the same direction. -> ([(view at the direction's own pose, group)], {dropped: why})"""
+    standing on its camera belongs to the same direction; failures at neighbouring places count too. -> ([(view at the direction's own pose, group)], {dropped: why})"""
     V, D = {v["id"]: v for v, _ in planned}, {}
     for v, _, _ in bought:
         V.setdefault(v["id"], v)
@@ -79,16 +87,24 @@ def directions(planned, bought):
         return next((r for r in D if _same_camera(_c2w(V[r]), _c2w(V[x]))), x)
     for v, state, q in bought:
         r = root(v["id"])
-        d = D.setdefault(r, dict(fails=0, state=None, request=q, done=False))
-        d.update(state=state, last=q, fails=d["fails"] + (state == "failed"))
+        d = D.setdefault(r, dict(fails=set(), state=None, request=q, done=False))
+        d.update(state=state, last=q, fails=d["fails"] | ({v["id"]} if state == "failed" else set()))
         d["done"] |= state in ("accepted", "holdout") and _same_camera(_c2w(v), _c2w(V[r]))
     n, out, drop = {v["id"]: q for v, q in planned}, [], {}
-    out += [(v, f"held {q}") for v, q in planned if v["id"] not in D and root(v["id"]) == v["id"]]
+    bad = {v["id"]: _c2w(v) for v, state, _ in bought if state == "failed"}
+    for v, q in planned:
+        if v["id"] not in D and root(v["id"]) == v["id"]:
+            f = fails_near(_c2w(v), bad)
+            if len(f) >= FAILS_MAX:
+                drop[v["id"]] = f"рядом туда же не прошли проверку {len(f)}: {', '.join(sorted(f))}"
+            else:
+                out.append((v, f"held {q}"))
     for r, d in D.items():
         if d["done"]:
             continue
-        if d["fails"] >= FAILS_MAX:
-            drop[r] = f"не прошло проверку {d['fails']} раза: больше не покупаем"
+        f = d["fails"] | fails_near(_c2w(V[r]), bad)
+        if len(f) >= FAILS_MAX:
+            drop[r] = f"направление не прошло проверку {len(f)} раза: {', '.join(sorted(f))}"
         else:
             out.append((V[r], {"failed": f"failed {d['last']}", "unchecked": "unchecked"}.get(d["state"], f"held {n.get(r, d['request'])}")))
     return out, drop
@@ -323,7 +339,8 @@ def evaluate(w, items, room, last, clock):
                  for v, u, b in probes(w, rig, last, ex)]
         clock("probes")
         taken = [np.asarray(b["c2w"]) for b in w.acc] + [np.asarray(b["c2w"]) for b in w.ref if b["why"] == "holdout"]
-        opts = [o for o in opts if not any(_same_camera(_c2w(o), M) for M in taken)]
+        bad = {b["id"]: np.asarray(b["c2w"]) for b in w.ref if b["why"] == "failed"}
+        opts = [o for o in opts if not any(_same_camera(_c2w(o), M) for M in taken) and len(fails_near(_c2w(o), bad)) < FAILS_MAX]
         good = []
         for o, (J, best, ok, frees) in zip(opts, ex.map(lambda o: judge(w.grid, rig, o, un), opts)):
             if ok:
