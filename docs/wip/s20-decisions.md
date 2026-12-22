@@ -79,7 +79,44 @@
     median < 1.0 m; `near_share`, `depth_median_m` in tree.json; **R14**. Same tests as Z4; **not separately
     NEG-proven**: no old view on the bridge or kitchen2 had near > 0.30 or median < 1 m (the kitchen2 NEG fails on
     sky only). Refusal counts are in `viewer.share_refused`, Z1 / Z2 refusals in `viewer.z_refused`.
-  - [ ] 6 check runs: mexica uncapped, kitchen2 A at 24
-  - [ ] 7 S17-S20 suite
+  - [x] 6 **Check runs** (`scripts/proto/s18_run.py mexica | kitchen2`, new scene `kitchen2` = test-bed's grid and
+    photo read in place; under memguard 3 GB, no refusal; pictures by `s19_y7pics.py` and `s18_show.py`, system
+    python). Outputs in `work/s20/mexica_unc` and `work/s20/kitchen2_A` (tree.json, req.json, summary.json, show/).
+
+    | | mexica uncapped | kitchen2 A at 24 (max_views 25) |
+    |---|---|---|
+    | views / stations / generations | 30 / 30 / 12 (S19c: 59 / 56 / 19) | 25 / 25 / 9 (T1c at 24: 0.434 cov) |
+    | rows failing | R2 (Spearman gen 0.883), R5, R6, R9 (consecutive 0.31) | R5, R6, R9 (consecutive 0.17) |
+    | R13 sky: over / max / photo | 0 / 0.058 / 0.104 | 0 / 0.234 / 0.022 |
+    | R14 near: over / max / min median depth | 0 / 0.0 / 5.1 m | 0 / 0.0 / 1.05 m |
+    | coverage x1, pair share | 0.4832 (S19c 0.8047), 0.2648 | 0.4769, 0.2799 |
+    | vppd >= 15 share: floor 0 / floor 30 | 0.1066 / 0.0381 | 0.2156 / 0.0001 |
+    | heaps (>= 3 in 0.5 b, b median) | **3, largest 4** at (19-21, -7) (b 8.08 m) | **0** (b 1.86 m) |
+    | empty (zone farther than b) | 30 % (457 m2), worst 5.6 b at (-18.2, 72.2) | 56.5 % (124 m2), worst 12.6 b at (-8.9, 13.8) |
+    | views at the photo station / within 0.5 b | 1 / 1 | 1 / 2 (a tier-1 station over it, gen 3) |
+    | refused: sky / near / depth; Z1 tier / three | 37 / 0 / 0; 45 / 80 | 43 / 6 / 13; 3 / 1 |
+    | plan / total time | 31.2 s / 52.8 s, peak 1.17 GB | 4.2 s / 7.4 s, peak 0.64 GB |
+
+    - mexica top view `work/s20/mexica_unc/show/s18_top.png`: 30 stations spread along the central valley and the
+      east arm with no pile at the photo, but the north-west arm (y 40-72) and the south arm (y -20 to -38) are
+      empty and 4 stations stack at (19-21, -7) on different tiers.
+    - kitchen2 A top view `work/s20/kitchen2_A/show/s18_top.png`: no pile at the photo star (one tier-1 station
+      over it), 25 stations on a lattice of about 2 m across the south yard (x -4.3 to 7.5, y -20 to -8); the north
+      strip (y > -6) is still empty.
+    - **Mexica regressed**: coverage 0.80 -> 0.48 with half the views, and R2 / R9 now fail. Not verified which of
+      Z1 (125 refusals), Z4 (37) or Z2 (the trunk's wide views were the photo's neighbours in known) costs most;
+      the mexica heaps remain because the planner's Z1 disk uses 0.5 max(b pair) while the picture check uses the
+      median b (8.08 m, larger than most stations' own b). Next step: Z1 with the scene's median b, then a split run.
+  - [x] 7 **S17-S20 suite** (gain_s19, mould_s17, order_zone_s18, planner_gate_s18c, prune_gate_s19c,
+    r1_origin_s19c, r7_evenness_s18d, viewer_plan_s18, viewer_plan_s19, viewer_cover, viewer_plan_s20, kitchen2_s20;
+    no Blender), memguard 3 GB: **45 passed, 1 failed, 1 skipped, 1 deselected, 1 xfailed in 73.6 s**. The failure
+    was `test_gain_s19::test_gsd_floor_and_pair_stop_at_r2`, which asserted the old default 30 mm floor; it now
+    passes `gsd_floor_m=vc.GSD_FLOOR_M` and checks the `_floor30` key at the default (re-run: 1 passed).
+  - Left for the next stage: Z3, Z7, Z8, Z9; the mexica regression above (Z1 radius by the median b, split runs);
+    Z5 has no negative control that isolates the near / depth refusal.
 
 ## Cost notes
+- S20a planner worker (about 50 calls): most turns went to reading viewer_plan / mould_plan by slices to find the trunk,
+  spacing and cast hooks (6 reads) and to negative controls that came out BAD on the bridge deck (its old plan had no
+  extra trunk view and no sky view); kitchen2 from test-bed gave real NEG OK at once. A docs/agent-map.md entry for the
+  planner hooks and starting with the kitchen2 scene for tests would have saved 5-6 turns.
