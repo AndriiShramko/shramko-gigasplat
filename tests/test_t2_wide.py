@@ -1,0 +1,58 @@
+"""The one-request wide generation: poses, coverage, body."""
+import copy
+import math
+import pathlib
+import sys
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts" / "pilot"))
+tw = pytest.importorskip("t2_wide")
+
+P = np.array([[0.0, 4.0 * i, 0.8 + 0.4 * i] for i in range(11)])
+X = np.array([[50.0, 50.0, 0.0]])
+
+
+def rot(q):
+    x, y, z, w = q
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+@pytest.mark.parametrize("yaw,pitch", [(0, 0), (37, 20), (180, -15), (-100, 78), (143, -60), (90, 0)])
+def test_the_atlas_camera_is_the_planned_pose(yaw, pitch):
+    M = tw.look((1, 2, 3), yaw, pitch)
+    assert np.allclose(M[:3, :3].T @ M[:3, :3], np.eye(3)) and np.linalg.det(M[:3, :3]) > 0.999
+    assert abs(math.degrees(math.asin(-M[2, 2])) - pitch) < 1e-6 and M[2, 1] >= 0, "looks up by the pitch, head up"
+    c = tw.camera(M, 110)
+    assert np.allclose(tw.LEVEL @ rot(c["extrinsics"]["quaternion"]), M[:3, :3], atol=2e-3)
+    assert np.allclose(tw.LEVEL @ c["extrinsics"]["position"], M[:3, 3], atol=5e-3)
+    assert abs(2 * math.degrees(math.atan(640 / c["intrinsics"]["fx"])) - 110) < 1e-6
+
+
+def test_rings_look_everywhere_from_their_own_places():
+    v = tw.rings(P, X)
+    assert len(v) == 32 and len({x["id"] for x in v}) == 32
+    pos = {tuple(np.round(np.asarray(x["c2w"])[:3, 3], 3)) for x in v}
+    assert len(pos) == 32, "no two cameras in one place"
+    c = tw.coverage(v, P, X)
+    assert c["once"] > 0.99 and c["twice"] > 0.95
+    narrow = tw.coverage([dict(x, fov_h_deg=40.0) for x in v], P, X)
+    assert narrow["once"] < 0.8, "the measure sees holes"
+    assert tw.coverage(v[:6], P, X)["once"] < 1.0
+
+
+def test_the_body_check():
+    ctx = [{"camera": {"intrinsics": {"width": 1280, "height": 720}}, "imageAsset": {"assetId": "local:a"}}]
+    v = tw.rings(P, X)
+    body = {"contextFrames": ctx, "targetCameras": [tw.camera(np.asarray(x["c2w"]), 110) for x in v]}
+    assert tw.check(body, v) == []
+    one = copy.deepcopy(body)
+    for t in one["targetCameras"]:
+        t["extrinsics"]["position"] = [0, 0, 0]
+    assert any("one place" in b for b in tw.check(one, v))
+    assert any("one id" in b for b in tw.check(body, v + v[:1]))
+    body["contextFrames"] = ctx + [{"camera": {"intrinsics": {"width": 640, "height": 360}}, "imageAsset": {"assetId": "local:b"}}]
+    assert any("two sizes" in b for b in tw.check(body, v))

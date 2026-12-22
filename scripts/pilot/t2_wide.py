@@ -1,0 +1,238 @@
+"""One large generation of «тест 2»: wide views around the whole walk in ONE atlasGenerate request.
+
+World Labs' own guide: views that must agree go into one request, "Atlas then decides the unseen parts of the scene once, for
+all of them"; separate requests do not know of each other. The small batches before this file broke exactly that rule.
+
+Usage (from pilot-run, blender-panel venv, under memguard):
+  t2_wide.py build    --out D [--fov 110] [--stations 5] [--context D1 D2 ...] [--views FILE]   free
+  t2_wide.py rehearse --out D                                                                    free, mock transport
+  t2_wide.py send     --out D --paid-send                                                        PAID, only the lead
+  t2_wide.py after    --out D                                                                    free, checks again
+The context is the 11 frames of the walk (the photo first); ``--context`` adds the accepted views of earlier wide requests.
+``--views``: JSON list of {id, c2w (planner frame, OpenGL columns), fov_h_deg} instead of the rings.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import pathlib
+import sys
+
+import numpy as np
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import t2_p1 as p1  # noqa: E402
+
+# Atlas "rub" world -> the levelled planner frame (Z up): frame_fix of tree_his.json @ the PLY flip
+LEVEL = np.array([[0.9954, -0.0957, -0.0029], [0.0029, 0.0613, -0.9981], [0.0957, 0.9935, 0.0613]])
+W, H = 1280, 720
+GROUND = -0.8                              # the median of the walk's lowest points under it, planner frame
+BACK = 1.2                                 # a camera stands this far behind the station's centre: neighbours cross, no pure turn
+CLEAR = 1.0                                # and at least this far from every surface the walk's frames show
+
+
+def look(pos, yaw, pitch):
+    """OpenGL c2w (right, up, back) in the planner frame: yaw from +y to the left, pitch up, degrees."""
+    y, p = math.radians(yaw), math.radians(pitch)
+    f = np.array([-math.sin(y) * math.cos(p), math.cos(y) * math.cos(p), math.sin(p)])
+    r = np.array([math.cos(y), math.sin(y), 0.0])
+    M = np.eye(4)
+    M[:3, :3], M[:3, 3] = np.stack([r, np.cross(r, f), -f], 1), pos
+    return M
+
+
+def quat(R):
+    """xyzw of a rotation."""
+    q = np.empty(4)
+    t = np.trace(R)
+    if t > 0:
+        s = math.sqrt(t + 1) * 2
+        q[:] = (R[2, 1] - R[1, 2]) / s, (R[0, 2] - R[2, 0]) / s, (R[1, 0] - R[0, 1]) / s, s / 4
+    else:
+        i = int(np.argmax(np.diag(R)))
+        j, k = (i + 1) % 3, (i + 2) % 3
+        s = math.sqrt(1 + R[i, i] - R[j, j] - R[k, k]) * 2
+        q[i], q[j], q[k], q[3] = s / 4, (R[j, i] + R[i, j]) / s, (R[k, i] + R[i, k]) / s, (R[k, j] - R[j, k]) / s
+    return q / np.linalg.norm(q)
+
+
+def camera(c2w, fov):
+    """The Atlas camera of a planner-frame pose."""
+    u, _, vt = np.linalg.svd(LEVEL)
+    A = (u @ vt).T
+    f = W / 2 / math.tan(math.radians(fov / 2))
+    return {"extrinsics": {"position": (A @ c2w[:3, 3]).round(6).tolist(), "quaternion": quat(A @ c2w[:3, :3]).round(8).tolist(),
+                           "coordinateSystem": "rub"},
+            "intrinsics": {"fx": f, "fy": f, "cx": W / 2, "cy": H / 2, "width": W, "height": H}}
+
+
+def walk_points(step=4):
+    """(camera centres of the walk, the surface points its frames show nearer than 60) in the planner frame."""
+    F, X = p1.g.load_frames(str(p1.WEB_T2), 320, True), []
+    for f in F:
+        h, w = f.depth.shape
+        v, u = np.mgrid[0:h:step, 0:w:step]
+        z = f.depth[v, u]
+        ok = f.valid[v, u] & np.isfinite(z) & (z < 60)
+        loc = np.stack(((u + .5 - f.k["cx"]) / f.k["fx"] * z, -(v + .5 - f.k["cy"]) / f.k["fy"] * z, -z), -1)[ok]
+        X.append((loc @ f.R.T + f.p) @ LEVEL.T)
+    return np.array([LEVEL @ f.p for f in F]), np.concatenate(X)
+
+
+def along(P, q):
+    """The point at the share ``q`` of the walk and its horizontal yaw."""
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    d = P[-1] - P[0]
+    return np.array([np.interp(q * s[-1], s, P[:, i]) for i in range(3)]), math.degrees(math.atan2(-d[0], d[1]))
+
+
+def rings(P, X, stations=5, fov=110.0, per=6, up=20.0, down=-15.0, zenith=2):
+    """``per`` views around every station, up and down in turn (the next station the other way round), and ``zenith`` views of
+    the sky between stations. Every camera has its own position."""
+    out = []
+
+    def free(p):
+        return np.linalg.norm(X - p, axis=1).min()
+
+    for s in range(stations):
+        c, y0 = along(P, s / (stations - 1))
+        for k in range(per):
+            yaw = y0 + 360 / per * (k + 0.5 * (s % 2))
+            f = look(c, yaw, 0)[:3, 2] * -1
+            pos = max((c - b * f for b in (BACK, BACK / 2, 0.3)), key=lambda q: (min(free(q), CLEAR), np.linalg.norm(q - c)))
+            out.append((f"S{s}-Y{round((yaw - y0) % 360):03d}", look(pos, yaw, up if (k + s) % 2 == 0 else down)))
+    for z in range(zenith):
+        c, y0 = along(P, (z + 0.5) / zenith)
+        out.append((f"Z{z}", look(c, y0 + 90 * z, 78.0)))
+    return [dict(id=i, c2w=M.round(6).tolist(), fov_h_deg=fov, free=round(float(free(M[:3, 3])), 2)) for i, M in out]
+
+
+def coverage(views, P, X, viewers=12, n=1500, far=20.0):
+    """Of what somebody on the walk can turn to, the share that at least 1 / 2 views show. The first surface on a ray: the walk's
+    points where they know it, the ground, else ``far``; what stands before it in a view is not known and not counted."""
+    i = np.arange(n) + 0.5
+    ph, th = np.arccos(1 - 2 * i / n), np.pi * (1 + 5 ** 0.5) * i
+    D = np.stack([np.cos(th) * np.sin(ph), np.sin(th) * np.sin(ph), np.cos(ph)], 1)
+    hit, band = np.zeros((viewers, n), int), {}
+    for a in range(viewers):
+        c, _ = along(P, a / (viewers - 1))
+        t = np.where(D[:, 2] < -1e-3, (GROUND - c[2]) / np.minimum(D[:, 2], -1e-3), far)
+        Q = c + np.minimum(t, far)[:, None] * D
+        for v in views:
+            M = np.asarray(v["c2w"])
+            q = (Q - M[:3, 3]) @ M[:3, :3]
+            tx = math.tan(math.radians(v["fov_h_deg"] / 2))
+            with np.errstate(divide="ignore", invalid="ignore"):
+                hit[a] += (q[:, 2] < -0.3) & (np.abs(q[:, 0] / q[:, 2]) < tx) & (np.abs(q[:, 1] / q[:, 2]) < tx * H / W)
+    el = np.degrees(np.arcsin(D[:, 2]))
+    for lo, hi in ((-90, -45), (-45, -15), (-15, 15), (15, 45), (45, 90)):
+        m = (el >= lo) & (el < hi)
+        band[f"{lo}..{hi}"] = [round(float((hit[:, m] >= k).mean()), 3) for k in (1, 2)]
+    return dict(once=round(float((hit >= 1).mean()), 3), twice=round(float((hit >= 2).mean()), 3), by_elevation=band)
+
+
+def request_id(d):
+    return f"t2-{pathlib.Path(d).name}"
+
+
+def use(d):
+    p1.PAID["p1"] = dict(task="atlasGenerate", req_id=request_id(d), level=1, known=True, stage="send")
+    p1.command = lambda kind, cap: f"{p1.PY} -X utf8 scripts/pilot/t2_wide.py send --out {d} --paid-send"
+
+
+def context(folders):
+    """The frames of the walk, then the accepted views of the given request folders."""
+    rows = [p1.his_record(k) for k in range(len(p1.his_manifest()))]
+    for d in map(pathlib.Path, folders):
+        ok = set(p1.jload(d / "verdict.json")["passing"])
+        rows += [dict(id=f"{d.name}/{r['name']}", image=d / "real" / r["image"], depth=d / "real" / r["depth"], camera=r["camera"],
+                      confidence=d / "real" / r["confidence"]) for r in p1.jload(d / "real" / "frames.json")["frames"] if r["name"] in ok]
+    return rows
+
+
+def build(d, a):
+    P, X = walk_points()
+    views = json.loads(a.views.read_text(encoding="utf-8")) if a.views else rings(P, X, a.stations, a.fov)
+    ctx = context(a.context)
+    f, _ = p1.walk_fields()
+    entry = [{"imageAsset": p1.asset(r["image"]), "maskAsset": None, "camera": r["camera"],
+              "depth": {"confidenceAsset": p1.asset(r["confidence"]), "depthAsset": p1.asset(r["depth"])}} for r in ctx]
+    body = {"webhookUrl": f["webhookUrl"], "purgeContentOnOperationCompletion": f["purgeContentOnOperationCompletion"],
+            "base64Outputs": False, "contextFrames": entry, "targetCameras": [camera(np.asarray(v["c2w"]), v["fov_h_deg"]) for v in views],
+            "prompt": f["prompt"], "enhancePrompt": False, "returnDepth": True, "modelParameters": dict(f["mp"], seed=a.seed)}
+    bad = check(body, views)
+    if bad:
+        raise SystemExit(f"wide body: {bad[:5]}")
+    n = len(views)
+    q = dict(normal=50.0 + 10 * (n - 1), worst=1.25 * (50 + 10 * (n - 1)), estimate=1.25 * (50 + 10 * (n - 1)), known=True,
+             cap=1.25 * (50 + 10 * (n - 1)), rule="rate card 22.12.2026: RGBD 50 for the first frame + 10 for each further one")
+    rows = [dict(name=f"{i + 1:03d}_{v['id']}", view=v["id"]) for i, v in enumerate(views)]
+    p1.jdump(d / "request.json", body)
+    p1.jdump(d / "quote.json", q)
+    p1.jdump(d / "plan.json", dict(request_id=request_id(d), task="atlasGenerate", views=rows, planned=views, quote=q, seed=a.seed,
+                                   context=[r["id"] for r in ctx], coverage=coverage(views, P, X)))
+    print(f"wide: {n} views in one request, {len(ctx)} context frames, {len(ctx) + n} in all; {q['normal']:g} credits by the rate card, "
+          f"worst {q['worst']:g}; nearest surface {min(v.get('free', 9) for v in views)}\n  {coverage(views, P, X)}\n  -> {d}")
+
+
+def check(body, views):
+    bad, c, t = [], body["contextFrames"], body["targetCameras"]
+    if len({v["id"] for v in views}) != len(views):
+        bad.append("two views with one id")
+    if len({tuple(x["extrinsics"]["position"]) for x in t}) < min(2, len(t)):
+        bad.append("all cameras in one place: no depth")
+    if len({(x["camera"]["intrinsics"]["width"], x["camera"]["intrinsics"]["height"]) for x in c}) != 1:
+        bad.append("context frames of two sizes")
+    if any(abs(np.linalg.norm(x["extrinsics"]["quaternion"]) - 1) > 1e-4 for x in t):
+        bad.append("a quaternion that is no rotation")
+    if any(not str(x).startswith(p1.LOCAL) for x in p1.asset_ids(body)):
+        bad.append("asset ids other than local file names")
+    return bad
+
+
+def after(d):
+    """Depth and colour of every returned view against the walk and against each other -> verdict.json, report/."""
+    return p1.stage_after(d)
+
+
+def rehearse(d):
+    from gigasplat.api.mock import MockAtlas
+
+    p1.rehearse_paid("p1", d, d / "rehearse" / "w", MockAtlas(splats=p1.t2_splats(16)), p1.jload(d / "quote.json")["cap"], d / "journal.jsonl")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("stage", choices=["build", "rehearse", "send", "after"])
+    ap.add_argument("--out", type=pathlib.Path, required=True)
+    ap.add_argument("--fov", type=float, default=110.0)
+    ap.add_argument("--stations", type=int, default=5)
+    ap.add_argument("--seed", type=int, default=60)
+    ap.add_argument("--context", nargs="*", default=[])
+    ap.add_argument("--views", type=pathlib.Path)
+    ap.add_argument("--paid-send", action="store_true")
+    ap.add_argument("--retry-failed", action="store_true")
+    a = ap.parse_args(argv)
+    d = a.out.resolve()
+    use(d)
+    if a.stage == "build":
+        if p1.sent_line(d / "journal.jsonl", request_id(d)):
+            raise SystemExit(f"{d} is sent already: build into another folder")
+        build(d, a)
+    elif a.stage == "rehearse":
+        rehearse(d)
+    elif a.stage == "send":
+        cap = p1.jload(d / "quote.json")["cap"]
+        if a.paid_send and p1.sent_line(d / "journal.jsonl", request_id(d)) is None:
+            import t2_draft
+
+            t2_draft.preupload(d)
+        if p1.paid_stage("p1", d, a.paid_send, cap, p1.real_client, a.retry_failed) == "sent":
+            after(d)
+    else:
+        after(d)
+
+
+if __name__ == "__main__":
+    main()
