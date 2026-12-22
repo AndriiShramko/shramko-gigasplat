@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 430" width="760" height="430" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title id="t">Share of generated views that failed the checks, per batch</title>
+  <desc id="d">Three batches on the scene test 2. Request 1: 1 of 28 views failed, 3.6 percent. Request 2: 6 of 28, 21.4 percent. Request 3, part 1 of 3: 9 of 21, 42.9 percent.</desc>
+  <!-- own light card, so the chart reads the same on a light and on a dark page -->
+  <rect x="1" y="1" width="758" height="428" rx="10" fill="#fbfaf7" stroke="#8a8f98" stroke-width="1"/>
+
+  <text x="28" y="38" font-size="19" font-weight="600" fill="#1c2127">More generated views fail the checks in every batch</text>
+  <text x="28" y="61" font-size="13.5" fill="#4a525c">Share of failed views per batch, scene "test 2", 22 December 2026. Same thresholds for all three.</text>
+
+  <!-- plot: y = 350 is 0 %, y = 100 is 50 %, 5 px per percent -->
+  <g stroke="#d9d7d0" stroke-width="1">
+    <line x1="74" y1="300" x2="732" y2="300"/>
+    <line x1="74" y1="250" x2="732" y2="250"/>
+    <line x1="74" y1="200" x2="732" y2="200"/>
+    <line x1="74" y1="150" x2="732" y2="150"/>
+    <line x1="74" y1="100" x2="732" y2="100"/>
+  </g>
+  <g font-size="12.5" fill="#4a525c" text-anchor="end">
+    <text x="64" y="354">0 %</text>
+    <text x="64" y="304">10 %</text>
+    <text x="64" y="254">20 %</text>
+    <text x="64" y="204">30 %</text>
+    <text x="64" y="154">40 %</text>
+    <text x="64" y="104">50 %</text>
+  </g>
+
+  <g fill="#b5472a">
+    <rect x="124" y="332.1" width="120" height="17.9"/>
+    <rect x="343" y="242.9" width="120" height="107.1"/>
+    <rect x="562" y="135.7" width="120" height="214.3"/>
+  </g>
+  <line x1="74" y1="350" x2="732" y2="350" stroke="#4a525c" stroke-width="1.5"/>
+
+  <g text-anchor="middle" fill="#1c2127">
+    <text x="184" y="322" font-size="16" font-weight="600">1 of 28 (3.6 %)</text>
+    <text x="403" y="233" font-size="16" font-weight="600">6 of 28 (21.4 %)</text>
+    <text x="622" y="126" font-size="16" font-weight="600">9 of 21 (42.9 %)</text>
+  </g>
+
+  <g text-anchor="middle">
+    <g font-size="14.5" font-weight="600" fill="#1c2127">
+      <text x="184" y="374">Request 1</text>
+      <text x="403" y="374">Request 2</text>
+      <text x="622" y="374">Request 3, part 1 of 3</text>
+    </g>
+    <g font-size="12.5" fill="#4a525c">
+      <text x="184" y="393">28 views</text>
+      <text x="403" y="393">28 views</text>
+      <text x="622" y="393">21 views, two best-seeing</text>
+      <text x="622" y="409">frames per target in context</text>
+    </g>
+  </g>
+</svg>

@@ -6,7 +6,7 @@ for a person who has never used git. These rules are for you.
 ## What this repo is, right now
 
 - An orchestrator for very large, detail-controlled 3D Gaussian Splatting worlds on top of the World Labs Atlas
-  API and Blender. **Early: design done, prototype being built.** Never tell anyone a command or feature
+  API and Blender. **Early: the offline prototype works on a mock, first real runs done, no finished world yet** ([journal](docs/journal.md)). Never tell anyone a command or feature
   "works" if it is not on `main` and tested.
 - Read first: [STATUS.md](STATUS.md) (where the work stands, single hand-over point), then
   [docs/decisions.md](docs/decisions.md), [docs/architecture.md](docs/architecture.md),
@@ -82,6 +82,6 @@ needed), plus the checks the issue names. Report the real output in the pull req
 
 - `docs/`: architecture, decisions, detail presets, build spec, warnings, research (some notes in Russian;
   facts in `docs/research/worldlabs_api_facts.json`).
-- `gigasplat/`: the package (being built; layout in `docs/architecture.md` §9).
+- `gigasplat/`: the package (layout in `docs/architecture.md` §9).
 - `examples/`: scene files and descriptions of example inputs (images and scans are linked, not committed).
 - `docs/wip/`: status files of open branches.

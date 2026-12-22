@@ -6,15 +6,30 @@ this page. This page is not legal advice.
 
 ## 1. Early stage
 
-Design is done and the prototype is being built. Nothing makes a world end to end yet. Numbers in the docs
-(splats per m², camera counts, costs) are planning defaults to be calibrated, not measurements, unless a line
-says "measured".
+The offline prototype works on a mock, and the first real generations are done on one test scene (22 December
+2026). Nothing makes a finished large world yet, and more views failed our checks with every batch
+([journal](journal.md)). Numbers in the docs (splats per m², camera counts, costs) are planning defaults to be
+calibrated, not measurements, unless a line says "measured".
 
 ## 2. A paid third-party service
 
-World Labs Atlas is a paid service run by World Labs. Gigasplat only calls it. Prices per generated view are
-not public at the time of writing; any estimate may be wrong until the first measured runs. The tool prints an
+World Labs Atlas is a paid service run by World Labs. Gigasplat only calls it. The public API docs give prices for
+splats, but not for generated views. This is the rate card as shown in the signed-in developer settings on 22 December
+2026. Yours may differ: look at the same page before you spend.
+
+| Item | Credits |
+|---|---|
+| Generated view with depth, first output frame of an operation | 50 |
+| Generated view with depth, each further output frame | 10 |
+| Generated view, colour only | 40 first, 8 each further |
+| Draft splats | 500 |
+| Refined splats | 5,000 |
+| Mesh | 500 |
+| Images to posed RGBD | 2 per image |
+
+The API answer does not report what a run was charged, so our totals are arithmetic from this card. The tool prints an
 estimate and needs a budget cap before paid work, but your World Labs bill is between you and World Labs.
+`gigasplat estimate` still uses an older upper bound for views with depth.
 
 ## 3. Your own key and your own account
 
@@ -35,6 +50,8 @@ estimate and needs a budget cap before paid work, but your World Labs bill is be
   use is allowed (2.3(b)).
 - World Labs may train on your content. An opt-out exists only for content from paid access; free-tier content
   cannot be opted out (2.6). Do not send client scans or private places through a free account.
+- The first runs on our test scene used free credits. That is why this repository shows numbers, code and our own
+  diagrams, but no picture, splat or render of a generated world.
 - Keep provenance and watermarks, and do not hide that World Labs produced an output (2.7).
 - Do not use the service or its outputs to build competing models or for competitive benchmarking (1.10(d)).
 
