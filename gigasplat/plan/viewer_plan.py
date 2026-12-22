@@ -55,6 +55,14 @@ S19 (docs/wip/growth-tree-s16.md, "Decisions S19", Y1-Y8; vault research note 07
 - Y6 the targets' need is x ``viewer_cover.NEED_FACTOR`` (1, display-limited), never finer than
   ``viewer_cover.GSD_FLOOR_M`` (30 mm/px; a guard: the need is >= 80 mm/px at x 1); the pair gain stops at R = 2
   (``PAIR_R``): only a target's second covering view can complete its pair (gain, second look, ``tpair``).
+
+S20 (docs/wip/s20-decisions.md):
+- Z6 the need floor is the per-scene setting ``gsd_floor_mm`` (default 0, off); 30 mm/px was mexica's.
+- Z2 no generated view at the photo's station (``trunk_extra`` False; with ``trunk_widen`` its one wide view replaces
+  the photo there); every station of the first request (generation 2) stands >= 0.5 b from it in XY.
+- Z1 at most 2 stations in any station's XY disk of radius 0.5 b, all tiers counted; the second on another tier.
+- Z4 / Z5 a view is refused when its full cast (the one its known and gain use) has sky share > 0.25 (no hit at or
+  above the horizon), near share > 0.30 (hits within 0.5 m) or median hit depth < 1.0 m (``tr.shares_ok``); R13 / R14.
 """
 import copy
 import heapq
@@ -284,6 +292,68 @@ class ViewerMould(mp.MouldPlanner):
         self.round_max = int(S.get("round_views_max") or mp.REQ_MAX)
         self.real_st = self.dead_st = None
         self.nodes_of, self.round_sizes, self.look_info = {}, [], {}
+        self.trunk_extra = False                      # S20 Z2: no generated view at the photo's station
+        self.share_refused = {"sky": 0, "near": 0, "depth": 0}   # S20 Z4 / Z5
+        self.z_refused = {"z1_tier": 0, "z1_three": 0, "z2_photo": 0}
+        self._xy = None                               # S20 Z1: XY disk counts of the stations so far
+
+    # ---------------------------------------------------------------- S20 Z4 / Z5 sky and walls
+    def view_ok(self, A, idx):
+        """Z4 / Z5 on the view's own full cast (the cast its gain and known come from): sky share <= tr.SKY_MAX,
+        near share <= tr.NEAR_MAX, median hit depth >= tr.DEPTH_MIN_M. Coarse casts are not judged here."""
+        idx = np.atleast_1d(np.asarray(idx, np.int64))
+        if "sky" not in A:
+            return np.ones(len(idx), bool)
+        sky, near, med = A["sky"][idx], A["near"][idx], A["dmed"][idx]
+        ok = tr.shares_ok(sky, near, med)
+        self.share_refused["sky"] += int((sky > tr.SKY_MAX + 1e-12).sum())
+        self.share_refused["near"] += int((near > tr.NEAR_MAX + 1e-12).sum())
+        self.share_refused["depth"] += int((med < tr.DEPTH_MIN_M - 1e-12).sum())
+        return ok
+
+    # ---------------------------------------------------------------- S20 Z1 heaps, Z2 first request
+    def xy_state(self):
+        """Per station so far: XY position, b, tier and how many other stations stand in its Z1 disk (incremental)."""
+        ns = [n for n in self.nodes if n.get("b") is not None]
+        if self._xy is None:
+            self._xy = {"n": 0, "P": np.zeros((0, 2)), "b": np.zeros(0), "t": np.zeros(0, np.int64),
+                        "cnt": np.zeros(0, np.int64)}
+        X = self._xy
+        for n in ns[X["n"]:]:
+            p, b = np.asarray(n["pos"], np.float64)[:2], float(n["b"])
+            inn = np.linalg.norm(X["P"] - p, axis=1) < 0.5 * np.maximum(X["b"], b)
+            X["cnt"] = np.r_[X["cnt"] + inn, int(inn.sum())]
+            X["P"], X["b"] = np.r_[X["P"], p[None]], np.r_[X["b"], b]
+            X["t"] = np.r_[X["t"], int(n.get("tier", 0))]
+            X["n"] += 1
+        return X
+
+    def z_ok(self, p, b, tier, gen):
+        """Z1: at most 2 stations in any station's XY disk of radius 0.5 b (b the larger of the two), all tiers
+        counted; the second must be on another tier. Z2: a station of the first request (generation 2; the photo is
+        1) stands >= 0.5 b (the larger of its and the photo station's) from the photo station in XY."""
+        X = self.xy_state()
+        p = np.asarray(p, np.float64)
+        if gen is not None and int(gen) <= 2 and self.nodes:
+            t0 = self.nodes[0]
+            if np.linalg.norm(p[:2] - np.asarray(t0["pos"], np.float64)[:2]) < 0.5 * max(b, float(t0.get("b") or 0)):
+                self.z_refused["z2_photo"] += 1
+                return False
+        if not X["n"]:
+            return True
+        inn = np.flatnonzero(np.linalg.norm(X["P"] - p[:2], axis=1) < 0.5 * np.maximum(X["b"], b))
+        if not len(inn):
+            return True
+        if (X["t"][inn] == int(tier)).any():
+            self.z_refused["z1_tier"] += 1
+            return False
+        if len(inn) >= 2 or (X["cnt"][inn] >= 1).any():
+            self.z_refused["z1_three"] += 1
+            return False
+        return True
+
+    def spacing_ok(self, C, s, real, gen=None):
+        return self.spacing_at(C["pos"][s], float(C["b"][s]), int(C["band"][s]), gen, tier=int(C["tier"][s]))
 
     # ---------------------------------------------------------------- S19 Y1 FOV, Y3 window
     def resolve_fov(self, photo_hfov):
@@ -320,8 +390,11 @@ class ViewerMould(mp.MouldPlanner):
         good = _good(self.tobs[m], self.tnobs[m], _unit(o - self.tpos[m]))
         return float(self.tW[m][good].sum()) * GAIN_UNITS
 
-    def spacing_at(self, p, b, band, gen=None):
-        """Y2: no station closer than 0.5 b (mean of the two) in 3D, whichever layer, seen or not; then E3 / F1."""
+    def spacing_at(self, p, b, band, gen=None, tier=0):
+        """Y2: no station closer than 0.5 b (mean of the two) in 3D, whichever layer, seen or not; S20 Z1 / Z2
+        (``z_ok``; ``tier`` 0 for the trunk steps); then E3 / F1."""
+        if not self.z_ok(p, b, tier, gen):
+            return False
         ns = [n for n in self.nodes if n.get("b") is not None]
         if ns:
             Q = np.array([n["pos"] for n in ns], np.float64)
@@ -563,6 +636,8 @@ class ViewerMould(mp.MouldPlanner):
         else:
             A = super().cast_rays(O, R, FOV, w, h)
         A["o"] = np.asarray(O, np.float64).reshape(-1, 3)
+        if (w, h) == (tp.RAYS_W, tp.RAYS_H):          # S20 Z4 / Z5: shares of this same cast (no second cast)
+            A["sky"], A["near"], A["dmed"] = tr.ray_shares(A["c"] >= 0, A["t"], -A["u"][..., 2])
         if (w, h) == (tp.RAYS_W, tp.RAYS_H):          # W1: the cast R4 makes of this view
             A["c4"] = pg.cast_views(self.g, A["o"], [np.asarray(r, np.float64) for r in R], [float(f) for f in FOV],
                                     self.S["max_dist"], self.S["max_incidence"])[0]
@@ -617,6 +692,9 @@ class ViewerMould(mp.MouldPlanner):
         c = A["c4"][i]
         e["hu4"], e["hcnt4"] = np.unique(c[c >= 0], return_counts=True)
         e["nhit4"] = int((c >= 0).sum())
+        if "sky" in A:                                # S20 Z4 / Z5, written to tree.json
+            e.update(sky_share=round(float(A["sky"][i]), 4), near_share=round(float(A["near"][i]), 4),
+                     depth_median_m=round(float(A["dmed"][i]), 3) if np.isfinite(A["dmed"][i]) else None)
         return e
 
     def coverage(self):
@@ -693,6 +771,8 @@ class ViewerMould(mp.MouldPlanner):
         else:
             self.full_cache_hits += 1
         self.n_marched += 1
+        if not self.view_ok(F, [0])[0]:               # S20 Z4 / Z5
+            return None
         kfi, hits = self.known_frac(F, [0])
         k = float(kfi[0])
         gf = float(self.gains(F, [0])[0])
@@ -940,5 +1020,6 @@ class ViewerMould(mp.MouldPlanner):
                     trunk_phase_generations=self.trunk_T, exact_gate_dropped=self.exact_gate_dropped,
                     full_cast_cache_hits=self.full_cache_hits, full_casts=self.n_marched,
                     round_sizes=list(self.round_sizes), look_back=dict(self.look_info), fov_deg=self.S.get("fov_deg"),
+                    share_refused=dict(self.share_refused), z_refused=dict(self.z_refused),
                     measure="planning approximation (station cube visibility, target sample); R5 / R8 / R9 use "
                             "viewer_cover.tree_measure")

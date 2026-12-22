@@ -55,10 +55,30 @@
     floors vppd at it; the report adds `vppd15_share_of_covered_floor30` and `coverage_at_detail_floor30` (the mexica
     30 mm/px, `vc.GSD_FLOOR_M`). Test `tests/test_viewer_plan_s20.py::test_z6...` (bridge deck: vppd >= 15 share
     with the floor at 30 is below the share without it): 1 passed; **NEG OK** against 28d3755.
-  - [ ] 2 Z2 photo station
-  - [ ] 3 Z1 heaps
-  - [ ] 4 Z4 sky, R13
-  - [ ] 5 Z5 walls, R14
+  - [x] 2 **Z2** `MouldPlanner.trunk_extra` (False in the viewer planner): the trunk emits the photo (or
+    `trunk_widen`'s one wide view) and no further view at the photo station; `ViewerMould.z_ok`: every station of the
+    first request (generation 2) stands >= 0.5 b (the larger of its and the trunk's) from the photo station in XY.
+    Tests: `test_viewer_plan_s20.py::test_z2...[True]` (bridge, `trunk_widen` at 100 deg) **NEG OK** (old: 'F',
+    'W0P30' at the photo station); `[False]` **NEG BAD** (on the bridge the old trunk kept no extra view either);
+    `test_kitchen2_s20.py::test_kitchen2_z2...` (lane T's kitchen2 grid and photo, read from test-bed, plan A at 24)
+    **NEG OK** (old: 'F', 'W36P0', 'W0P30', 'W72P30', ... at the photo station).
+  - [x] 3 **Z1** `ViewerMould.z_ok` from `spacing_at` (new `tier` argument; `spacing_ok` passes the candidate's
+    tier, the trunk steps tier 0): a station is refused when a same-tier station stands in its XY disk of radius
+    0.5 max(b, b_other), when 2 stations already stand there, or when a station in its disk already has a partner
+    (no station's disk ever holds 3, the `s19_y7pics` heap rule). Test `test_viewer_plan_s20.py::test_z1...` (fake
+    stations, every 3D distance >= 0.5 b so Y2 lets them through): **NEG OK**; `test_kitchen2_z1_no_heaps` **NEG
+    BAD** (old kitchen2 A had no 3-station heap; its heap was 10 views on one station, Z2's case).
+  - [x] 4 **Z4** sky share of each candidate's full cast (48 x 27 rays to 300 m, the cast its known and gain come
+    from; `tr.ray_shares`, no second cast): no hit at or above the horizon; refused above 0.25 in `try_emit` and in the
+    trunk / step loops (`view_ok` hook); `sky_share` written to tree.json; **R13** re-casts every view
+    (`tr.view_shares`, same rays), order 1 (the photo / its widen view) reported only. Tests:
+    `test_z4_z5...` (bridge, own cast in the test) **NEG BAD** (the old bridge plan had no view over 0.25);
+    `test_kitchen2_z4_z5...` **NEG OK** (old: N6-Y0P0 sky 0.37, N12-Y45P30 sky 0.686); `test_r13_r14_rows` **NEG OK**
+    (no R13 on old code).
+  - [x] 5 **Z5** near share (hits within 0.5 m) and median hit depth of the same cast; refused when near > 0.30 or
+    median < 1.0 m; `near_share`, `depth_median_m` in tree.json; **R14**. Same tests as Z4; **not separately
+    NEG-proven**: no old view on the bridge or kitchen2 had near > 0.30 or median < 1 m (the kitchen2 NEG fails on
+    sky only). Refusal counts are in `viewer.share_refused`, Z1 / Z2 refusals in `viewer.z_refused`.
   - [ ] 6 check runs: mexica uncapped, kitchen2 A at 24
   - [ ] 7 S17-S20 suite
 

@@ -345,8 +345,13 @@ class MouldPlanner(tp._Planner):
         self.trunk_rounds = False                  # S19 Y4 (viewer planner): trunk views and steps gated per round
         self.known_lo = GATE                       # the lower known bound of the E5 fill (S19 Y3 in the viewer planner)
         self.round_max = REQ_MAX
+        self.trunk_extra = True                    # S20 Z2 (viewer planner): False = no further view at the photo station
 
     # ---------------------------------------------------------------- hooks (the viewer planner overrides them)
+    def view_ok(self, A, idx):
+        """Per-view refusal on the view's own full cast (the viewer planner: S20 Z4 sky, Z5 walls)."""
+        return np.ones(len(np.atleast_1d(idx)), bool)
+
     def commit_known(self):
         """The cells of the views generated so far become 'known' for the gate of later views."""
         self.known_prev |= self.known
@@ -609,6 +614,8 @@ class MouldPlanner(tp._Planner):
         for i, (y, p, f, kd) in enumerate(lay):    # S19 Y1: at fill = the photo's FOV the yaw-0 wide view repeats it
             if i and kd == "wide" and abs(y) < 1e-9 and abs(p - pitch) < 1e-3 and abs(f - hfov) < 1e-6:
                 left[i] = False
+        if not self.trunk_extra:                   # S20 Z2: the photo (or trunk_widen's one wide view) stays alone
+            left[:] = False
         narrow = 1
         rnd = []
 
@@ -623,7 +630,7 @@ class MouldPlanner(tp._Planner):
             idx = np.flatnonzero(left)
             kf, hits = self.known_frac(A, idx)
             gn = self.gains(A, idx)
-            ok = self.admit(kf, gn, need)
+            ok = self.admit(kf, gn, need) & self.view_ok(A, idx)
             sc = self.score(gn, kf)
             wide = ok & (kind[idx] == "wide")
             if wide.any():
@@ -701,7 +708,7 @@ class MouldPlanner(tp._Planner):
                 break
             kf, _ = self.known_frac(A, idx)
             gn = self.gains(A, idx)
-            ok = self.admit(kf, gn, need)
+            ok = self.admit(kf, gn, need) & self.view_ok(A, idx)
             if not ok.any():
                 break
             sc = self.score(gn, kf)
@@ -716,7 +723,7 @@ class MouldPlanner(tp._Planner):
                     break
                 kf, hits = self.known_frac(A, ii)
                 gn = self.gains(A, ii)
-                ok = self.admit(kf, gn, need)
+                ok = self.admit(kf, gn, need) & self.view_ok(A, ii)
                 if not ok.any():
                     break
                 sc = self.score(gn, kf)

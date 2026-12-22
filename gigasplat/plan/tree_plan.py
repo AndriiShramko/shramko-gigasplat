@@ -1925,7 +1925,8 @@ def plan(grid, settings=None, photo_pose=None, state=None, method=None) -> dict:
                       "yaw_deg": round(float(v["yaw"]), 4), "pitch_deg": round(float(v["pitch"]), 4),
                       "covers": round(v["covers"], 4), "new_cells": int(v["new_cells"]), "res": v.get("res"),
                       "grown_order": v.get("grown"), "round": v.get("round"),
-                      **{k: v[k] for k in ("anchor", "round_pick", "second_look", "look_back") if k in v},
+                      **{k: v[k] for k in ("anchor", "round_pick", "second_look", "look_back", "sky_share", "near_share",
+                                                   "depth_median_m") if k in v},
                       **({"gen": v.get("gen"), "request": v.get("request"), "gen_k": v.get("gen_k")}
                          if method == "mould" else {}),
                       "ring": by_id[v["node"]].get("ring"), "tier": by_id[v["node"]].get("tier", 0),

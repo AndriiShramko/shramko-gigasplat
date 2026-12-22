@@ -43,6 +43,40 @@ LAYER_KEYS = ("tiers_up", "tiers_down", "tier_density_up", "tier_density_down")
 STATION_KEYS = ("node_views_min", "node_views_max")
 
 
+SKY_MAX = 0.25                        # S20 Z4 (P14): a view's sky share at most this
+NEAR_M, NEAR_MAX, DEPTH_MIN_M = 0.5, 0.30, 1.0   # S20 Z5: near share (hits within NEAR_M) and median hit depth
+SHARE_TMAX = 300.0                    # the viewer planner's full casts (viewer_plan.VIEW_TMAX): "leaves the grid"
+
+
+def ray_shares(hit, t, dz):
+    """S20 Z4 / Z5 of casts (views x rays): hit mask, hit distance, ray direction z. -> (sky share = rays with no hit
+    at or above the horizon, near share = rays hitting within NEAR_M, median hit depth; inf without hits)."""
+    hit, t, dz = np.atleast_2d(hit).astype(bool), np.atleast_2d(t), np.atleast_2d(dz)
+    nr = max(1, hit.shape[1])
+    sky = (~hit & (dz >= -1e-9)).sum(1) / nr
+    near = (hit & (t < NEAR_M)).sum(1) / nr
+    med = np.array([float(np.median(tt[h])) if h.any() else np.inf for tt, h in zip(t, hit)])
+    return sky, near, med
+
+
+def shares_ok(sky, near, med):
+    """S20 Z4 / Z5: sky <= SKY_MAX, near <= NEAR_MAX and median depth >= DEPTH_MIN_M."""
+    return ((np.asarray(sky) <= SKY_MAX + 1e-12) & (np.asarray(near) <= NEAR_MAX + 1e-12)
+            & (np.asarray(med) >= DEPTH_MIN_M - 1e-12))
+
+
+def view_shares(grid, O, R, FOV, w=None, h=None):
+    """``ray_shares`` of views (origins O, rotations R, horizontal FOV) on the planner's full ray grid to SHARE_TMAX."""
+    w, h = w or tp.RAYS_W, h or tp.RAYS_H
+    if not len(O):
+        return np.zeros(0), np.zeros(0), np.zeros(0)
+    d = np.concatenate([tp._base_rays(float(f), w, h) @ np.asarray(r, np.float64).T for r, f in zip(R, FOV)])
+    o = np.repeat(np.asarray(O, np.float64).reshape(-1, 3), w * h, 0)
+    hit, t = grid.march(o, d, tmax=SHARE_TMAX, maxit=tp.MARCH_MAXIT)
+    n = len(O)
+    return ray_shares((hit >= 0).reshape(n, -1), np.asarray(t, np.float64).reshape(n, -1), d[:, 2].reshape(n, -1))
+
+
 def _row(r, ok, value, how):
     return {"R": r, "pass": None if ok is None else bool(ok), "value": value, "how": how}
 
@@ -417,6 +451,29 @@ def check_requirements(tree, grid, settings=None, panel_src=None, field=None, vi
     have12 = [k for k in STATION_KEYS if k in raw]
     rows.append(_row("R12", len(have12) == len(STATION_KEYS), {"settings": have12},
                      "per-station min / max views are settings"))
+
+    # ---------------------------------------------------------------- R13 / R14 sky and walls (S20 Z4 / Z5)
+    sky, near, med = view_shares(grid, O, R, FOV)
+    ids = [v["id"] for v in gen]
+    rest = order > 1                   # the photo (order 1, or trunk_widen's view in its place) is reported only
+    s13 = rest & (sky > SKY_MAX + 1e-12)
+    rows.append(_row("R13", not s13.any(),
+                     {"views_over": int(s13.sum()), "sky_max": round(float(sky[rest].max()), 4) if rest.any() else None,
+                      "sky_median": round(float(np.median(sky[rest])), 4) if rest.any() else None,
+                      "photo_sky": round(float(sky[0]), 4) if nv else None,
+                      "examples": [[ids[i], round(float(sky[i]), 3)] for i in np.flatnonzero(s13)[:5]]},
+                     f"every view's sky share (rays with no hit to {SHARE_TMAX:g} m at or above the horizon, "
+                     f"{tp.RAYS_W} x {tp.RAYS_H}) <= {SKY_MAX} (P14); the photo reported"))
+    s14 = rest & ((near > NEAR_MAX + 1e-12) | (med < DEPTH_MIN_M - 1e-12))
+    rows.append(_row("R14", not s14.any(),
+                     {"views_over": int(s14.sum()),
+                      "near_max": round(float(near[rest].max()), 4) if rest.any() else None,
+                      "depth_median_min_m": round(float(med[rest].min()), 3) if rest.any() else None,
+                      "photo_near": round(float(near[0]), 4) if nv else None,
+                      "examples": [[ids[i], round(float(near[i]), 3), round(float(med[i]), 2)]
+                                   for i in np.flatnonzero(s14)[:5]]},
+                     f"every view's near share (hits within {NEAR_M} m) <= {NEAR_MAX} and median hit depth >= "
+                     f"{DEPTH_MIN_M} m; the photo reported"))
 
     # ---------------------------------------------------------------- measures
     tiers = Counter(int(nodes[k].get("tier", 0)) for k in stations)
