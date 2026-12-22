@@ -870,10 +870,56 @@ Lead decisions:
   `tests/test_walk_n1l.py` (cap 60): last station W9 0.31 without, >= 0.9 with W21; cameras behind the station along
   their view at R in SPHERE_OUT_R_M, >= 0.5 m from his frames; last in order; all in the last request with his
   nearest frames in its context. NEG OK against bcd6721 (`work/t2/n1l/neg_w21.log`).
-- [ ] 3 t2 foot3 cap 160, `walk_path_views` 3: C, C+W21, C+W21+D; table + W9 at the last station; pick.
-- [ ] 4 Export the pick to `work/t2/plan_i/` + show/top, side, sphere_top, end_top; commit, push.
+  Fixes found by the t2 runs (commits d925104, 5968af4): the sphere is not limited by the views emitted so far (t2
+  cap 160: 187 emitted, 108 kept after pruning gave room 0; the budget cut at finalize holds the cap, the end sphere
+  as the last generation goes first when it binds); the centre walks back along his last line (0.25 m steps, <= 3 m)
+  to the first point that clears the node gate (NODE_CLEAR_MIN 0.5; his last camera clears 0.48 m: UpAxisError).
+- [x] 3 t2 foot3 cap 160, `walk_path_views` 3 (`work/t2/n1l/rows.sh`, `rows2.sh`, `table.py`, `ab/table.md`; 232-245 s
+  each, peak 1.63 GB, two at a time; W21 test again 1 passed, walk tests n1h-n1l + walk_plan 25 passed `tests4.log`):
+
+  | row | sphere start / end | W9 st 0-3 | W9 st 20-23 | W9 last | W9 mean / min | NMV >=2 / >=3 | objective | R9 own / with his | cross pairs | copy | views [requests] | credits |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | C | 19 / 0 | .95 .97 .81 .77 | .70 .66 .47 .33 | 0.33 | 0.682 / 0.332 | 0.759 / 0.583 | 0.7509 | 0.321 / 0.344 fail | 0.531 | 11 | 108 [27 29 27 25] | 9320 |
+  | C+W21 | 19 / 27 | .96 .97 .81 .75 | .66 .80 .86 .86 | **0.86** | 0.707 / 0.487 | 0.754 / 0.579 | **0.7698** | 0.357 / 0.377 pass | 0.551 | 13 | 124 [31 32 30 31] | 9960 |
+  | C+W21+D | 19 / 27 | .96 .97 .82 .81 | .61 .68 .82 .87 | 0.87 | 0.708 / 0.548 | 0.752 / 0.601 | 0.7671 | 0.340 / 0.363 pass | 0.546 | 14 | 121 [30 30 30 31] | 9840 |
+
+  Spread (a column equal in every row is no gate): ANCHOR median / min 0 / 0 in every row (not used); NMV >= 2
+  0.752-0.759, objective 0.7509-0.7698, copy 11-14, W9 last 0.33-0.87, W9 min 0.33-0.55. The end sphere: centre 0.44 m
+  back from his end (clearance 0.53), 27 views (25 ring + up / down), cameras 0.5-3.0 m out, W9 there 0.073 before ->
+  0.862 planned / 0.86 measured: **0.9 is not reached** (20 of 62 directions are copies of his 10 nearest frames at
+  every radius or refused poles; no more candidates). Requests: start sphere in request 1, end sphere in request 4
+  (31 targets = 27 end sphere + 4 path views; context 10 = his 010, 009, 008, 007, 006 + 5 bordering views). The cap
+  is not binding: every row stops at "no stations beyond band 19" (108 / 124 / 121 views of 160).
+  **Pick: C+W21** (C+W21+D: objective -0.0027, not >= +0.005, and copy 14 > 13). D is not kept.
+- [ ] 3b Make the pick the default: `walk_end_sphere: True` in both dicts; `test_n1l_path_defaults_are_row_c` also
+  checks it; pin `walk_end_sphere=False` where a test means "without" (`test_walk_n1l.end_off`) and where the end
+  sphere breaks an assertion (likely `test_row_c_pullback_keeps_path_views_in_the_tube`: E cameras stand up to 3 m
+  off his line, exclude `dir` E there). Mexica unchanged by construction (path only), run once to confirm.
+- [ ] 4a **Budget trim first (lead addition, 22.12, maintainer):** the account has 10 000 credits: 5 000 final fusion,
+  500 a draft fusion after request 1, so new views <= 4 480 / 40 = **112**. The pick uses 124. Do NOT cut by cap (it
+  cuts in growth order: the path end and the end sphere go first). Setting `walk_view_budget` (int, None = off;
+  register in `WALK_DEFAULTS` and `tree_plan.VIEWER_DEFAULTS`): after the full plan, remove one at a time the view
+  whose removal lowers the objective least, keeping W9 >= 0.9 at the photo and at the last station (the last station
+  is 0.86 on t2: never lower a station that is under 0.9) and every request valid (context, order), until new views
+  <= 112. Suggested hook: `WalkMould.make_generations`, trim `kgen` before `super().make_generations` (which runs the
+  copy check, then `pack` / `export_requests`, so the requests are formed on the trimmed set); per-view loss from the
+  targets only that view covers (`e["tc"]`, weights `self.tW`, as `ViewerMould.finalize_mould` recounts coverage);
+  W9 masks (`frustum_mask` on `w9_dirs()`) at station 0 and the last station; removed views `order` None, reason
+  "budget_trim"; renumber orders 1..n (check_order (a) needs consecutive orders per node). Test (synthetic path, cap
+  60, W21 on): new views <= budget, W9 kept at both stations, trimmed coverage >= a cap-cut plan of the same size;
+  NEG against 5968af4. Then run C+W21 with `walk_view_budget=112` on t2 and report the full and the trimmed plan
+  side by side (views, objective, W9 mean / min, st 0-3 and 20-23, credits).
+- [ ] 4 Export the trimmed pick to `work/t2/plan_i/` (`t2_run.py export <run dir> work/t2/plan_i`) and pictures
+  (`t2_run.py pics <run dir> work/t2/plan_i/show` with system python: top, side, sphere_top and the new `end_top`,
+  d925104); look at each, one phrase each; commit, push walk-plan.
 
 ## Cost notes
+- 2026-12-22, N1l (~70 calls, steps 1-3 of 4; 3b, the budget trim and the export left): most turns went to three t2
+  passes of the W21 rows, each failing on something only the real scene shows (room 0 because emitted views are not
+  kept views, then the node gate at his last camera, 0.48 m clearance) and to the synthetic W21 test (seed views
+  pruned later, an export copy against a context view). Cheaper: a 10 s smoke plan on t2 with the new setting before
+  the 4-min rows, and a planner note in the agent map that views emitted during growth are not the kept views (prune
+  and copy check run at finalize).
 - 2026-12-22, N1k2 (~35 calls, all 4 steps): most turns went to waiting on 7 t2 runs (250-280 s each, the harness
   moves waits over 180 s to the background, so every pair cost 2-3 wait calls) and to one lost launch (t2_run takes
   one `--set` followed by all k=v; editing row.sh while a run used it lost A's marker). Cheaper: a runner that takes
