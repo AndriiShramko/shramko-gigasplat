@@ -367,3 +367,19 @@ along the path). Python: `C:\dev\gigasplat-wt\blender-panel\.venv\Scripts\python
     with the studio command.
   - Not verified: the «Размер камер» slider dragged in the window (labels, arrows and leaders are on the apex
     pivot like the frusta; not moved by hand); plan_g (does not exist yet).
+
+## SH-T2c
+
+### Status
+- [x] 1-4 plan_g (108 views, 4 requests; photo sphere = 20 views at 0.75/1.0 m around frame 000 + 7 path views to 4.2 m)
+  built under memguard 3 GB (exit 0, peak 1.70 GB, `work/show/t2/rebuild_t2c.log`) with the new web_t2 inputs. Pid 6856
+  would not close by CloseMainWindow (save prompt, `*`), stopped after the rebuild had written the file; **new window
+  pid 6024** (launcher 5072), same studio command. «запрос» colours already four (blue, green, violet, yellow; no code
+  change, no new test). Shots `scripts/proto/show_t2c_shots.py` -> `work/show/t2/t2g_top.png`, `t2g_side.png`,
+  `t2g_start.png` (not in git).
+  - top: whole path left to right, his 000-010 orange, labels blue/green/violet/yellow request·index; the start end is crowded.
+  - start: close on the photo: white photo frustum with his 000 orange on it, 20 blue sphere views pointing back and sideways.
+  - side: from the photo along the path the white/orange frusta fill the view, blue sphere views around, his numbers stacked above.
+
+## Cost notes (SH-T2c)
+- Most turns: framing the start shot (sphere radius is 1 m, the 4.6 m filter caught path views). Print distances first.
