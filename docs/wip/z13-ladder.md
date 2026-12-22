@@ -138,7 +138,31 @@ The owner's idea (22.12.2026, kept verbatim in the vault brief): grow step by st
     - Pictures (looked at): `work/s21d/mex/show/s18_top.png`: the **mexica south-arm bulb** (y -22..-35) still has no
       station, the nearest is (-5, -20); the two rungs stand in the north ((-6, 32) and (14, 45)).
       `work/s21d/k2/show/s18_top.png`: the **kitchen2 east yard** (x 6..12) still has no station east of (5.5, -10).
-  - [ ] 2 Goal ring. [ ] 3 plan-time profile.
+  - [~] 2 Goal ring: **in code, not finished** (no test, mexica not run). `viewer_plan.py`: `ring_goals` (n 4..8
+    stations at `goal_ring_h` over the zone ground; radius per station = min(p75 zone distance, median distance of the
+    zone cells in its sector), so an elongated zone keeps them inside; snapped to the nearest zone cell where a
+    station at h passes valid + node_ok, else that station is skipped; yaw to the zone centroid, pitch down to the
+    median zone ground), `ring_start` (the view with the fewest estimated rungs along an air path: straight, else
+    straight up then across, every leg a free line of sight), `goal_ring` (rungs through `try_rung` with `z` = height
+    above ground and `pitch`; a station in the air keeps its parent's geo), `ring_view` (all ring views in one final
+    open request, `ring_goal`, check_gate false; rung requests check_gate true), helpers `_fwd`, `_ang`, `_turn`.
+    Report `viewer.chains.ring` and ring chain records (`ring_goal`, `start`, `est_rungs`, `path`, `stop`).
+    - **Worker decision, for the lead to confirm:** the viewer's `node_views_max` is 1, so a pure turn (a second view
+      at a station) is impossible and Z13b 2 forbids exceeding it. Each ring rung is therefore a new station with one
+      step budget: move / (1/3 depth) + turn / (1/2 FOV) <= 1, split so the move and the turn end together; never a
+      full move plus a full turn. The ring view is the last step when the remaining budgets sum to <= 1.
+    - **Worker decision:** ring rungs are out of the order law when they face a zone cell no view saw within b_eff
+      (Z13d 1 with the whole far zone as the ring's goal cells); ring views are `behind_wall`.
+    - Probe (`work/s21d/probe_ring.py`, open-top room 24 x 16 x 3 m, h 6, n 4, prune off): 4 chains, 0-2 rungs each
+      (move+turn, pitch -4 .. -24), stop "no rung passed": refusals `invalid` 1-3 per chain at about z 3.9-4.0 m (the
+      synthetic grid ends about 1 m over the 3 m walls, so a station at 6 m cannot pass `valid`), `spacing` 1-2,
+      `gain` 1-3; 0 ring views; order check ok; sky max 0.198.
+    - Left for the next worker: a synthetic test scene with a tall feature so the grid reaches h (for example a 10 m
+      pole in the room, or h 3.5 inside walls of 5 m), assert rungs reach the ring, one final ring request with
+      check_gate false, rung requests check_gate true, every rung within the step budget; NEG against 9e2f2b2. Then
+      mexica `bash work/s21d/runs.sh ring` (h 12) and the report: rungs, ring views, total views, coverage x1, sky
+      max, export request list, an oblique picture (no script for it yet: s18_show makes the top view only).
+  - [ ] 3 plan-time profile: not started.
 - Stage S21c (planner worker, 22.12.2026), from 8e7de1e.
   - [x] 1 Z13c test `tests/test_zone_reach_s21.py` (kitchen2 A cap 24, chains off, 24 s): passes; **NEG OK against
     2607429** (Z7a zone 218.81 m2 there, 186.32 now; 1444 cells / 32.49 m2 dropped: 1332 the passage and the north
@@ -268,4 +292,8 @@ The owner's idea (22.12.2026, kept verbatim in the vault brief): grow step by st
   the deep-cells-only `faces` bug in one run); most calls went to the Z13c test's bounds (two runs to learn the
   real dropped areas and the old zone size) and the runs/table; reading an old run's tree.json before writing the
   test's numbers, and knowing up front that the goal ring was not in code, would have saved about 5 calls.
+- S21d planner worker (about 45 calls): Z13d took 14 (code, a probe, tests, one NEG BAD because the first kitchen2
+  test used `z2b_photo_views` 0 where old code already made rungs, re-runs); the ring took the rest: two probe rounds
+  showed `node_views_max` 1 (no turn in place) and the synthetic grid ending 1 m over the walls. Reading
+  VIEWER_DEFAULTS and the grid z extent before writing the ring would have saved about 4 calls.
 - [ ] T3: the ladder test above, after T2 and the owner's yes.

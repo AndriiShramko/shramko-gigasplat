@@ -192,6 +192,29 @@ def _path_at(path, s):
     return path[k] + t * (path[k + 1] - path[k])
 
 
+def _fwd(yaw, pitch):
+    y, p = math.radians(float(yaw)), math.radians(float(pitch))
+    return np.array([math.cos(p) * math.cos(y), math.cos(p) * math.sin(y), math.sin(p)])
+
+
+def _ang(y0, p0, y1, p1):
+    """S21d: the angle (deg) between two view directions (yaw, pitch)."""
+    return math.degrees(math.acos(float(np.clip(_fwd(y0, p0) @ _fwd(y1, p1), -1.0, 1.0))))
+
+
+def _turn(y0, p0, y1, p1, amax):
+    """S21d: (yaw, pitch) turned from (y0, p0) toward (y1, p1) by at most ``amax`` deg (along the great circle)."""
+    a = _ang(y0, p0, y1, p1)
+    if a <= amax:
+        return float(y1) % 360.0, float(p1)
+    u0, u1 = _fwd(y0, p0), _fwd(y1, p1)
+    w = u1 - (u0 @ u1) * u0
+    w /= max(np.linalg.norm(w), 1e-12)
+    t = math.radians(amax)
+    v = math.cos(t) * u0 + math.sin(t) * w
+    return math.degrees(math.atan2(v[1], v[0])) % 360.0, math.degrees(math.asin(float(np.clip(v[2], -1.0, 1.0))))
+
+
 def _wrap(a):
     return (float(a) + 180.0) % 360.0 - 180.0
 
@@ -1053,7 +1076,8 @@ class ViewerMould(mp.MouldPlanner):
         n = self.look_back(C)
         self.req_close()                              # S20 Z3: the last request may be smaller
         nc = self.chains(C) if self.n_gen < mp.MAX_GROWN else 0   # S21 Z13a: goal-driven chains after the wave
-        return f"{stop}; look-back round: {n} views; chains: {nc} rungs"
+        nr = self.goal_ring(C) if self.n_gen < mp.MAX_GROWN else 0   # S21d Z13a: the viewer-zone goal ring
+        return f"{stop}; look-back round: {n} views; chains: {nc} rungs; ring: {nr} views"
 
     def band_B(self, C, k):
         """The candidate views of band k with their coarse casts (built once; S20 Z3 may build it early to peek)."""
@@ -1613,6 +1637,8 @@ class ViewerMould(mp.MouldPlanner):
         if not np.isfinite(q[2]) or not (self.valid(q[None]) & self.node_ok(q[None], np.zeros(1, np.int64)))[0]:
             return no("invalid")
         geo = float(self.field.at(q[None])[0])
+        if not np.isfinite(geo) and z is not None and node.get("ci") is not None:
+            geo = float(C["geo"][node["ci"]])          # the ring climb: a station in the air keeps its parent's geo
         if not np.isfinite(geo):
             return no("field")
         r_new = self.chain_ring                        # Z13b: one outer ring after the wave, so (b) holds
@@ -1658,6 +1684,195 @@ class ViewerMould(mp.MouldPlanner):
             C[k] = np.concatenate([C[k], new[k].astype(C[k].dtype)])
         self.real_st, self.dead_st = np.r_[self.real_st, False], np.r_[self.dead_st, False]
         return s
+
+    # ---------------------------------------------------------------- S21d Z13a goal ring
+    def ring_goals(self):
+        """Z13a ring: goal_ring_n (4..8) stations goal_ring_h m over the zone ground around the zone centroid, at the
+        p75 zone-cell distance from it (each snapped to its nearest zone cell, so it stands over the zone), yaw to the
+        centre, pitch down to the centre's ground (median zone ground). -> ([(pos, yaw, pitch)], info)"""
+        S, g, Z = self.S, self.g, self.zone_xy
+        n = int(np.clip(int(S.get("goal_ring_n") or 6), 4, 8))
+        h = float(S.get("goal_ring_h") or 12.0)
+        c = Z.mean(0)
+        r = float(np.percentile(np.hypot(*(Z - c).T), 75))
+        zc = float(np.nanmedian(g.walk_at(np.c_[Z, np.zeros(len(Z))])))
+        out = []
+        for k in range(n):
+            a = 2.0 * math.pi * k / n
+            ang = np.abs((np.degrees(np.arctan2(Z[:, 1] - c[1], Z[:, 0] - c[0])) - math.degrees(a) + 180.0) % 360.0
+                         - 180.0)
+            sec = ang <= 180.0 / n                    # the zone cells of this station's sector: its radius is their
+            rk = float(np.median(np.hypot(*(Z[sec] - c).T))) if sec.any() else r   # median distance (stays inside)
+            p = c + min(r, rk) * np.array([math.cos(a), math.sin(a)])
+            near = np.argsort(np.hypot(*(Z - p).T))[:400]     # the nearest zone cell where a station at h passes
+            Q = np.c_[Z[near], np.zeros(len(near))]
+            Q[:, 2] = g.walk_at(Q) + h
+            ok = np.isfinite(Q[:, 2])
+            ok[ok] = self.valid(Q[ok]) & self.node_ok(Q[ok], np.zeros(int(ok.sum()), np.int64))
+            if not ok.any():                          # no station can stand at h near this ring point
+                continue
+            k0 = int(np.flatnonzero(ok)[0])
+            xy, z = Q[k0, :2], float(Q[k0, 2])
+            d = c - xy
+            out.append((np.r_[xy, z], math.degrees(math.atan2(d[1], d[0])) % 360.0,
+                        -math.degrees(math.atan2(z - zc, max(float(np.hypot(*d)), 1e-6)))))
+        return out, {"centre": np.round(c, 2).tolist(), "radius_m": round(r, 2), "h_m": h, "n": n,
+                     "centre_ground_z": round(zc, 2)}
+
+    def ring_start(self, P, Y, Pi, half):
+        """Z13a ring: the start view of a climb to the ring pose (P, Y, Pi): the view whose estimated rungs (moves of
+        1/3 of its depth plus turns of 1/2 FOV) are fewest along an air path (straight, else straight up then across;
+        every leg a free line of sight). -> (estimate, node, view, waypoints) or None"""
+        best = None
+        for n in self.nodes:
+            q = np.asarray(n["pos"], np.float64)
+            for e in n["views"]:
+                if e.get("ring_goal") or e.get("photo"):
+                    continue
+                for W in ([q, P], [q, np.r_[q[:2], P[2]], P]):
+                    W = np.array(W)
+                    if los_free(self.g0, W[:-1], W[1:]).all():
+                        break
+                else:
+                    continue
+                L = float(np.linalg.norm(np.diff(W, axis=0), axis=1).sum())
+                est = math.ceil(L / max(self.chain_step_m(n, e), 1e-3)) + \
+                    math.ceil(max(_ang(e["yaw"], e["pitch"], Y, Pi) - 0.5, 0.0) / half)
+                if best is None or est < best[0]:
+                    best = (est, n, e, W)
+        return best
+
+    def goal_ring(self, C):
+        """S21d Z13a ring (``goal_ring``): a climbing chain to each ring station through the air, then all ring views
+        in one final generation (one request, no check gate). Each rung is a new station (``try_rung``; node_views_max
+        is 1 for the viewer, so no turn in place) with one step budget: move / (1/3 of the parent's median depth) +
+        turn / (1/2 FOV) <= 1, split so the move and the turn end together; never a full move and a full turn. Each
+        rung is its own generation (check_gate). Rungs
+        facing a zone cell no view saw within b_eff are out of the order law (Z13d 1 with the whole far zone as the
+        ring's goal cells); the ring view is reached by one last move or turn. -> views added"""
+        if not self.ring_on or self.zone_xy is None or "pos" not in C or not len(C["pos"]):
+            return 0
+        S = self.S
+        half = 0.5 * float(S["fov_deg"])
+        goals, rinfo = self.ring_goals()
+        if getattr(self, "chain_ring", None) is None:
+            self.chain_ring = 1 + max((int(n["ring"]) for n in self.nodes if n["views"] and not n.get("behind_wall")),
+                                      default=0)
+        _, b_eff = self.chain_goals()
+        rinfo.update(stations=[[*np.round(P, 2).tolist(), round(Y, 1), round(Pi, 1)] for P, Y, Pi in goals],
+                     chains=[], views=0, refused={})
+        self.chain_info["ring"] = rinfo
+        ends, total = [], 0
+        for P, Y, Pi in goals:
+            if self.n_gen >= mp.MAX_GROWN:
+                break
+            cid = len(self.chain_info["chains"]) + 1
+            rec = {"chain": cid, "ring_goal": [*np.round(P, 2).tolist(), round(Y, 1), round(Pi, 1)], "rungs": 0,
+                   "moves": 0, "turns": 0, "stop": None, "refused": {}, "path": []}
+            self.chain_info["chains"].append(rec)
+            rinfo["chains"].append(cid)
+            st = self.ring_start(P, Y, Pi, half)
+            if st is None:
+                rec["stop"] = "no air path"
+                continue
+            rec["est_rungs"], node, par, W = st[0], st[1], st[2], st[3]
+            rec["start"] = np.round(np.asarray(node["pos"], np.float64), 2).tolist()
+            cum = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(W, axis=0), axis=1))]
+
+            def at(s):
+                k = int(np.clip(np.searchsorted(cum, s) - 1, 0, len(W) - 2))
+                t = np.clip((s - cum[k]) / max(cum[k + 1] - cum[k], 1e-9), 0.0, 1.0)
+                return W[k] + t * (W[k + 1] - W[k])
+
+            s_done, end = 0.0, None
+            for i in range(1, int(S.get("chain_rungs_max") or 24) + 1):
+                if self.n_gen >= mp.MAX_GROWN:
+                    rec["stop"] = "view cap"
+                    break
+                step, left = self.chain_step_m(node, par), cum[-1] - s_done
+                ang = _ang(par["yaw"], par["pitch"], Y, Pi)
+                Mb, Tb = left / max(step, 1e-3), ang / half   # the move and turn budgets still needed
+                if Mb + Tb <= 1.0 + 1e-9:
+                    end = ("move", node, par)                 # the ring view is the last step
+                    break
+                if left <= 0.05:
+                    rec["stop"] = "at the station, turn left"   # node_views_max 1: no turn without a move
+                    break
+                far = self.far_cells(None)[1]
+                U = far[~self.cells_seen(far, near_m=b_eff)] if len(far) else far
+                ft = Tb / (Mb + Tb)                           # one step budget split so both end together
+                e = None
+                for fct in (1.0, 0.8, 0.6):
+                    s = min(fct * (1.0 - ft) * step, left)
+                    y1, p1 = _turn(par["yaw"], par["pitch"], Y, Pi, fct * ft * half)
+                    q = at(s_done + s)
+                    hag = float(q[2] - self.g.walk_at(q[None])[0])
+                    if not np.isfinite(hag):
+                        rec["refused"]["no_ground"] = rec["refused"].get("no_ground", 0) + 1
+                        continue
+                    e = self.try_rung(C, node, par, (q[:2], y1), U, cid, i, rec, pitch=p1, z=hag)
+                    if e is not None:
+                        s_done += s
+                        break
+                if e is None:
+                    rec["stop"] = "no rung passed"
+                    break
+                kind = "move" if ft < 1e-9 else "move+turn"
+                e.update(rung_kind=kind, goal_view=False, budget=round(fct, 3))
+                rec["moves"] += 1
+                rec["turns"] += int(ft >= 1e-9)
+                rec["rungs"] += 1
+                total += 1
+                rec["path"].append([kind, np.round(np.asarray(e["node"]["pos"], np.float64), 2).tolist(),
+                                    round(float(e["yaw"]), 1), round(float(e["pitch"]), 1)])
+                node, par = e["node"], e
+            else:
+                rec["stop"] = "rung cap"
+            if end is not None:
+                rec["stop"] = "ring view"
+                ends.append((end, P, Y, Pi, cid, rec))
+        g_r = self.req_open()["g"]                     # Z13a: all ring views in one final request
+        for (kind, node, par), P, Y, Pi, cid, rec in ends:
+            e = self.ring_view(C, kind, node, P, Y, Pi, g_r, rec)
+            if e is not None:
+                e.update(anchor=False, round_pick=1, chain=cid, rung=rec["rungs"] + 1, rung_kind=kind,
+                         goal_view=True, ring_goal=True)
+                rinfo["views"] += 1
+                total += 1
+        got = [e for e in (self.req or {}).get("views", []) if e.get("ring_goal")]
+        if got:
+            self.number_band(got)
+        self.req_close()
+        return total
+
+    def ring_view(self, C, kind, node, P, Y, Pi, g_r, rec):
+        """Z13a ring: the ring view itself, inside the open final request: a turn at the last rung station, or a move
+        to the ring station P (a new station, valid + node_ok, spacing). -> view or None"""
+        fov = float(self.S["fov_deg"])
+        R = mp._rot(Y, Pi)
+        if kind == "turn":
+            s, q = int(node["ci"]), np.asarray(node["pos"], np.float64)
+        else:
+            q = np.asarray(P, np.float64)
+            if not (self.valid(q[None]) & self.node_ok(q[None], np.zeros(1, np.int64)))[0]:
+                rec["refused"]["ring_invalid"] = 1
+                return None
+            s = self.chain_station(C, q, int(C["band"][node["ci"]]), float(C["geo"][node["ci"]]))
+            self.z8_ring[s], self.z8_wall[s] = self.chain_ring, True
+            if not self.spacing_ok(C, s, self.real_st):
+                self.dead_st[s] = True
+                rec["refused"]["ring_spacing"] = 1
+                return None
+        r0 = dict(self.emit_refused, **self.share_refused)
+        e = self.try_emit(C, s, q + tp.OFFSET * (-R[:, 2]), R, Y, Pi, fov, int(C["band"][s]), 1, g_r, rung=True)
+        if e is None:
+            r1 = dict(self.emit_refused, **self.share_refused)
+            rec["refused"].update({"ring_" + k: r1[k] - r0[k] for k in r1 if r1[k] > r0[k]})
+            if kind != "turn":
+                self.dead_st[s] = True
+            return None
+        e["behind_wall"] = True                        # the ring sees the scene from a height no earlier view had
+        return e
 
     def peek_live(self, C, k):
         """S20 Z3: how many candidate views of band k could join the open request now (coarse known >= KNOWN_LO or
