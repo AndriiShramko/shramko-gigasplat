@@ -96,7 +96,14 @@ scene «тест 2» with images along a path, into `work/web_t2/` for the camer
       argument, default `work/web` unchanged; name tag `t2` for `work/web_t2`, env `WEB_IMPORT_TAG`), used by
       fetch_ops, download, light_prep, analyze, sheets, blender_build_light. Test `tests/test_web_import_out.py`
       (4 passed; NEG OK against 9ae9425: old download.py ignores --out and the env).
-- [ ] 2. List the account, find the scene, download into `work/web_t2/`, sha256 manifest.
+- [x] 2. List the account, find the scene, download into `work/web_t2/`, sha256 manifest
+      (`fetch_ops.py --out work/web_t2`, `download.py --out work/web_t2`, new `sha_manifest.py` ->
+      `work/web_t2/manifest_sha256.json`). Account: 12 operations, 1 page, one session, surface NOVA, 22.12.2026
+      12:03-12:07: 1 images2PosedRGBD, 1 atlasEnhancePrompt, 10 atlasGenerate; NO posedImages2Splats (no splats).
+      The scene name is in no API field (operations list and traces searched for тест/test: 0 hits); the scene is
+      the account's only session. Frames 11 = the posed photo 000 + 10 generated (not 11 + photo); one walk, each
+      step takes all earlier frames as context (1..10); HFOV 68.0 on all 11; 1280x720, rub. Sources: 2 (frame 000's
+      photo `source_01_b2abb18a.jpg`, the enhance-prompt image `source_00_75401fc8.jpg`). Downloaded 12.6 MB.
 - [ ] 3. Path numbers (heights, steps, FOV, turns, length, frame 000 vs photo, up axis).
 - [ ] 4. `work/web_t2/t2_light.blend` (background Blender, memguard), planner input, `work/web_t2/README.txt`.
 - [ ] 5. Top and side pictures with his cameras.
