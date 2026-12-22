@@ -1249,5 +1249,8 @@ Tests that follow the live pilot data, then the integration branch.
 
 - [x] 1 tests/test_walk_judges.py reads the state plan_l was made from (kept verdicts, the three batches, no turn limit): 11 passed, 76 s. Speed left as is (two loads of 37 s).
 - [x] 2 pilot-run test_pilot_t2_test.py: first batches only, kept verdicts, no turn limit: 11 passed; the other check/pilot test files 115 passed; pushed 05d500c.
-- [ ] 3 integrate-2212: merge + public text check
-- [ ] 4 whole suite in two halves
+- [x] 3 integrate-2212: three merges (09bae1e), public text check of origin/main..HEAD: no hit to fix; not pushed.
+- [x] 4 suite on integrate-2212: half A (no "blender" in the file) 637 passed, 13 skipped; half B 199 passed, 4 failed: 3 of show_batch
+  (numbers read before the verdicts were judged again), 1 of show_t2g (work file of the growth-tree lane). Fixed on integrate-2212;
+  the two files then 15 passed, 2 skipped; their two skipped tests passed against the growth-tree work files. Not pushed.
+Cost note T1: the most turns went into finding what each test reads live; a list of "verdict readers" in docs/agent-map.md would have saved them.
