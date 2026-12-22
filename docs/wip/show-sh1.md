@@ -437,3 +437,24 @@ cause + fix + NEG, rebuild only the t2 window. Python `C:\dev\gigasplat-wt\blend
 - Most turns: the shots (the first background render kept frusta and labels with hide_render: remove the other objects
   from the copy instead; the window's top shot needed one reframe). The cause itself was one sha256 of the cached copy.
   Cheaper: build.json recording every source's sha256 from the start (now `points_source`).
+
+## SH-T2d
+
+### Status
+- [x] 1 plan_i (106 views + photo, 4 requests 28/29/22/27) built under memguard 3 GB (exit 0, peak 1.67 GB,
+  `work/show/t2/rebuild_t2d.log`); pid 21612 closed normally by CloseMainWindow (no save prompt); **new window pid
+  23108** (launcher 7148, studio command of SH-T2). Overlay from camera 000 (`t2_world_render.py` + `t2_world_check.py
+  --overlay`): gradient NCC at shift 0 = 0.21 (SH-T3w 0.206), shift 0 px, covered 0.712; `work/show/t2/t2i_from000.png`:
+  one sharp image, mushrooms and roots line up, no ghost.
+- [x] 2 `test_t2_his_layer_and_scene` / `test_t2_plan_by_request` now on plan_i (4 requests label); `test_photo_label_only_
+  on_the_photo` rewritten on plan_i (N0-F stands at the photo; the same view 2.18 m away must not be «фото»). 11 passed
+  (t2, t2b, t2_world). NEG OK against c057358 (label_layout swapped; t2b: 3 failed, 2 passed). The t2 test change is an
+  input change only (it failed on the current code before, passes now); a NEG against source is not meaningful.
+- [x] 3 Shots `scripts/proto/show_t2d_shots.py` -> `work/show/t2/t2i_{top,start,end,side}.png` (not in git).
+  top: whole path left to right, four request colours, his 000-010 orange, start end crowded; start: blue outside-in
+  discs around the white photo, 000 / 001 / 002 beside it (a ring of 20, label «фото» only at the photo, seen in top);
+  end: yellow ring of 20 around the path end, 4·n labels readable, 008-010 behind; side: from 9 m behind the photo along
+  the path, blue sphere below, his numbers stacked, far labels piled (whole-path scale).
+
+## Cost notes (SH-T2d)
+- Most turns: framing the sphere shots (two passes). Cheaper: the shots script now takes k / lens / shift per sphere.
