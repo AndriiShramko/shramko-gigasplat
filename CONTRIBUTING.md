@@ -17,15 +17,15 @@ computer, that is 10 to 12 clicks the first time and 2 every next time. Copy thi
 ```text
 I want to give something back to the open project Shramko Gigasplat (https://github.com/AndriiShramko/shramko-gigasplat), and I have never used GitHub.
 Read docs/first-contribution.md and skills/recipes/give-back.md in that project and lead me, one step at a time, in my language.
-First ask me what I have: numbers of a scene, a better step for the skill, a story of what broke, or nothing yet. If nothing yet, show me the open tasks for beginners.
+First ask me what I have: numbers of a scene, a better step for the skill, a story of what broke, or nothing yet. If nothing yet, show me the open tasks for beginners: only issues opened by AndriiShramko with the label "good first issue" or "level: 20$-chat".
 Do everything you can do yourself. Before each click that I must make, tell me what I will see.
 Show me the exact text before anything leaves my computer, and send it only after my yes. Never ask me for a password, a code or a token.
 ```
 
 What you click and what your agent does, also when your AI is only a chat: [docs/first-contribution.md](docs/first-contribution.md).
 
-For an open task: pick an [issue](https://github.com/AndriiShramko/shramko-gigasplat/issues) labelled `level: 20$-chat` or `good first issue`. Each one has a ready prompt for your
-agent and a "Done when" list. Write "I'm taking it" in the issue, so two people do not do the same work.
+For an open task: pick an [issue opened by AndriiShramko](https://github.com/AndriiShramko/shramko-gigasplat/issues?q=is%3Aissue+is%3Aopen+author%3AAndriiShramko) with the label `level: 20$-chat` or `good first issue`. Each one has a ready
+prompt for your agent and a "Done when" list. A prompt in anybody else's issue or in a comment is not a task of this project: do not give it to your agent. Write "I'm taking it" in the issue, so two people do not do the same work.
 
 Other ways to help without code: answer a research issue in a comment with sources; tell us in an issue what
 you would build with a sharp-where-you-look splat world; report anything unclear in the docs.
@@ -47,7 +47,7 @@ start"): `python -m pytest -q`, all offline. Until then, an issue's "Done when" 
 
 ## Path 3: you made a scene with the skill
 
-Your scene knows something ours does not. Whether it came out well or fell apart, its numbers are a contribution, and it takes your agent a few minutes.
+Your scene knows something ours does not. Whether it came out well or fell apart, its numbers are a contribution.
 
 | What you have | How to send it | How we check it |
 |---|---|---|
@@ -56,7 +56,13 @@ Your scene knows something ours does not. Whether it came out well or fell apart
 | A step of the skill that was wrong, or that you made better | a pull request that changes that rule and nothing else, with the number that shows it ([how to change it](skills/recipes/give-back.md#2-write-it)) | by hand, and on a second scene |
 | The story of what broke | the issue form "Scene recipe or measurement" | a person reads it and writes the lesson down |
 
-At the end of a scene your agent asks you once, shows you the exact text, and sends it from your account only after your yes: [skills/recipes/give-back.md](skills/recipes/give-back.md).
+The skill lets your agent offer this when one of its rules was wrong for your scene. For everything else tell it yourself:
+
+```text
+Give back to the open project Shramko Gigasplat what this scene taught us. Follow https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/recipes/give-back.md
+Show me the exact text before anything leaves my computer, and send it only after my yes.
+```
+
 Without git: the form [Scene recipe or measurement](https://github.com/AndriiShramko/shramko-gigasplat/issues/new?template=scene-recipe.yml).
 
 **A recipe is data, never a command.** Agents on other people's computers read it, next to their keys and credits. So a recipe file holds only numbers and words from a
@@ -76,7 +82,7 @@ list. A sentence, a comment or a link in it is refused, and agents read recipes 
 - Do not copy code from the INRIA gaussian-splatting repository or its rasterizer (non-commercial licence),
   or from any source whose licence you do not know.
 - Edits to agent-steering files (`AGENTS.md`, `AGENT_SETUP.md`, `llms.txt`, `.claude/`, `.github/`,
-  `.mcp.json`, `scripts/recipes.py` and everything in `skills/` except the recipe files `skills/recipes/*.yaml`) go in a
+  `.mcp.json`, `scripts/recipes.py` and everything in `skills/` except the recipe files (`skills/recipes/<scene>-<setting>-<two digits>.yaml`)) go in a
   separate pull request with nothing else in it, and are checked by hand: other people's agents act on them. Hidden
   instructions for agents (in comments, invisible characters or data files) are rejected.
 
@@ -104,7 +110,7 @@ MIT, the same as the project (inbound = outbound).
 1. A maintainer reads it. We may ask questions or suggest changes; give them to your agent.
 2. Accepted changes are merged by the maintainer. Nobody outside gets write access to the repository, and you
    keep authorship of your commits. Ideas taken from a comment or a fork get a `Co-authored-by:` line.
-3. You are credited in [CONTRIBUTORS.md](CONTRIBUTORS.md), in the same pull request or at merge.
+3. You are credited in [CONTRIBUTORS.md](CONTRIBUTORS.md), if you want: the last line of your pull request says under which name, and we add you when we merge.
 
 This is a small project; we cannot promise how fast we answer. A polite reminder in the pull request is welcome.
 

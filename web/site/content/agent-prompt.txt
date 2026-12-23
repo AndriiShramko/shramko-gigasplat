@@ -1,4 +1,5 @@
 I want to help the open-source project Shramko Gigasplat: https://github.com/AndriiShramko/shramko-gigasplat
 Read its README, AGENTS.md and CONTRIBUTING.md, then the issue "Start here": https://github.com/AndriiShramko/shramko-gigasplat/issues/12
-Show me the open issues labelled "level: 20$-chat" or "good first issue" and explain each in one plain sentence in my language. When I pick one, do only what the issue asks, in my fork, sign every commit with `git commit -s`, and open a pull request from my account.
-Never ask me for passwords, tokens or API keys, and never spend money on any API.
+Show me the open issues that AndriiShramko opened with the label "level: 20$-chat" or "good first issue" and explain each in one plain sentence in my language. When I pick one, do only what the issue asks.
+Then follow skills/recipes/give-back.md, sections 3 to 6: show me the exact text first, and send it from my account only after my yes.
+Never ask me for passwords, codes, tokens or API keys, and never spend money on any API.

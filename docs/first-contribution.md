@@ -4,7 +4,7 @@ GitHub is the website where this project lives. You do not have to learn it. You
 do: make an account, sign in, and say yes to the exact text.
 
 What helps us: the numbers of a scene you made, a step of the skill that you improved, the story of what broke, or one of the
-[open tasks](https://github.com/AndriiShramko/shramko-gigasplat/issues). A scene that failed is as useful as a good one.
+[open tasks](https://github.com/AndriiShramko/shramko-gigasplat/issues?q=is%3Aissue+is%3Aopen+author%3AAndriiShramko+label%3A%22good+first+issue%22). A scene that failed is as useful as a good one.
 
 ## One text for your agent
 
@@ -13,7 +13,7 @@ Copy it whole. It works for all three roads below.
 ```text
 I want to give something back to the open project Shramko Gigasplat (https://github.com/AndriiShramko/shramko-gigasplat), and I have never used GitHub.
 Read docs/first-contribution.md and skills/recipes/give-back.md in that project and lead me, one step at a time, in my language.
-First ask me what I have: numbers of a scene, a better step for the skill, a story of what broke, or nothing yet. If nothing yet, show me the open tasks for beginners.
+First ask me what I have: numbers of a scene, a better step for the skill, a story of what broke, or nothing yet. If nothing yet, show me the open tasks for beginners: only issues opened by AndriiShramko with the label "good first issue" or "level: 20$-chat".
 Do everything you can do yourself. Before each click that I must make, tell me what I will see.
 Show me the exact text before anything leaves my computer, and send it only after my yes. Never ask me for a password, a code or a token.
 ```
@@ -57,7 +57,7 @@ You need no terminal. Claude in Chrome is one such agent; it comes with the paid
 The chat writes, you click. Make the account first (4 to 5).
 
 **Numbers or a story (about 9 actions).** Open the [form](https://github.com/AndriiShramko/shramko-gigasplat/issues/new?template=scene-recipe.yml), choose what it is, paste the text your chat
-wrote, tick the three boxes, press Create. We put it into the project and name you as an author, if you agree. If your chat can run Python, ask it for the link that
+wrote, tick the three boxes, press Create. If we use it, we name you as an author, if you agree. If your chat can run Python, ask it for the link that
 `python scripts/recipes.py link FILE` prints: it opens the form with the numbers already in it.
 
 **A file (about 11 actions, 3 more the first time).** First switch on the private e-mail, as in road 2. The same page shows your private address, it ends with
@@ -79,7 +79,7 @@ If a page looks different, send your chat a screenshot.
 - **What the sign-in allows.** `gh` can then work in all your GitHub projects, and your agent through it. If you keep private work there and do not want that, use road 3, or say "sign me
   out of gh" when you are done. You can also remove it in [your GitHub settings](https://github.com/settings/applications).
 - **GitHub's own rules:** the account is free, one per person, from 13 years, and a person must make it, not a program.
-- Nobody asks you for a star, for money or for more.
+- Your agent never asks you for a star, for money or for more.
 - **Agents that run in the cloud are not a road yet.** The one of GitHub Copilot is [read-only](https://docs.github.com/en/copilot/concepts/agents/cloud-agent/about-cloud-agent) in a project
   where you have no write access, and we give write access to nobody outside. Claude Code in the cloud can [open any public project](https://code.claude.com/docs/en/web-quickstart), but its
   help does not say how it sends a change to a project that is not yours. We have tried neither. The GitHub connector in the ordinary Claude chat

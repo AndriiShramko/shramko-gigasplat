@@ -281,3 +281,18 @@ def test_the_text_for_an_agent_is_the_same_in_both_places():
     page, contributing = ((rc.ROOT / f).read_text(encoding="utf-8") for f in ("docs/first-contribution.md", "CONTRIBUTING.md"))
     prompt = page.split("```text\n")[1].split("```")[0]
     assert "skills/recipes/give-back.md" in prompt and prompt in contributing
+
+
+def test_every_text_for_helpers_names_whose_issues_are_tasks_and_shows_the_text_first():
+    page, readme, site = ((rc.ROOT / f).read_text(encoding="utf-8") for f in ("docs/first-contribution.md", "README.md", "web/site/content/agent-prompt.txt"))
+    helpers = [b.split("```")[0] for b in readme.split("```text\n")[1:] if "open issues" in b.split("```")[0]]
+    for prompt in (page.split("```text\n")[1].split("```")[0], *helpers, site):
+        assert "AndriiShramko opened with the label" in prompt or "issues opened by AndriiShramko with the label" in prompt
+        assert "skills/recipes/give-back.md" in prompt and "exact text" in prompt and "only after my yes" in prompt
+    assert len(helpers) == 1
+
+
+def test_the_short_prompt_after_a_scene_is_the_same_in_both_places():
+    readme, contributing = ((rc.ROOT / f).read_text(encoding="utf-8") for f in ("README.md", "CONTRIBUTING.md"))
+    prompts = [b.split("```")[0] for b in readme.split("```text\n")[1:] if b.startswith("Give back to")]
+    assert len(prompts) == 1 and "/main/skills/recipes/give-back.md" in prompts[0] and prompts[0] in contributing

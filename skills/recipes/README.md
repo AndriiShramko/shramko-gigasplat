@@ -1,6 +1,6 @@
 # Recipes: what a scene taught, in numbers
 
-One scene of a forest path taught us the rules in [splat-scene](../splat-scene/SKILL.md). Rooms, statues, streets and squares will need other
+One scene of a forest path taught us the rules for generated views in [splat-scene](../splat-scene/SKILL.md). Rooms, statues, streets and squares will need other
 numbers, and we have not made them. If you did, your numbers help the next person. A scene that failed is as useful as a good one.
 
 A recipe is a small file: where the cameras stood, how the training went, what broke and what helped. It can also be only a measurement, for

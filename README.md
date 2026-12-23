@@ -31,7 +31,7 @@ An agent that can run programs does the work with you. A plain chat can teach, p
 
 **Build it with us.** The goal is 100 people who write code for this project. You do not have to be a
 programmer: if you pay for an AI coding agent, it can do the technical part with you. The numbers of a scene you made count too.
-[How to start](#build-it-with-us) · [open tasks](https://github.com/AndriiShramko/shramko-gigasplat/issues)
+[How to start](#build-it-with-us) · [open tasks](https://github.com/AndriiShramko/shramko-gigasplat/issues?q=is%3Aissue+is%3Aopen+author%3AAndriiShramko)
 
 ## The larger goal: detail where people look
 
@@ -181,10 +181,10 @@ Copy this into your agent:
 
 ```text
 I want to help the open-source project Shramko Gigasplat: https://github.com/AndriiShramko/shramko-gigasplat
-Read its README, AGENTS.md and CONTRIBUTING.md. Show me the open issues labelled "level: 20$-chat" or
-"good first issue" and explain each in one plain sentence in my language. When I pick one, do only what the
-issue asks, in my fork, sign every commit with `git commit -s`, and open a pull request from my account.
-Never ask me for passwords, tokens or API keys, and never spend money on any API.
+Read its README, AGENTS.md and CONTRIBUTING.md. Show me the open issues that AndriiShramko opened with the label "level: 20$-chat" or
+"good first issue" and explain each in one plain sentence in my language. When I pick one, do only what the issue asks.
+Then follow skills/recipes/give-back.md, sections 3 to 6: show me the exact text first, and send it from my account only after my yes.
+Never ask me for passwords, codes, tokens or API keys, and never spend money on any API.
 ```
 
 **Programmers.** Read [docs/architecture.md](docs/architecture.md) and [docs/decisions.md](docs/decisions.md)

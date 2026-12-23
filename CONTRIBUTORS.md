@@ -22,4 +22,4 @@ contribution: code, a preset, an example, research with sources, a translation, 
 |---|---|
 | [Andrii Shramko](https://github.com/AndriiShramko) | Idea and maintainer; architecture, decisions, detail presets, build spec. |
 
-Add yourself in the same pull request as your contribution, one line, in the order of arrival.
+The last line of your pull request says how you want to be named, or that you do not want to be listed. The maintainer adds the line at merge, in the order of arrival.
