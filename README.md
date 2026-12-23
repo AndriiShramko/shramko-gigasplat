@@ -6,12 +6,11 @@ the first target, 200–500 million later. It plans where detail goes, which cam
 paid requests safely, and how to reconstruct and merge chunks, on top of the World Labs Atlas API, Blender and
 open splat formats (PLY, SPZ, streamed SOG, RAD).
 
-> **Status, 22 December 2026: early, with the first real runs done.**
-> The offline prototype works end to end on a mock. On one real test scene we generated 77 views through the World
-> Labs API in three small batches and compared them with their neighbours: 48 passed, 16 failed, and 13 had no
-> neighbour close enough to be compared with. The share of failed views rose
-> with each batch (1 of 28, 6 of 28, 9 of 21), so we stopped sending. The first finding: new views contradict
-> earlier frames that were not in their request. There is no finished large world yet. Nothing on this page is a
+> **Status, 23 December 2026: early, with the first closed scene.**
+> The offline prototype works end to end on a mock. One real test scene, a path of 11 frames through a swamp forest, now holds together in all
+> directions along the path: 192 wide views from the World Labs API in four large requests, trained into splats on a laptop. An earlier
+> plan of small batches with narrow views gave a scene full of gaps; the journal says why. Surfaces close to the path are still soft, and
+> there is no finished large world yet. Nothing on this page is a
 > working feature unless the [table below](#what-exists-today) says so.
 > Read next: [what we did and what we learnt](docs/journal.md) · [STATUS.md](STATUS.md) ·
 > [decisions](docs/decisions.md) · [architecture](docs/architecture.md)
@@ -75,7 +74,7 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 
 | Part | State |
 |---|---|
-| Architecture, decisions D1–D35, detail presets v0.1, build spec v0.2 | **built** (documents) |
+| Architecture, decisions D1–D36, detail presets v0.1, build spec v0.2 | **built** (documents) |
 | World Labs Atlas API facts, checked against the official docs on 2026-12-20, rate card read on 2026-12-22 | **built** ([docs/research](docs/research/)) |
 | Blender 5.3.1 reads a 2,000,000-splat World Labs PLY headless in 0.2 s | **measured** on the maintainer's laptop |
 | Detail field, presets in YAML, free cost estimate | **built**, tested offline (Phase 1) |
@@ -85,11 +84,11 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | 360 tests and 58 negative controls, all offline; mock run of the Egypt "boat inscription" scene: 913,438 splats in 15 tiles, 82 s | **measured** (mock, not World Labs output) |
 | Blender sidebar panel and a bridge for agents ([docs/studio.md](docs/studio.md)) | **built**, tested in background Blender |
 | Import of a World Labs web walk into Blender (frames, depth, cameras, splats; free reads) | **run on real data**: walks of 65 and 11 frames |
-| Planner that grows cameras outward from a walked path | **run on real generations**: one scene, 77 views |
+| Planner of large wide requests along a walked path | **run on real generations**: one scene, 192 views in four requests |
 | Checks of every generated view against its neighbours | **run on real generations**, calibrated with planted defects |
-| Draft reconstruction with per-frame masks | **run once** on real generations: 524,288 splats |
-| Local training (gsplat) on generated frames * | in progress, no quality result yet |
-| Cause of the rising failure rate | first finding: earlier frames missing from the request; the next batch is being re-planned with them ([journal](docs/journal.md)) |
+| Draft reconstruction with per-frame masks | **run on real generations**: 524,288 splats |
+| Local training (gsplat) on generated frames * | **run on real generations**: one scene on an 8 GB laptop GPU |
+| Cause of the rising failure rate | **found**: small requests do not know of each other; one wide request comes first now ([journal](docs/journal.md)) |
 | Refined reconstruction, real chunks past about 2 million splats | next, never run on real data |
 | Web page with clicks on a splat viewer | later |
 | Local trainer backend for 200–500M splats (own or rented GPU) | later |
@@ -116,8 +115,8 @@ flowchart LR
 2. **Detail pyramid.** A draft world first; each next level halves the GSD only where the field asks for it,
    guided by the geometry and renders of the previous level.
 3. **Cameras and batches.** Cameras are placed at the distance the target GSD needs, with side angles for
-   parallax; requests stay inside the documented slot limits, and every batch carries already accepted
-   neighbouring views. Each batch is checked before the next one is planned.
+   parallax; requests stay inside the documented slot limits. The first request covers the whole path with wide views,
+   later ones carry its accepted views and add detail. Each is checked before the next one is planned.
 4. **Money safety.** `plan` and `estimate` are free; every paid call goes through an append-only journal with
    an idempotency key and a hard budget cap, so a crash or retry never pays twice. Tests never touch the network.
 5. **Chunks and merge.** Dense chunks are reconstructed in one coordinate frame and merged by ownership with a
