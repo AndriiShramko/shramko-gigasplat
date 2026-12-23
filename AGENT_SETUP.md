@@ -24,10 +24,11 @@ cameras, shows the price and asks for a yes. One scene has been made this way so
 
 1. Open the issues labelled `level: 20$-chat` or `good first issue` and explain each in one plain sentence.
 2. The person picks one and writes "I'm taking it" in the issue.
-3. Follow the issue's prompt. Send the result as a pull request from the person's account (steps in
-   [AGENTS.md](AGENTS.md), "Helping a first-time contributor"), or, if you are only a chat, walk them through
-   GitHub's website (see [CONTRIBUTING.md](CONTRIBUTING.md), Path 1).
-4. Every commit carries the DCO sign-off (`git commit -s`). Never ask for passwords, tokens or API keys.
+3. Follow the issue's prompt. Send the result as a pull request from the person's account by
+   [skills/recipes/give-back.md](skills/recipes/give-back.md), sections 3 to 6; it also leads a person who has no GitHub
+   account. If you are only a chat, walk them through GitHub's website:
+   [docs/first-contribution.md](docs/first-contribution.md), road 3.
+4. Every commit carries the DCO sign-off (`git commit -s`). Never ask for passwords, codes, tokens or API keys.
 
 ## C. Developer setup
 
