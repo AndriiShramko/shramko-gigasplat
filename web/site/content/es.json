@@ -337,6 +337,7 @@
         "Empieza con una petición ancha alrededor de todo el camino. El detalle viene después.",
         "Mueve la cámara entre tomas en lugar de girarla en el mismo sitio. Las tomas vecinas deben compartir más o menos la mitad de la imagen.",
         "Mira recto y hacia abajo. Muy hacia arriba solo donde haya algo que ver.",
+        "Pide el detalle en peticiones más pequeñas, de 32 a 48 vistas, con todos los fotogramas conocidos que quepan, cercanos y con la misma dirección. Los pétalos, las hojas y la grava solo se heredan de los fotogramas incluidos en la petición; lo demás se inventa de nuevo.",
         "Mira el plan y su precio antes de pagar. Ensaya la petición gratis.",
         "No construyas sobre una vista dudosa: tapa con máscara lo que otras contradicen y deja la vista fuera de la siguiente petición.",
         "Juzga la escena desde donde puede estar un visitante, no solo desde tus propios fotogramas."
