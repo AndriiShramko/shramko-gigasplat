@@ -132,6 +132,15 @@ For every view take its surface points (sure depth only) and look at each from a
 A vote counts 1 / distance², votes of the walk four times. A view is *trusted* when at most 12 % of its points are outvoted and at least 30 % are confirmed. Right after the first request few views can be confirmed (13 of 32 for us): that is
 missing company, not an error. A view that is not trusted stays out of later contexts and goes into the training with its outvoted pixels masked. Do not loosen the limits afterwards to save a request.
 
-`scripts/pilot/t2_votes.py` does this for our scene. It reads our folders and our scene's level, so take the method from it, not the command.
+Two scripts of this repository do it, on the processor alone (numpy, Pillow, OpenEXR). The first makes one scene folder of all requests, the second lets the frames vote:
 
-Keep about one view in twenty out of the training. These judge the scene later. Next: [train.md](train.md).
+```text
+python scripts/scene/atlas_to_scene.py --request r1.json --views views/request-1 --request r2.json --views views/request-2 --out scene
+python scripts/scene/vote.py scene
+```
+
+`r1.json` is the body you sent, `views/request-1` the folder of the download. Context frames that are no view of these requests count as the walk; if the requests name them by asset number only, add `--walk DIR` with their files. If
+the first request made the walk itself, add `--first-is-walk`. `votes.json` names every view as trusted or not, with the reason; `masks/` hides the outvoted pixels. An object that only one view has is found. A view that lacks an object is
+not, so look at the pictures too. Run on our one scene: 587 frames took four minutes and 1.3 GB of memory.
+
+Keep about one view in twenty out of the training (`atlas_to_scene.py` does, `--keep-out 20`). These judge the scene later. Next: [train.md](train.md).
