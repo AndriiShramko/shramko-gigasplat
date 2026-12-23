@@ -257,6 +257,7 @@ def cmd_link(file: str) -> int:
 
 PRIVATE = (("an e-mail address", r"[\w.+-]+@[\w-]+\.[\w.-]+"),
            ("a folder with a user name", r"(?i)[a-z]:[\\/]+users[\\/]|/home/|/users/"),
+           ("a folder on a computer", r"(?i)(?<![a-z])[a-z]:[\\/](?!/)"),
            ("something that looks like a key or an id", r"(?=[\w-]*[0-9])(?=[\w-]*[A-Za-z])[\w-]{20,}"),
            ("a link with a query, it may be signed", r"https?://[^\s?]+\?\S+"),
            ("a network address", r"\b\d{1,3}(?:\.\d{1,3}){3}\b"),

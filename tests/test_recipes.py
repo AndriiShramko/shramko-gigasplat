@@ -173,6 +173,8 @@ def test_a_recipe_too_long_for_a_link_gets_the_empty_form(folder, capsys):
     ("write to jan.kowalski@example.com", "e-mail"),
     (r"it is in C:\Users\jan\scene", "user name"),
     ("it is in /home/jan/scene", "user name"),
+    (r"the photo is D:\Jan Kowalski\scene.jpg", "folder on a computer"),
+    ("the photo is d:/scans/house.jpg", "folder on a computer"),
     ("operation 7f3a9c1e-52b4-4c1d-9e77-0a1b2c3d4e5f", "key or an id"),
     ("https://files.example/a.ply?sig=abc", "signed"),
     ("standing at 53.12345, 18.01234", "map"),
@@ -188,6 +190,8 @@ def test_privacy_finds_what_must_not_leave(line, what, tmp_path, capsys):
 def test_privacy_lets_a_plain_story_pass(tmp_path):
     p = tmp_path / "story.txt"
     p.write_text("The glass front came out twice. 40 views at 90 degrees, 4000000 splats, blur 31 % then 22 %.\n", encoding="utf-8")
+    assert rc.main(["privacy", str(p)]) == 0
+    p.write_text("Read https://github.com/AndriiShramko/shramko-gigasplat and docs/journal.md: ratio 1:2, sizes a/b.\n", encoding="utf-8")
     assert rc.main(["privacy", str(p)]) == 0
 
 
