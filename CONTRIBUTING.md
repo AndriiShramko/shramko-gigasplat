@@ -11,24 +11,21 @@ other), it can do the technical part with you. Programmers are just as welcome; 
 
 ## Path 1: no programming, with an AI agent (start here)
 
-1. Open the [issues](https://github.com/AndriiShramko/shramko-gigasplat/issues) labelled `level: 20$-chat` or
-   `good first issue`. Each one has a ready prompt for your agent and a "Done when" list.
-2. Write "I'm taking it" in the issue, so two people do not do the same work.
-3. Paste the issue's prompt into your agent. If your agent has tools (Claude Code, Codex, Cursor, Copilot), it
-   reads [AGENTS.md](AGENTS.md) and makes the pull request from your account. If it is only a chat, ask it to
-   walk you through GitHub's website one step at a time:
+Never used GitHub? You do not have to learn it. Your agent does the technical part; you make a free account, sign in and say yes to the exact text. 10 to 12 clicks the first
+time, 2 every next time. Copy this into your agent:
 
 ```text
-I want to add one file to the GitHub repo AndriiShramko/shramko-gigasplat through a pull request, and I have
-never done it. The file is <path from the issue> and its content is below. Walk me through it one step at a
-time, in my language, using only the GitHub website. Explain the "Signed-off-by" line (DCO) when we get to the
-commit. Never ask me for my password or a token.
-<paste the file here>
+I want to give something back to the open project Shramko Gigasplat (https://github.com/AndriiShramko/shramko-gigasplat), and I have never used GitHub.
+Read docs/first-contribution.md and skills/recipes/give-back.md in that project and lead me, one step at a time, in my language.
+First ask me what I have: numbers of a scene, a better step for the skill, a story of what broke, or nothing yet. If nothing yet, show me the open tasks for beginners.
+Do everything you can do yourself. Before each click that I must make, tell me what I will see.
+Show me the exact text before anything leaves my computer, and send it only after my yes. Never ask me for a password, a code or a token.
 ```
 
-On the website: sign in (a free account, age 13 and over), open the repo, **Add file > Create new file**, type
-the path and paste the text, then **Propose changes** and **Create pull request**. GitHub makes your own copy
-of the repo (a "fork") by itself; that is normal.
+What you click and what your agent does, also when your AI is only a chat: [docs/first-contribution.md](docs/first-contribution.md).
+
+For an open task: pick an [issue](https://github.com/AndriiShramko/shramko-gigasplat/issues) labelled `level: 20$-chat` or `good first issue`. Each one has a ready prompt for your
+agent and a "Done when" list. Write "I'm taking it" in the issue, so two people do not do the same work.
 
 Other ways to help without code: answer a research issue in a comment with sources; tell us in an issue what
 you would build with a sharp-where-you-look splat world; report anything unclear in the docs.
@@ -56,7 +53,7 @@ Your scene knows something ours does not. Whether it came out well or fell apart
 |---|---|---|
 | Camera numbers for a room, a statue, a street... | a recipe file in [skills/recipes](skills/recipes/README.md) | `python scripts/recipes.py check` |
 | A measurement: splats, memory, time, quality | the same file with only `trials` in it | the same |
-| A rule of the skill that was wrong for your scene | a pull request that changes that rule and nothing else, with the number that shows it | by hand, and on a second scene |
+| A step of the skill that was wrong, or that you made better | a pull request that changes that rule and nothing else, with the number that shows it ([how to change it](skills/recipes/give-back.md#2-write-it)) | by hand, and on a second scene |
 | The story of what broke | the issue form "Scene recipe or measurement" | a person reads it and writes the lesson down |
 
 At the end of a scene your agent asks you once, shows you the exact text, and sends it from your account only after your yes: [skills/recipes/give-back.md](skills/recipes/give-back.md).

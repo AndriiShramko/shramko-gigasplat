@@ -197,3 +197,9 @@ def test_privacy_is_not_blind_to_a_file_from_windows_powershell(encoding, tmp_pa
     p.write_bytes("Write to someone@example.com\n".encode(encoding))
     assert rc.main(["privacy", str(p)]) == 1
     assert "0 found" not in capsys.readouterr().out
+
+
+def test_the_text_for_an_agent_is_the_same_in_both_places():
+    page, contributing = ((rc.ROOT / f).read_text(encoding="utf-8") for f in ("docs/first-contribution.md", "CONTRIBUTING.md"))
+    prompt = page.split("```text\n")[1].split("```")[0]
+    assert "skills/recipes/give-back.md" in prompt and prompt in contributing

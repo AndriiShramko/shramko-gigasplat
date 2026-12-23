@@ -84,8 +84,8 @@ Spend nothing before I say yes to a number of credits. Never ask me to paste a k
 One scene has been made this way so far, and parts of the scripts still carry its numbers.
 
 **Then give one line back.** We know one forest path. Nobody here knows yet which cameras a room, a statue or an open square needs. At the end your agent can send the numbers of
-your scene, good or broken, as a [recipe](skills/recipes/README.md): no pictures, nothing without your yes. No git needed:
-[the form](https://github.com/AndriiShramko/shramko-gigasplat/issues/new?template=scene-recipe.yml).
+your scene, good or broken, as a [recipe](skills/recipes/README.md): no pictures, nothing without your yes. Made a step of the skill better? Send that too.
+Never used GitHub? [Your agent does it, you click about ten times, once](docs/first-contribution.md).
 
 ## What exists today
 
@@ -184,7 +184,7 @@ The journal ends with [open questions](docs/journal.md#open-questions) you can t
 | `level: pro` | you know 3DGS, rendering or formats deeply | format design, seam metrics, reconstruction |
 
 Every accepted contribution is credited in [CONTRIBUTORS.md](CONTRIBUTORS.md). Rules and the sign-off in
-plain words: [CONTRIBUTING.md](CONTRIBUTING.md). If you like working here, a star helps other people find
+plain words: [CONTRIBUTING.md](CONTRIBUTING.md). No GitHub account yet: [your first contribution](docs/first-contribution.md). If you like working here, a star helps other people find
 the project.
 
 ## Safety and limits
