@@ -25,6 +25,7 @@ request, 10 for each further one.
 | 8 | detail everywhere, more on the right | 96 | 85° | 67 | 1,000 |
 | 9 | the last gaps | 80 | 85° | 46 | 840 |
 | 1 to 9 | | **656** | | **460** | **6,920** |
+| 10 | one long camera path through the whole field | 259 | 85° | 154 | 2,630 |
 
 ## Step 0. The plan we dropped: many small requests
 
@@ -122,6 +123,28 @@ a wrong request is not. Since then every plan is looked at as a picture before i
 42 of the 80 planned cameras looked up, after it 15. In the request that went out 59 look down.
 
 ![All 656 cameras from behind the start of the path, one colour per request](../web/site/public/img/scene/all-start.webp)
+
+## Step 10. One long path
+
+**Why.** Between two separate requests small detail does not agree. So we asked for as many views as the credits allowed in one request, in the order of one camera path: first the places where the measure
+finds blur, then the shortest way through them, then views in between, so that neighbours are never more than 4 units and 32° apart. With them neighbours share 54 % of the picture instead of 26 %.
+
+**Before we paid.** 33 cameras stood in or at a known surface and were moved to the nearest free place, by 0.6 units in the middle of the range. Five that would have shown only bark were left out. The first try carried 128 context frames
+and was refused, free of charge: the service holds 127 frames at once. With 94 it went through.
+
+**What came back.** All 259 views in 8 minutes. The pictures are clean and flow into each other. The votes trust 154 of them, 59 %. That is not better than the requests before (41 to 91 %), and we looked for the reason:
+
+| How far apart in the list | Points one view denies of the other |
+|---|---|
+| 1 to 2 views | 0.3 % |
+| 3 to 8 | 1.9 % |
+| 9 to 16 | 4.0 % |
+| 17 and more | 4 to 5 %, as between separate requests |
+
+It is not only the distance between the cameras. With cameras 5 to 8 units apart, views near each other in the list deny 2.1 %, views far apart in it 4.6 %.
+
+**What follows.** One request agrees with itself over about 16 views in a row, not over its whole length. Our path ran in lanes along the walk and came back to the same ground many views later. The better order
+goes place by place: all looks at one piece of ground in a row, around it, and then never back.
 
 ## Training: what went in, and why
 
@@ -293,7 +316,7 @@ So chunks are the answer to a graphics card that runs out of memory, not a way t
 
 1. Walk the path yourself first: one photo, then about 10 frames straight ahead. Everything else is built around them.
 2. Choose a place the model can hold on to: textured, bounded, with visible ground. Large skies, leaves, bare walls, thin wires and windows are hard.
-3. One wide request around the whole path first. Detail later, as one camera path in one request.
+3. One wide request around the whole path first. Detail later, as one camera path in one request, place by place: whatever looks at one piece of ground stands within about 16 views in a row.
 4. Move the camera between shots, do not turn it on the spot. Neighbours share about half of the picture, never less than a tenth.
 5. Look level and down. Steeply up only where there is something to see.
 6. Look at the plan as a picture, know its price, rehearse the request for free. Then pay.
