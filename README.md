@@ -81,7 +81,11 @@ First teach me in my language, in short steps, how a splat scene is made from on
 Spend nothing before I say yes to a number of credits. Never ask me to paste a key or a password into this chat.
 ```
 
-One scene has been made this way so far, and parts of the scripts still carry its numbers. Tell us in an issue where the skill fails.
+One scene has been made this way so far, and parts of the scripts still carry its numbers.
+
+**Then give one line back.** We know one forest path. Nobody here knows yet which cameras a room, a statue or an open square needs. At the end your agent can send the numbers of
+your scene, good or broken, as a [recipe](skills/recipes/README.md): no pictures, nothing without your yes. No git needed:
+[the form](https://github.com/AndriiShramko/shramko-gigasplat/issues/new?template=scene-recipe.yml).
 
 ## What exists today
 

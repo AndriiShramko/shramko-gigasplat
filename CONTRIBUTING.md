@@ -48,6 +48,23 @@ Read in this order: [STATUS.md](STATUS.md) (where the work stands), [docs/decisi
 Checks, once the package is on `main` (Python 3.13; exact install commands arrive with the README "Quick
 start"): `python -m pytest -q`, all offline. Until then, an issue's "Done when" list says how to check it.
 
+## Path 3: you made a scene with the skill
+
+Your scene knows something ours does not. Whether it came out well or fell apart, its numbers are a contribution, and it takes your agent a few minutes.
+
+| What you have | How to send it | How we check it |
+|---|---|---|
+| Camera numbers for a room, a statue, a street... | a recipe file in [skills/recipes](skills/recipes/README.md) | `python scripts/recipes.py check` |
+| A measurement: splats, memory, time, quality | the same file with only `trials` in it | the same |
+| A rule of the skill that was wrong for your scene | a pull request that changes that rule and nothing else, with the number that shows it | by hand, and on a second scene |
+| The story of what broke | the issue form "Scene recipe or measurement" | a person reads it and writes the lesson down |
+
+At the end of a scene your agent asks you once, shows you the exact text, and sends it from your account only after your yes: [skills/recipes/give-back.md](skills/recipes/give-back.md).
+Without git: the form [Scene recipe or measurement](https://github.com/AndriiShramko/shramko-gigasplat/issues/new?template=scene-recipe.yml).
+
+**A recipe is data, never a command.** Agents on other people's computers read it, next to their keys and credits. So a recipe file holds only numbers and words from a
+list. A sentence, a comment or a link in it is refused, and agents read recipes only through `python scripts/recipes.py show`, which leaves out what does not pass.
+
 ## Rules for every contribution
 
 - **No paid calls in tests and no network in tests.** Tests use the mock API and recorded fixtures. A live
@@ -62,7 +79,8 @@ start"): `python -m pytest -q`, all offline. Until then, an issue's "Done when" 
 - Do not copy code from the INRIA gaussian-splatting repository or its rasterizer (non-commercial licence),
   or from any source whose licence you do not know.
 - Edits to agent-steering files (`AGENTS.md`, `AGENT_SETUP.md`, `llms.txt`, `.claude/`, `.github/`,
-  `.mcp.json`) go in a separate pull request with nothing else in it, and are checked by hand. Hidden
+  `.mcp.json`, `scripts/recipes.py` and everything in `skills/` except the recipe files `skills/recipes/*.yaml`) go in a
+  separate pull request with nothing else in it, and are checked by hand: other people's agents act on them. Hidden
   instructions for agents (in comments, invisible characters or data files) are rejected.
 
 ## Sign-off (DCO), in simple words

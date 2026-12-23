@@ -9,6 +9,7 @@ contribution: code, a preset, an example, research with sources, a translation, 
 - **Ideas and fixes taken from a comment or a fork** get a `Co-authored-by:` line in the commit and a line here.
 - **Research, measurements and test reports** posted in an issue count as contributions and get a line here
   when they are used.
+- **Recipes of scenes** ([skills/recipes](skills/recipes/README.md)) get a line that says what became possible, for example "First recipe for a room".
 
 ## What we do not do
 

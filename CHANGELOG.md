@@ -58,3 +58,5 @@ Code of this phase was merged into `main` on 22 December 2026 (lane table in `ST
   paid request goes out; the draft tool picks the 32 frames that show the most.
 - Fixed: the spend counter did not include drafts kept directly under `work/pilot`.
 - Added: a trained scene is drawn in the Blender window as splats, not as points (`scripts/proto/t2_show_world.py`).
+- Added: recipes, numbers of other people's scenes that agents can read safely (`skills/recipes/`, `scripts/recipes.py`), an issue form for them, and
+  the last step of a scene, in which the agent asks once whether to give the numbers back.
