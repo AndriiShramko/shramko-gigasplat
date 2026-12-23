@@ -119,7 +119,8 @@ path and beside it**. Then look at pictures from places where no camera stood. A
 ## 9. The refined reconstruction
 
 Only when the local scene is good: the same frames cost far more there. At most 512 frames per run: the walk, all trusted views except the kept-out ones, then the best of the rest
-with masks. If one frame has a mask, every frame needs one. Every frame needs depth. For a larger scene split it into chunks with an overlap and merge them.
+with masks. If one frame has a mask, every frame needs one. Every frame needs depth. For a larger scene split it into chunks with an overlap and merge them,
+but only once there are more frames: in our trial, two chunks from the same frames were no better than one piece (33 % blur against 30 %).
 
 What our first run (512 frames, 2,000,000 splats) taught us:
 

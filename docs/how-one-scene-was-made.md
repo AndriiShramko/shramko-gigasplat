@@ -234,6 +234,19 @@ softer. Every mask also removes good data. The cure belongs in the request, not 
 Four to five times as many cameras, the row at the path looking down first, split into chunks of about 512 frames. Each chunk is trained on its own, first locally, and then
 merged into one scene.
 
+**A first trial of the chunks, on the laptop.** We cut the scene across the path in the middle, with 4 units of overlap, and gave a frame to a chunk when at least a quarter of what it shows
+within 40 units lies there. Both chunks were trained locally at half the picture size with equal looks per frame, then cut at the border and joined:
+
+| | in one piece | two chunks, joined |
+|---|---|---|
+| frames of the walk | 26.9 dB | 26.3 dB |
+| kept-out frames | 19.0 dB | 18.9 dB |
+| blurry share of what a visitor sees | 30 % | 33 % |
+| splats | 3.00 M | 3.12 M |
+
+We see no seam in the pictures, so the joining works. But **cutting the same frames into chunks adds nothing.** Each chunk was allowed 3 million splats and stopped near 2, and each one lost some of
+the frames that look in from outside. More cameras come first, chunks after that.
+
 ## The rules we took from it
 
 1. Walk the path yourself first: one photo, then about 10 frames straight ahead. Everything else is built around them.

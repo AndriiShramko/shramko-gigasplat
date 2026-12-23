@@ -33,7 +33,8 @@ Then the field of cameras became seven times wider (D37 to D39). These requests 
   [skills/splat-scene/SKILL.md](skills/splat-scene/SKILL.md) (D42).
 - **One refined reconstruction** of this scene: 512 frames in one request, 2,000,000 splats back. What it taught us about our cameras:
   [docs/how-one-scene-was-made.md](docs/how-one-scene-was-made.md#the-refined-run-what-came-back).
-- **Not done.** Chunks past about 2 million splats, any measured 50-million-splat scene, any
+- **Two chunks joined, on the laptop only:** no visible seam, and no gain from the same frames either.
+- **Not done.** World Labs chunks past about 2 million splats, any measured 50-million-splat scene, any
   published world.
 
 What was tried, what failed and what follows: [docs/journal.md](docs/journal.md).

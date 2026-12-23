@@ -64,6 +64,9 @@ at that place: our map of free air let the frames that look past a thin trunk ou
 along the path are needed for the detail at our feet, not only because of the limit on frames. The file also needs anti-aliased drawing, or tiny splats show as dots. Details in
 [how one scene was made](how-one-scene-was-made.md#the-refined-run-what-came-back).
 
+**Two chunks, a trial on the laptop.** The same frames, cut across the path, each half trained on its own and joined. No visible seam, but no gain either: blur 33 % against 30 % in one piece, the walk
+26.3 against 26.9 dB, and each chunk stopped near 2 of its 3 million splats. New detail needs new cameras. Chunks only make room for it.
+
 
 ### The scene was good only where the cameras had stood, so the field became seven times wider
 
