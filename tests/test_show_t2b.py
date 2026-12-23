@@ -83,7 +83,7 @@ def test_panel_draws_marks():
 
 @need
 def test_photo_label_only_on_the_photo():
-    """Lead 22.12 (maintainer: «повернутая фотография первого кадра или ещё одно фото?»): a view without a request is
+    """The label once stood on a view beside the photo and read as a second photo: a view without a request is
     «фото» only when it IS the photo (same place and direction), never when it merely stands near it (plan_f's root
     view N0-F sat 2.18 m ahead and read as a second photo). Now on plan_i (SH-T2d), whose photo pose = his current
     000; its root view N0-F stands exactly at the photo."""

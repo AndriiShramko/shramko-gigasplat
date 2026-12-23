@@ -1,6 +1,6 @@
 """Readable camera display in Blender (PROTOTYPE; meant to become the Studio panel's camera view). bpy and numpy only.
 
-The maintainer could not read frustum clouds («ни хрена непонятно, в каком направлении и сколько камер»). Rules here:
+A cloud of frustums does not say where the cameras look and how many there are. Rules here:
 1. Size: every camera small and the same size in one image, frustum depth DEPTH_FRAC of the framed extent.
 2. Direction: a thin line from each camera to where it looks (first surface point of ``cloud`` inside a 1.5 deg cone,
    capped at LINE_FRAC of the extent; no cloud = the cap) ending in a dot; readable without the frustum.
