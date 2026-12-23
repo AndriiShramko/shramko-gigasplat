@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts" / "pilot"))
-td = pytest.importorskip("t2_draft")
+td = pytest.importorskip("t2_fuse_draft")
 
 CAM = {"extrinsics": {"position": [0, 0, 0]}, "intrinsics": {}}
 

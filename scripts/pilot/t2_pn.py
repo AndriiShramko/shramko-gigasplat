@@ -186,10 +186,10 @@ def op_cost(line, d, card):
 
 
 def lane_cost():
-    """-> (rate-card cost of the succeeded operations, booked caps) over work/pilot/t2_*/*/journal.jsonl (atlas,
-    profile t2acc3; old lines are read as they are)."""
+    """-> (rate-card cost of the succeeded operations, booked caps) over work/pilot/t2_*/journal.jsonl (a draft) and
+    work/pilot/t2_*/*/journal.jsonl (atlas, profile t2acc3; old lines are read as they are); rehearsals lie deeper."""
     card, cost, booked = rate_card(), 0.0, 0.0
-    for jp in sorted(PILOT.glob("t2_*/*/journal.jsonl")):
+    for jp in sorted([*PILOT.glob("t2_*/journal.jsonl"), *PILOT.glob("t2_*/*/journal.jsonl")]):
         booked += p1.spent(jp)
         last = {}
         for x in p1.journal_lines(jp):

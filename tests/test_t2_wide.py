@@ -82,8 +82,8 @@ def test_context_and_targets_fit_together(monkeypatch):
     monkeypatch.setattr(tw.p1, "his_manifest", lambda: [0, 1])
     S = np.zeros((6, 12), bool)
     S[2, :4], S[3, :4], S[4, 4:8], S[5, 8:] = True, True, True, True
-    fake = types.SimpleNamespace(seen=lambda F: S, load=lambda rows, d, n: rows, choose=__import__("t2_draft").choose)
-    monkeypatch.setitem(sys.modules, "t2_draft", fake)
+    fake = types.SimpleNamespace(seen=lambda F: S, load=lambda rows, d, n: rows, choose=tw.draft_tools().choose)
+    monkeypatch.setattr(tw, "draft_tools", lambda: fake)
     assert tw.best_context(list("abcdef"), 5, None) in (["a", "b", "c", "e", "f"], ["a", "b", "d", "e", "f"])
     assert tw.best_context(list("abc"), 5, None) == list("abc")
     v = tw.rings(P, X)

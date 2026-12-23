@@ -5,11 +5,11 @@ together show the most of the scene twice are taken. Unchecked and holdout views
 frame then, so the others get an all-255 one). Local training on the same holdouts: 20.8 dB with the masked views, 20.5 without.
 
 Usage (from pilot-run, blender-panel venv, under memguard):
-  t2_draft.py build    [--out D] [--state S | --only D1 D2 ...] [--masked] [--distrust BATCH/NAME ...]
+  t2_fuse_draft.py build    [--out D] [--state S | --only D1 D2 ...] [--masked] [--distrust BATCH/NAME ...]
                                                   request.json, plan.json, quote.json (free)
-  t2_draft.py rehearse [--out D]                  the paid command on the mock transport with a dummy key (free)
-  t2_draft.py send     [--out D] --paid-send      THE PAID STEP, only the lead runs it
-  t2_draft.py after    [--out D]                  download again with free GETs, count the splats
+  t2_fuse_draft.py rehearse [--out D]                  the paid command on the mock transport with a dummy key (free)
+  t2_fuse_draft.py send     [--out D] --paid-send      THE PAID STEP, only the lead runs it
+  t2_fuse_draft.py after    [--out D]                  download again with free GETs, count the splats
 ``--state``: JSON {"bought": [folders]} with the batches after request 3 operation 2; the first three are built in.
 The paid path is ``t2_p1.paid_stage`` (journal, budget guard, no second send); this file only builds another body.
 """
@@ -188,7 +188,7 @@ def request_id(d):
 def use(d):
     """Point the paid path of ``t2_p1`` at this folder's request."""
     p1.PAID["draft"] = dict(task="posedImages2Splats", req_id=request_id(d), level=2, known=True, stage="send")
-    p1.command = lambda kind, cap: f"{p1.PY} -X utf8 scripts/pilot/t2_draft.py send --out {d} --paid-send"
+    p1.command = lambda kind, cap: f"{p1.PY} -X utf8 scripts/pilot/t2_fuse_draft.py send --out {d} --paid-send"
 
 
 def build(d, state=None, with_masks=False, distrust=(), only=None):

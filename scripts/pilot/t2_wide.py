@@ -188,15 +188,20 @@ def context(folders):
 TOGETHER = 128                             # context + targets that Atlas holds in view at once (docs/build-spec.md, long-rollout)
 
 
+def draft_tools():
+    import t2_fuse_draft
+
+    return t2_fuse_draft
+
+
 def best_context(rows, room, d):
     """The walk's frames and, of the others, those that together show the most of the scene, ``room`` rows in all, order kept."""
     if len(rows) <= room:
         return rows
-    import t2_draft
-
-    S = t2_draft.seen(t2_draft.load(rows, d, "context"))
+    fd = draft_tools()
+    S = fd.seen(fd.load(rows, d, "context"))
     n = len(p1.his_manifest())
-    k = t2_draft.choose(S[n:], room - n)
+    k = fd.choose(S[n:], room - n)
     return rows[:n] + [rows[n + i] for i in k]
 
 
@@ -305,9 +310,9 @@ def main(argv=None):
         cap = p1.jload(d / "quote.json")["cap"]
         room(cap)
         if a.paid_send and p1.sent_line(d / "journal.jsonl", request_id(d)) is None:
-            import t2_draft
+            import t2_fuse_draft
 
-            t2_draft.preupload(d)
+            t2_fuse_draft.preupload(d)
         if p1.paid_stage("p1", d, a.paid_send, cap, p1.real_client, a.retry_failed) == "sent":
             after(d)
     else:
