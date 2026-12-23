@@ -171,12 +171,19 @@ def folder_points(d, step=4):
     return np.concatenate(X)
 
 
+def trusted(d):
+    """The names of the views of a request that may go into a context: by votes of all frames (t2_votes.py) when they were taken,
+    else by the pair check, which is made for requests up to 32 views."""
+    f = pathlib.Path(d) / "votes.json"
+    return set(p1.jload(f)["trusted"] if f.exists() else p1.jload(pathlib.Path(d) / "verdict.json")["passing"])
+
+
 def context(folders):
     """The frames of the walk, then the accepted views of the given request folders. Failed and unchecked views stay out:
     atlasGenerate refuses a maskAsset on a context frame (422, 23.12.2026), so their good pixels cannot be sent alone."""
     rows = [p1.his_record(k) for k in range(len(p1.his_manifest()))]
     for d in map(pathlib.Path, folders):
-        ok = set(p1.jload(d / "verdict.json")["passing"])
+        ok = trusted(d)
         for r in p1.jload(d / "real" / "frames.json")["frames"]:
             row = dict(id=f"{d.name}/{r['name']}", image=d / "real" / r["image"], depth=d / "real" / r["depth"], camera=r["camera"],
                        confidence=d / "real" / r["confidence"])
@@ -232,7 +239,8 @@ def build(d, a):
     p1.jdump(d / "request.json", body)
     p1.jdump(d / "quote.json", q)
     p1.jdump(d / "plan.json", dict(request_id=request_id(d), task="atlasGenerate", views=rows, planned=views, quote=q, seed=a.seed,
-                                   context=[r["id"] for r in ctx], coverage=coverage(views, P, X)))
+                                   context=[r["id"] for r in ctx], context_folders=[str(pathlib.Path(x).resolve()) for x in a.context],
+                                   coverage=coverage(views, P, X)))
     print(f"wide: {n} views in one request, {len(ctx)} context frames, {len(ctx) + n} in all; {q['normal']:g} credits by the rate card, "
           f"worst {q['worst']:g}; nearest surface {min(v.get('free', 9) for v in views)}\n  {coverage(views, P, X)}\n  -> {d}")
 
@@ -256,9 +264,30 @@ def check(body, views):
     return bad
 
 
+def earlier_specs(d):
+    """The accepted views of the requests that gave this one its context, as folder specs. A view that agrees with the walk and
+    with its own request can still contradict what was bought before."""
+    plan = p1.jload(d / "plan.json")
+    names = plan.get("context_folders") or sorted({str(d.parent / c.split("/")[0]) for c in plan["context"] if "/" in c})
+    out = []
+    for f in map(pathlib.Path, names):
+        ok = trusted(f)
+        k = [str(i) for i, r in enumerate(p1.jload(f / "real" / "frames.json")["frames"]) if r["name"] in ok]
+        if k:
+            out.append(f"{f / 'real'}@{','.join(k)}")
+    return out
+
+
 def after(d):
-    """Depth and colour of every returned view against the walk and against each other -> verdict.json, report/."""
-    return p1.stage_after(d)
+    """Depth and colour of every returned view against the walk, the views bought before and each other -> verdict.json, report/;
+    then the votes of all of them -> votes.json here and in the folders of the earlier requests."""
+    import t2_votes
+
+    v = p1.stage_after(d, earlier=earlier_specs(d))
+    folders = [pathlib.Path(x) for x in p1.jload(d / "plan.json").get("context_folders", [])] + [d]
+    for f, rows in t2_votes.judge(folders).items():
+        print(f"votes: {f.name} {sum(r['trusted'] for r in rows)} of {len(rows)} trusted")
+    return v
 
 
 LIMIT = p1.ROOT / "work" / "pilot" / "limit.json"         # {"views_and_drafts": credits}, kept out of git; no file, no paid run
