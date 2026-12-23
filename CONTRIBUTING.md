@@ -11,8 +11,8 @@ other), it can do the technical part with you. Programmers are just as welcome; 
 
 ## Path 1: no programming, with an AI agent (start here)
 
-Never used GitHub? You do not have to learn it. Your agent does the technical part; you make a free account, sign in and say yes to the exact text. 10 to 12 clicks the first
-time, 2 every next time. Copy this into your agent:
+Never used GitHub? You do not have to learn it. Your agent does the technical part; you make a free account, sign in and say yes to the exact text. If the agent works on your
+computer, that is 10 to 12 clicks the first time and 2 every next time. Copy this into your agent:
 
 ```text
 I want to give something back to the open project Shramko Gigasplat (https://github.com/AndriiShramko/shramko-gigasplat), and I have never used GitHub.

@@ -24,7 +24,7 @@ Show me the exact text before anything leaves my computer, and send it only afte
 |---|---|---|---|---|
 | works in a terminal or on your computer: Claude Code, Codex, Cursor and others | [1](#road-1-your-agent-works-on-your-computer), the best one: it can also check the change | 10 to 12 | 5 to 7 | **2** |
 | works in your browser, for example Claude in Chrome | [2](#road-2-your-agent-works-in-your-browser) | 7 to 10 | 3 to 5 | 2 to 4 |
-| only answers in a chat | [3](#road-3-your-ai-is-only-a-chat) | 13 to 18 | 9 to 13 | 9 to 11 |
+| only answers in a chat | [3](#road-3-your-ai-is-only-a-chat) | 13 to 19 | 9 to 14 | 9 to 11 |
 
 An action is one click, one copy, one paste or one short answer. We counted on 23 December 2026 from GitHub's help pages and from the source code of its command line tool. We
 did not make an account to try it, and nobody has walked roads 2 and 3 to the end yet. GitHub may show you one page more, for example a puzzle that proves you are human. If your count is
@@ -60,13 +60,14 @@ The chat writes, you click. Make the account first (4 to 5).
 wrote, tick the three boxes, press Create. We put it into the project and name you as an author, if you agree. If your chat can run Python, ask it for the link that
 `python scripts/recipes.py link FILE` prints: it opens the form with the numbers already in it.
 
-**A file (about 11 actions, 2 more the first time).** First switch on the private e-mail, as in road 2.
+**A file (about 11 actions, 3 more the first time).** First switch on the private e-mail, as in road 2. The same page shows your private address, it ends with
+`@users.noreply.github.com`: copy it into your chat, which needs it for step 4.
 
 1. For a new file open [this page](https://github.com/AndriiShramko/shramko-gigasplat/new/main) and type the path from your chat. For a change open the file and press the pencil.
-2. Press "Fork this repository". It makes your own copy; that is normal.
+2. When GitHub shows "Fork this repository", press it. It makes your own copy; that is normal.
 3. Paste the text. Press "Commit changes...".
 4. Paste the message your chat wrote. Its last line must be `Signed-off-by: your-user-name <the private address>`. It says that you made this and that it may be published under the MIT
-   licence. The private address stands in [your e-mail settings](https://github.com/settings/emails) and ends with `@users.noreply.github.com`.
+   licence.
 5. Press "Propose changes", then "Create pull request", and once more on the next page.
 
 If a page looks different, send your chat a screenshot.
