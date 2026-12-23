@@ -218,23 +218,55 @@ So we compared the pattern. Frame B is drawn into frame A over A's depth map, an
 Between two different requests, closer than 5 units, the pattern agrees hardly better than between two unrelated windows. Every request scatters its own petals, and the training
 averages them.
 
-**Our mistake.** For the later requests we asked for 80 or 96 views with 32 or 48 frames of context, because the two together may not pass 128. The first two
+**Our mistake.** For the later requests we asked for 80 or 96 views with 32 or 48 frames of context, because we believed that the two together may not pass 128. The first two
 of them went where nothing had been bought yet, so there was no neighbour to give. For the last three there was: of the close neighbours we already had, only 33, 21 and 16 % went into the
 context.
 
-**The rule.** Detail is asked for in requests of 32 to 48 views with 80 to 96 frames of context. A further request costs only its fixed part. One piece of ground near the path belongs to
-one request, and its closest frame goes into the context of all later ones.
+**And we had the limit wrong.** It does not count all the new views. One `atlasGenerate` takes about 1,500 views with 8 frames of context; it works through them in steps of 32 and may hold 127 frames
+at once. So 128 frames of context with 259 views were refused (for free: "keep 160 views in the widest rollout step ... over its committed-view budget of 127"), and 94 frames of context leave room for a
+step. The guide says the rest: give the whole camera path in one request, in order; the service makes key frames itself and leans on them for the frames between.
+
+**The rule.** Detail is one camera path in one request, in the order somebody would film it: neighbours no farther than about 4 units and 32° apart, so that each view shares half of its
+picture with the one before. The closest frames you already have, up to 94 of them, go along as context, and only those that the other frames agree with.
 
 **What did not help.** We tried to repair it afterwards, with masks: one owner for each piece of ground, and everything other requests show of it left out of the training. Three
 variants, by frame and by whole request. The walk gained 0.2 dB at best. A visitor on the path and beside it saw more blur, 28 % instead of 25 %, and the ground near the path was visibly
 softer. Every mask also removes good data. The cure belongs in the request, not in the training.
 
-## What comes next
+## Rubbish in the air, and how it went away
 
-Four to five times as many cameras, the row at the path looking down first, split into chunks of about 512 frames. Each chunk is trained on its own, first locally, and then
-merged into one scene.
+The sharpest local scene had one ugly fault: small splats hanging in the air, before the camera and between the trunks. Frames that disagree a little leave a trainer no better place for the
+difference than the empty space between camera and surface.
 
-**A first trial of the chunks, on the laptop.** We cut the scene across the path in the middle, with 4 units of overlap, and gave a frame to a chunk when at least a quarter of what it shows
+**Step one: what does the service really say about depth?** A depth of 0 with a confidence of 0 means *the service does not know*. We had read it as *sky* and had thrown away good surfaces
+and good pixels because of it. The confidence is worth reading too: where it is 0.95 or more, other frames contradict 3 to 4 % of the points, where it is low, 12 to 31 %. Weighed this way,
+the frames contradict each other in only 2 to 3 % of the pixels.
+
+**Step two: a judge.** We needed a number for rubbish. A second reconstruction of the same frames with clean air tells where nothing should be: the share of a pixel's colour that comes from
+nearer than 0.8 of the clean surface is rubbish. Any clean reconstruction of the same cameras will do, a mesh from the depth maps too, as long as you do not expect leaves from it.
+
+**Step three: three moves that work only together.**
+
+1. Train with strong floater suppression (`--floater-suppression strong` in Spirula).
+2. Cut the splats that hang where the judge sees free air. That is 3 % of all splats and under 1 % of the opaque ones.
+3. Train 1,200 more steps with all positions frozen (`--init-ply cut.ply --means-lr 0 --means-lr-final 0 --noise-lr 0 --noise-lr-final 0 --refine-start-iter 999999`). Nothing can fly back, and
+   the neighbours close the small holes.
+
+| Trial, half the picture size | Rubbish | Pixels with more than a tenth of it | Walk, LPIPS | Kept out, LPIPS |
+|---|---|---|---|---|
+| the best scene before | 4.9 % | 10.6 % | full-size run, not comparable | |
+| 1. trained with suppression | 3.3 % | 7.3 % | 0.230 | 0.671 |
+| 2. cut | 2.0 % | 4.4 % | 0.249 | 0.672 |
+| 3. repaired | **2.5 %** | **5.6 %** | **0.205** | **0.645** |
+
+LPIPS says how different two pictures look to an eye; lower is better. The cut alone makes the scene cleaner and duller. The repair gives the sharpness back and more.
+
+**What did not help.** More weight on depth (1.5 instead of 0.2 to 0.6): 1.7 dB worse and as much rubbish. A second cut after the repair: it finds nothing. A soft cut that only fades the
+splats: it leaves more behind than a hard one.
+
+## Chunks
+
+**A first trial, on the laptop.** We cut the scene across the path in the middle, with 4 units of overlap, and gave a frame to a chunk when at least a quarter of what it shows
 within 40 units lies there. Both chunks were trained locally at half the picture size with equal looks per frame, then cut at the border and joined:
 
 | | in one piece | two chunks, joined |
@@ -245,13 +277,23 @@ within 40 units lies there. Both chunks were trained locally at half the picture
 | splats | 3.00 M | 3.12 M |
 
 We see no seam in the pictures, so the joining works. But **cutting the same frames into chunks adds nothing.** Each chunk was allowed 3 million splats and stopped near 2, and each one lost some of
-the frames that look in from outside. More cameras come first, chunks after that.
+the frames that look in from outside.
+
+**A wide overlap takes the loss away.** With 12 units instead of 4, and a frame given to a chunk when only a twentieth of what it shows lies there, each chunk holds 622 of the 690 training looks:
+
+| | in one piece | overlap 4 | overlap 12 |
+|---|---|---|---|
+| frames of the walk | 26.9 dB | 26.3 dB | 26.9 dB |
+| kept-out frames | 19.0 dB | 18.9 dB | 18.9 dB |
+| blurry share of what a visitor sees | 30 % | 33 % | 29 % |
+
+So chunks are the answer to a graphics card that runs out of memory, not a way to more detail. New detail comes only from new frames that agree with the old ones.
 
 ## The rules we took from it
 
 1. Walk the path yourself first: one photo, then about 10 frames straight ahead. Everything else is built around them.
 2. Choose a place the model can hold on to: textured, bounded, with visible ground. Large skies, leaves, bare walls, thin wires and windows are hard.
-3. One wide request around the whole path first. Detail later.
+3. One wide request around the whole path first. Detail later, as one camera path in one request.
 4. Move the camera between shots, do not turn it on the spot. Neighbours share about half of the picture, never less than a tenth.
 5. Look level and down. Steeply up only where there is something to see.
 6. Look at the plan as a picture, know its price, rehearse the request for free. Then pay.
