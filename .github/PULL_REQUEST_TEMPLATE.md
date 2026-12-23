@@ -5,8 +5,9 @@
 ## Kind
 
 - [ ] Docs, research, preset proposal, example or translation
+- [ ] Scene recipe or measurement (`skills/recipes/*.yaml`; output of `python scripts/recipes.py check` below)
 - [ ] Code (with tests)
-- [ ] Agent-steering files (`AGENTS.md`, `AGENT_SETUP.md`, `llms.txt`, `.claude/`, `.github/`, `.mcp.json`), alone in this pull request
+- [ ] Agent-steering files (`AGENTS.md`, `AGENT_SETUP.md`, `llms.txt`, `.claude/`, `.github/`, `.mcp.json`, `skills/` except recipe files, `scripts/recipes.py`), alone in this pull request
 
 ## How I checked it
 
