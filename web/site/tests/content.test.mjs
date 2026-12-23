@@ -35,7 +35,8 @@ for (const lang of OTHERS) {
 
 test('negative control: a wrong number in a translation is found', () => {
     const c = load('pl');
-    c.learnt.items[5].result = c.learnt.items[5].result.replace('320', '302');
+    const item = c.learnt.items.find((x) => x.result.includes('320'));
+    item.result = item.result.replace('320', '302');
     assert.equal(diffNumbers(en, c, FACTS).length, 1);
     assert.deepEqual(numbers('about 1,390 of 0.2'), numbers('около 1\u00a0390 из 0,2'));
 });

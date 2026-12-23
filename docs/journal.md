@@ -28,7 +28,7 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 ## 23 December 2026
 
-### Rubbish in the air cut by half, two mistakes of ours found, and one prompt instead of a manual
+### Rubbish in the air cut by half in small trials, two mistakes of ours found, and one prompt instead of a manual
 
 **Problem.** The sharpest local scene had small splats hanging in the air, before the camera and between the trunks. And a person who wanted to try the project had to read a lot before anything happened.
 
@@ -42,7 +42,7 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 **Result.**
 
-- Suppression in the training, then the cut, then 1,200 steps with frozen positions: rubbish 4.9 → 2.5 %, and the pictures of the walk are sharper after the repair than before the cut (LPIPS 0.205 against 0.230). Each of the
+- Suppression in the training, then the cut, then 1,200 steps with frozen positions: rubbish 3.3 → 2.5 % at half the picture size (our full-size scene before had 4.9 %; the full-size result is in the entry above), and the pictures of the walk are sharper after the repair than before the cut (LPIPS 0.205 against 0.230). Each of the
   three alone is not enough. Stronger depth made the scene worse. Table and commands: [how one scene was made](how-one-scene-was-made.md#rubbish-in-the-air-and-how-it-went-away).
 - **First mistake: a depth of 0 is not the sky.** It means that the service does not know. We had thrown away good surfaces because of it.
 - **Second mistake: the limit of 128 frames.** It does not count all new views. The service works in steps of 32 views and holds 127 frames at once, so about 94 frames of context fit with any number of new views. A

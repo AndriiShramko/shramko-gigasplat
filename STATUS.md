@@ -34,11 +34,11 @@ Then the field of cameras became seven times wider (D37 to D39). These requests 
 - **One refined reconstruction** of this scene: 512 frames in one request, 2,000,000 splats back. What it taught us about our cameras:
   [docs/how-one-scene-was-made.md](docs/how-one-scene-was-made.md#the-refined-run-what-came-back).
 - **Chunks joined, on the laptop only:** no visible seam. With a wide overlap as good as one piece, with a small one worse, never better: they make room, not detail.
-- **Rubbish in the air** halved by three moves that work together (suppression, cut by a cleaner scene, repair with frozen positions):
-  [docs/how-one-scene-was-made.md](docs/how-one-scene-was-made.md#rubbish-in-the-air-and-how-it-went-away). The scripts for it are being cleaned for `main` in lane `scene-tools`.
+- **Rubbish in the air** down by a third at full picture size, from 4.9 to 3.5 %, with no loss of sharpness, by three moves that work together (suppression, cut by a cleaner scene, repair with frozen positions):
+  [docs/how-one-scene-was-made.md](docs/how-one-scene-was-made.md#rubbish-in-the-air-and-how-it-went-away). The scripts are in `scripts/scene/`.
 - **How people start:** one prompt for their own AI agent, the same on the site, in [README.md](README.md) and [AGENT_SETUP.md](AGENT_SETUP.md). The agent reads the skill and leads the person. `tests/test_skill_guide.py` keeps the text the
   same everywhere and the links alive.
-- **How many splats** is measured with `scripts/qa/splat_ladder.py`, not named.
+- **How many splats** is measured with `scripts/qa/splat_ladder.py`, not named. Our scene of 926 frames took 3.96 million and no more, although 8 million were allowed.
 - **Not done.** World Labs chunks past about 2 million splats, any measured 50-million-splat scene, any
   published world.
 

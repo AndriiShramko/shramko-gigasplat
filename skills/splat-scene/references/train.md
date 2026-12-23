@@ -19,7 +19,7 @@ At the top of `transforms.json`: `"camera_model": "OPENCV"`, `"ply_file_path": "
 
 **From Atlas views.** A camera with `"coordinateSystem": "rub"` has these axes already: rotation from the quaternion (order x, y, z, w), position into the last column, nothing to turn. Depth comes as an EXR in world units, measured along the
 viewing direction. Store `round(depth / 0.0025)` as 16-bit and tell the trainer the same number (it reaches 163 units). Write 0 for NaN, for infinity and where the confidence is low. Resize the picture to the grid of the depth, or give the camera of that grid.
-`python scripts/scene/atlas_to_scene.py --request r1.json --views views/request-1 --out scene` does all this ([with several requests](generated-views.md#7-the-frames-vote)), and `python scripts/scene/vote.py scene` adds the masks. It puts each frame
+`python scripts/scene/atlas_to_scene.py --request r1.json --views views/request-1 --out scene` does all this ([with several requests](generated-views.md#7-the-frames-vote)), and `python scripts/scene/vote.py scene` adds the masks. The first script puts each frame
 of the walk in several times, so that the walk is a fifth of all looks ([why](#the-walk-is-a-fifth-of-the-looks)). **Look at the check before you train:** the script lays the depth of frames into their neighbours, prints how many points fit and draws `check.jpg`. The pictures must lie on each other. If you
 write a converter of your own, make the same check. Run on our one scene.
 
@@ -45,8 +45,8 @@ spirula train 3dgs --data scene --output-dir-prefix runs --output-dir-name trial
 ```
 
 For generated views with depth and masks these flags gave our best run: `--sh-degree 1 --cap-max 4000000 --num-iterations 10000 --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --depth-distortion-reg 0.1
---distortion-reg-warmup 4000 --refine-stop-num-iter 3000 --min-opacity 0.03 --opacity-reg 0.03 --alpha-reg-weight 0.05 --alpha-reg-warmup 4000 --background-transparency-suppression noise --calib-correction off --use-bilateral-grid 0
---use-ppisp 0`. Why each is there: [how one scene was made](../../../docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` and the last two are for generated views, whose cameras and exposure are exact; leave them out for real photos.
+--distortion-reg-warmup 4000 --refine-stop-num-iter 3000 --min-opacity 0.03 --opacity-reg 0.03 --alpha-reg-weight 0.05 --alpha-reg-warmup 4000 --background-transparency-suppression noise --floater-suppression strong --calib-correction off
+--use-bilateral-grid 0 --use-ppisp 0`. Why each is there: [how one scene was made](../../../docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` and the last two are for generated views, whose cameras and exposure are exact; leave them out for real photos.
 
 Close other programs that use the graphics card. A full card does not stop, it gets many times slower. Do not delete splats while a scene trains; it lowered our scores.
 
@@ -59,7 +59,8 @@ The frames of the walk are the reference that everything else is built on, and t
 | 7 % | .178, 25.6 dB | .591 | 3.3 % |
 | 19 % | **.152, 26.6 dB** | .592 | 3.5 % |
 
-(LPIPS, lower is better.) The walk became sharper and the rest lost nothing. `atlas_to_scene.py` does it by itself; `--walk-times N` sets another number. We did not try a larger share.
+(LPIPS, lower is better.) The walk became sharper and the rest lost nothing. `atlas_to_scene.py` does it by itself; `--walk-times N` sets another number. We did not try a larger share. The trainer sees the frames of the walk, so
+their number says how well the scene keeps them; only the kept-out views say whether it is right elsewhere.
 
 ## (b) Another trainer
 

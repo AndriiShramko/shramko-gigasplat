@@ -74,4 +74,4 @@ The repair has not been run after this script yet; it was run after our first ve
 
 A quick way without a judge: `splat-transform in.ply --filter-floaters out.ply` ([docs](https://github.com/playcanvas/splat-transform)) removes splats that belong to nothing solid. It may also take leaves and thin branches, so keep the original. Not tested by us.
 
-For the training itself Spirula has `--floater-suppression strong`. With it and with depth our trial scene had 3.3 % before any cut; our earlier full-size scene without it had 4.9 %. Use it from the start; it does not replace the cut.
+For the training itself Spirula has `--floater-suppression strong`. At full picture size the scene trained with it had 3.6 % before any cut, our earlier scene without it 4.9 %. Use it from the start; it does not replace the cut.

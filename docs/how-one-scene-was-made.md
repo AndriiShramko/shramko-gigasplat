@@ -27,6 +27,7 @@ request, 10 for each further one.
 | 1 to 9 | | **656** | | **460** | **6,920** |
 | 10 | one long camera path through the whole field | 259 | 85° | 154 | 2,630 |
 | 11 | a small test of the better order: a ring of looks at one place | 13 | 85° | 13 | 170 |
+| 1 to 11 | | **928** | | **627** | **9,720** |
 
 ## Step 0. The plan we dropped: many small requests
 
@@ -290,6 +291,24 @@ nearer than 0.8 of the clean surface is rubbish. Any clean reconstruction of the
 | 3. repaired | **2.5 %** | **5.6 %** | **0.205** | **0.645** |
 
 LPIPS says how different two pictures look to an eye; lower is better. The cut alone makes the scene cleaner and duller. The repair gives the sharpness back and more.
+
+**The same at full picture size.** Half-size trials are for choosing, so we did it again with full pictures and all 926 frames of steps 0 to 10 (the walk and 915 views), 3.9 million splats:
+
+| Full picture size | Rubbish | The same, seen from the walk | Walk, LPIPS | Kept out, LPIPS |
+|---|---|---|---|---|
+| the best scene before (667 frames) | 4.9 % | 4.1 % | 0.162 | 0.590 |
+| 1. trained with suppression | 3.6 % | 3.3 % | 0.176 | 0.614 |
+| 2. and 3. cut, repaired 1,200 steps | 2.9 % | 2.6 % | 0.184 | 0.606 |
+| 2. and 3. cut, repaired 4,000 steps | 3.3 % | 2.9 % | 0.178 | 0.591 |
+| the same, and the walk is a fifth of all looks | **3.5 %** | **3.0 %** | **0.152** | **0.592** |
+
+So at full size the rubbish fell by a third, not by half as the small trials had promised, and the scene lost no sharpness for it. Two things were different from the trials:
+
+- **1,200 steps are too short for 926 frames.** Each picture gets hardly more than one look. With 4,000 steps, about four looks each, the kept-out views came back to where the best scene had been.
+- **Suppression has to stay on during the repair.** We repaired the older scene once without it: 1,200 steps brought the rubbish back to 4.4 %. With it, after 4,000 steps, it stayed at 3.4 %.
+
+The last row changes only how often the eleven frames of the walk are shown in the repair: 18 times in a round instead of 6. The walk became much sharper and the kept-out views did not move. Remember that the trainer sees
+the frames of the walk, so their number says how well the scene keeps them, not how well it guesses.
 
 **What did not help.** More weight on depth (1.5 instead of 0.2 to 0.6): 1.7 dB worse and as much rubbish. A second cut after the repair: it finds nothing. A soft cut that only fades the
 splats: it leaves more behind than a hard one.
