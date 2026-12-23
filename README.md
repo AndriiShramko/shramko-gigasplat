@@ -22,8 +22,8 @@ the cameras, in which order to ask, how to judge the views, how to train, measur
 An agent that can run programs does the work with you. A plain chat can teach, plan and write down the steps, and it will tell you what it cannot do.
 
 > **Status, 23 December 2026: early, with the first closed scene.**
-> The guide's rules for generated views come from one real scene, a path of 11 frames through a swamp forest. It holds together in all directions along the path and, softer, up to 24 units aside: 656 wide views from the World Labs API in
-> nine large requests, trained into splats on a laptop. An earlier plan of small batches with narrow views gave a broken scene; the journal says why. 11 % of the surfaces are still blurred on the path, 32 % at 24 units aside. Other kinds of scenes, real photos and other
+> The guide's rules for generated views come from one real scene, a path of 11 frames through a swamp forest. It holds together in all directions along the path and, softer, up to 24 units aside: 928 wide views from the World Labs API in
+> eleven requests, trained into splats on a laptop. An earlier plan of small batches with narrow views gave a broken scene; the journal says why. 11 % of the surfaces are still blurred on the path, 32 % at 24 units aside. Other kinds of scenes, real photos and other
 > trainers are described from their own documentation and not tested here yet. There is no finished large world. Nothing on this page is a working feature unless the
 > [table below](#what-exists-today) says so.
 > Read next: [how one scene was made, with pictures of all cameras](docs/how-one-scene-was-made.md) · [what we did and what we learnt](docs/journal.md) · [STATUS.md](STATUS.md) ·
@@ -70,7 +70,7 @@ Nobody has built one with this tool yet, so there is no measured total. The pric
 shown in the signed-in World Labs developer settings on 22 December 2026 says: a generated view with depth costs 50
 credits for the first one in an operation and 10 for each further one, a draft reconstruction 500, a refined one
 5,000 (1,000 credits = $1). So 28 views in one operation cost 320 credits, and the refined reconstruction of 25
-chunks alone would cost 125,000. The nine large requests of our test scene (656 views) come to 6,920 credits by this card. `gigasplat plan` and
+chunks alone would cost 125,000. The eleven requests of our test scene (928 views) come to 9,720 credits by this card. `gigasplat plan` and
 `gigasplat estimate` are free. `estimate` still uses an older upper bound for views with depth, so it prints too
 much. Full card: [docs/warnings.md](docs/warnings.md#2-a-paid-third-party-service).
 
@@ -104,7 +104,7 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | 360 tests and 58 negative controls, all offline; mock run of the Egypt "boat inscription" scene: 913,438 splats in 15 tiles, 82 s | **measured** (mock, not World Labs output) |
 | Blender sidebar panel and a bridge for agents ([docs/studio.md](docs/studio.md)) | **built**, tested in background Blender |
 | Import of a World Labs web walk into Blender (frames, depth, cameras, splats; free reads) | **run on real data**: walks of 65 and 11 frames |
-| Planner of large wide requests along a walked path | **run on real generations**: one scene, 656 views in nine requests |
+| Planner of large wide requests along a walked path | **run on real generations**: one scene, 928 views in eleven requests |
 | Checks of every generated view against its neighbours | **run on real generations**, calibrated with planted defects |
 | Draft reconstruction with per-frame masks | **run on real generations**: 524,288 splats |
 | Local training (Spirula Studio) on generated frames * | **run on real generations**: one scene on an 8 GB laptop GPU |
@@ -117,7 +117,7 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | Web page with clicks on a splat viewer | later |
 | Local trainer backend for 200–500M splats (own or rented GPU) | later |
 
-The rows marked * have no public branch yet; the [lane table](STATUS.md#lanes) says what is merged. The runs on the test scene used free credits, so their
+The rows marked * run from our own working scripts, which are not in the repository; the tools that turn views into a training folder, vote and cut are in `scripts/scene/`; the [lane table](STATUS.md#lanes) says what is merged. The runs on the test scene used free credits, so their
 outputs are not published here ([why](docs/warnings.md#4-free-credits-make-non-commercial-outputs)).
 
 ## How the planner will work

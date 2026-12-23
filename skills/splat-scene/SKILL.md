@@ -122,11 +122,13 @@ worked. Do not say that you looked at their computer, started a training or saw 
 Gemini CLI) does this better, and write the plan down so that it can be pasted there. Some chats open only links that the person has sent:
 then write out the full address of the file you need and ask them to send it back to you, or to paste its text.
 
-## 8. When this skill is wrong
+## 8. Give back, and when this skill is wrong
 
-It was written from one scene; it will be wrong for some. If the person agrees, give the finding back: what kind of scene, which rule failed, the numbers, what helped instead. No generated pictures from free credits and nothing
-private. Two ways: an [issue](https://github.com/AndriiShramko/shramko-gigasplat/issues), or a pull request from the person's own account, one change, every commit signed off with
-`git commit -s` (DCO). The rules and the simple path are in [CONTRIBUTING.md](../../CONTRIBUTING.md), those for coding agents in [AGENTS.md](../../AGENTS.md). After a change in this
+When the scene is finished or the person stops, ask once whether its numbers, or a rule that was wrong for it, may go back to the project. If yes, follow
+https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/recipes/give-back.md. Nothing is sent before the person has seen the exact text and said yes to it.
+
+This skill was written from one scene; it will be wrong for some. A finding says what kind of scene it was, which rule failed, the numbers, and what helped instead. No generated pictures from free credits and nothing
+private. The rules and the simple path are in [CONTRIBUTING.md](../../CONTRIBUTING.md), those for coding agents in [AGENTS.md](../../AGENTS.md). After a change in this
 skill run `python tests/test_skill_guide.py` (no installation needed). Before you send anything, show the person the text.
 
 How our own scene was made, with pictures of all cameras and two mistakes: [how one scene was made](../../docs/how-one-scene-was-made.md).

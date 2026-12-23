@@ -1,7 +1,7 @@
 # Why it is done this way
 
 For the guide. Take one reason at a time, when the person meets it. The pictures from everyday life are suggestions; use one that fits the person. Numbers come from our one scene, a forest
-path of 656 generated views, unless a line says otherwise.
+path of up to 928 generated views, unless a line says otherwise.
 
 ## Why many views that overlap
 

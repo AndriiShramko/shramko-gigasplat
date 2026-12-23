@@ -36,11 +36,12 @@ TRAINER = ("spirula_studio", "gsplat", "nerfstudio", "postshot", "brush", "licht
            "world_labs_refined", "own_script", "other")
 SEEN = ("fog", "double_edges", "hole", "soft_beside_path", "soft_ground", "soft_everywhere", "dots", "small_detail_mixed",
         "camera_inside_thing", "requests_disagree", "splats_fly_away", "out_of_memory", "glass_or_mirror", "thin_things",
-        "bare_walls", "sky", "other")
+        "bare_walls", "sky", "rubbish_in_air", "other")
 TRIED = ("one_wide_request_first", "smaller_detail_requests", "more_context", "cameras_beside_path",
          "cameras_low_looking_down", "cameras_above", "cameras_inside_check", "depth_maps", "haze_penalties", "masks",
          "masks_one_owner", "delete_splats_while_training", "clean_after_training", "more_splats", "fewer_splats",
-         "chunks_same_frames", "chunks_more_frames", "antialiased_drawing", "other")
+         "chunks_same_frames", "chunks_wide_overlap", "chunks_more_frames", "antialiased_drawing", "floater_suppression",
+         "cut_by_clean_scene", "repair_frozen_positions", "walk_shown_more", "views_place_by_place", "other")
 HELPED = ("much", "little", "nothing", "harm")
 YESNO = ("true", "false")
 
@@ -49,8 +50,8 @@ TOP = {"!format": (1, 1, True), "!scene": SCENE, "!setting": SETTING, "!date": "
        "!frames_from": ("generated", "photos", "scan", "synthetic"), "!evidence": ("measured", "estimated"),
        "path_length_units": (1, 100000, False), "walk_frames": (1, 512, True)}
 LISTS = {
-    "requests": {"!where": WHERE, "!views": (1, 128, True), "!width_deg": (10, 170, False), "context": (0, 127, True),
-                 "trusted": (0, 128, True)},
+    "requests": {"!where": WHERE, "!views": (1, 1500, True), "!width_deg": (10, 170, False), "context": (0, 127, True),
+                 "trusted": (0, 1500, True)},
     "trials": {"!trainer": TRAINER, "!frames": (2, 100000, True), "kept_out": (0, 10000, True),
                "!splats": (1000, 2000000000, True), "steps": (1, 10000000, True), "minutes": (0.1, 100000, False),
                "gpu_memory_gb": (1, 1000, False), "picture_percent": (1, 100, False), "chunks": (1, 10000, True),
@@ -160,10 +161,10 @@ def missing(r: dict) -> list[str]:
         for i, row in enumerate(r.get(name, []), 1):
             out += [f"{name}, row {i}: '{k[1:]}' is missing" for k in spec if k[0] == "!" and k[1:] not in row]
     for i, q in enumerate(r.get("requests", []), 1):
-        if (q.get("trusted") or 0) > (q.get("views") or 128):
+        if (q.get("trusted") or 0) > (q.get("views") or 1500):
             out.append(f"requests, row {i}: more trusted views than views")
-        if (q.get("context") or 0) + (q.get("views") or 0) > 128:
-            out.append(f"requests, row {i}: context and views together are more than 128, the service refuses that")
+        if (q.get("context") or 0) + min(q.get("views") or 0, 32) > 127:        # measured: it makes 32 views at a time and holds 127 frames at once
+            out.append(f"requests, row {i}: the service holds 127 frames at once and makes 32 views at a time; with this context it refuses")
     if r.get("evidence") == "estimated" and r.get("trials"):
         out.append("trials are measured; an estimate has none")
     return out

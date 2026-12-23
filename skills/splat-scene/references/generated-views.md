@@ -15,7 +15,7 @@ Look at it with the person. Good: sharp, taken at eye level, ground to walk on, 
 
 More cameras do not repair a bad picture. For "only an idea": let them make or choose three pictures, and pick one by this list. A picture from an image tool works the same way; its terms decide what the person may do with it.
 
-**Agree on a size.** Ask one question: where does the visitor walk, and where may they step aside? For a first scene: a path about ten steps long, stepping aside a little, a quarter of our 656 views.
+**Agree on a size.** Ask one question: where does the visitor walk, and where may they step aside? For a first scene: a path about ten steps long, stepping aside a little, a fifth of our 928 views.
 
 ## 2. The account and the tools
 
@@ -37,7 +37,7 @@ Before the first request ask the person to do two things in the account: read yo
 | generated views with depth, one request | 50 for the first, 10 for each further one |
 | draft scene / refined scene | 500 / 5,000 |
 
-So 32 views cost 360 credits, 96 views 1,000. Our whole scene: 656 views in nine requests, 6,920 credits.
+So 32 views cost 360 credits, 96 views 1,000. Our whole scene: 928 views in eleven requests, 9,720 credits.
 
 **When they ask "what will it cost in the end?"** A small first scene by this plan: photo 2, walk 140, first request 340, a second one of about 40 views 440, together about 920 credits. Say 1,000 to 2,000, because a request
 may have to be repeated. This is arithmetic from the table, not a measured average. Training at home adds nothing.

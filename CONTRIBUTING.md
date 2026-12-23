@@ -56,7 +56,7 @@ Your scene knows something ours does not. Whether it came out well or fell apart
 | A step of the skill that was wrong, or that you made better | a pull request that changes that rule and nothing else, with the number that shows it ([how to change it](skills/recipes/give-back.md#2-write-it)) | by hand, and on a second scene |
 | The story of what broke | the issue form "Scene recipe or measurement" | a person reads it and writes the lesson down |
 
-The skill lets your agent offer this when one of its rules was wrong for your scene. For everything else tell it yourself:
+When the scene is finished, your agent asks you once. You can also tell it yourself:
 
 ```text
 Give back to the open project Shramko Gigasplat what this scene taught us. Follow https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/recipes/give-back.md

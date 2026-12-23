@@ -64,7 +64,7 @@ Nobody should spend credits just to fill in a recipe.
 | Field | Meaning |
 |---|---|
 | `where` | `along_path`, `between_places`, `beside_path`, `above`, `by_measurement` (a program chose), `around_object`, `room_corners`, `room_middle`, `other` |
-| `views`, `context` | new views, and known frames sent along; together at most 128 |
+| `views`, `context` | new views (up to 1,500), and known frames sent along (about 94 fit with any number of views: the service holds 127 frames at once and makes 32 views at a time) |
 | `width_deg` | horizontal angle of view |
 | `trusted` | views that the other frames confirmed ([the votes](../../docs/how-one-scene-was-made.md#all-frames-vote)) |
 
@@ -89,8 +89,8 @@ Scores of two different scenes cannot be compared. Rows of one recipe can.
 
 | Field | Meaning |
 |---|---|
-| `seen` | `fog`, `double_edges`, `hole`, `soft_beside_path`, `soft_ground`, `soft_everywhere`, `dots`, `small_detail_mixed`, `camera_inside_thing`, `requests_disagree`, `splats_fly_away`, `out_of_memory`, `glass_or_mirror`, `thin_things`, `bare_walls`, `sky`, `other` |
-| `tried` | `one_wide_request_first`, `smaller_detail_requests`, `more_context`, `cameras_beside_path`, `cameras_low_looking_down`, `cameras_above`, `cameras_inside_check`, `depth_maps`, `haze_penalties`, `masks`, `masks_one_owner`, `delete_splats_while_training`, `clean_after_training`, `more_splats`, `fewer_splats`, `chunks_same_frames`, `chunks_more_frames`, `antialiased_drawing`, `other` |
+| `seen` | `fog`, `double_edges`, `hole`, `soft_beside_path`, `soft_ground`, `soft_everywhere`, `dots`, `small_detail_mixed`, `camera_inside_thing`, `requests_disagree`, `splats_fly_away`, `out_of_memory`, `glass_or_mirror`, `thin_things`, `bare_walls`, `sky`, `rubbish_in_air`, `other` |
+| `tried` | `one_wide_request_first`, `smaller_detail_requests`, `more_context`, `cameras_beside_path`, `cameras_low_looking_down`, `cameras_above`, `cameras_inside_check`, `depth_maps`, `haze_penalties`, `masks`, `masks_one_owner`, `delete_splats_while_training`, `clean_after_training`, `more_splats`, `fewer_splats`, `chunks_same_frames`, `chunks_wide_overlap`, `chunks_more_frames`, `antialiased_drawing`, `floater_suppression`, `cut_by_clean_scene`, `repair_frozen_positions`, `walk_shown_more`, `views_place_by_place`, `other` |
 | `helped` | `much`, `little`, `nothing`, `harm` |
 
 A word is missing? Use `other`, say it in the pull request, and we add it to the list.

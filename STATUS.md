@@ -62,8 +62,8 @@ training; all of them passed when run again. Expected failures are listed in [kn
 | `quality-study` | What makes a generated world sharp or blurry | merged, study started |
 | `view-planning-v2`, `view-planning-v2b`, `view-planning-budget` | Design notes and prototypes of earlier planners | merged, ideas used in `growth-planner` |
 | `live-e1` | Experiment E1 on the Egypt image, prepared with an estimate | merged, not run |
-| local training | Spirula Studio on generated frames (D41) | in use, no public branch |
-| `scene-tools` | From downloaded views to a training folder, votes and masks, the cut of floaters | in work |
+| local training | Spirula Studio on generated frames (D41) | in use; how to do it is in [`train.md`](skills/splat-scene/references/train.md), our measuring scripts have no public branch |
+| `scene-tools` | From downloaded views to a training folder, votes and masks, the cut of floaters | merged: `scripts/scene/` |
 
 ## Next
 

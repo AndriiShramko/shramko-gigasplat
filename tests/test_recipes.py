@@ -103,8 +103,8 @@ def test_a_file_name_is_no_way_in_either(name, folder, capsys):
 
 
 @pytest.mark.parametrize("old,new,says", [
-    ("views: 40", "views: 100000", "between 1 and 128"),
-    ("views: 40", "views: 60", "more than 128"),
+    ("views: 40", "views: 100000", "between 1 and 1500"),
+    ("context: 80", "context: 100", "127 frames at once"),
     ("views: 40", "views:", "is empty"),
     ("views: 40", "views: 4.5", "whole number"),
     ("views: 40", "views: 040", "whole number"),              # YAML reads 32 here
@@ -118,6 +118,11 @@ def test_wrong_or_missing_numbers_are_named(old, new, says, folder, capsys):
     assert old in GOOD
     assert rc.main(["check", str(put(folder, GOOD.replace(old, new)))]) == 1
     assert says in capsys.readouterr().out
+
+
+def test_a_long_request_with_a_full_context_is_good(folder):
+    """What the service took on 23 December 2026: 259 views with 94 frames of context. With 128 frames it refused."""
+    assert rc.main(["check", str(put(folder, GOOD.replace("views: 40", "views: 259").replace("context: 80", "context: 94")))]) == 0
 
 
 @pytest.mark.parametrize("command", ["check", "check one", "show", "link"])

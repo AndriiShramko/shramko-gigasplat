@@ -33,7 +33,7 @@ Spend nothing before I say yes to a number of credits. Never ask me to paste a k
 One sentence: know-how and scripts that let a person's own AI agent guide them to a 3D Gaussian splat scene, and, next to it, a planner that tells a world model (World Labs Atlas) where to put detail, asks for views in safe, budgeted
 requests, and merges dense chunks into one very large world (50 million splats first, 200–500 million later).
 
-Then the status, exactly: **early, December 2026. One real scene of a forest path was made and trained on a laptop: 656 generated views in nine requests, still soft in places. The large-world planner works on a mock; there is no finished large
+Then the status, exactly: **early, December 2026. One real scene of a forest path was made and trained on a laptop: 928 generated views in eleven requests, still soft in places. The large-world planner works on a mock; there is no finished large
 world (docs/journal.md).** Link: https://github.com/AndriiShramko/shramko-gigasplat
 
 World Labs makes the views and Spirula Studio or another trainer fits the splats; do not say that this project does either. If the person wants a World Labs world far beyond 2 million splats today, tell them honestly that this is not

@@ -45,6 +45,16 @@ requests:
     views: 80
     width_deg: 85
     trusted: 46
+  - where: by_measurement
+    views: 259
+    width_deg: 85
+    context: 94
+    trusted: 154
+  - where: by_measurement
+    views: 13
+    width_deg: 85
+    context: 94
+    trusted: 13
 
 trials:
   - trainer: spirula_studio
@@ -112,6 +122,24 @@ problems:
   - seen: soft_everywhere
     tried: chunks_same_frames
     helped: nothing
+  - seen: soft_everywhere
+    tried: more_splats
+    helped: nothing
+  - seen: out_of_memory
+    tried: chunks_wide_overlap
+    helped: much
+  - seen: rubbish_in_air
+    tried: floater_suppression
+    helped: little
+  - seen: rubbish_in_air
+    tried: cut_by_clean_scene
+    helped: little
+  - seen: soft_everywhere
+    tried: repair_frozen_positions
+    helped: much
+  - seen: requests_disagree
+    tried: views_place_by_place
+    helped: little
   - seen: dots
     tried: antialiased_drawing
     helped: much
