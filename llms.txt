@@ -16,9 +16,9 @@ Key facts about making a scene:
 - A video or photos of a real place need no generated views and no World Labs account: sharp frames, camera positions, training. One photo needs generated views, which cost credits.
 - Three ways to turn views into a scene: your own graphics card with Spirula Studio (GPL-3.0; the way tested here), another trainer (Brush, gsplat, Nerfstudio, LichtFeld Studio, Postshot), or the World Labs API (posedImages2Splats, 2 to 512 frames). The same views serve all three.
 - World Labs Atlas makes the views and the trainers fit the splats. This project adds the know-how: where to put cameras, in which order to ask, how to judge views, how to train, measure and clean.
-- Views that must agree go into one request, ordered as one camera path; separate requests know of each other only through the frames sent along as context. About 1,500 new views fit into one atlasGenerate request with 8 context frames (World Labs docs).
+- Views that must agree go into one request, ordered as one camera path; separate requests know of each other only through the frames sent along as context. One atlasGenerate request takes up to about 94 context frames with any number of new views (measured), about 1,500 new views with 8 (World Labs docs).
 - All frames vote on every surface point of a generated view; contradicted pixels are masked, doubtful views never become context. Depth 0 means "not known", not "sky".
-- Nobody names a number of splats: scripts/qa/splat_ladder.py measures when more splats stop helping or the card is full (tested with a toy trainer).
+- Nobody names a number of splats: scripts/qa/splat_ladder.py measures when more splats stop helping or the card is full (climb at the picture size of the real training).
 - Tested on one forest path. Rooms, single objects, open fields, real photos and other trainers are described from documentation and marked so.
 
 Key facts about the planner and the project:

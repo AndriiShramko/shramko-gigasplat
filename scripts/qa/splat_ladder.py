@@ -2,10 +2,13 @@
 
 Nobody has to name a number. The ladder doubles the cap (1, 2, 4, 8 million ...), scores every step with the same command and stops when
   * no score gets better by ``--gain`` (3 % of its value) per doubling: the scene is full, the step before is enough; or
-  * the trainer itself did not use the cap (fewer than 90 % of the splats): it found no place for more; or
+  * the trainer itself did not use the cap (fewer than 90 % of the splats): at this picture size it found no place for more; or
   * the next step would not fit into the memory of this graphics card, while quality still grows: train in pieces and merge. The memory is measured on
     the steps already done and drawn on as a straight line. A card that is full does not fail, it moves data to the main memory and gets many times slower, so
     a step whose time per training step jumps also ends the ladder.
+
+**Climb at the picture size of the real training.** The answer holds only for the size and the steps you climbed with: half-size pictures hold less detail. On our scene the
+trainer stopped at 3.1 million with half-size pictures and went on past 4 million with full ones.
 
 Your trainer and your scoring command are given as templates; {cap} is the number of splats, {name} the name of the step:
 
@@ -87,7 +90,7 @@ def verdict(steps, lower, higher, gain=0.03, total=None, share=0.9, most=None):
     if len(steps) > 1:
         g = gains(steps[-2], s, lower, higher)
         if s["splats"] < 0.9 * s["cap"]:
-            return dict(do="stop", splats=s["splats"], why=f"the trainer used only {s['splats']:,} of {s['cap']:,}: it found no place for more")
+            return dict(do="stop", splats=s["splats"], why=f"the trainer used only {s['splats']:,} of {s['cap']:,}: it found no place for more at this picture size and number of steps")
         if not g or max(g.values()) < gain:
             best = steps[-2]
             return dict(do="stop", splats=best["splats"], why=f"the last doubling brought less than {gain:.0%} in every score: {g}")

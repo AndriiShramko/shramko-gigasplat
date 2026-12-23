@@ -98,10 +98,18 @@ python scripts/qa/splat_ladder.py --out runs/ladder --start 1000000 --max 160000
 We score with a script of our own; this command follows Spirula's help and was tried with a stand-in trainer. Write it as one line; paths with forward slashes, on Windows too. Look into the first `metrics.json` for the exact name of the score you give to `--higher`. PSNR forgives blur, so look at pictures of the last two steps as well. The memory is read from
 NVIDIA cards only; on others the ladder goes by quality and time.
 
-State: tested with a toy trainer.
+**Climb at the picture size of the real training.** The answer holds only for the size and the number of steps you climbed with. Ours, with half-size pictures and 3,000 steps on an 8 GB laptop card (LPIPS, lower is better):
+
+| Allowed | Used | Time | Card memory | On the walk | On kept-out views |
+|---|---|---|---|---|---|
+| 1 million | 1.0 | 4 min | 0.5 GB | .296 | .716 |
+| 2 million | 2.0 | 6 min | 0.8 GB | .248 | .684 |
+| 4 million | 3.1 | 8 min | 1.6 GB | .206 | .663 |
+
+The trainer stopped adding at 3.1 million: half-size pictures had no place for more. With full-size pictures it went on past 4 million.
 <!-- ladder-result -->
 
-For a first trial take 1 million. Our best runs on 8 GB had 4 million.
+For a first trial take 1 million.
 
 ## Pieces, when the card is full
 

@@ -100,8 +100,9 @@ credits = 50 + 10 * (len(targets) - 1)                                        # 
 
 - **Views that must agree go into one request,** ordered as one camera path whose neighbours overlap. Atlas makes key frames first and then fills the frames between them ([guide](https://docs.atlas.worldlabs.ai/atlas-generate)). A shuffled list
   throws that away. The same seed does not make two requests agree.
-- One request holds about 1,500 new views with 8 context frames (docs). More context leaves less room. We long believed in "at most 128 together"; that belongs to another task (`atlasChisel`) and was our mistake. The largest request we have sent
-  held 96 new views, so go up in steps.
+- **How much fits.** The service works in steps of 32 new views and holds at most 127 frames at once. So up to about 94 context frames go with any number of new views (128 with 259 views were refused with code 422, free of charge; 94 were
+  taken). With 8 context frames about 1,500 new views fit (docs).
+- A larger request is not a better one by itself. Our largest, 259 views as one ordered path, came back complete after 8 minutes; the votes trusted 59 % of it. Requests of 32 to 96 views got between 41 and 91 %.
 - One piece of ground near the path belongs to one request.
 - **Context:** the walk always; then the trusted views that see the same surfaces from nearby, looking the same way. Choose by what they see, not only by where they stand. Never a doubtful view, never a render of a foggy scene.
   Small detail travels only this way ([numbers](why.md#why-one-request-agrees-with-itself)). More context is not better by itself.
