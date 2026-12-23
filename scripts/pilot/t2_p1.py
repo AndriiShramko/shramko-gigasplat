@@ -431,6 +431,11 @@ def download(kind, client, res, d):
         jdump(real / "frames.json", dict(op_id=res.line.get("op_id"), spz=path.name, charge_fields=found))
         print(f"downloaded the draft splat {path} ({path.stat().st_size:,} bytes)")
         return found
+    if kind == "full":
+        files = [client.download(a, real / f"refined_{n}.spz").name for n, a in resp.refinedSplats.items()]
+        jdump(real / "frames.json", dict(op_id=res.line.get("op_id"), spz=files, charge_fields=found))
+        print(f"downloaded the refined splats {files}")
+        return found
     plan = jload(d / "plan.json")
     frames = []
     for t, fr in zip(plan["views"], resp.frames or []):
@@ -449,6 +454,8 @@ def download(kind, client, res, d):
 
 def command(kind, cap):
     st = PAID[kind]["stage"]
+    if PAID[kind].get("line"):
+        return f"{PY} -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- {PY} -X utf8 {PAID[kind]['line']}"
     return (f"{PY} -m gigasplat.memguard --limit-gb 3 --min-free-gb 2 -- {PY} -X utf8 scripts/pilot/t2_p1.py {st} "
             f"--paid-send --budget {cap:g}")
 

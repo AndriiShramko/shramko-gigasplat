@@ -62,6 +62,19 @@ def find_session(work="work", stale_s: float | None = STALE_S) -> dict:
     return s
 
 
+def awake_session(work="work", patience_s: float = 90.0) -> dict:
+    """``find_session``, but a window that still beat within the last five minutes may be loading or drawing: it gets time."""
+    t0 = time.monotonic()
+    while True:
+        try:
+            return find_session(work)
+        except BridgeError:
+            hb = next(iter(sorted(bridge_root(work).glob(f"*/{HEARTBEAT}"), key=lambda p: p.stat().st_mtime, reverse=True)), None)
+            if hb is None or not (bridge_root(work) / POINTER).is_file() or time.time() - hb.stat().st_mtime > 300 or time.monotonic() - t0 > patience_s:
+                raise
+        time.sleep(0.5)
+
+
 def submit(session: dict, code: str, limit_s: float | None = None) -> str:
     """Put one request into the session's inbox; return its name (answer: ``result(session, name)``)."""
     name = f"{session['token']}-{uuid.uuid4().hex[:12]}"
@@ -85,7 +98,7 @@ def result(session: dict, name: str) -> dict | None:
 def send(code: str, work="work", limit_s: float | None = None, wait_s: float | None = None,
          poll_s: float = 0.1) -> dict:
     """Run ``code`` in the live Blender and wait for its answer (default wait: the time limit + 30 s)."""
-    s = find_session(work)
+    s = awake_session(work)
     name = submit(s, code, limit_s)
     wait_s = wait_s if wait_s is not None else (limit_s or s.get("limit_s", 60.0)) + 30.0
     t0 = time.monotonic()
