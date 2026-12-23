@@ -81,18 +81,33 @@ def operations(folders):
     return ops
 
 
+def planned(folder, k):
+    """A request that is not bought yet (t2_wide.py build), its cameras in the colour of a plan."""
+    p = sb.jload(Path(folder) / "plan.json")
+    views = [dict(id=v["id"], name=v["id"], c2w=v["c2w"], w=1280, h=720, fov_h=float(v["fov_h_deg"]), state="planned", image=None,
+                  shown_result=False)
+             for v in p["planned"]]
+    return dict(send=k, request=k, operation=1, credits=p["quote"]["normal"], views=views, rgb=sb.OP_RGB[(k - 1) % len(sb.OP_RGB)],
+                bought=False, shown_result=False)
+
+
 def rows(ops, n):
+    plan = [o for o in ops if not o["bought"]]
+    if len(plan) == len(ops):
+        return ["План, ещё не отправлен: " + ", ".join(f"{len(o['views'])} видов, {o['credits']:g} кредитов" for o in plan),
+                [("новые камеры", plan[0]["rgb"]), ("путь", sb.HIS_RGB)], f"В окне {n:,}".replace(",", " ") + " сплатов сцены, для которой они выбраны"]
     st = [v["state"] for o in ops for v in o["views"]]
     return [f"Новый мир: {len(ops)} больших запроса, {len(st)} широких видов вокруг всего пути" if len(ops) > 1 else
             f"Новый мир: один запрос, {len(st)} широких вида вокруг всего пути",
             [(f"{sb.STATE_RU[k]}: {st.count(k)}", sb.STATE_RGB[k]) for k in sb.STATE_RU],
-            [("его путь", sb.HIS_RGB)], f"В окне {n:,}".replace(",", " ") + " сплатов сцены, обученной на этом компьютере"]
+            [("путь", sb.HIS_RGB)], f"В окне {n:,}".replace(",", " ") + " сплатов сцены, обученной на этом компьютере"]
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--splats", type=Path, required=True)
-    ap.add_argument("--bought", type=Path, nargs="+", required=True)
+    ap.add_argument("--bought", type=Path, nargs="*", default=[])
+    ap.add_argument("--planned", type=Path, nargs="*", default=[], help="requests that are built and not sent")
     ap.add_argument("--shots", type=Path, required=True)
     ap.add_argument("--prefix", default="world_")
     a = ap.parse_args(argv)
@@ -100,6 +115,9 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     a.shots.mkdir(parents=True, exist_ok=True)
     ops = operations(a.bought)
+    ops += [planned(d, len(ops) + k) for k, d in enumerate(a.planned, 1)]
+    if not ops:
+        ap.error("--bought or --planned")
     P = np.array([np.asarray(v["c2w"])[:3, 3] for o in ops for v in o["views"]], np.float32)     # a dot per camera, hidden later
     np.savez(out / "points.npz", P=P, C=np.zeros((len(P), 3), np.uint8), V=np.zeros(len(P), np.int32), names=np.array(["камеры"]))
     (out / "spec.json").write_text(json.dumps(dict(plan="world", mode="result", operations=ops, old=[], state_rgb=sb.STATE_RGB,
