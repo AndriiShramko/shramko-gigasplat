@@ -196,6 +196,10 @@ context.
 **The rule.** Detail is asked for in requests of 32 to 48 views with 80 to 96 frames of context. A further request costs only its fixed part. One piece of ground near the path belongs to
 one request, and its closest frame goes into the context of all later ones.
 
+**What did not help.** We tried to repair it afterwards, with masks: one owner for each piece of ground, and everything other requests show of it left out of the training. Three
+variants, by frame and by whole request. The walk gained 0.2 dB at best. A visitor on the path and beside it saw more blur, 28 % instead of 25 %, and the ground near the path was visibly
+softer. Every mask also removes good data. The cure belongs in the request, not in the training.
+
 ## What comes next
 
 Four to five times as many cameras, split into chunks of about 512 frames. Each chunk is trained on its own, first locally, and then
