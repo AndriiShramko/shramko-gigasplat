@@ -270,7 +270,7 @@ def cmd_link(file: str) -> int:
 
 OUR_NAME = re.compile(rf"(?<![\w-])(?:{'|'.join(SCENE)})-(?:{'|'.join(SETTING)})-[0-9]{{2}}(?![\w-])")     # long enough to look like a key
 # The checks behind (?<!...) let a pattern start only at the beginning of a word: without them one long line takes minutes.
-PRIVATE = (("an e-mail address", r"(?<![\w.+-])[\w.+-]+@[\w-]+\.[\w.-]+"),
+PRIVATE = (("an e-mail address", r"(?<![\w.+-])[\w.+-]*\w@[\w-]+\.[\w.-]+"),
            ("a password or a key with its name",
             r"(?i)(?<![a-z])(?:password|passwd|passphrase|secret|token|(?:api|access|private|secret)[_ -]?key)[\"']?\s*[:=]\s*\S"),
            ("a folder with a user name", r"(?i)[a-z]:[\\/]+users[\\/]|/home/|/users/"),

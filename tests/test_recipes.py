@@ -257,6 +257,8 @@ def test_privacy_does_not_take_our_own_file_names_for_keys(tmp_path, capsys):
     names = [f"{a}-{b}-01" for a in rc.SCENE for b in rc.SETTING]
     p.write_text("".join(f"+++ b/skills/recipes/{n}.yaml\nnew: {n}\n" for n in names), encoding="utf-8")
     assert rc.main(["privacy", str(p)]) == 0, capsys.readouterr().out
+    p.write_text("+@pytest.fixture\n", encoding="utf-8")               # code in a diff, not an address
+    assert rc.main(["privacy", str(p)]) == 0, capsys.readouterr().out
     p.write_text("object-industrial-01-7f3a9c1e52b4\n", encoding="utf-8")
     assert rc.main(["privacy", str(p)]) == 1
 
