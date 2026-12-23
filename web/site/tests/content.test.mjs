@@ -7,7 +7,7 @@ import { SHARED, diffContent, diffNumbers, numbers } from '../tools/parity.mjs';
 const load = (name) => JSON.parse(readFileSync(new URL(`../content/${name}.json`, import.meta.url), 'utf8'));
 const en = load('en');
 const OTHERS = ['es', 'pl', 'ru'];
-const FACTS = ['hero', 'problem', 'how', 'status', 'story', 'learnt', 'why', 'risks', 'faq'];
+const FACTS = ['hero', 'how', 'different', 'ways', 'risks', 'story', 'learnt', 'detail', 'tools', 'status', 'faq'];
 const { rows } = load('batches');
 
 for (const lang of OTHERS) {
@@ -69,3 +69,33 @@ test('the test scene: nine requests add up, follow the rate card and have a text
     for (const s of nine) assert.equal(s.credits, 40 + 10 * s.views, `step ${s.id}`); // first view with depth 50, each further one 10
     for (const c of [en, ...OTHERS.map(load)]) assert.equal(c.story.steps.length, steps.length);
 });
+
+// ---------- the prompt that is copied on the first screen ----------
+const guide = (lang) => readFileSync(new URL(`../content/guide-prompt.${lang}.txt`, import.meta.url), 'utf8').replace(/\r/g, '').trim();
+const SKILL = 'https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/SKILL.md';
+const promptFaults = (text) => [
+    ...(text.split(SKILL).length === 2 ? [] : ['the address of the skill must stand in it once']),
+    ...(text.split('\n').length === guide('en').split('\n').length ? [] : ['other number of paragraphs']),
+    ...['Spirula Studio', 'World Labs', 'API'].filter((w) => !text.includes(w)).map((w) => `no ${w}`),
+    ...(/sk-|token/i.test(text) ? ['private words'] : [])
+];
+
+for (const lang of ['en', ...OTHERS]) {
+    test(`${lang}: the guide prompt names the skill, the trainers and the API`, () => {
+        assert.deepEqual(promptFaults(guide(lang)), []);
+    });
+}
+
+test('negative control: a guide prompt with a broken address or a lost paragraph is found', () => {
+    assert.equal(promptFaults(guide('ru').replace('/main/', '/master/')).length, 1);
+    assert.equal(promptFaults(guide('es').split('\n').slice(0, 3).join('\n')).length, 1);
+});
+
+for (const file of ['README.md', 'AGENT_SETUP.md', 'llms.txt']) {
+    test(`the English guide prompt is word for word the one in ${file}`, (t) => {
+        const text = readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8').replace(/\r/g, '');
+        const blocks = [...text.matchAll(/```text\n([\s\S]*?)\n```/g)].map((m) => m[1].trim()).filter((b) => b.includes(SKILL) && b.includes('become my guide'));
+        if (!blocks.length) return t.skip(`${file} has no guide prompt on this branch yet`);
+        for (const b of blocks) assert.equal(b, guide('en'));
+    });
+}

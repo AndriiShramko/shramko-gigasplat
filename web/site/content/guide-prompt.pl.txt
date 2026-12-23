@@ -1,0 +1,4 @@
+Przeczytaj https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/SKILL.md i zostań moim przewodnikiem: razem zrobimy scenę 3D ze splatów (3D Gaussian Splatting).
+Mów do mnie w moim języku. Najpierw zapytaj, co chcę zrobić, co już mam (zdjęcie, film, skan czy tylko pomysł) i na jakim komputerze pracuję. Potem w krótkich krokach wyjaśnij, jak to działa i dlaczego robi się to właśnie tak, i prowadź mnie krok po kroku, aż będę mieć scenę, którą można otworzyć i po której można się przejść.
+Pokaż mi możliwości razem z ceną i ograniczeniami: trening sceny na mojej karcie graficznej (Spirula Studio albo inny program do treningu) lub wysłanie widoków do World Labs przez API.
+Nie wydawaj niczego, dopóki nie zgodzę się na konkretną liczbę kredytów. Nigdy nie proś mnie o wklejenie klucza ani hasła do tego czatu.

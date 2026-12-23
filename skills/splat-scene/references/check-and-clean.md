@@ -49,4 +49,5 @@ On our scene the share of a pixel's colour that hangs in the air fell from 3.3 %
 `main` yet.** You can write the cut from these three steps, or remove the worst scraps by hand in the [SuperSplat editor](show.md).
 
 A quick way without a judge: `splat-transform in.ply --filter-floaters out.ply` ([docs](https://github.com/playcanvas/splat-transform)) removes splats that belong to nothing solid. It may also take leaves and thin branches, so keep the original. Not tested by us.
-Spirula has `--floater-suppression mild` for the training itself (docs, not tested by us either).
+
+For the training itself Spirula has `--floater-suppression strong`. With it and with depth our trial scene had 3.3 % before any cut; our earlier full-size scene without it had 4.9 %. Use it from the start; it does not replace the cut.

@@ -109,7 +109,7 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | Draft reconstruction with per-frame masks | **run on real generations**: 524,288 splats |
 | Local training (Spirula Studio) on generated frames * | **run on real generations**: one scene on an 8 GB laptop GPU |
 | Cause of the rising failure rate | **found**: small requests do not know of each other; one wide request comes first now ([journal](docs/journal.md)) |
-| How many splats a scene needs: a ladder that trains with more and more and measures ([splat_ladder.py](scripts/qa/splat_ladder.py)) | **built**, tested with a toy trainer |
+| How many splats a scene needs: a ladder that trains with more and more and measures ([splat_ladder.py](scripts/qa/splat_ladder.py)) | **built**, used on our scene |
 | Cutting rubbish out of the air with a second scene as the judge * | **run on real generations**: one scene |
 | Refined reconstruction | one run: 512 frames, 2,000,000 splats |
 | Pieces trained apart and joined * | two pieces on the laptop, no visible seam; World Labs chunks past about 2 million splats: not done yet |
