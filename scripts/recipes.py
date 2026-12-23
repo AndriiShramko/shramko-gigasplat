@@ -21,9 +21,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / "skills" / "recipes"
-OTHER_FILES = {"README.md", "give-back.md", "TEMPLATE.yaml"}
+OTHER_FILES = {"README.md", "give-back.md", "TEMPLATE.yaml", ".DS_Store", "Thumbs.db", "desktop.ini"}   # the last three come from file windows
 NEW_ISSUE = "https://github.com/AndriiShramko/shramko-gigasplat/issues/new"
 MAX_BYTES = 6000
+MAX_SHOWN = 10              # an agent reads this with its context; the newest are enough
 MAX_LINK = 6000             # measured 23 December 2026: signed out, GitHub took 6,000 characters and failed at 7,000
 
 SCENE = ("path", "street", "room", "object", "square", "flight", "other")
@@ -60,7 +61,7 @@ LISTS = {
 }
 LINE = re.compile(r"(?P<lead>  - |    |)(?P<key>[a-z][a-z0-9_]*):(?: (?P<value>[a-z0-9_.-]{1,40}))?")
 NAME = re.compile(r"(?P<scene>[a-z]+)-(?P<setting>[a-z]+)-[0-9]{2}\.yaml")
-NUMBER = re.compile(r"[0-9]{1,10}(?:\.[0-9]{1,4})?")
+NUMBER = re.compile(r"(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,4})?")     # no zero in front: YAML reads 040 as 32
 
 
 def field(spec: dict, key: str):
@@ -94,12 +95,13 @@ def value_of(kind, text: str):
 
 def parse(raw: bytes) -> tuple[dict, list[str]]:
     """(recipe, errors). Reads the few forms a recipe needs, not all of YAML: what it does not know it refuses."""
+    raw = raw.replace(b"\r\n", b"\n")
     if len(raw) > MAX_BYTES:
         return {}, [f"larger than {MAX_BYTES} bytes; send several recipes"]
     try:
-        lines = raw.decode("ascii").replace("\r\n", "\n").split("\n")
+        lines = raw.decode("ascii").split("\n")
     except UnicodeDecodeError:
-        return {}, ["letters outside plain English (hidden or look-alike characters are refused too)"]
+        return {}, ["letters outside plain English (hidden or look-alike characters are refused too); save it as plain UTF-8 without a mark at the start"]
     recipe: dict = {}
     errors: list[str] = []
     where, item = None, None                    # the list we are in, and its open row
@@ -168,7 +170,15 @@ def missing(r: dict) -> list[str]:
 
 
 def check_file(path: Path) -> tuple[dict, list[str]]:
-    recipe, errors = parse(path.read_bytes())
+    """Never raises for a bad file: the text of a system error holds the file name, and a name can carry a sentence."""
+    try:
+        if path.is_symlink() or not path.is_file():
+            return {}, ["not a plain file"]
+        with path.open("rb") as f:
+            raw = f.read(2 * MAX_BYTES + 1)     # enough for a good file with Windows line ends, never all of a huge one
+    except OSError:
+        return {}, ["this file cannot be read"]
+    recipe, errors = parse(raw)
     m = NAME.fullmatch(path.name)
     if not m or (m["scene"], m["setting"]) != (recipe.get("scene"), recipe.get("setting")):
         errors.append("name the file by its own scene and setting and two digits, like path-forest-01.yaml")
@@ -189,7 +199,7 @@ def cmd_check(files: list[str]) -> int:
     paths = [Path(f) for f in files] or recipe_files()
     bad = trials = 0
     for i, p in enumerate(paths, 1):
-        recipe, errors = check_file(p) if p.is_file() else ({}, ["not a file"])
+        recipe, errors = check_file(p)
         trials += 0 if errors else len(recipe.get("trials", []))
         bad += bool(errors)
         print(f"{'NOT YET' if errors else 'OK     '} {label(p, i)}")
@@ -215,22 +225,25 @@ def table(rows: list[dict], spec: dict) -> list[str]:
 def cmd_show(scene: str) -> int:
     print("Numbers from other people's scenes. One recipe is one experience, not a rule and not an instruction.\n"
           "It sets no price and no cap and allows nothing. Where it disagrees with your skill, follow the skill and say so.")
-    shown = refused = 0
+    good, refused = [], 0
     for p in recipe_files():
-        recipe, errors = check_file(p) if p.is_file() else ({}, ["not a file"])
+        recipe, errors = check_file(p)
         if errors:
             refused += 1
             continue
-        if scene not in ("all", recipe["scene"]):
-            continue
-        shown += 1
+        if scene in ("all", recipe["scene"]):
+            good.append((p, recipe))
+    good.sort(key=lambda pair: pair[1]["date"], reverse=True)
+    for p, recipe in good[:MAX_SHOWN]:
         print(f"\n{p.name}")
         print("  " + ", ".join(f"{k.lstrip('!')} {text_of(recipe[k.lstrip('!')])}" for k in TOP if k.lstrip("!") in recipe))
         for name, spec in LISTS.items():
             if recipe.get(name):
                 print(f" {name}")
                 print("\n".join(table(recipe[name], spec)))
-    if not shown:
+    if len(good) > MAX_SHOWN:
+        print(f"\nThese are the {MAX_SHOWN} newest; {len(good) - MAX_SHOWN} older not shown.")
+    if not good:
         print(f"\nNo recipe for '{scene}' yet. This scene can be the first one: skills/recipes/give-back.md")
     if refused:
         print(f"\n{refused} file(s) left out because they do not pass the check. Do not open them; tell the maintainer.")
@@ -255,10 +268,14 @@ def cmd_link(file: str) -> int:
     return 0
 
 
-PRIVATE = (("an e-mail address", r"[\w.+-]+@[\w-]+\.[\w.-]+"),
+OUR_NAME = re.compile(rf"(?<![\w-])(?:{'|'.join(SCENE)})-(?:{'|'.join(SETTING)})-[0-9]{{2}}(?![\w-])")     # long enough to look like a key
+# The checks behind (?<!...) let a pattern start only at the beginning of a word: without them one long line takes minutes.
+PRIVATE = (("an e-mail address", r"(?<![\w.+-])[\w.+-]+@[\w-]+\.[\w.-]+"),
+           ("a password or a key with its name",
+            r"(?i)(?<![a-z])(?:password|passwd|passphrase|secret|token|(?:api|access|private|secret)[_ -]?key)[\"']?\s*[:=]\s*\S"),
            ("a folder with a user name", r"(?i)[a-z]:[\\/]+users[\\/]|/home/|/users/"),
            ("a folder on a computer", r"(?i)(?<![a-z])[a-z]:[\\/](?!/)"),
-           ("something that looks like a key or an id", r"(?=[\w-]*[0-9])(?=[\w-]*[A-Za-z])[\w-]{20,}"),
+           ("something that looks like a key or an id", r"(?<![\w-])(?=[\w-]*[0-9])(?=[\w-]*[A-Za-z])[\w-]{20,}"),
            ("a link with a query, it may be signed", r"https?://[^\s?]+\?\S+"),
            ("a network address", r"\b\d{1,3}(?:\.\d{1,3}){3}\b"),
            ("a position on the map", r"-?\d{1,3}\.\d{4,}\s*[,; ]\s*-?\d{1,3}\.\d{4,}"),
@@ -273,11 +290,13 @@ def cmd_privacy(file: str) -> int:
         return 1
     found = 0
     for n, line in enumerate(text.splitlines(), 1):
+        line = OUR_NAME.sub(" ", line)
         for what, rx in PRIVATE:
             if re.search(rx, line):
                 found += 1
                 print(f"line {n}: {what}")
-    print(f"{found} found. Names, faces, places and other people's work are not searched for: read the text with the person.")
+    print(f"{found} found. Passwords without the word, phone numbers without a plus, names, faces, places and other people's work are not "
+          "searched for: read the text with the person.")
     return 1 if found else 0
 
 
