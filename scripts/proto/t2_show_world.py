@@ -1,6 +1,6 @@
-"""The world of «тест 2» made of large wide requests, in the open t2 window: every bought camera by its verdict, his path, and
-the splats trained from these views, drawn as splats by Blender's own 3DGS import. The live view ends on his path, looking ahead, the scene alone; cameras and path
-wait in their collections behind the eye icon.
+"""The world of «тест 2» made of large wide requests, in the open t2 window: every bought camera by its verdict, the walk, and
+the splats trained from these views, drawn as splats by Blender's own 3DGS import. The live view ends on the walk, looking ahead,
+the scene alone; cameras and path wait in their collections behind the eye icon.
 
     python -X utf8 scripts/proto/t2_show_world.py --splats <3dgs .ply> --bought <request folder> [...] --shots <folder> [--prefix x_]
 
