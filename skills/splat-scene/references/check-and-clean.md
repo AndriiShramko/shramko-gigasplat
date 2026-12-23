@@ -45,8 +45,19 @@ Prevent it first: depth, masks, and only views that agree. What is left can be c
 2. **The cut.** From many cameras, compare the depth of the two scenes. A splat of the good scene that hangs where the judge sees through to something farther away is removed.
 3. **The repair.** The cut leaves small gaps. Train a short time more on the same frames with all positions fixed, so that colours and sizes adapt and nothing new flies up.
 
-On our scene the share of a pixel's colour that hangs in the air fell from 3.3 % to 2.0 % by the cut, and the repair gave the sharpness back (LPIPS on the walk, lower is better: .230 after the cut, .205 after the repair). **The scripts for this are not on
-`main` yet.** You can write the cut from these three steps, or remove the worst scraps by hand in the [SuperSplat editor](show.md).
+On our scene the share of a pixel's colour that hangs in the air fell from 3.3 % to 2.0 % by the cut, and the repair gave the sharpness back (LPIPS on the walk, lower is better: .230 after the cut, .205 after the repair).
+
+The cut as a script, without a graphics card (numpy):
+
+```text
+python scripts/scene/cut_floaters.py good.ply --judge clean.ply --scene scene --out cut.ply
+```
+
+It says how many splats go and refuses when more than 15 % would, or when the two scenes do not lie in the same place. What the judge has no word on stays. At the end it prints the Spirula command for the repair. `--measure` adds the share of the
+drawn colour that hangs in the air, before and after; it looks from the cameras of the scene, so compare its numbers only with each other.
+
+Run on our one scene, 3 million splats: 2.9 % of all and 0.7 % of the opaque ones went, in ten minutes on a busy laptop with 1.8 GB of memory. The numbers above come from our first version, which drew on the graphics card and took 3.4 % and 0.7 %.
+The repair has not been run after this script yet. The worst scraps also go by hand in the [SuperSplat editor](show.md).
 
 A quick way without a judge: `splat-transform in.ply --filter-floaters out.ply` ([docs](https://github.com/playcanvas/splat-transform)) removes splats that belong to nothing solid. It may also take leaves and thin branches, so keep the original. Not tested by us.
 
