@@ -1,0 +1,117 @@
+format: 1
+scene: path
+setting: forest
+date: 2026-12-23
+frames_from: generated
+evidence: measured
+path_length_units: 48
+walk_frames: 11
+
+requests:
+  - where: along_path
+    views: 32
+    width_deg: 110
+    context: 11
+    trusted: 13
+  - where: between_places
+    views: 64
+    width_deg: 85
+    trusted: 49
+  - where: by_measurement
+    views: 80
+    width_deg: 85
+    trusted: 62
+  - where: by_measurement
+    views: 16
+    width_deg: 85
+    trusted: 10
+  - where: beside_path
+    views: 96
+    width_deg: 110
+    trusted: 69
+  - where: above
+    views: 96
+    width_deg: 100
+    trusted: 87
+  - where: by_measurement
+    views: 96
+    width_deg: 85
+    trusted: 57
+  - where: by_measurement
+    views: 96
+    width_deg: 85
+    trusted: 67
+  - where: by_measurement
+    views: 80
+    width_deg: 85
+    trusted: 46
+
+trials:
+  - trainer: spirula_studio
+    frames: 635
+    kept_out: 32
+    splats: 4000000
+    steps: 10000
+    minutes: 13
+    gpu_memory_gb: 8
+    picture_percent: 100
+    depth_maps: true
+    masks: true
+    haze_penalties: false
+    walk_db: 27.2
+    kept_out_db: 18.8
+    haze_percent: 19.9
+    blur_0_percent: 21
+    blur_8_percent: 31
+    blur_16_percent: 36
+    blur_24_percent: 48
+  - trainer: spirula_studio
+    frames: 635
+    kept_out: 32
+    splats: 4000000
+    steps: 10000
+    minutes: 16
+    gpu_memory_gb: 8
+    picture_percent: 100
+    depth_maps: true
+    masks: true
+    haze_penalties: true
+    walk_db: 26.4
+    kept_out_db: 18.8
+    haze_percent: 11.8
+    blur_0_percent: 11
+    blur_8_percent: 22
+    blur_16_percent: 21
+    blur_24_percent: 32
+  - trainer: world_labs_refined
+    frames: 512
+    splats: 2000000
+    minutes: 22
+    depth_maps: true
+    masks: true
+
+problems:
+  - seen: requests_disagree
+    tried: one_wide_request_first
+    helped: much
+  - seen: soft_beside_path
+    tried: cameras_beside_path
+    helped: much
+  - seen: fog
+    tried: haze_penalties
+    helped: much
+  - seen: fog
+    tried: delete_splats_while_training
+    helped: harm
+  - seen: small_detail_mixed
+    tried: masks_one_owner
+    helped: nothing
+  - seen: camera_inside_thing
+    tried: cameras_inside_check
+    helped: little
+  - seen: soft_everywhere
+    tried: chunks_same_frames
+    helped: nothing
+  - seen: dots
+    tried: antialiased_drawing
+    helped: much

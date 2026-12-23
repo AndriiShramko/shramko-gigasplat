@@ -1,0 +1,41 @@
+format: 1
+scene:
+setting:
+date:
+frames_from:
+evidence:
+path_length_units:
+walk_frames:
+
+requests:
+  - where:
+    views:
+    width_deg:
+    context:
+    trusted:
+
+trials:
+  - trainer:
+    frames:
+    kept_out:
+    splats:
+    steps:
+    minutes:
+    gpu_memory_gb:
+    picture_percent:
+    chunks:
+    depth_maps:
+    masks:
+    haze_penalties:
+    walk_db:
+    kept_out_db:
+    haze_percent:
+    blur_0_percent:
+    blur_8_percent:
+    blur_16_percent:
+    blur_24_percent:
+
+problems:
+  - seen:
+    tried:
+    helped:
