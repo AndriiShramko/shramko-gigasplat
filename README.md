@@ -9,7 +9,7 @@ open splat formats (PLY, SPZ, streamed SOG, RAD).
 > **Status, 23 December 2026: early, with the first closed scene.**
 > The offline prototype works end to end on a mock. One real test scene, a path of 11 frames through a swamp forest, now holds together in all
 > directions along the path: 192 wide views from the World Labs API in four large requests, trained into splats on a laptop. An earlier
-> plan of small batches with narrow views gave a scene full of gaps; the journal says why. Surfaces close to the path are still soft, and
+> plan of small batches with narrow views gave a broken scene; the journal says why. Surfaces close to the path are still soft, and
 > there is no finished large world yet. Nothing on this page is a
 > working feature unless the [table below](#what-exists-today) says so.
 > Read next: [what we did and what we learnt](docs/journal.md) · [STATUS.md](STATUS.md) ·

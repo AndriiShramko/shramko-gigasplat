@@ -27,9 +27,9 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 ## 23 December 2026
 
-### One wide request around the whole path gave the scene that nine small batches did not
+### One wide request around the whole path gave the scene that eleven small ones did not
 
-**Problem.** We had bought 134 views of "test 2" in nine operations, each view 68 degrees wide. The scene trained from them looked
+**Problem.** We had bought 142 views of "test 2" in eleven operations, each view 68 degrees wide. The scene trained from them looked
 bad: black gaps, fog, trees cut off in the air. Better checks and stricter rules did not change that.
 
 **What was wrong.** The plan, not the checks. Every request decides on its own what the unseen part of the world looks like, and
@@ -47,22 +47,23 @@ agree go into one request. We had read it and still planned small batches.
 
 After each step we trained the splats on a laptop GPU (gsplat, 8 GB) and looked at the scene from the path.
 
-**Result.**
+**Result.** Both sets of views, trained in the same way (3.5 million splats, full size, about 100 showings per view):
 
-| | Small batches | First wide request alone | All four wide requests |
-|---|---|---|---|
-| Generated views behind the scene | 91, 68 degrees | 32, 110 degrees | 192, 110 and 85 degrees |
-| Empty pixels, seen from the path | 5.8 % | 3.3 % | 0 % |
-| Surfaces a visitor sees blurred or not at all | 33 % | 49 % | 25 % |
-| The far end of the path, looking back | falls apart | a closed scene, soft | a closed scene |
+| | Small batches | Wide requests |
+|---|---|---|
+| Generated views | 142, 68 degrees | 192, 110 and 85 degrees |
+| Requests | 11 | 4 |
+| Credits by the rate card | 1,860 | 2,080 |
+| Surfaces a visitor on the path sees blurred or not at all | 46 % | 25 % |
+| LPIPS on views kept out of training (lower is better) | 0.52, 8 views | 0.37, 6 views |
+| Looking back from the path | fog and smears, large parts of the world missing | a closed scene |
 
-- The fair comparison is between the first two columns, trained in the same way: a third of the views, fewer gaps and one world instead of
-  several. More detail then needs more views. The last column was trained with a random background colour instead of black. With black, dark
-  water stays empty at no cost and counts as a gap, so a part of that last step comes from the training.
-- "Blurred" means that no view shows the surface with at least half the detail the visitor's eye could see. It counts views, not whether they
-  agree, so the scene of the small batches scores well there and still looks broken. Each scene is measured on its own surfaces.
-- The scene of the small batches was trained before its last batches came, so 91 of the 134 views are behind it. In every scene a few of
-  the views are kept out for scoring.
+- "Blurred" means that no view shows the surface with at least half the detail the visitor's eye could see. Each scene is measured on its own
+  surfaces, and each set has its own views kept out, so read the numbers together with the pictures, not alone.
+- **Our mistake in measuring.** At first we compared the share of empty pixels: 5.8 % before, 0 % now. That number says nothing about the plan. It fell
+  because we now train with a random background colour. With black, dark water stays empty at no cost. Trained the new way, the scene of the small
+  batches has 0 % empty pixels too and is still broken. We found this only by training the old views again with the new recipe.
+- The first wide request alone, 32 views for 360 credits, already gave one closed, soft world. The other three added the detail.
 - The share of accepted views did not rise: 16 of 32, 48 of 64, 50 of 80 and 9 of 16. The scene became good anyway. So this
   share does not measure the scene. A failed view still helps when the pixels that others contradict are masked.
 - Training without the failed views looked sharper at first (LPIPS 0.52 against 0.55 on six views kept out). That was our mistake in the
