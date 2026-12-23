@@ -21,6 +21,9 @@ def test_planned_request_keeps_every_camera_and_its_price(tmp_path):
     assert {v["state"] for v in op["views"]} == {"planned"} and not op["bought"] and op["send"] == 5
     assert all(v["image"] is None and not v["shown_result"] for v in op["views"])
     assert w.rows([op], 10)[0] == "План, ещё не отправлен: 3 видов, 70 кредитов"
+    both = w.rows([op, dict(op, send=6)], 10, before=7)
+    assert both[0] == "План, ещё не отправлен: 6 видов, 140 кредитов"
+    assert [x[0] for x in both[1]] == ["запрос 5: 3", "запрос 6: 3", "уже есть: 7", "путь"]
 
 
 def test_a_bought_request_is_not_called_a_plan(tmp_path):
