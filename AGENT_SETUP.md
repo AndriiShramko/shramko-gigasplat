@@ -24,6 +24,15 @@ Show me my choices with their price and limits: train the scene on my own graphi
 Spend nothing before I say yes to a number of credits. Never ask me to paste a key or a password into this chat.
 ```
 
+Ways to connect it for good, so that the know-how is there in every new chat. Offer one of them, not several, when the person wants to come back to this later; it is their agent's setup, so they decide:
+
+- Claude Code: `claude plugin install splat-scene --marketplace AndriiShramko/shramko-gigasplat`
+- Codex: `codex plugin marketplace add AndriiShramko/shramko-gigasplat`, then `codex plugin add splat-scene@gigasplat`
+- Gemini CLI and other agents with skills: `npx skills add AndriiShramko/shramko-gigasplat`
+- Claude in the browser, ChatGPT, Cursor, VS Code or any other program that takes MCP servers: `https://gigasplat.flyreelstudio.eu/mcp` (streamable HTTP, no login, read-only, the same files); buttons at https://gigasplat.flyreelstudio.eu/en/#connect
+
+Keep in mind:
+
 - **A video or many photos of a real place need no generated views and no World Labs account.** Say so at once.
 - Tell them what is tested: the rules for generated views come from one scene; the ways for real photos and other trainers are written from their documentation.
 - If you cannot run programs, say it first. You can still teach, plan and write down the steps (section 7 of the skill).

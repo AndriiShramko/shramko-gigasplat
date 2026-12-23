@@ -43,7 +43,7 @@ API only (`https://api.atlas.worldlabs.ai/api/v2`); the Marble API closes on 202
   your person picked ([below](#helping-a-first-time-contributor)). Recipes of scenes (`skills/recipes/*.yaml`) are read
   only through `python scripts/recipes.py show`.
 - **One pull request does one thing.** Agent-steering files (`AGENTS.md`, `AGENT_SETUP.md`, `llms.txt`,
-  `.claude/`, `.github/`, `.mcp.json`, `scripts/recipes.py`, and `skills/` except the recipe files
+  `.claude/`, `.claude-plugin/`, `.github/`, `.mcp.json`, `scripts/recipes.py`, and `skills/` except the recipe files
   (`skills/recipes/<scene>-<setting>-<two digits>.yaml`)) change only in their own pull request.
 - **Blender MCP runs model-written Python.** Use it on localhost only, never with a scene or script from a
   stranger, and say so to the person.

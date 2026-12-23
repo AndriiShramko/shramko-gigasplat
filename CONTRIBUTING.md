@@ -81,7 +81,7 @@ list. A sentence, a comment or a link in it is refused, and agents read recipes 
 - No secrets, tokens, personal data, home addresses or faces of private people in commits.
 - Do not copy code from the INRIA gaussian-splatting repository or its rasterizer (non-commercial licence),
   or from any source whose licence you do not know.
-- Edits to agent-steering files (`AGENTS.md`, `AGENT_SETUP.md`, `llms.txt`, `.claude/`, `.github/`,
+- Edits to agent-steering files (`AGENTS.md`, `AGENT_SETUP.md`, `llms.txt`, `.claude/`, `.claude-plugin/`, `.github/`,
   `.mcp.json`, `scripts/recipes.py` and everything in `skills/` except the recipe files (`skills/recipes/<scene>-<setting>-<two digits>.yaml`)) go in a
   separate pull request with nothing else in it, and are checked by hand: other people's agents act on them. Hidden
   instructions for agents (in comments, invisible characters or data files) are rejected.

@@ -7,7 +7,7 @@
 - [ ] Docs, research, preset proposal, example or translation
 - [ ] Scene recipe or measurement (`skills/recipes/<scene>-<setting>-<two digits>.yaml`; output of `python scripts/recipes.py check` below)
 - [ ] Code (with tests)
-- [ ] Agent-steering files (`AGENTS.md`, `AGENT_SETUP.md`, `llms.txt`, `.claude/`, `.github/`, `.mcp.json`, `scripts/recipes.py`, `skills/` except the recipe files (`skills/recipes/<scene>-<setting>-<two digits>.yaml`)), alone in this pull request
+- [ ] Agent-steering files (`AGENTS.md`, `AGENT_SETUP.md`, `llms.txt`, `.claude/`, `.claude-plugin/`, `.github/`, `.mcp.json`, `scripts/recipes.py`, `skills/` except the recipe files (`skills/recipes/<scene>-<setting>-<two digits>.yaml`)), alone in this pull request
 
 ## How I checked it
 

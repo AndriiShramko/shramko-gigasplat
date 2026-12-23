@@ -181,6 +181,40 @@ function stepFacts(ctx, i) {
     return ['views', 'width', 'trusted', 'credits'].filter((k) => s[k] !== undefined).map((k) => say(k, s[k]));
 }
 
+/** The ways to connect the know-how for good: buttons that open a program filled in, and lines to copy. All from the address of our MCP server and the name of the repository. */
+export function connectWays({ site, links }) {
+    const url = `${site}/mcp`, repo = links.repo.replace('https://github.com/', '');
+    const q = (o) => new URLSearchParams(o).toString().replace(/\+/g, '%20');
+    return {
+        claude: `https://claude.ai/customize/connectors?${q({ modal: 'add-custom-connector', connectorName: 'Gigasplat', connectorUrl: url })}`,
+        vscode: `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'gigasplat', type: 'http', url }))}`,
+        cursor: `cursor://anysphere.cursor-deeplink/mcp/install?${q({ name: 'gigasplat', config: Buffer.from(JSON.stringify({ url })).toString('base64') })}`,
+        code: `claude plugin install splat-scene --marketplace ${repo}`,
+        codex: `codex plugin marketplace add ${repo}\ncodex plugin add splat-scene@gigasplat`,
+        skills: `npx skills add ${repo}`,
+        address: url
+    };
+}
+
+function connectSection(ctx) {
+    const C = ctx.c.connect, w = connectWays(ctx);
+    const open = (id, text) => `<a class="btn btn-hot" href="${esc(w[id])}"${id === 'claude' ? ' target="_blank" rel="noopener"' : ''} data-track="connect_click" data-where="${id}">${esc(text)}</a>`;
+    const card = (id, body) => `<li class="lcard copy-zone"><h3>${esc(C[id].t)}</h3><p>${esc(C[id].d)}</p>${body}</li>`;
+    const line = (id) => card(id, `<pre class="prompt" id="connect-${id}" tabindex="0">${esc(w[id])}</pre>
+      <p class="row-btns"><button type="button" class="btn" data-copy="connect-${id}" data-event="connect_click" data-where="${id}" data-next="${esc(C.next)}">${esc(C[id].b)}</button></p>${copyStatus}`);
+    return `
+<section class="connect" id="connect" aria-labelledby="connect-title">
+  <div class="section-head"><h2 id="connect-title">${esc(C.title)}</h2><p>${esc(C.intro)}</p></div>
+  <ul class="connect-grid">
+    ${card('claude', `<p class="row-btns">${open('claude', C.claude.b)}</p>`)}
+    ${card('editors', `<p class="row-btns">${open('vscode', C.editors.vscode)} ${open('cursor', C.editors.cursor)}</p>`)}
+    ${['code', 'codex', 'skills', 'address'].map(line).join('\n    ')}
+  </ul>
+  <p class="small">${esc(C.note)}</p>
+  <p class="small">${esc(C.tested)}</p>
+</section>`;
+}
+
 function table(caption, cols, rows, cls) {
     return `<div class="table-wrap" tabindex="0" role="region" aria-label="${esc(caption)}"><table class="${cls}"><caption>${esc(caption)}</caption><thead><tr>${cols.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x, i) => (i === 0 ? `<th scope="row">${esc(x)}</th>` : `<td>${esc(x)}</td>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
@@ -226,6 +260,7 @@ export function homePage(ctx) {
     </div>
   </div>
 </section>
+${connectSection(ctx)}
 
 <section class="how band" id="how" aria-labelledby="how-title">
   <h2 id="how-title">${esc(W.title)}</h2>
@@ -453,6 +488,10 @@ export function homeMd(ctx) {
     const H = c.hero, W = c.how, X = c.different, Y = c.ways, D = c.detail, T = c.tools, S = c.story, L = c.learnt, B = c.build;
     const out = [`# ${c.meta.siteName}: ${H.title}`, '', H.sub, '', `## ${H.promptTitle}`, '', '```text', guidePrompt, '```', '', F.md(H.agents), '', `Status: ${H.status}`, '', `Code (MIT): ${links.repo} · ${H.cta}: ${site}/${lang}/#request`, '', F.md(H.proof), ''];
     out.push(`![${H.pictureAlt}](${site}/img/scene/all-start.webp)`, '', H.pictureCaption, '');
+    const N = c.connect, w = connectWays(ctx);
+    out.push(`## ${N.title}`, '', N.intro, '', `- **${N.claude.t}:** ${w.claude}`, `- **VS Code:** ${w.vscode}`, `- **Cursor:** ${w.cursor}`, '');
+    for (const id of ['code', 'codex', 'skills', 'address']) out.push(`**${N[id].t}.** ${N[id].d}`, '', '```text', w[id], '```', '');
+    out.push(N.note, '', N.tested, '');
     out.push(`## ${W.title}`, '');
     W.steps.forEach((s, i) => out.push(`${i + 1}. **${s.t}.** ${s.d}`));
     out.push('', `### ${W.thenTitle}`, '');

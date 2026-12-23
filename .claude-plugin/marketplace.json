@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "gigasplat",
+  "owner": { "name": "Andrii Shramko", "url": "https://github.com/AndriiShramko" },
+  "metadata": { "description": "Know-how for AI agents: make a 3D Gaussian splat (3DGS) scene together with a person." },
+  "plugins": [
+    {
+      "name": "splat-scene",
+      "source": "./skills",
+      "description": "Your AI agent learns to guide you to your own 3D Gaussian splat scene: from a photo, a video, many photos, a scan or an idea.",
+      "homepage": "https://gigasplat.flyreelstudio.eu",
+      "repository": "https://github.com/AndriiShramko/shramko-gigasplat",
+      "license": "MIT",
+      "keywords": ["3dgs", "gaussian-splatting", "splat", "3d-scene", "blender", "world-labs"]
+    }
+  ]
+}

@@ -88,9 +88,9 @@ document.querySelectorAll('[data-copy]').forEach((btn) => {
     let timer = 0;
     btn.addEventListener('click', async () => {
         const ok = await copyText(text.textContent);
-        track('prompt_copy', btn.dataset.where);
+        track(btn.dataset.event || 'prompt_copy', btn.dataset.where);
         clearTimeout(timer);
-        if (line) { line.textContent = ok ? data.copy.next : data.copy.fail; line.classList.toggle('bad', !ok); }
+        if (line) { line.textContent = ok ? btn.dataset.next || data.copy.next : data.copy.fail; line.classList.toggle('bad', !ok); }
         if (ok) {
             btn.style.minWidth = `${btn.offsetWidth}px`;   // the shorter word does not make the button jump
             btn.textContent = data.copy.done;

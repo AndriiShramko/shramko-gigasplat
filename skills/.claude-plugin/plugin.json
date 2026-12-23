@@ -1,0 +1,10 @@
+{
+  "name": "splat-scene",
+  "description": "Your AI agent learns to guide you to your own 3D Gaussian splat scene: from a photo, a video, many photos, a scan or an idea.",
+  "author": { "name": "Andrii Shramko", "url": "https://github.com/AndriiShramko" },
+  "homepage": "https://gigasplat.flyreelstudio.eu",
+  "repository": "https://github.com/AndriiShramko/shramko-gigasplat",
+  "license": "MIT",
+  "keywords": ["3dgs", "gaussian-splatting", "splat", "3d-scene", "blender", "world-labs"],
+  "skills": ["./splat-scene"]
+}

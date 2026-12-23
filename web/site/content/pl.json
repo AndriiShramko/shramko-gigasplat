@@ -40,6 +40,44 @@
     "pictureCaption": "Prawdziwy plan. Każdy znaczek to kamera: 656 widoków wokół jednego spaceru. Taki obrazek agent pokaże ci, zanim cokolwiek zostanie opłacone.",
     "proof": "Od autora skanu „Poland”: 106 milionów splatów, największa scena we [wpisie o Spark 2.0](@spark2) na blogu World Labs."
   },
+  "connect": {
+    "title": "Podłącz na stałe, w kilku kliknięciach",
+    "intro": "Prompt działa raz, w jednej rozmowie. Podłącz wiedzę, a Twój agent będzie ją miał w każdej nowej rozmowie: powiedz tylko „chcę zrobić scenę 3D ze splatów”. Za darmo, bez konta u nas.",
+    "claude": {
+      "t": "Claude w przeglądarce lub aplikacji",
+      "d": "Przycisk otworzy Claude, gdzie wszystko jest już wpisane. Naciśnij tam „Add” („Dodaj”).",
+      "b": "Dodaj do Claude"
+    },
+    "editors": {
+      "t": "VS Code lub Cursor",
+      "d": "Przycisk otworzy edytor, a on zapyta, czy zainstalować. Zgódź się.",
+      "vscode": "Dodaj do VS Code",
+      "cursor": "Dodaj do Cursor"
+    },
+    "code": {
+      "t": "Claude Code",
+      "d": "Uruchom to w terminalu.",
+      "b": "Skopiuj polecenie"
+    },
+    "codex": {
+      "t": "Codex",
+      "d": "Uruchom te dwie linie w terminalu.",
+      "b": "Skopiuj obie linie"
+    },
+    "skills": {
+      "t": "Gemini CLI i inni agenci ze skillami",
+      "d": "Uruchom to w terminalu. Potrzebny jest Node.js; pliki skilla trafią tam, gdzie szuka ich Twój agent.",
+      "b": "Skopiuj polecenie"
+    },
+    "address": {
+      "t": "ChatGPT lub dowolny program, który przyjmuje serwery MCP",
+      "d": "Wklej ten adres tam, gdzie program dodaje serwer MCP. Logowanie nie jest potrzebne.",
+      "b": "Skopiuj adres"
+    },
+    "next": "Skopiowano. Teraz wklej to tam.",
+    "note": "Co podłączasz: te same pliki tekstowe, które są otwarte na GitHubie, tylko do odczytu. Nasz serwer nie dostaje od Ciebie obrazów, kluczy ani rozmów; liczy użycia w ciągu dnia i nic więcej. Wybierz jeden sposób, nie dwa: inaczej agent będzie miał tę samą wiedzę podwójnie.",
+    "tested": "23 grudnia 2026 sprawdziliśmy to w Claude Code i Codex. Przyciski dla Claude, VS Code i Cursor powstały według dokumentacji tych programów."
+  },
   "copy": {
     "button": "Skopiuj prompt",
     "done": "Skopiowano",
@@ -857,7 +895,7 @@
       },
       {
         "t": "Co liczy nasz serwer",
-        "p": "Dzienne sumy kilku zdarzeń: wejścia według języka, kliknięcia przycisków zgłoszenia i linków do GitHuba, kopiowania promptu dla agenta, otwarcia okna opinii, wysłane zgłoszenia według rodzaju i zmiany języka. Bez ciasteczek, bez adresów IP, bez identyfikatora użytkownika, bez wiersza na odwiedzającego: tylko jedna liczba na zdarzenie i dzień."
+        "p": "Dzienne sumy kilku zdarzeń: wejścia według języka, kliknięcia przycisków zgłoszenia i linków do GitHuba, kopiowania promptu dla agenta, otwarcia okna opinii, wysłane zgłoszenia według rodzaju, zmiany języka, kliknięcia sposobów podłączenia wiedzy oraz wywołania naszego serwera MCP przez agentów AI według rodzaju programu (Claude, Codex i tak dalej). Nic innego, co wysyła agent, na przykład jego wersja, nie trafia do tych sum. Bez ciasteczek, bez adresów IP, bez identyfikatora użytkownika, bez wiersza na odwiedzającego: tylko jedna liczba na zdarzenie i dzień."
       },
       {
         "t": "Co zostaje w twojej przeglądarce",
@@ -884,7 +922,7 @@
         "p": "Możesz poprosić o kopię, sprostowanie lub usunięcie danych, ograniczyć ich użycie lub się mu sprzeciwić i w każdej chwili wycofać zgodę: napisz na zmei116@gmail.com, a zajmę się tym w ciągu miesiąca. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (UODO, uodo.gov.pl)."
       }
     ],
-    "updated": "Ostatnia aktualizacja: 20 grudnia 2026."
+    "updated": "Ostatnia aktualizacja: 23 grudnia 2026."
   },
   "notFound": {
     "title": "Tej strony tu nie ma",

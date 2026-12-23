@@ -46,7 +46,7 @@ spirula train 3dgs --data scene --output-dir-prefix runs --output-dir-name trial
 
 For generated views with depth and masks these flags gave our best run: `--sh-degree 1 --cap-max 4000000 --num-iterations 10000 --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --depth-distortion-reg 0.1
 --distortion-reg-warmup 4000 --refine-stop-num-iter 3000 --min-opacity 0.03 --opacity-reg 0.03 --alpha-reg-weight 0.05 --alpha-reg-warmup 4000 --background-transparency-suppression noise --floater-suppression strong --calib-correction off
---use-bilateral-grid 0 --use-ppisp 0`. Why each is there: [how one scene was made](../../../docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` and the last two are for generated views, whose cameras and exposure are exact; leave them out for real photos.
+--use-bilateral-grid 0 --use-ppisp 0`. Why each is there: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` and the last two are for generated views, whose cameras and exposure are exact; leave them out for real photos.
 
 Close other programs that use the graphics card. A full card does not stop, it gets many times slower. Do not delete splats while a scene trains; it lowered our scores.
 
@@ -81,7 +81,7 @@ None of these was tested by us with our views. Choose one when the person knows 
 - **Takes** 2 to 512 frames, each with picture, camera and depth, all on one grid (1280x720, 720x1280, 960x720 or 528x704). Masks for all frames or for none. A draft (`"refine": false`) takes 2 to 32.
 - **Gives** an SPZ file in the frame of your cameras. Our refined run came back with 2,000,000 splats. It takes up to about 30 minutes, a draft about 30 seconds (docs).
 - **Costs** on 22 December 2026: draft 500, refined 5,000 credits (1,000 = $1). Failed runs are free (docs). The person reads today's price in their account.
-- **Rights.** Free credits: personal, non-commercial use only, and the service may train on the content. Paid access: the result is theirs ([terms](https://docs.atlas.worldlabs.ai/terms-of-service) 2.3, 2.6; [our summary](../../../docs/warnings.md)).
+- **Rights.** Free credits: personal, non-commercial use only, and the service may train on the content. Paid access: the result is theirs ([terms](https://docs.atlas.worldlabs.ai/terms-of-service) 2.3, 2.6; [our summary](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/warnings.md)).
 
 Choose it when there is no usable card, or for a refined version of a scene that is already good at home. Before you pay:
 
@@ -94,7 +94,7 @@ Draw the result with anti-aliasing (`rasterize_mode="antialiased"` in gsplat) wh
 
 ## How many splats
 
-Nobody names a number. [`scripts/qa/splat_ladder.py`](../../../scripts/qa/splat_ladder.py) trains with 1, 2, 4, 8 million and so on, scores each step on pictures the scene never saw, and stops when
+Nobody names a number. [`scripts/qa/splat_ladder.py`](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/qa/splat_ladder.py) trains with 1, 2, 4, 8 million and so on, scores each step on pictures the scene never saw, and stops when
 
 - twice as many splats make no score better by 3 %: the step before is enough;
 - the trainer did not use what it was allowed;

@@ -12,7 +12,8 @@ Speak their language and use their words. One question at a time. No message lon
 What the reference files mark "(docs)" comes from other projects' own pages, read on 23 December 2026, and was not tried by us. Say which is which. Never say that a
 step works before you ran it.
 
-**More files.** This file is the map. The details are in the files named below; read one when its step comes, not before. Base address:
+**More files.** This file is the map. The details are in the files named below; read one when its step comes, not before. If this skill is installed or came
+from a connected server, they lie beside it: open them by the path in the link, or with the tool `splat_scene_guide_file`. If you read this page from the web, the base address is
 `https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/` + the path, for example `skills/splat-scene/references/why.md`. With a shell you may instead
 run `git clone --depth 1 https://github.com/AndriiShramko/shramko-gigasplat` (tell the person where it goes). Read the files whole: some web tools hand you only a summary, then use `curl -sL ADDRESS` or the clone.
 If your sandbox has no network, ask the person to allow it or to run the clone themselves.
@@ -128,7 +129,7 @@ When the scene is finished or the person stops, ask once whether its numbers, or
 https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/recipes/give-back.md. Nothing is sent before the person has seen the exact text and said yes to it.
 
 This skill was written from one scene; it will be wrong for some. A finding says what kind of scene it was, which rule failed, the numbers, and what helped instead. No generated pictures from free credits and nothing
-private. The rules and the simple path are in [CONTRIBUTING.md](../../CONTRIBUTING.md), those for coding agents in [AGENTS.md](../../AGENTS.md). After a change in this
+private. The rules and the simple path are in [CONTRIBUTING.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/CONTRIBUTING.md), those for coding agents in [AGENTS.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/AGENTS.md). After a change in this
 skill run `python tests/test_skill_guide.py` (no installation needed). Before you send anything, show the person the text.
 
-How our own scene was made, with pictures of all cameras and two mistakes: [how one scene was made](../../docs/how-one-scene-was-made.md).
+How our own scene was made, with pictures of all cameras and two mistakes: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md).

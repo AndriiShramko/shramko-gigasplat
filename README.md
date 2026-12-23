@@ -21,6 +21,22 @@ the cameras, in which order to ask, how to judge the views, how to train, measur
 
 An agent that can run programs does the work with you. A plain chat can teach, plan and write down the steps, and it will tell you what it cannot do.
 
+## Connect it for good
+
+The prompt works once, in one chat. Connect the know-how instead, and your agent has it in every new chat: say "I want to make a 3D splat scene". Choose one way, not two, or your agent has the same know-how twice.
+
+| You use | Do this |
+|---|---|
+| Claude, in the browser or the app | [Add to Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Gigasplat&connectorUrl=https%3A%2F%2Fgigasplat.flyreelstudio.eu%2Fmcp): opens with everything filled in, press "Add" |
+| VS Code · Cursor | [Add to VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522gigasplat%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgigasplat.flyreelstudio.eu%252Fmcp%2522%257D) · [Add to Cursor](https://cursor.com/install-mcp?name=gigasplat&config=eyJ1cmwiOiJodHRwczovL2dpZ2FzcGxhdC5mbHlyZWVsc3R1ZGlvLmV1L21jcCJ9) |
+| Claude Code | `claude plugin install splat-scene --marketplace AndriiShramko/shramko-gigasplat` in a terminal, or `/plugin install splat-scene --marketplace AndriiShramko/shramko-gigasplat` in a session |
+| Codex | `codex plugin marketplace add AndriiShramko/shramko-gigasplat`, then `codex plugin add splat-scene@gigasplat` |
+| Gemini CLI and other agents with skills | `npx skills add AndriiShramko/shramko-gigasplat` |
+| ChatGPT or any program that takes MCP servers | add the MCP server `https://gigasplat.flyreelstudio.eu/mcp` (streamable HTTP, no login) |
+
+The plugin and `npx skills` copy the folder [skills/splat-scene](skills/splat-scene/SKILL.md) to your computer. The MCP server hands out the same files, read-only: it gets no pictures, keys or chats from you, only the name of the
+file your agent asks for, and it counts uses per day. Its code: [web/api/mcp_skills.py](web/api/mcp_skills.py). Checked on 23 December 2026 with Claude Code and Codex; the buttons follow the documentation of those programs.
+
 > **Status, 23 December 2026: early, with the first closed scene.**
 > The guide's rules for generated views come from one real scene, a path of 11 frames through a swamp forest. It holds together in all directions along the path and, softer, up to 24 units aside: 928 wide views from the World Labs API in
 > eleven requests, trained into splats on a laptop. An earlier plan of small batches with narrow views gave a broken scene; the journal says why. 11 % of the surfaces are still blurred on the path, 32 % at 24 units aside. Other kinds of scenes, real photos and other
@@ -40,6 +56,11 @@ as the first target, 200–500 million later. It plans where detail goes, which 
 (PLY, SPZ, streamed SOG, RAD). Today it runs end to end on a mock.
 
 ## Questions this answers
+
+**How do I make a 3DGS scene from a photo or a video with my AI agent?**
+Paste the prompt from the top of this page, or [connect the know-how](#connect-it-for-good) and ask your agent. From a video or many photos
+of a real place: sharp frames, camera positions, training on your own graphics card, no paid service. From one photo: a model draws the
+views the photo does not show, for credits, and the same training follows. The steps are in the [skill](skills/splat-scene/SKILL.md).
 
 **How do I get more than about 2 million splats out of a World Labs world?**
 One refined World Labs reconstruction returns about 2 million splats (their documented example and a real run; a refined run

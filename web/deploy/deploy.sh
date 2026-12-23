@@ -439,6 +439,10 @@ copy_api() {
   local dst="$1"
   [ -d "$API_DIR" ] || die "no $API_DIR"
   cp -R "$API_DIR/." "$dst/"
+  # the skills that api/mcp_skills.py hands out: the files of the repository, as they stand here
+  [ -f "$API_DIR/../../skills/splat-scene/SKILL.md" ] || die "no skills/splat-scene/SKILL.md beside web/"
+  rm -rf "$dst/skills" && mkdir -p "$dst/skills"
+  cp -R "$API_DIR/../../skills/splat-scene" "$dst/skills/splat-scene"
   find "$dst" -mindepth 1 \( -name '.*' -o -name '__pycache__' -o -name 'tests' -o -name '*.pyc' \) -prune -exec rm -rf {} +
 }
 

@@ -40,6 +40,44 @@
     "pictureCaption": "Un plan real. Cada marca es una cámara: 656 vistas alrededor de un paseo. Tu agente te enseña una imagen así antes de pagar nada.",
     "proof": "Del autor del escaneo «Poland»: 106 millones de splats, la escena más grande del [artículo sobre Spark 2.0](@spark2) en el blog de World Labs."
   },
+  "connect": {
+    "title": "Conéctalo para siempre, en unos clics",
+    "intro": "El prompt sirve una vez, en un solo chat. Conecta el conocimiento y tu agente lo tendrá en cada chat nuevo: basta con decir «quiero hacer una escena 3D de splats». Gratis y sin cuenta con nosotros.",
+    "claude": {
+      "t": "Claude, en el navegador o la aplicación",
+      "d": "El botón abre Claude con todo ya rellenado. Pulsa allí «Add» («Añadir»).",
+      "b": "Añadir a Claude"
+    },
+    "editors": {
+      "t": "VS Code o Cursor",
+      "d": "El botón abre el editor, y este pregunta si debe instalarlo. Di que sí.",
+      "vscode": "Añadir a VS Code",
+      "cursor": "Añadir a Cursor"
+    },
+    "code": {
+      "t": "Claude Code",
+      "d": "Ejecuta esto en una terminal.",
+      "b": "Copiar el comando"
+    },
+    "codex": {
+      "t": "Codex",
+      "d": "Ejecuta estas dos líneas en una terminal.",
+      "b": "Copiar las dos líneas"
+    },
+    "skills": {
+      "t": "Gemini CLI y otros agentes con skills",
+      "d": "Ejecuta esto en una terminal. Necesita Node.js y deja los archivos del skill donde tu agente los busca.",
+      "b": "Copiar el comando"
+    },
+    "address": {
+      "t": "ChatGPT o cualquier programa que acepte servidores MCP",
+      "d": "Pega esta dirección donde el programa añade un servidor MCP. No hace falta iniciar sesión.",
+      "b": "Copiar la dirección"
+    },
+    "next": "Copiado. Ahora pégalo allí.",
+    "note": "Lo que conectas: los mismos archivos de texto que están abiertos en GitHub, solo de lectura. Nuestro servidor no recibe de ti imágenes, claves ni conversaciones; cuenta los usos por día y nada más. Elige una sola vía, no dos: si no, tu agente tendrá el mismo conocimiento dos veces.",
+    "tested": "El 23 de diciembre de 2026 lo comprobamos con Claude Code y Codex. Los botones de Claude, VS Code y Cursor siguen la documentación de esos programas."
+  },
   "copy": {
     "button": "Copiar el prompt",
     "done": "Copiado",
@@ -857,7 +895,7 @@
       },
       {
         "t": "Qué cuenta nuestro servidor",
-        "p": "Totales diarios de algunos eventos: visitas por idioma, clics en los botones de solicitud y en los enlaces de GitHub, copias del prompt para agentes, apertura de la ventana de comentarios, solicitudes enviadas por tipo y cambios de idioma. Sin cookies, sin direcciones IP, sin identificador de usuario, sin una línea por visitante: solo un número por evento y día."
+        "p": "Totales diarios de algunos eventos: visitas por idioma, clics en los botones de solicitud y en los enlaces de GitHub, copias del prompt para agentes, apertura de la ventana de comentarios, solicitudes enviadas por tipo, cambios de idioma, clics en las formas de conectar el conocimiento y llamadas de agentes de IA a nuestro servidor MCP por clase de programa (Claude, Codex, etc.). Nada más de lo que envía un agente, como su versión, entra en estos totales. Sin cookies, sin direcciones IP, sin identificador de usuario, sin una línea por visitante: solo un número por evento y día."
       },
       {
         "t": "Qué se queda en tu navegador",
@@ -884,7 +922,7 @@
         "p": "Puedes pedir una copia, la corrección o el borrado de tus datos, limitar su uso u oponerte a él y retirar tu consentimiento en cualquier momento: escribe a zmei116@gmail.com y actuaré en el plazo de un mes. También puedes reclamar ante la autoridad polaca de protección de datos (UODO, uodo.gov.pl)."
       }
     ],
-    "updated": "Última actualización: 20 de diciembre de 2026."
+    "updated": "Última actualización: 23 de diciembre de 2026."
   },
   "notFound": {
     "title": "Esta página no está aquí",

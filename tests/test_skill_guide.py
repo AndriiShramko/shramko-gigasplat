@@ -84,6 +84,29 @@ def test_the_map_is_short_and_has_a_head():
     assert s.index("## Hard rules") < s.index("## 1.")
 
 
+def test_the_skill_folder_stands_alone():
+    """The plugin, `npx skills` and the MCP server hand out only this folder: a relative link out of it would be dead there."""
+    for f in GUIDE:
+        for target in re.findall(r"\]\(([^)\s]+)\)", text(f)):
+            if not re.match(r"[a-z]+:|#", target):
+                assert (f.parent / target.partition("#")[0]).resolve().is_relative_to(SKILL), f"{f.name}: {target} leaves the skill folder"
+
+
+def test_plugin_files_agree():
+    market = json.loads(text(ROOT / ".claude-plugin" / "marketplace.json"))
+    [entry] = market["plugins"]
+    root = ROOT / entry["source"]
+    plugin = json.loads(text(root / ".claude-plugin" / "plugin.json"))
+    assert (entry["name"], plugin["name"], market["name"]) == ("splat-scene", "splat-scene", "gigasplat")   # the install lines name them
+    assert [(root / s).resolve() for s in plugin["skills"]] == [SKILL]
+    assert not (root / ".mcp.json").exists(), "the plugin would start a program on the person's computer"
+    assert entry["license"] == plugin["license"] == "MIT" and "MIT License" in text(ROOT / "LICENSE")
+    for f in FRONT:
+        s = text(f)
+        assert "claude plugin install splat-scene --marketplace AndriiShramko/shramko-gigasplat" in s, f.name
+        assert "codex plugin add splat-scene@gigasplat" in s and "https://gigasplat.flyreelstudio.eu/mcp" in s, f.name
+
+
 FORBIDDEN = {
     "a path of somebody's computer": r"\b[A-Za-z]:[\\/](?![\\/])\w|(?<![\w.])/(?:home|Users)/\w",
     "the name of a key variable": r"\b[A-Z][A-Z0-9_]*_(?:KEY|TOKEN|SECRET)(?:_[A-Z0-9]+)*\b",

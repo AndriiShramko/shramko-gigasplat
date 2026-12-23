@@ -19,6 +19,9 @@ POST /api/e       cookieless first-party counter: allow-listed event names (and 
                   values), kept only as daily totals in events-YYYY-MM-DD.json. No IP, no user id,
                   no per-event lines.
 GET  /api/stats   the daily totals; nginx lets only 127.0.0.1 in, and the API checks it again.
+POST /mcp         the public MCP server for people's AI agents: it hands out the skill files of the
+                  repository, read-only (mcp_skills.py). Counted as daily totals by kind of client.
+                  A person who opens the address in a browser is sent to the page that explains it.
 
 Privacy: no client address is stored or logged. It is used only as a key of the in-memory rate
 limiters, which forget it within two windows and never hold more than MAX_KEYS keys each.
@@ -46,6 +49,8 @@ import zlib
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import mcp_skills
 
 SITE = os.environ.get("SITE_TAG", "gigasplat")
 TEST_HEADER = "X-Gigasplat-Test"
@@ -617,6 +622,7 @@ EVENTS: dict[str, str | None] = {
     "page_view": "lang",
     "cta_click": "where",       # "request a world" buttons: which one
     "prompt_copy": "where",     # the "give this to your agent" prompt was copied
+    "connect_click": "where",   # a way to connect the know-how for good (MCP server or plugin): which one
     "repo_click": "where",
     "issue_click": "where",     # the "Start here" issue
     "star_click": "where",
@@ -861,12 +867,46 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, stats(max(1, min(days, EVENTS_RETENTION_DAYS))))
             except OSError:
                 return self._json(500, {"ok": False})
+        if path == "/mcp":
+            if "text/html" not in (self.headers.get("Accept") or ""):
+                return self._not_here()
+            self.send_response(303)   # a person with a browser
+            self.send_header("Location", "/#connect")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self._json(404, {"ok": False})
+
+    def do_DELETE(self):
+        self._not_here() if self.path.split("?")[0] == "/mcp" else self._json(404, {"ok": False})
+
+    def _not_here(self) -> None:   # the MCP address takes POST only: no session to end, no stream to open
+        self.send_response(405)
+        self.send_header("Allow", "POST")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _mcp(self) -> None:
+        n = self._length()
+        if n <= 0 or n > mcp_skills.MAX_BODY:
+            self._drain(4 * mcp_skills.MAX_BODY)
+            raise BadBody(413 if n > 0 else 400)
+        status, obj, count = mcp_skills.answer(self.headers, self.rfile.read(n))
+        if count and not self._is_test():
+            with S.lock:
+                S.events.add(count[0], count[1], time.time())
+        if obj is not None:
+            return self._json(status, obj)
+        self.send_response(status)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def do_POST(self):
         path = self.path.split("?")[0]
         client = self._client()
         try:
+            if path == "/mcp":
+                return self._mcp()
             if path == "/api/report":
                 return self._report(client)
             if path == "/api/lead":
