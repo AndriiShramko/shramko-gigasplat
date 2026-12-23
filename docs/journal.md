@@ -11,7 +11,7 @@ what we tried, the result with numbers, and what follows from it. Attempts that 
 - The share of failed views rose with every batch: 1 of 28, 6 of 28, 9 of 21. We stopped
   sending. The first finding: new views contradict earlier frames that were not in their request.
 - We then changed the plan: one large request of wide views around the whole path, then requests that add detail. 192 views in four
-  requests gave a closed scene in all directions along the path, trained on a laptop.
+  requests gave a closed scene in all directions along the path, trained on a laptop. Five more requests (464 views) made the field of cameras seven times wider.
 - There is no refined reconstruction, no real chunked scene and no 50-million-splat world yet.
 
 **Words used here.** A *generated view* is an image with depth and a camera, made by the model. An *operation* is one
@@ -60,11 +60,19 @@ the number did not show it.
 - **Our own training script was the slowest part of the loop.** It needed two hours for the scene of the entry below and would have needed three for this
   one. [Spirula Studio](https://github.com/harry7557558/spirula-studio), an open-source trainer with a command line, reads the same images, masks and start points and took 14
   minutes for the whole scene on the same laptop (3.5 million splats, 10,000 steps, full image size). Look for a finished tool and time it for one minute before running your own for hours.
+- **A better score hid a haze.** Our second run in the new trainer scored higher than the scene of the entry below on the path (28.5 against 26.9 dB) and on the kept-out frames
+  (18.7 against 17.7 dB). Yet on the path 21 % of the points it drew stood clearly in front of the depth the frame itself came with; in the older scene it was 8 %. A thin
+  veil hung before the camera. The depth maps that arrive with the views push it back. We had rejected them an hour earlier because the score in dB fell a little.
+  Now every trial is judged by three numbers together: the frames of the path, the kept-out frames and the haze.
 - **Our forecast was wrong.** The measure on the old scene promised that 19 % would stay blurred after the fourth request. A short trial scene showed 41 %, and still 39 % after
   the cleaning. So the fog explains only a small part of the miss. The trial was trained for a few minutes at half size, and we do not know yet how much of the rest is that.
 - **Plan on a cleaned scene.** Before the cleaning 42 of 80 planned cameras looked up, after it 15. The fifth and last request (80 views) was planned after the cleaning.
 
-**Result.** @@RESULT@@
+**Result.** The scene is trained from 635 frames in 13 minutes (4 million splats, 10,000 steps, depth maps on). Blurred or not seen at all, by the measure that now
+  counts the sky too: 43 → 31 % at 8 units aside, 63 → 36 % at 16, 80 → 48 % at 24. On the path itself it got worse, 13 → 21 %. On the frames of the path the score went from 26.9 to
+  27.2 dB, on 32 kept-out frames from 17.7 to 18.8 dB. The older scene had 192 views and our own trainer, so this compares two whole recipes, not one change.
+  Drawn clearly in front of the true depth: 33 → 13 % of the points in the wide views, 8 → 6 % on the path. What is left sits right before the
+  camera: by the frames that stand near the path, 4 % of the points closer than 20 units, against 1 % in the older scene. That is most likely why the path number rose. Foliage close to the eye is still soft.
 
 ### One wide request around the whole path gave the scene that eleven small ones did not
 

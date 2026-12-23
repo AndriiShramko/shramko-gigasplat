@@ -8,8 +8,8 @@ open splat formats (PLY, SPZ, streamed SOG, RAD).
 
 > **Status, 23 December 2026: early, with the first closed scene.**
 > The offline prototype works end to end on a mock. One real test scene, a path of 11 frames through a swamp forest, now holds together in all
-> directions along the path: 192 wide views from the World Labs API in four large requests, trained into splats on a laptop. An earlier
-> plan of small batches with narrow views gave a broken scene; the journal says why. Surfaces close to the path are still soft, and
+> directions along the path and, softer, up to 24 units aside: 656 wide views from the World Labs API in nine large requests, trained into splats on a laptop. An earlier
+> plan of small batches with narrow views gave a broken scene; the journal says why. Away from the path 48 % of the surfaces are still blurred, and
 > there is no finished large world yet. Nothing on this page is a
 > working feature unless the [table below](#what-exists-today) says so.
 > Read next: [what we did and what we learnt](docs/journal.md) · [STATUS.md](STATUS.md) ·
@@ -84,7 +84,7 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | 360 tests and 58 negative controls, all offline; mock run of the Egypt "boat inscription" scene: 913,438 splats in 15 tiles, 82 s | **measured** (mock, not World Labs output) |
 | Blender sidebar panel and a bridge for agents ([docs/studio.md](docs/studio.md)) | **built**, tested in background Blender |
 | Import of a World Labs web walk into Blender (frames, depth, cameras, splats; free reads) | **run on real data**: walks of 65 and 11 frames |
-| Planner of large wide requests along a walked path | **run on real generations**: one scene, 192 views in four requests |
+| Planner of large wide requests along a walked path | **run on real generations**: one scene, 656 views in nine requests |
 | Checks of every generated view against its neighbours | **run on real generations**, calibrated with planted defects |
 | Draft reconstruction with per-frame masks | **run on real generations**: 524,288 splats |
 | Local training (Spirula Studio) on generated frames * | **run on real generations**: one scene on an 8 GB laptop GPU |

@@ -16,9 +16,19 @@ of narrow views, gave a broken scene and was dropped. The new plan (D36) starts 
 | 3, by measurement | 80 | 85° | 50 | 23 | 7 | 840 |
 | 4, by measurement | 16 | 85° | 9 | 3 | 4 | 200 |
 
-- **Local training.** gsplat with 3.5 million splats on an 8 GB laptop GPU, 197 of the 203 frames (6 are kept out for scoring). Pixels that other frames contradict are masked.
-  25 % of the surfaces a visitor on the path looks at are shown with less than half the detail the eye could see, or not at all (46 % with the
-  views of the first plan, trained in the same way).
+Then the field of cameras became seven times wider (D37 to D39). These requests are judged by the votes of all frames, not by pairs:
+
+| Request | Views | Width | Trusted | Credits by the rate card |
+|---|---|---|---|---|
+| f1, three widths to each side | 96 | 110° | 69 | 1,000 |
+| f2, one and two storeys above | 96 | 100° | 87 | 1,000 |
+| f3, details on the left | 96 | 85° | 57 | 1,000 |
+| f4, details everywhere | 96 | 85° | 67 | 1,000 |
+| f5, details after the cleaning of the plan | 80 | 85° | 46 | 840 |
+
+- **Local training.** [Spirula Studio](https://github.com/harry7557558/spirula-studio) with 4 million splats, 13 minutes on an 8 GB laptop GPU, 635 of 667 frames (32 are kept out for scoring). Pixels that other frames contradict are masked.
+  Surfaces shown with less than half the detail the eye could see, or not at all: 21 % for a visitor on the path, 31 % at 8 units aside, 36 % at 16,
+  48 % at 24.
 - **Not done.** Refined reconstruction of this scene, chunks past about 2 million splats, any measured 50-million-splat scene, any
   published world.
 

@@ -148,7 +148,7 @@
         "ejecutado con datos reales"
       ],
       [
-        "Planificador de peticiones amplias a lo largo de un recorrido: una escena, 192 vistas en cuatro peticiones",
+        "Planificador de peticiones amplias a lo largo de un recorrido: una escena, 656 vistas en nueve peticiones",
         "ejecutado con generaciones reales"
       ],
       [
@@ -217,6 +217,12 @@
       "result": "Resultado"
     },
     "items": [
+      {
+        "t": "Un campo de cámaras siete veces más ancho",
+        "problem": "La escena parecía cerrada solo desde el camino. A 8 unidades hacia un lado, el 43% de la vista estaba borroso o sin ver; a 24 unidades, el 80%. Solo habíamos medido desde el camino y no lo vimos.",
+        "tried": "Cinco peticiones, 464 vistas en total: tres anchuras a cada lado, dos niveles por encima y después detalles elegidos midiendo desde los carriles laterales. Las cámaras solo están donde la profundidad de las imágenes muestra aire libre.",
+        "result": "Borroso o sin ver: a 8 unidades 43% → 31%, a 16 unidades 63% → 36%, a 24 unidades 80% → 48%. En el propio camino empeoró, 13% → 21%: queda un velo ligero justo delante de la cámara. La medida cuenta ahora también el cielo, así que no debe compararse con la entrada de abajo. Cuanto más cerca están dos cámaras, mejor coinciden sus imágenes: 3% de puntos en conflicto hasta 3 unidades, 22% a 20–30. Por eso ahora las imágenes se juzgan por votación, y una cámara cercana cuenta más. Nuestro error: en una petición, 45 de las 96 cámaras miraban muy hacia arriba, muchas al cielo vacío, porque el planificador tomaba el cielo por un lugar que nadie había visto. Ahora entrenamos con Spirula Studio, un programa de código abierto: toda la escena en 13 minutos en un portátil, en lugar de dos horas con nuestro código."
+      },
       {
         "t": "Una petición grande y amplia en lugar de muchas pequeñas",
         "problem": "142 vistas de 68 grados, compradas en once operaciones pequeñas, dieron una escena rota: huecos, niebla, manchas. Unos controles mejores y unas reglas más estrictas no ayudaron.",
@@ -451,7 +457,7 @@
     "items": [
       {
         "q": "¿Puedo usarlo hoy?",
-        "a": "En parte. El prototipo sin conexión (campo de detalle, estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) funciona en tu ordenador sin clave de API: mira la [guía de inicio rápido](@quickstart). Con generaciones reales hay, por ahora, una escena de prueba: 192 vistas amplias en cuatro peticiones, entrenada en un portátil y coherente en todas las direcciones a lo largo del recorrido. Las superficies cercanas al recorrido siguen poco nítidas y todavía no hay ningún mundo terminado publicado."
+        "a": "En parte. El prototipo sin conexión (campo de detalle, estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) funciona en tu ordenador sin clave de API: mira la [guía de inicio rápido](@quickstart). Con generaciones reales hay, por ahora, una escena de prueba: 656 vistas amplias en nueve peticiones, entrenada en un portátil y coherente en todas las direcciones a lo largo del recorrido. Lejos del recorrido pierde nitidez: a 24 unidades hacia un lado, el 48% está borroso o sin ver. Todavía no hay ningún mundo terminado publicado."
       },
       {
         "q": "¿Es gratis?",

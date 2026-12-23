@@ -148,7 +148,7 @@
         "działało na prawdziwych danych"
       ],
       [
-        "Planer szerokich zapytań wzdłuż trasy spaceru: jedna scena, 192 widoki w czterech zapytaniach",
+        "Planer szerokich zapytań wzdłuż trasy spaceru: jedna scena, 656 widoków w dziewięciu zapytaniach",
         "działało na prawdziwych generacjach"
       ],
       [
@@ -217,6 +217,12 @@
       "result": "Wynik"
     },
     "items": [
+      {
+        "t": "Pole kamer siedem razy szersze",
+        "problem": "Scena wyglądała na spójną tylko ze ścieżki. 8 jednostek w bok 43% widoku było rozmyte albo niesfotografowane, przy 24 jednostkach 80%. Mierzyliśmy tylko ze ścieżki i tego nie widzieliśmy.",
+        "tried": "Pięć zapytań, razem 464 ujęć: po trzy szerokości w prawo i w lewo, dwa poziomy w górę, potem szczegóły według pomiaru z bocznych pasów. Kamery stoją tylko tam, gdzie głębia kadrów pokazuje wolne powietrze.",
+        "result": "Rozmyte albo niewidziane: 8 jednostek w bok 43% → 31%, 16 jednostek 63% → 36%, 24 jednostki 80% → 48%. Na samej ścieżce jest gorzej, 13% → 21%: tuż przed kamerą została lekka mgiełka. Pomiar liczy teraz także niebo, więc nie należy go porównywać z wpisem niżej. Im bliżej siebie stoją kamery, tym lepiej zgadzają się kadry: 3% spornych punktów do 3 jednostek, 22% przy 20–30. Dlatego kadry ocenia teraz głosowanie, w którym bliższa kamera waży więcej. Nasz błąd: w jednym zapytaniu 45 z 96 kamer patrzyło stromo w górę, wiele w puste niebo, bo planer brał niebo za miejsce, którego nikt nie widział. Trenujemy teraz w otwartym programie Spirula Studio: cała scena w 13 minut na laptopie zamiast dwóch godzin naszym kodem."
+      },
       {
         "t": "Jedno duże, szerokie zapytanie zamiast wielu małych",
         "problem": "142 widoki o szerokości 68 stopni, kupione w jedenastu małych operacjach, dały zepsutą scenę: dziury, mgłę, smugi. Dokładniejsze kontrole i ostrzejsze zasady nie pomogły.",
@@ -451,7 +457,7 @@
     "items": [
       {
         "q": "Czy mogę tego użyć dziś?",
-        "a": "Częściowo. Prototyp offline (pole szczegółu, darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działa na twoim komputerze bez klucza API: zobacz [szybki start](@quickstart). Na prawdziwych generacjach jest na razie jedna scena testowa: 192 szerokie widoki w czterech zapytaniach, wytrenowana na laptopie, spójna we wszystkich kierunkach wzdłuż trasy. Powierzchnie blisko trasy są nadal miękkie, a gotowy świat nie został jeszcze opublikowany."
+        "a": "Częściowo. Prototyp offline (pole szczegółu, darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działa na twoim komputerze bez klucza API: zobacz [szybki start](@quickstart). Na prawdziwych generacjach jest na razie jedna scena testowa: 656 widoków w dziewięciu zapytaniach, wytrenowana na laptopie, spójna we wszystkich kierunkach wzdłuż trasy. Im dalej od trasy, tym bardziej miękko: 24 jednostki w bok 48% jest rozmyte albo niewidziane. Gotowy świat nie został jeszcze opublikowany."
       },
       {
         "q": "Czy to jest darmowe?",

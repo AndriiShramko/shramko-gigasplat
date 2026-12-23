@@ -149,7 +149,7 @@
         "run on real data"
       ],
       [
-        "Planner of wide requests along a walked path: one scene, 192 views in four requests",
+        "Planner of wide requests along a walked path: one scene, 656 views in nine requests",
         "run on real generations"
       ],
       [
@@ -236,6 +236,12 @@
       "result": "Result"
     },
     "items": [
+      {
+        "t": "A field of cameras seven times wider",
+        "problem": "The scene looked closed only from the path. At 8 units aside 43% of the view was blurred or unseen, at 24 units 80%. We had measured from the path only, so we did not see it.",
+        "tried": "Five requests, 464 views in all: three widths to each side, two storeys above, then details chosen by measuring from the side lanes. Cameras stand only where the depth of the frames shows free air.",
+        "result": "Blurred or unseen: 8 units aside 43% → 31%, 16 units 63% → 36%, 24 units 80% → 48%. On the path itself it got worse, 13% → 21%: a light veil is left right before the camera. The measure now counts the sky too, so do not compare it with the entry below. The closer two cameras stand, the better their frames agree: 3% of the points contradict each other up to 3 units apart, 22% at 20–30. So frames are now judged by a vote in which a near camera counts for more. Our mistake: in one request 45 of the 96 cameras looked steeply up, many into empty sky, because the planner took sky for a place nobody had seen. We now train in the open-source Spirula Studio: the whole scene in 13 minutes on a laptop instead of two hours with our own code."
+      },
       {
         "t": "One large wide request instead of many small ones",
         "problem": "142 views, 68 degrees wide, bought in eleven small operations, gave a broken scene: gaps, fog, smears. Better checks and stricter rules did not help.",
@@ -470,7 +476,7 @@
     "items": [
       {
         "q": "Can I use it today?",
-        "a": "In part. The offline prototype (detail field, free estimate, camera planner, mock run, merge, export) works on your own computer without an API key: see the [quick start](@quickstart). On real generations there is one test scene so far: 192 wide views in four requests, trained on a laptop, closed in all directions along its path. Surfaces close to the path are still soft, and no finished world is published yet."
+        "a": "In part. The offline prototype (detail field, free estimate, camera planner, mock run, merge, export) works on your own computer without an API key: see the [quick start](@quickstart). On real generations there is one test scene so far: 656 views in nine requests, trained on a laptop, closed in all directions along its path. It gets softer away from the path: 24 units aside 48% is blurred or unseen. No finished world is published yet."
       },
       {
         "q": "Is it free?",
