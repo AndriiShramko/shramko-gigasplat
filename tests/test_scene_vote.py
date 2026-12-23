@@ -90,6 +90,13 @@ def test_the_walk_counts_four_times_and_is_never_masked(tmp_path):
     assert mask(tmp_path, 1)[block].mean() > 0.9 and mask(tmp_path, 0).all()
 
 
+def test_even_an_outvoted_walk_frame_is_used_whole(tmp_path):
+    sw.posed_scene(tmp_path, [((0.05 * k, 1.6, 3.0, 0.0), (WRONG,) if k == 0 else ()) for k in range(8)])
+    _, by = votes_of(tmp_path, "--walk", "images/000.png")
+    assert by["images/000.png"]["outvoted"] > 0.1, "seven others say no, the frame itself counts four"
+    assert mask(tmp_path, 0).all() and by["images/000.png"]["reason"] == "the person's own frame"
+
+
 def test_repeats_have_one_voice_and_kept_out_views_none(tmp_path):
     s = [(0.05 * k, 1.6, 3.0, 0.0) for k in range(5)]
     F = sw.posed_scene(tmp_path, list(zip(s, [(WRONG,), (), (), (WRONG,), (WRONG,)])))
