@@ -28,6 +28,31 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 ## 23 December 2026
 
+### Rubbish in the air cut by half, two mistakes of ours found, and one prompt instead of a manual
+
+**Problem.** The sharpest local scene had small splats hanging in the air, before the camera and between the trunks. And a person who wanted to try the project had to read a lot before anything happened.
+
+**What we tried.**
+
+1. **A number for rubbish.** Which share of a pixel's colour stands nearer than 0.8 of the surface, where the surface comes from a second, cleaner reconstruction of the same cameras.
+2. **Eight short trainings** at half the picture size: stronger depth, stronger suppression of floaters, a hard cut, a soft cut, and a repair after the cut.
+3. **Chunks with a wide overlap:** 12 units instead of 4.
+4. **One prompt.** The person pastes it into their own agent; the agent reads [the skill](../skills/splat-scene/SKILL.md), asks what the person wants and has, looks at the computer, explains, shows the ways with
+   their price, and goes step by step.
+
+**Result.**
+
+- Suppression in the training, then the cut, then 1,200 steps with frozen positions: rubbish 4.9 → 2.5 %, and the pictures of the walk are sharper after the repair than before the cut (LPIPS 0.205 against 0.230). Each of the
+  three alone is not enough. Stronger depth made the scene worse. Table and commands: [how one scene was made](how-one-scene-was-made.md#rubbish-in-the-air-and-how-it-went-away).
+- **First mistake: a depth of 0 is not the sky.** It means that the service does not know. We had thrown away good surfaces because of it.
+- **Second mistake: the limit of 128 frames.** It does not count all new views. The service works in steps of 32 views and holds 127 frames at once, so about 94 frames of context fit with any number of new views. A
+  request with 128 frames of context and 259 views was refused (422, no charge); the same request with 94 was taken.
+- Chunks with the wide overlap are as good as one piece (26.9 dB on the walk, blur 29 % against 30 %). They are the answer to a full graphics card, not a way to more detail.
+- Two fresh agents of different size got nothing but the prompt. Both asked one question at a time, explained the way in plain words, and named what is tested and what is not.
+
+**What follows.** The next request is one camera path of 259 views in order, each sharing about half of its picture with the one before. The number of splats is no longer named by anybody: [`splat_ladder.py`](../scripts/qa/splat_ladder.py)
+doubles it until more stops helping.
+
 ### Haze halved, 512 frames chosen, and the ground at our feet is the weak spot
 
 **Problem.** The wide scene of the entry below was closed, but a veil was left before the camera, and beside the path a third to a half of the surfaces were
@@ -54,7 +79,7 @@ still blurred. And one refined run takes 512 frames, while we have 667.
 
 **Later the same day: small detail travels only through the context.** The worst frames look down at petals on the water. We matched the pattern of small windows between frames
 that see the same place: 39 % the same inside one request, 31 % between a new view and a generated view in its context, 19 % without the context, 70 % with frames of the walk in the context. Our last
-three requests had room for only 32 to 48 context frames, and only 16 to 33 % of the close neighbours we already had were among them. From now on: 32 to 48 new views, 80 to 96 context frames. Masks afterwards, with one owner per piece of ground, did not cure it: blur 28 % instead of 25 %. Details in
+three requests had only 32 to 48 context frames, and only 16 to 33 % of the close neighbours we already had were among them. From now on: 80 to 94 context frames (the entry above corrects the limit we believed in). Masks afterwards, with one owner per piece of ground, did not cure it: blur 28 % instead of 25 %. Details in
 [how one scene was made](how-one-scene-was-made.md#why-the-petals-on-the-water-turned-to-porridge).
 
 **The refined run came back.** 512 frames, one request, 5,000 credits, 22 minutes, 2,000,000 splats, already in the frame of our cameras. It showed two faults of ours. In 38 of the 512
@@ -163,7 +188,7 @@ After each step we trained the splats on a laptop GPU (gsplat, 8 GB) and looked 
 - What did not help on our data, in short trainings at half size: a colour matrix per view (21.0 dB, the same as without), a perceptual loss
   (20.9 dB), leaving out the blocks of a view that fit worst (20.5 dB with 10 % left out, 19.8 dB with 25 %).
 
-**What the service does not accept.** More than 128 frames held at once: context and targets together. `maskAsset` on a context frame
+**What the service does not accept.** More than 127 frames held at once in one step (context plus 32 views; we first read this as a limit for all views together). `maskAsset` on a context frame
 of `atlasGenerate` (422, no charge), so a doubtful frame stays out whole. More than 32 frames in a draft reconstruction (422, no charge).
 
 **What follows.** D36: first one wide request around the whole path, then requests between those places, then requests by
