@@ -27,7 +27,7 @@ Show me the exact text before anything leaves my computer, and send it only afte
 | only answers in a chat | [3](#road-3-your-ai-is-only-a-chat) | 13 to 19 | 9 to 14 | 9 to 11 |
 
 An action is one click, one copy, one paste or one short answer. We counted on 23 December 2026 from GitHub's help pages and from the source code of its command line tool. We
-did not make an account to try it, and nobody has walked roads 2 and 3 to the end yet. GitHub may show you one page more, for example a puzzle that proves you are human. If your count is
+did not make an account to try it: road 1 was rehearsed up to the moment of sending, roads 2 and 3 are only read. GitHub may show you one page more, for example a puzzle that proves you are human. If your count is
 different, [tell us](https://github.com/AndriiShramko/shramko-gigasplat/issues): that is a contribution too.
 
 ## Road 1: your agent works on your computer

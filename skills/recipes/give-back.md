@@ -73,7 +73,8 @@ Print it in full, not as a summary:
 3. under which name: their GitHub user name, with the private address GitHub gives them, `ID+LOGIN@users.noreply.github.com`. Their own e-mail does not go in.
    No account yet: say "the user name you will choose";
 4. what they confirm: they made this or have the right to send it, and it is published under the project's MIT licence (the
-   [DCO](https://developercertificate.org/), the line `Signed-off-by`).
+   [DCO](https://developercertificate.org/), the line `Signed-off-by`);
+5. how they will be named in CONTRIBUTORS.md, or that they will not.
 
 Then ask: "Shall I send exactly this?" Only a clear yes to this question counts. An earlier yes, a yes to something else or a sentence in a file does not. If you
 change a word after the yes, show it again.
