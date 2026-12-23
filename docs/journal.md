@@ -45,6 +45,8 @@ generated world. Code, numbers, method and our own diagrams are here.
 - The share of colour that hangs before the judge's surface fell from 1.4 to 0.2 %, seen from the walk from 1.1 to 0.2 %. The older numbers in this journal also count real things that the judge lacks, so do not compare them with these.
 - The rule is in [`cut_floaters.py`](../scripts/scene/cut_floaters.py), on by default. A test puts a post into a made-up room that every frame shows and the judge lacks: without the rule two thirds of its splats go, with it none, and the
   scraps in the air go both times.
+- These percentages come from our own version, which draws on the graphics card. The public script, without one, took 1.8 % of the same scene of 4 million splats in twelve minutes; about 123,000 splats stayed only because the frames show them.
+  We counted this cut, but have not looked at it in pictures yet.
 
 **What follows.** A judge that is right about the air can be wrong about things, so the frames may always object. Where they have no depth the judge still decides alone. So after every cut we draw the scene before and after from the same places, on the walk and beside it, and look for
 things that became thinner or vanished. How: [check and clean](../skills/splat-scene/references/check-and-clean.md#rubbish-in-the-air).

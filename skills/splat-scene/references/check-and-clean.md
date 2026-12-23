@@ -83,6 +83,8 @@ has another unit than the scene. At the end it prints the Spirula command for th
 the scene, so compare its numbers only with each other.
 
 Run on our one scene, 3 million splats, with the judge alone: 2.9 % of all and 0.7 % of the opaque ones went, in ten minutes on a busy laptop with 1.8 GB of memory. The numbers above come from our own version, which draws on the graphics card; with the judge alone it took 3.4 % and 0.7 %.
+With the frames asked, on a scene of 4 million splats with 893 frames: 1.8 % went, and about 123,000 splats stayed only because the frames show them. That took twelve minutes and 0.9 GB without `--measure`; asking the frames was one minute of it.
+Our own version took 1.5 % of the same scene. We counted this cut of the script, but have not looked at it in pictures yet.
 The repair has not been run after this script yet; it was run after our first version. The worst scraps also go by hand in the [SuperSplat editor](show.md).
 
 A quick way without a judge: `splat-transform in.ply --filter-floaters out.ply` ([docs](https://github.com/playcanvas/splat-transform)) removes splats that belong to nothing solid. It may also take leaves and thin branches, so keep the original. Not tested by us.

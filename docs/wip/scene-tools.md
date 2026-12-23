@@ -15,11 +15,17 @@ Shared code: `scripts/scene/scene_io.py`.
 - [x] 3b 24 December 2026: the judge does not decide alone any more. The depth and masks of the scene folder are asked about every splat it would cut
   (`with_depth`, `frame_depth`, `tally`); `--judge-alone` is the old way, `--depth-step` names another unit, a depth of another unit is refused.
   Test room: the judge alone takes 2,668 of the 4,000 splats of a post that every frame shows, with the frames none; the 300 scraps go both times.
+  Real scene, 4 million splats, 240 cameras, 893 frames with depth, two workers: 1.8 % go (70,039), 123,403 stay because of the frames; 701 s, 72 of
+  them for the frames; peak memory 0.92 GB without `--measure`. In the square of the ground with most of what the frames save (next to the walk,
+  1 to 4 units high) 97 % of it stays, weighed by opacity.
 - [x] 4 The three reference files, after merging `web-2212` (4fc4dda).
 - [x] 5 `work/` deleted, guide test green.
 
 ## Not verified
 
+- The cut with the frames asked (3b): counted, not looked at in pictures; `--measure` with the frames was run on the test room only.
+- Far away (40 units) the depth that is given to the trainer and the depth as it came differ: of the splats that our own version saves, the frames
+  confirm 74 % with the first and 88 % with the second. Not looked into.
 - The repair with Spirula after this cut: the graphics card was busy. The printed flags are those of the repair that was run on h1c.
 - The eight-request vote ran before twins were told apart by file (585 of 587 frames had a voice of their own); not repeated after the fix.
 - A real folder of `worldlabs operations download`: names are read from the package and tested with made-up files.
@@ -38,3 +44,5 @@ Shared code: `scripts/scene/scene_io.py`.
 
 - 2026-12-23: most turns went into the cut (the first drawing was four times too slow, then too few cameras) and into waiting for it on a
   loaded processor. Cheaper: keep the judge's depth of each camera in a file on the first real run and try the rules on that.
+- 2026-12-24: most turns went into the real run (twelve minutes, ten of them for drawing the judge) and into a second look at its result after the
+  cut file had been deleted. Cheaper: an option that keeps the judge's depth in a file, and keeping the output until the comparison is done.
