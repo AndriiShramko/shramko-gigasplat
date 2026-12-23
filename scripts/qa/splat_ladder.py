@@ -129,7 +129,7 @@ def run_step(a, cap):
     r = subprocess.run(fill(a.score), capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         raise SystemExit(f"{name}: the scoring command ended with {r.returncode}\n{r.stderr[-800:]}")
-    return dict(name=name, cap=cap, splats=splats_in(f) or cap, seconds=round(seconds), peak_mib=peak[0] or None, others_mib=before[0] if before else None,
+    return dict(name=name, cap=cap, splats=splats_in(f) or cap, seconds=max(round(seconds), 1), peak_mib=peak[0] or None, others_mib=before[0] if before else None,
                 scores=last_json(r.stdout))
 
 
