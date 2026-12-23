@@ -6,8 +6,8 @@ then the stage you continue. Update this file in the same commit as your step.
 ## Now
 
 23 December 2026. The offline prototype (Phase 1) is in `main`. The real scene "test 2" (one photo plus 10 frames made while walking
-forward in the World Labs web app) now holds together along the whole path in all directions. The first plan, nine small batches of
-narrow views, gave a scene full of gaps and was dropped. The new plan (D36) starts with one large request of wide views:
+forward in the World Labs web app) now holds together along the whole path in all directions. The first plan, eleven small requests
+of narrow views, gave a broken scene and was dropped. The new plan (D36) starts with one large request of wide views:
 
 | Request | Views | Width | Pass or warn | Fail | Unchecked | Credits by the rate card |
 |---|---|---|---|---|---|---|
@@ -17,7 +17,8 @@ narrow views, gave a scene full of gaps and was dropped. The new plan (D36) star
 | 4, by measurement | 16 | 85° | 9 | 3 | 4 | 200 |
 
 - **Local training.** gsplat with 3.5 million splats on an 8 GB laptop GPU, 197 of the 203 frames (6 are kept out for scoring). Pixels that other frames contradict are masked.
-  From the path 0 % of the pixels are empty; 25 % of the surfaces are seen coarser than the visitor's eye could see them, or not at all.
+  25 % of the surfaces a visitor on the path looks at are shown with less than half the detail the eye could see, or not at all (46 % with the
+  views of the first plan, trained in the same way).
 - **Not done.** Refined reconstruction of this scene, chunks past about 2 million splats, any measured 50-million-splat scene, any
   published world.
 
@@ -47,7 +48,7 @@ training; all of them passed when run again. Expected failures are listed in [kn
 
 In this order:
 
-- [x] 1. A scene of "test 2" without gaps along the whole path (D36).
+- [x] 1. A closed scene of "test 2" along the whole path (D36).
 - [ ] 2. Sharper surfaces close to the path.
 - [ ] 3. Refined reconstruction of "test 2" from all frames, after the maintainer's yes (D26).
 - [x] 4. Merge of the finished lanes into `main`, with the whole default test suite.
