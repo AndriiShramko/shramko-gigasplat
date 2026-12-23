@@ -94,6 +94,7 @@ def place(x, y, z, n=6, radius=1.0, start=0.0, ups=(20, -15), fov=110.0):
 
 targets = [c for k in range(5) for c in place(0, 0, -10 * k, start=30 * k)]   # five places, 10 units apart
 credits = 50 + 10 * (len(targets) - 1)                                        # with depth, by the card of 22 December 2026
+ring = place(0, 1.5, -20, n=18, radius=6.5, ups=(-10,), fov=85)                # later, for detail: a ring of looks at one spot, in order, 220 credits
 ```
 
 ## 5. What goes into one request
