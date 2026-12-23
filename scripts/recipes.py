@@ -265,8 +265,13 @@ PRIVATE = (("an e-mail address", r"[\w.+-]+@[\w-]+\.[\w.-]+"),
 
 
 def cmd_privacy(file: str) -> int:
+    raw = Path(file).read_bytes()
+    text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", errors="replace")
+    if "\0" in text:            # letters with zeros between them match nothing: "0 found" would be a lie
+        print("This file is not plain text, nothing was checked. Save it as UTF-8 and run the command again.")
+        return 1
     found = 0
-    for n, line in enumerate(Path(file).read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+    for n, line in enumerate(text.splitlines(), 1):
         for what, rx in PRIVATE:
             if re.search(rx, line):
                 found += 1

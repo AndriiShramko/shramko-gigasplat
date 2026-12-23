@@ -189,3 +189,11 @@ def test_privacy_lets_a_plain_story_pass(tmp_path):
     p = tmp_path / "story.txt"
     p.write_text("The glass front came out twice. 40 views at 90 degrees, 4000000 splats, blur 31 % then 22 %.\n", encoding="utf-8")
     assert rc.main(["privacy", str(p)]) == 0
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le", "utf-16-be"])
+def test_privacy_is_not_blind_to_a_file_from_windows_powershell(encoding, tmp_path, capsys):
+    p = tmp_path / "story.txt"
+    p.write_bytes("Write to someone@example.com\n".encode(encoding))
+    assert rc.main(["privacy", str(p)]) == 1
+    assert "0 found" not in capsys.readouterr().out

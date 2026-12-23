@@ -1,0 +1,9 @@
+[
+ {
+  "file": "scripts/recipes.py",
+  "test": "tests/test_recipes.py",
+  "kind": "privacy finds nothing in a file with zeros between the letters and says so with a clean result",
+  "old": "    if \"\\0\" in text: ",
+  "new": "    if False: "
+ }
+]
