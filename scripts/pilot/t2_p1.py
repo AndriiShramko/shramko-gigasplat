@@ -517,7 +517,7 @@ def paid_stage(kind, d, paid, budget, make_client, retry_failed=False):
     jp = d / "journal.jsonl"
     s0 = spent(jp)
     print(f"cost before: {spec['task']} {spec['req_id']}: estimate {q['normal']:g} credits (worst {q['worst']:g}), "
-          f"cap {budget:g}; this journal has spent {s0:g}; the lane journals {lane_spent(d.parent):g} of the "
+          f"cap {budget:g}; this journal has spent {s0:g}; the journals p1 and draft beside it {lane_spent(d.parent):g} (not the whole account: t2_pn.py counts that) of the "
           f"account's {ACCOUNT:,} (no balance API)")
     line = sent_line(jp, spec["req_id"])
     if line is not None:
@@ -540,7 +540,7 @@ def paid_stage(kind, d, paid, budget, make_client, retry_failed=False):
         found = download(kind, client, res, d)
     s1 = spent(jp)
     print(f"cost after: this journal has spent {s1:g} (+{s1 - s0:g} by the estimate); charge fields in the "
-          f"operation: {found or 'none reported'}; the lane journals {lane_spent(d.parent):g} of {ACCOUNT:,}")
+          f"operation: {found or 'none reported'}; the journals p1 and draft beside it {lane_spent(d.parent):g} (not the whole account: t2_pn.py counts that) of {ACCOUNT:,}")
     return "sent"
 
 
