@@ -10,10 +10,12 @@ what we tried, the result with numbers, and what follows from it. Attempts that 
   neighbours. 48 passed, 16 failed, and 13 had no neighbour close enough to be compared with. The three batches and one draft reconstruction cost about 1,390 credits.
 - The share of failed views rose with every batch: 1 of 28, 6 of 28, 9 of 21. We stopped
   sending. The first finding: new views contradict earlier frames that were not in their request.
+- We then changed the plan: one large request of wide views around the whole path, then requests that add detail. 192 views in four
+  requests gave a closed scene in all directions along the path, trained on a laptop.
 - There is no refined reconstruction, no real chunked scene and no 50-million-splat world yet.
 
 **Words used here.** A *generated view* is an image with depth and a camera, made by the model. An *operation* is one
-API call that returns up to 32 views with depth. A *request* or *batch* is one or more operations sent for one plan.
+API call that returns the views of one plan step, with depth. A *request* or *batch* is one or more operations sent for one plan.
 The *context* is the set of already known frames sent along with an operation. A *draft reconstruction* is the cheap
 splat run of the service. *Accepted* means that the checks said pass or warn.
 
@@ -22,6 +24,61 @@ and are for personal, non-commercial use. So this repository has no generated pi
 generated world. Code, numbers, method and our own diagrams are here.
 
 ---
+
+## 23 December 2026
+
+### One wide request around the whole path gave the scene that nine small batches did not
+
+**Problem.** We had bought 134 views of "test 2" in nine operations, each view 68 degrees wide. The scene trained from them looked
+bad: black gaps, fog, trees cut off in the air. Better checks and stricter rules did not change that.
+
+**What was wrong.** The plan, not the checks. Every request decides on its own what the unseen part of the world looks like, and
+requests know of each other only through the few frames in the context. The service's own guide says it plainly: views that must
+agree go into one request. We had read it and still planned small batches.
+
+**What we tried.**
+
+1. One request of 32 views, 110 degrees wide, from 5 places along the path: a full circle at each, tilted up and down in turn, and two
+   views straight up. Context: the 11 frames of the walk. Only this request decides what the world looks like.
+2. One request of 64 views, 85 degrees wide, from 8 places between the first ones, left and right of the path in turn. Context: the walk
+   and the accepted views of step 1.
+3. Two requests, 80 and 16 views, for what was still poor. A program puts a visitor at 16 places on the path, 48 directions each,
+   finds the surfaces that no view shows or shows too coarsely for that distance, and picks the cameras that repair the most.
+
+After each step we trained the splats on a laptop GPU (gsplat, 8 GB) and looked at the scene from the path.
+
+**Result.**
+
+| | Small batches | First wide request alone | All four wide requests |
+|---|---|---|---|
+| Generated views behind the scene | 91, 68 degrees | 32, 110 degrees | 192, 110 and 85 degrees |
+| Empty pixels, seen from the path | 5.8 % | 3.3 % | 0 % |
+| Surfaces a visitor sees blurred or not at all | 33 % | 49 % | 25 % |
+| The far end of the path, looking back | falls apart | a closed scene, soft | a closed scene |
+
+- The fair comparison is between the first two columns, trained in the same way: a third of the views, fewer gaps and one world instead of
+  several. More detail then needs more views. The last column was trained with a random background colour instead of black. With black, dark
+  water stays empty at no cost and counts as a gap, so a part of that last step comes from the training.
+- "Blurred" means that no view shows the surface with at least half the detail the visitor's eye could see. It counts views, not whether they
+  agree, so the scene of the small batches scores well there and still looks broken. Each scene is measured on its own surfaces.
+- The scene of the small batches was trained before its last batches came, so 91 of the 134 views are behind it. In every scene a few of
+  the views are kept out for scoring.
+- The share of accepted views did not rise: 16 of 32, 48 of 64, 50 of 80 and 9 of 16. The scene became good anyway. So this
+  share does not measure the scene. A failed view still helps when the pixels that others contradict are masked.
+- Training without the failed views looked sharper at first (LPIPS 0.52 against 0.55 on six views kept out). That was our mistake in the
+  comparison: with fewer views, every view had been shown more often. At equal showings all the views together win, 21.1 dB and 0.50 against
+  20.8 dB and 0.52, and the far end of the path is visibly more complete.
+- The final training: 3.5 million splats, 20,000 steps at full size, about 100 minutes on the laptop. Against the short training at half size,
+  LPIPS on the six views kept out fell from 0.50 to 0.37 (better) and PSNR from 21.1 to 20.8 dB (worse): the detail is sharper, but generated
+  views do not agree on it pixel by pixel.
+- What did not help on our data, in short trainings at half size: a colour matrix per view (21.0 dB, the same as without), a perceptual loss
+  (20.9 dB), leaving out the blocks of a view that fit worst (20.5 dB with 10 % left out, 19.8 dB with 25 %).
+
+**What the service does not accept.** More than 128 frames held at once: context and targets together. `maskAsset` on a context frame
+of `atlasGenerate` (422, no charge), so a doubtful frame stays out whole. More than 32 frames in a draft reconstruction (422, no charge).
+
+**What follows.** D36: first one wide request around the whole path, then requests between those places, then requests by
+measurement. Still open: surfaces right next to the path are softer than the rest.
 
 ## 22 December 2026
 

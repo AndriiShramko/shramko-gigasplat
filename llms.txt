@@ -1,6 +1,6 @@
 # Shramko Gigasplat
 
-> Open-source orchestrator (MIT) by Andrii Shramko for very large, detail-controlled 3D Gaussian Splatting worlds: 50 million splats first, 200-500 million later, from one image, a few photos or an existing 3DGS scan, on top of the World Labs Atlas API, Blender and open splat formats (PLY, SPZ, streamed SOG, RAD). Status 22 December 2026: early. The offline prototype runs end to end on a mock. First real generations on one test scene: 77 views in three batches, 61 accepted, 16 failed. No finished large world, no refined reconstruction, no measured 50-million-splat scene.
+> Open-source orchestrator (MIT) by Andrii Shramko for very large, detail-controlled 3D Gaussian Splatting worlds: 50 million splats first, 200-500 million later, from one image, a few photos or an existing 3DGS scan, on top of the World Labs Atlas API, Blender and open splat formats (PLY, SPZ, streamed SOG, RAD). Status 23 December 2026: early. The offline prototype runs end to end on a mock. One real test scene, 192 wide views in four requests, is closed in all directions along its path (trained on a laptop, soft close to the path). No finished large world, no refined reconstruction, no measured 50-million-splat scene.
 
 Key facts:
 
