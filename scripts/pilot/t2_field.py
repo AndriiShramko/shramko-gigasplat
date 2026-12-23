@@ -74,7 +74,7 @@ class Walk:
 def frames(folders):
     """(centre, rotation in the planner frame, intrinsics, depth) of the walk's frames and the accepted views."""
     out = []
-    for d, ok in [(p1.WEB_T2, None)] + [(pathlib.Path(f) / "real", set(p1.jload(pathlib.Path(f) / "verdict.json")["passing"])) for f in folders]:
+    for d, ok in [(p1.WEB_T2, None)] + [(pathlib.Path(f) / "real", w.trusted(f)) for f in folders]:
         names = None if ok is None else [r["name"] for r in p1.jload(d / "frames.json")["frames"]]
         for k, f in enumerate(p1.g.load_frames(str(d), 320)):
             if ok is None or names[k] in ok:
