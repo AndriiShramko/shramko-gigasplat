@@ -9,10 +9,10 @@ open splat formats (PLY, SPZ, streamed SOG, RAD).
 > **Status, 23 December 2026: early, with the first closed scene.**
 > The offline prototype works end to end on a mock. One real test scene, a path of 11 frames through a swamp forest, now holds together in all
 > directions along the path and, softer, up to 24 units aside: 656 wide views from the World Labs API in nine large requests, trained into splats on a laptop. An earlier
-> plan of small batches with narrow views gave a broken scene; the journal says why. Away from the path 48 % of the surfaces are still blurred, and
+> plan of small batches with narrow views gave a broken scene; the journal says why. 11 % of the surfaces are still blurred on the path, 32 % at 24 units aside, and
 > there is no finished large world yet. Nothing on this page is a
 > working feature unless the [table below](#what-exists-today) says so.
-> Read next: [what we did and what we learnt](docs/journal.md) · [STATUS.md](STATUS.md) ·
+> Read next: [how one scene was made, with pictures of all cameras](docs/how-one-scene-was-made.md) · [what we did and what we learnt](docs/journal.md) · [STATUS.md](STATUS.md) ·
 > [decisions](docs/decisions.md) · [architecture](docs/architecture.md)
 
 **Build it with us.** The goal is 100 people who write code for this project. You do not have to be a
@@ -49,7 +49,7 @@ Nobody has built one with this tool yet, so there is no measured total. The pric
 shown in the signed-in World Labs developer settings on 22 December 2026 says: a generated view with depth costs 50
 credits for the first one in an operation and 10 for each further one, a draft reconstruction 500, a refined one
 5,000 (1,000 credits = $1). So 28 views in one operation cost 320 credits, and the refined reconstruction of 25
-chunks alone would cost 125,000. Our test scene has used about 1,390 credits so far. `gigasplat plan` and
+chunks alone would cost 125,000. The nine large requests of our test scene (656 views) come to 6,920 credits by this card. `gigasplat plan` and
 `gigasplat estimate` are free. `estimate` still uses an older upper bound for views with depth, so it prints too
 much. Full card: [docs/warnings.md](docs/warnings.md#2-a-paid-third-party-service).
 
@@ -70,11 +70,24 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 
 - **Project page:** <https://gigasplat.flyreelstudio.eu> (EN, ES, PL, RU): what it does, request form, how to contribute; source in [web/](web/).
 
+## Make a scene with your AI agent
+
+The product for people is a **skill**: instructions that teach an AI agent to explain to you how a splat scene is made, to check your photo and your path, to plan the
+cameras, to show the price and to build the scene with you. Copy this into an agent that can run programs on your computer:
+
+```text
+Read https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/SKILL.md and follow it.
+First teach me in my language, in short steps, how a splat scene is made from one photo and what spoils it. Then ask for my photo and the path I want to walk, show me the camera plan and its price, and build the scene with me.
+Spend nothing before I say yes to a number of credits. Never ask me to paste a key or a password into this chat.
+```
+
+One scene has been made this way so far, and parts of the scripts still carry its numbers. Tell us in an issue where the skill fails.
+
 ## What exists today
 
 | Part | State |
 |---|---|
-| Architecture, decisions D1–D36, detail presets v0.1, build spec v0.2 | **built** (documents) |
+| Architecture, decisions D1–D42, detail presets v0.1, build spec v0.2 | **built** (documents) |
 | World Labs Atlas API facts, checked against the official docs on 2026-12-20, rate card read on 2026-12-22 | **built** ([docs/research](docs/research/)) |
 | Blender 5.3.1 reads a 2,000,000-splat World Labs PLY headless in 0.2 s | **measured** on the maintainer's laptop |
 | Detail field, presets in YAML, free cost estimate | **built**, tested offline (Phase 1) |
@@ -89,7 +102,7 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | Draft reconstruction with per-frame masks | **run on real generations**: 524,288 splats |
 | Local training (Spirula Studio) on generated frames * | **run on real generations**: one scene on an 8 GB laptop GPU |
 | Cause of the rising failure rate | **found**: small requests do not know of each other; one wide request comes first now ([journal](docs/journal.md)) |
-| Refined reconstruction, real chunks past about 2 million splats | next, never run on real data |
+| Refined reconstruction, real chunks past about 2 million splats | first run under way, result to follow |
 | Web page with clicks on a splat viewer | later |
 | Local trainer backend for 200–500M splats (own or rented GPU) | later |
 

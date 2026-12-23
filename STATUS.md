@@ -26,9 +26,11 @@ Then the field of cameras became seven times wider (D37 to D39). These requests 
 | f4, details everywhere | 96 | 85° | 67 | 1,000 |
 | f5, details after the cleaning of the plan | 80 | 85° | 46 | 840 |
 
-- **Local training.** [Spirula Studio](https://github.com/harry7557558/spirula-studio) with 4 million splats, 13 minutes on an 8 GB laptop GPU, 635 of 667 frames (32 are kept out for scoring). Pixels that other frames contradict are masked.
-  Surfaces shown with less than half the detail the eye could see, or not at all: 21 % for a visitor on the path, 31 % at 8 units aside, 36 % at 16,
-  48 % at 24.
+- **Local training.** [Spirula Studio](https://github.com/harry7557558/spirula-studio) with 4 million splats, 16 minutes on an 8 GB laptop GPU, 635 of 667 frames (32 are kept out for scoring), two small penalties against haze. Pixels that other frames contradict are masked.
+  Surfaces shown with less than half the detail the eye could see, or not at all: 11 % for a visitor on the path, 22 % at 8 units aside, 21 % at 16,
+  32 % at 24.
+- **The story with pictures of all cameras:** [docs/how-one-scene-was-made.md](docs/how-one-scene-was-made.md). **The skill for agents:**
+  [skills/splat-scene/SKILL.md](skills/splat-scene/SKILL.md) (D42).
 - **Not done.** Refined reconstruction of this scene, chunks past about 2 million splats, any measured 50-million-splat scene, any
   published world.
 
@@ -59,7 +61,8 @@ training; all of them passed when run again. Expected failures are listed in [kn
 In this order:
 
 - [x] 1. A closed scene of "test 2" along the whole path (D36).
-- [ ] 2. Sharper surfaces close to the path.
+- [ ] 2. Sharper surfaces close to the path: the ground within 3 units of it has the fewest good looks. Then four to five times as many cameras, in chunks of
+      about 512 frames, trained one by one and merged.
 - [ ] 3. Refined reconstruction of "test 2" from all frames, after the maintainer's yes (D26).
 - [x] 4. Merge of the finished lanes into `main`, with the whole default test suite.
 - [ ] 5. Put the rate card into the price data that `gigasplat estimate` reads (D14).

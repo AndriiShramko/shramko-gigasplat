@@ -12,6 +12,7 @@ what we tried, the result with numbers, and what follows from it. Attempts that 
   sending. The first finding: new views contradict earlier frames that were not in their request.
 - We then changed the plan: one large request of wide views around the whole path, then requests that add detail. 192 views in four
   requests gave a closed scene in all directions along the path, trained on a laptop. Five more requests (464 views) made the field of cameras seven times wider.
+- The whole story with pictures of the cameras, request by request: [how-one-scene-was-made.md](how-one-scene-was-made.md).
 - There is no refined reconstruction, no real chunked scene and no 50-million-splat world yet.
 
 **Words used here.** A *generated view* is an image with depth and a camera, made by the model. An *operation* is one
@@ -26,6 +27,33 @@ generated world. Code, numbers, method and our own diagrams are here.
 ---
 
 ## 23 December 2026
+
+### Haze halved, 512 frames chosen, and the ground at our feet is the weak spot
+
+**Problem.** The wide scene of the entry below was closed, but a veil was left before the camera, and beside the path a third to a half of the surfaces were
+still blurred. And one refined run takes 512 frames, while we have 667.
+
+**What we tried.**
+
+1. **Six trials of four minutes** at half the image size, each with one change, judged by three numbers: frames of the walk, kept-out frames, haze.
+2. **A program that chooses the 512 frames.** The walk always, every trusted view that is not kept out, then the best of the failed ones with their outvoted
+   pixels masked. It takes one view after the other, always the one that helps most. A surface counts by how large it looks from the path.
+3. **A trial of the choice itself:** the chosen 512 frames against all frames, same settings.
+
+**Result.**
+
+- Two small penalties helped: one on almost transparent splats, one on light that passes through where a frame reports a surface. In the full run the haze fell from 13.1 to
+  6.4 % in the wide views and from 19.9 to 11.8 % in the kept-out ones. Blurred or unseen: 21 → 11 % on the path, 31 → 22 % at 8 units aside, 36 → 21 % at 16, 48 → 32 % at 24. The
+  score on the kept-out frames did not move (18.8 dB). The price: the frames of the walk fell from 27.2 to 26.4 dB, they are a little softer.
+- The choice of 512 loses nothing in the trial: 0.6 dB better on the walk, 0.1 dB worse on the kept-out frames.
+- The selection showed something we had not asked for: **the ground within 3 units of the path has the fewest good looks**, 2.9 per point in the middle of the range, against
+  4.3 at 3 to 8 units and 7.1 beyond 8. It is what a visitor sees largest. The planner measured a visitor who looks around, and gave its views to the wide field.
+
+**What follows.** The next cameras stand close to the path and look down. The rules of this scene are now a skill that an AI agent can follow with a person:
+[skills/splat-scene](../skills/splat-scene/SKILL.md) (D42).
+
+<!-- refined-result -->
+
 
 ### The scene was good only where the cameras had stood, so the field became seven times wider
 

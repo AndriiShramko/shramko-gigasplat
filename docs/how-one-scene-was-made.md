@@ -1,0 +1,191 @@
+# How one scene was made, request by request
+
+One photo of a forest path and 10 more frames of a walk straight ahead in the World Labs web app. This is what we built around
+that walk between 21 and 23 December 2026: which cameras we placed, why there, what came back, and what we would do differently.
+
+The pictures show **where the cameras of a request stood and where they looked**. A small pyramid is one generated view, the orange
+line is the walk. The forest itself is not in the pictures: it was made on free credits, and by the World Labs terms (2.3(a)) such
+outputs are for personal, non-commercial use only.
+
+Words: a *request* is one call of `atlasGenerate`; all its views are generated together. *Context* is the set of known frames sent
+along. *Trusted* means that the other frames confirm the view (see [the votes](#all-frames-vote)). A *unit* is the length unit of the
+scene; the walk is about 48 units long. Credits are by the rate card of 22 December 2026: 50 for the first view with depth of a
+request, 10 for each further one.
+
+| Step | What | Views | Width | Trusted | Credits |
+|---|---|---|---|---|---|
+| 0 | dropped: eleven small requests | 142 | 68° | not in the scene | 1,860 |
+| 1 | around the whole path, five places | 32 | 110° | 13 | 360 |
+| 2 | between those places, eight more | 64 | 85° | 49 | 680 |
+| 3 | where the measure still finds blur | 80 | 85° | 62 | 840 |
+| 4 | the same measure again | 16 | 85° | 10 | 200 |
+| 5 | three widths to each side | 96 | 110° | 69 | 1,000 |
+| 6 | one and two storeys above | 96 | 100° | 87 | 1,000 |
+| 7 | detail on the left | 96 | 85° | 57 | 1,000 |
+| 8 | detail everywhere, more on the right | 96 | 85° | 67 | 1,000 |
+| 9 | the last gaps | 80 | 85° | 46 | 840 |
+| 1 to 9 | | **656** | | **460** | **6,920** |
+
+## Step 0. The plan we dropped: many small requests
+
+![Top view of the path: 142 narrow cameras crowded along one line](../web/site/public/img/scene/step-0.webp)
+
+**Why we did it.** To spend little at a time and to check every batch before the next one.
+
+**What came of it.** Gaps, fog, trees cut off in the air. A request invents the unseen part of the world on its own and knows the
+others only by the few frames in its context. Eleven requests invented eleven slightly different forests. The share of failed views rose with
+every batch. New views contradicted 25 % of the earlier frames that were missing from their request, against 7 % of those that were in it.
+
+**Lesson.** Views that must agree belong in one request. World Labs says the same in its guide. None of these views is in the scene.
+
+## Step 1. Everything around the path at once
+
+![Five blue clusters of cameras along the path](../web/site/public/img/scene/step-1.webp)
+
+**Why.** The first request decides what the whole world looks like, so it must see all of it: five places along the path, a full
+circle at each, tilted up and down in turn. A width of 110° gives neighbouring views a lot in common.
+
+**What came of it.** One closed, soft world. Only 13 of the 32 views are trusted, because at that moment almost nothing else
+existed that could confirm them. Everything after this request only adds to it.
+
+## Step 2. Between those places
+
+![Eight green clusters between the first five](../web/site/public/img/scene/step-2.webp)
+
+**Why.** What lies between the five places was seen only from afar. Eight new places, left and right of the path in turn. A
+narrower lens (85°) spends the same pixels on a smaller part of the scene and shows finer detail.
+
+**What came of it.** 49 of 64 views trusted: the walk and the accepted views of step 1 went along as context.
+
+## Steps 3 and 4. Where a visitor still sees blur
+
+![Purple cameras in a narrow band around the path](../web/site/public/img/scene/step-3.webp)
+![16 yellow cameras in the same band](../web/site/public/img/scene/step-4.webp)
+
+**Why.** From here on a program chooses. It puts a visitor at 16 places on the path, looks in 48 directions from each, finds the
+surfaces that no view shows with at least half the detail the eye could see, and picks the cameras that repair the most of them.
+
+**What came of it.** Blurred or unseen surfaces, seen from the path, fell from 46 % in the scene of step 0 to 25 %, trained in the same way.
+**But one step aside the scene fell apart.** We had measured only from the path, and the number did not tell us.
+
+## Step 5. Three widths to each side
+
+![24 red rings of cameras, three rows on each side of the path](../web/site/public/img/scene/step-5.webp)
+
+**Why.** The cameras had stood in a band 8 units wide, so the world ended right beside the path. Now 24 places in rows to the
+right and left. A place is allowed only where the depth of earlier frames proves that the air is free. The cameras of one place
+stand on a circle and look **through its middle**, so their pictures cross. A camera that turns on the spot sees the same thing from the same point
+and gives no depth.
+
+**What came of it.** The old check compared views in pairs and failed 74 of the 96. But the points of the failed views were contradicted
+as rarely as those of the passed ones: 7.6 % against 7.0 %. The check was wrong, not the views.
+
+### All frames vote
+
+Every surface point of a view is looked at by all other frames. A near camera's vote weighs more than a far one's (1 / distance²),
+because generated depth is right near the camera and drifts with distance: two frames contradict each other in 3 % of the shared pixels when their
+cameras stand up to 3 units apart, in about 10 % at 6 to 12, in 22 % at 20 to 30. A view is trusted when at most 12 % of its points are
+outvoted and at least 30 % are confirmed. Decisions [D37 and D38](decisions.md).
+
+## Step 6. One and two storeys above
+
+![Side view: two rows of cyan cameras above the field](../web/site/public/img/scene/step-6.webp)
+
+**Why.** Crowns of trees and the ground behind obstacles are seen only from above.
+
+**What came of it.** The best share of all nine: 87 of 96 trusted. The model is safest looking down. Contradicted points: 7 % at
+35° down, about 15 % near the horizon, 19 % steeply up.
+
+## Step 7. Detail on the left, with our mistake in it
+
+![Pink cameras over the left half of the field](../web/site/public/img/scene/step-7.webp)
+
+**Why.** The wide views gave the shape, not the detail. The program of step 3 again, but its visitor now also stands 8, 16 and 24
+units aside.
+
+**What came of it.** 45 of these 96 cameras looked steeply up, many into empty sky. Frames have no depth in the sky, and the planner
+read "no depth" as "never seen", so it kept ordering sky. We noticed it only on the pictures that came back. Of 37 views
+that looked down 36 were trusted, of the 45 steep ones only 17.
+
+## Step 8. Detail everywhere
+
+![White cameras, most of them in the right half](../web/site/public/img/scene/step-8.webp)
+
+**Why.** The plan was ready, with the same mistake in it. We held it back, planned it again and only then sent it. Looking at a plan is free,
+a wrong request is not. Since then every plan is looked at as a picture before it is sent.
+
+## Step 9. The last gaps
+
+![Brown cameras over the whole field](../web/site/public/img/scene/step-9.webp)
+
+**Why.** Haze in a trial scene hides the real gaps from the planner, so we cleaned the haze first and planned after that. Before the cleaning
+42 of the 80 planned cameras looked up, after it 15. In the request that went out 59 look down.
+
+![All 656 cameras from behind the start of the path, one colour per request](../web/site/public/img/scene/all-start.webp)
+
+## Training: what went in, and why
+
+- **667 frames**: 11 of the walk and 656 generated. **32 are kept out.** The trainer never sees them; they tell whether the scene is right or only
+  remembers its pictures.
+- **A mask instead of the bin.** A view that failed the votes still goes in. Only its outvoted pixels are masked. With all views the scene
+  came out better than with the trusted ones alone.
+- **A ready trainer.** Our own script needed two hours. [Spirula Studio](https://github.com/harry7557558/spirula-studio) (open
+  source, GPL-3.0, run as a separate program) trains 4 million splats for 10,000 steps in 16 minutes on a laptop with 8 GB of video memory.
+- **Three numbers, not one.** Frames of the walk, kept-out frames, and *haze*: how much of what is drawn stands clearly in front of the
+  depth the frame came with. Once a better score in dB hid a veil of splats hanging before the camera.
+- **Two small penalties against haze.** One on splats that are almost transparent, one on light that passes through where a frame says there is a
+  surface. Haze on the kept-out views fell from 19.9 % to 11.8 %. The price: the frames of the walk are 0.8 dB softer.
+
+| Scene | Walk, dB | Kept out, dB | Haze on kept-out views | Blurred or unseen: path / 8 / 16 / 24 units aside |
+|---|---|---|---|---|
+| steps 1 to 4, our own script | 26.9 | 17.7 | 37.8 % | 13 / 43 / 63 / 80 % |
+| steps 1 to 9, Spirula Studio | 27.2 | 18.8 | 19.9 % | 21 / 31 / 36 / 48 % |
+| the same with the two penalties | 26.4 | 18.8 | 11.8 % | **11 / 22 / 21 / 32 %** |
+
+The first row and the second differ in views and in trainer, so they compare two whole recipes, not one change.
+
+The flags of the last row: `--sh-degree 1 --cap-max 4000000 --num-iterations 10000 --depth-supervision-weight 0.2
+--depth-unit-scale-factor 0.0025 --depth-distortion-reg 0.1 --distortion-reg-warmup 4000 --refine-stop-num-iter 3000 --min-opacity 0.03
+--opacity-reg 0.03 --alpha-reg-weight 0.05 --alpha-reg-warmup 4000 --background-transparency-suppression noise --calib-correction off
+--use-bilateral-grid 0 --use-ppisp 0`.
+
+## The 512 frames for one refined reconstruction
+
+`posedImages2Splats` takes up to 512 frames in one refined run, for 5,000 credits. A frame is up to four files: the picture, its depth map (required), the
+confidence of the depth, and a mask of the pixels to ignore. So 512 frames are about 2,000 files, and still one request. We have 667 frames, so a program chose:
+
+1. The walk always goes in: 11 frames.
+2. Every trusted view except the 32 kept out: 435.
+3. The best 66 of the 167 views that failed the votes, with their outvoted pixels masked. A view that is outvoted in more than 30 % of its points is
+   never taken.
+
+The program adds one view after the other and always takes the one that helps most. A surface counts the more, the larger it looks from
+the path. A second look from the same side counts less than a look from a new side. 123 views stay out of this run, 22 of them because of that limit; they are not deleted.
+
+**Does the choice lose anything?** We trained both sets for the same short trial. With the 512 frames the walk came out 0.6 dB better and the kept-out
+frames 0.1 dB worse. So nothing was lost.
+
+**Where the next cameras belong.** Good looks per surface point, in the middle of the range, by distance from the path: 2.9 within
+3 units, 4.3 at 3 to 8, 7.1 at 8 to 30, 4.9 beyond. The ground right at the walk, which a visitor sees largest, has the fewest. The planner had spent
+its views on the wide field. That is the first thing the next plan will repair.
+
+<!-- refined-result -->
+
+## What comes next
+
+Four to five times as many cameras, split into chunks of about 512 frames. Each chunk is trained on its own, first locally, and then
+merged into one scene.
+
+## The rules we took from it
+
+1. Walk the path yourself first: one photo, then about 10 frames straight ahead. Everything else is built around them.
+2. Choose a place the model can hold on to: textured, bounded, with visible ground. Large skies, leaves, bare walls, thin wires and windows are hard.
+3. One wide request around the whole path first. Detail later.
+4. Move the camera between shots, do not turn it on the spot. Neighbours share about half of the picture, never less than a tenth.
+5. Look level and down. Steeply up only where there is something to see.
+6. Look at the plan as a picture, know its price, rehearse the request for free. Then pay.
+7. Do not build on a doubtful view: mask what others contradict, keep the view out of the next context.
+8. Judge the scene from where a visitor may stand, with three numbers and with your own eyes.
+
+An AI agent can teach you all this and do it with you: [skills/splat-scene/SKILL.md](../skills/splat-scene/SKILL.md). The days in detail,
+failures included: [journal.md](journal.md).
