@@ -222,7 +222,7 @@ def main(argv=None):
     ap.add_argument("--scene", type=Path, required=True, help="folder with transforms.json")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--measure", action="store_true", help="print the share of the drawn colour that hangs in the air")
-    ap.add_argument("--cameras", type=int, default=200, help="look from at most so many of the cameras, spread out (default 200)")
+    ap.add_argument("--cameras", type=int, default=240, help="look from at most so many of the cameras, spread out (default 240); fewer are faster and find less")
     ap.add_argument("--width", type=int, default=320, help="the judge is drawn this wide (default 320)")
     ap.add_argument("--most", type=float, default=0.15, help="refuse when a larger share of the splats would go (default 0.15)")
     ap.add_argument("--force", action="store_true", help="write in spite of a refusal")
@@ -238,6 +238,8 @@ def main(argv=None):
     cams = choose(io.frames_of(a.scene), a.cameras, a.width)
     J, S = Splats(a.judge), Splats(a.ply, shapes=a.measure)
     print(f"{len(S)} splats, judge {len(J)}, {len(cams)} cameras", flush=True)
+    if len(cams) < SAW:
+        io.die(f"only {len(cams)} different cameras; a splat goes only when at least {SAW} see through it")
     with ThreadPoolExecutor(a.workers) as pool:
         views = list(pool.map(lambda c: surface(J, c), cams))
         solid = np.mean([(z > 0).mean() for z in views])
@@ -260,7 +262,7 @@ def main(argv=None):
         print(f"{gone.mean():.1%} of the splats hang in free air ({gone.sum()}), {gone[opaque].mean() if opaque.any() else 0:.1%} of the opaque ones; the judge has no word on "
               f"{silent.mean():.1%} and confirms {fits:.0%} of the opaque ones it can judge ({time.time() - t0:.0f} s)", flush=True)
         if a.measure:
-            some = np.unique(np.linspace(0, len(cams) - 1, min(60, len(cams))).astype(int))
+            some = np.unique(np.linspace(0, len(cams) - 1, min(40, len(cams))).astype(int))
             for name, T in (("before the cut", S), ("after the cut", S.take(~gone))) if a.out else (("in the scene", S),):
                 got = [x for x in pool.map(lambda i: in_front(T, cams[i], views[i]), some) if x is not None]
                 print(f"colour that hangs before the judge's surface, {name}: {np.mean(got):.1%} ({len(got)} cameras, {time.time() - t0:.0f} s)" if got else

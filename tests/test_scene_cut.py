@@ -111,16 +111,24 @@ def test_how_votes_are_counted():
     assert np.allclose(word, 1 / (X[n] ** 2).sum(1))
 
 
-def test_two_cameras_are_not_enough(world):
-    """Two cameras that see through the scraps cut nothing, six cut most of them."""
+def test_two_cameras_are_not_enough(world, capsys):
+    """Two cameras are refused, and with three only what all of them see through goes."""
     d, part = world
     top = json.loads((d / "scene" / "transforms.json").read_text(encoding="utf-8"))
     ahead = [f for f in top["frames"] if abs(np.array(f["transform_matrix"])[:3, 2] @ np.array(f["transform_matrix"])[:3, 3] - 2.5) < 0.01]
-    for n, share in ((2, 1.0), (6, 0.2)):
+    left = {}
+    for n in (2, 3, 6):
         (d / f"few{n}").mkdir()
         (d / f"few{n}" / "transforms.json").write_text(json.dumps({**top, "frames": ahead[:n]}), encoding="utf-8")
-        assert tool.main([str(d / "scene.ply"), "--judge", str(d / "judge.ply"), "--scene", str(d / f"few{n}"), "--width", "160", "--out", str(d / f"few{n}.ply")]) == 0
-        assert (kept(d, d / f"few{n}.ply")[part["scraps"]].mean() >= share) == (n == 2)
+        args = [str(d / "scene.ply"), "--judge", str(d / "judge.ply"), "--scene", str(d / f"few{n}"), "--width", "160", "--out", str(d / f"few{n}.ply")]
+        if n == 2:
+            with pytest.raises(SystemExit) as e:
+                tool.main(args)
+            assert e.value.code == 2 and "only 2 different cameras" in capsys.readouterr().err
+            continue
+        assert tool.main(args) == 0
+        left[n] = kept(d, d / f"few{n}.ply")[part["scraps"]].mean()
+    assert left[6] < 0.2 < left[3]
 
 
 def test_everything_else_in_the_file_stays_as_it_was(world):
