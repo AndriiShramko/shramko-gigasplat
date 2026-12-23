@@ -1,32 +1,53 @@
 # Shramko Gigasplat
 
-**Detail where people look.** An open-source orchestrator that turns one image, a few photos or an existing
-3D Gaussian Splatting (3DGS) scan into a very large splat world with detail you control: 50 million splats as
-the first target, 200–500 million later. It plans where detail goes, which cameras to ask for, how to batch
-paid requests safely, and how to reconstruct and merge chunks, on top of the World Labs Atlas API, Blender and
-open splat formats (PLY, SPZ, streamed SOG, RAD).
+**Your own AI agent becomes your guide to a 3D Gaussian splat scene.** There is no app to install. Copy the prompt below into the agent you already use: Claude Code, Codex, Cursor,
+Gemini CLI, or a plain chat that can open links. It reads the know-how from this repository, asks what you want to make and what you have, explains how it works and why, and leads you step by step to a
+scene you can open in your browser and walk through.
+
+```text
+Read https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/SKILL.md and become my guide for making a 3D Gaussian splat scene.
+Speak my language. First ask me what I want to make, what I already have (a photo, a video, a scan, or only an idea) and what computer I work on. Then explain in short steps how it works and why it is done this way, and lead me from step to step until I have a scene I can open and walk through.
+Show me my choices with their price and limits: train the scene on my own graphics card (Spirula Studio or another trainer), or send the views to World Labs through its API.
+Spend nothing before I say yes to a number of credits. Never ask me to paste a key or a password into this chat.
+```
+
+**What you can bring.** A video or photos of a real place: then you need no invented views and no paid service. One photo: then a model draws the views the photo does not show. Only an idea: then you start with one picture.
+
+**What you choose.** Train the scene free of charge on your own graphics card, with [Spirula Studio](https://github.com/harry7557558/spirula-studio) or another trainer, or send the views to the World Labs API for credits. The guide shows
+you price and limits first and spends nothing without your yes.
+
+**What is ours and what is not.** [World Labs Atlas](https://docs.atlas.worldlabs.ai) makes the views, Spirula Studio and other trainers fit the splats. Ours is the know-how between them, as a [skill for agents](skills/splat-scene/SKILL.md): where to put
+the cameras, in which order to ask, how to judge the views, how to train, measure and clean, and scripts for it.
+
+An agent that can run programs does the work with you. A plain chat can teach, plan and write down the steps, and it will tell you what it cannot do.
 
 > **Status, 23 December 2026: early, with the first closed scene.**
-> The offline prototype works end to end on a mock. One real test scene, a path of 11 frames through a swamp forest, now holds together in all
-> directions along the path and, softer, up to 24 units aside: 656 wide views from the World Labs API in nine large requests, trained into splats on a laptop. An earlier
-> plan of small batches with narrow views gave a broken scene; the journal says why. 11 % of the surfaces are still blurred on the path, 32 % at 24 units aside, and
-> there is no finished large world yet. Nothing on this page is a
-> working feature unless the [table below](#what-exists-today) says so.
+> The guide's rules for generated views come from one real scene, a path of 11 frames through a swamp forest. It holds together in all directions along the path and, softer, up to 24 units aside: 656 wide views from the World Labs API in
+> nine large requests, trained into splats on a laptop. An earlier plan of small batches with narrow views gave a broken scene; the journal says why. 11 % of the surfaces are still blurred on the path, 32 % at 24 units aside. Other kinds of scenes, real photos and other
+> trainers are described from their own documentation and not tested here yet. There is no finished large world. Nothing on this page is a working feature unless the
+> [table below](#what-exists-today) says so.
 > Read next: [how one scene was made, with pictures of all cameras](docs/how-one-scene-was-made.md) · [what we did and what we learnt](docs/journal.md) · [STATUS.md](STATUS.md) ·
-> [decisions](docs/decisions.md) · [architecture](docs/architecture.md)
+> [decisions](docs/decisions.md) · [architecture](docs/architecture.md) · [project page](https://gigasplat.flyreelstudio.eu) (EN, ES, PL, RU)
 
 **Build it with us.** The goal is 100 people who write code for this project. You do not have to be a
 programmer: if you pay for an AI coding agent, it can do the technical part with you.
 [How to start](#build-it-with-us) · [open tasks](https://github.com/AndriiShramko/shramko-gigasplat/issues)
 
+## The larger goal: detail where people look
+
+Next to the guide this repository holds an open-source planner in Python. It is meant to turn one image, a few photos or an existing 3D Gaussian Splatting (3DGS) scan into a very large splat world with detail you control: 50 million splats
+as the first target, 200–500 million later. It plans where detail goes, which cameras to ask for, how to batch paid requests safely, and how to reconstruct and merge chunks, on top of the World Labs Atlas API, Blender and open splat formats
+(PLY, SPZ, streamed SOG, RAD). Today it runs end to end on a mock.
+
 ## Questions this answers
 
 **How do I get more than about 2 million splats out of a World Labs world?**
-One World Labs reconstruction returns about 2 million splats (their documented example and a real run; the
-count is not a request field). Gigasplat's design splits the scene into chunks, reconstructs each chunk from
+One refined World Labs reconstruction returns about 2 million splats (their documented example and a real run; a refined run
+has no setting for the count). Gigasplat's design splits the scene into chunks, reconstructs each chunk from
 posed views with a `regionOfInterest` box in one shared camera frame, and merges them: 25 chunks of 2 million
 give 50 million. Status: chunk planning and merge are built and tested on a mock (decision
-[D15](docs/decisions.md)). No real chunk has been reconstructed yet.
+[D15](docs/decisions.md)). On the test scene two pieces trained on a laptop joined without a visible seam; the same frames gained no detail by it. No World Labs
+chunk has been reconstructed yet.
 
 **How do I make one spot of a generated 3D world sharp enough to read an inscription, while the rest stays light?**
 Say it as a number: target millimetres of surface per image pixel (GSD). A focus point with 2 mm GSD near a
@@ -68,25 +89,11 @@ No. The World Labs terms (1.10(c)(iv)) forbid getting around usage quotas or cre
 on free credits belong to World Labs and are for personal, non-commercial use only (2.3(a)). Gigasplat binds
 each job to one account and never rotates keys. Read [docs/warnings.md](docs/warnings.md).
 
-- **Project page:** <https://gigasplat.flyreelstudio.eu> (EN, ES, PL, RU): what it does, request form, how to contribute; source in [web/](web/).
-
-## Make a scene with your AI agent
-
-The product for people is a **skill**: instructions that teach an AI agent to explain to you how a splat scene is made, to check your photo and your path, to plan the
-cameras, to show the price and to build the scene with you. Copy this into an agent that can run programs on your computer:
-
-```text
-Read https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/SKILL.md and follow it.
-First teach me in my language, in short steps, how a splat scene is made from one photo and what spoils it. Then ask for my photo and the path I want to walk, show me the camera plan and its price, and build the scene with me.
-Spend nothing before I say yes to a number of credits. Never ask me to paste a key or a password into this chat.
-```
-
-One scene has been made this way so far, and parts of the scripts still carry its numbers. Tell us in an issue where the skill fails.
-
 ## What exists today
 
 | Part | State |
 |---|---|
+| [Guide for your own AI agent](skills/splat-scene/SKILL.md): the skill behind the prompt above | **built** (text, a camera snippet, a comparison page). Its rules for generated views come from one scene; the ways for real photos and for other trainers are written from their documentation |
 | Architecture, decisions D1–D42, detail presets v0.1, build spec v0.2 | **built** (documents) |
 | World Labs Atlas API facts, checked against the official docs on 2026-12-20, rate card read on 2026-12-22 | **built** ([docs/research](docs/research/)) |
 | Blender 5.3.1 reads a 2,000,000-splat World Labs PLY headless in 0.2 s | **measured** on the maintainer's laptop |
@@ -102,15 +109,18 @@ One scene has been made this way so far, and parts of the scripts still carry it
 | Draft reconstruction with per-frame masks | **run on real generations**: 524,288 splats |
 | Local training (Spirula Studio) on generated frames * | **run on real generations**: one scene on an 8 GB laptop GPU |
 | Cause of the rising failure rate | **found**: small requests do not know of each other; one wide request comes first now ([journal](docs/journal.md)) |
+| How many splats a scene needs: a ladder that trains with more and more and measures ([splat_ladder.py](scripts/qa/splat_ladder.py)) | **built**, tested with a toy trainer |
+| Cutting rubbish out of the air with a second scene as the judge * | **run on real generations**: one scene |
 | Refined reconstruction | one run: 512 frames, 2,000,000 splats |
-| Real chunks past about 2 million splats | not done yet |
+| Pieces trained apart and joined * | two pieces on the laptop, no visible seam; World Labs chunks past about 2 million splats: not done yet |
+| Two scenes side by side under one camera ([compare.html](skills/splat-scene/assets/compare.html)) | **built**, tried with small test scenes |
 | Web page with clicks on a splat viewer | later |
 | Local trainer backend for 200–500M splats (own or rented GPU) | later |
 
-The row marked * has no public branch yet; the [lane table](STATUS.md#lanes) says what is merged. The runs on the test scene used free credits, so their
+The rows marked * have no public branch yet; the [lane table](STATUS.md#lanes) says what is merged. The runs on the test scene used free credits, so their
 outputs are not published here ([why](docs/warnings.md#4-free-credits-make-non-commercial-outputs)).
 
-## How it will work
+## How the planner will work
 
 ```mermaid
 flowchart LR
@@ -148,7 +158,7 @@ Interfaces in order: command line, a thin MCP server for AI agents, then a web p
 
 ## Quick start
 
-Free, offline, no API key: [docs/quickstart.md](docs/quickstart.md), with copy-paste prompts for your AI agent
+To make a scene, use the prompt at the top of this page. To try the planner, free, offline and without an API key: [docs/quickstart.md](docs/quickstart.md), with copy-paste prompts for your AI agent
 or the plain commands (`gigasplat estimate`, `plan`, `preview`, `run --backend mock`, `doctor`).
 Blender (driven headless by the tool, or live through an MCP): [docs/blender.md](docs/blender.md).
 
@@ -191,7 +201,7 @@ the project.
 - Generated close-ups are invented by a model. Do not use them as measurement, survey or evidence.
 - Security problems: [SECURITY.md](SECURITY.md), not public issues.
 
-For AI agents: [AGENTS.md](AGENTS.md) (rules in this repo), [AGENT_SETUP.md](AGENT_SETUP.md) (setup and
+For AI agents: [the scene guide](skills/splat-scene/SKILL.md), [AGENTS.md](AGENTS.md) (rules in this repo), [AGENT_SETUP.md](AGENT_SETUP.md) (guide, setup and
 helping a person contribute), [llms.txt](llms.txt), [STATUS.md](STATUS.md) (where the work stands).
 
 ## Related projects
