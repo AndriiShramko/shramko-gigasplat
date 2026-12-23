@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -57,6 +58,27 @@ def test_no_live_bridge_is_a_clear_error_and_exec_needs_allow_exec(tmp_path, mon
     monkeypatch.setattr(mcp_server, "ALLOW_EXEC", False)
     (refused,) = mcp_calls(("blender_exec", {"code": "print(1)", "work": str(work)}))
     assert refused.is_error and "--allow-exec" in text(refused)
+
+
+def test_a_busy_window_gets_time_and_a_closed_one_does_not(tmp_path):
+    folder = tmp_path / "bridge" / "1"
+    folder.mkdir(parents=True)
+    beat = folder / client.HEARTBEAT
+    beat.write_text(f"{time.time() - 60:.3f}", encoding="utf-8")
+    pointer = tmp_path / "bridge" / client.POINTER
+    pointer.write_text(json.dumps({"pid": os.getpid(), "folder": str(folder), "token": "0" * 16}), encoding="utf-8")
+    threading.Timer(1.0, lambda: beat.write_text(f"{time.time():.3f}", encoding="utf-8")).start()
+    assert client.awake_session(tmp_path)["pid"] == os.getpid()
+    beat.write_text(f"{time.time() - 60:.3f}", encoding="utf-8")
+    with pytest.raises(client.BridgeError):
+        client.awake_session(tmp_path, patience_s=0.2)
+    done = subprocess.Popen([sys.executable, "-c", ""])
+    done.wait()
+    pointer.write_text(json.dumps({"pid": done.pid, "folder": str(folder), "token": "0" * 16}), encoding="utf-8")
+    t0 = time.monotonic()
+    with pytest.raises(client.BridgeError):
+        client.awake_session(tmp_path)
+    assert time.monotonic() - t0 < 2
 
 
 @pytest.mark.blender

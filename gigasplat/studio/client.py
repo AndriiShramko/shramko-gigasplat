@@ -63,14 +63,16 @@ def find_session(work="work", stale_s: float | None = STALE_S) -> dict:
 
 
 def awake_session(work="work", patience_s: float = 90.0) -> dict:
-    """``find_session``, but a window that still beat within the last five minutes may be loading or drawing: it gets time."""
+    """``find_session``, but a window whose process still runs may be loading or drawing: it gets time to beat again. A closed one fails at once."""
+    from gigasplat.jobs.lock import pid_alive      # agent side only: Blender's own Python never comes here
+
     t0 = time.monotonic()
     while True:
         try:
             return find_session(work)
         except BridgeError:
-            hb = next(iter(sorted(bridge_root(work).glob(f"*/{HEARTBEAT}"), key=lambda p: p.stat().st_mtime, reverse=True)), None)
-            if hb is None or not (bridge_root(work) / POINTER).is_file() or time.time() - hb.stat().st_mtime > 300 or time.monotonic() - t0 > patience_s:
+            ptr = bridge_root(work) / POINTER
+            if not ptr.is_file() or not pid_alive(int(json.loads(ptr.read_text(encoding="utf-8"))["pid"])) or time.monotonic() - t0 > patience_s:
                 raise
         time.sleep(0.5)
 
