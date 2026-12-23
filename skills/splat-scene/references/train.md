@@ -19,7 +19,9 @@ At the top of `transforms.json`: `"camera_model": "OPENCV"`, `"ply_file_path": "
 
 **From Atlas views.** A camera with `"coordinateSystem": "rub"` has these axes already: rotation from the quaternion (order x, y, z, w), position into the last column, nothing to turn. Depth comes as an EXR in world units, measured along the
 viewing direction. Store `round(depth / 0.0025)` as 16-bit and tell the trainer the same number (it reaches 163 units). Write 0 for NaN, for infinity and where the confidence is low. Resize the picture to the grid of the depth, or give the camera of that grid.
-Our own converter is not on `main` yet, so you write this small one. **Check it before you train:** project the depth points of one frame into its neighbour. The pictures must lie on each other.
+`python scripts/scene/atlas_to_scene.py --request r1.json --views views/request-1 --out scene` does all this ([with several requests](generated-views.md#7-the-frames-vote)), and `python scripts/scene/vote.py scene` adds the masks. `--walk-times 6` puts each frame
+of the walk in six times, so that it weighs more. **Look at the check before you train:** the script lays the depth of frames into their neighbours, prints how many points fit and draws `check.jpg`. The pictures must lie on each other. If you
+write a converter of your own, make the same check. Run on our one scene.
 
 **From real photos** the folder of COLMAP (`images/` and `sparse/0/`) is enough; no `transforms.json` needed.
 
