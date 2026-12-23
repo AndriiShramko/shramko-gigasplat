@@ -264,29 +264,32 @@ def check(body, views):
     return bad
 
 
-def earlier_specs(d):
-    """The accepted views of the requests that gave this one its context, as folder specs. A view that agrees with the walk and
-    with its own request can still contradict what was bought before."""
-    plan = p1.jload(d / "plan.json")
-    names = plan.get("context_folders") or sorted({str(d.parent / c.split("/")[0]) for c in plan["context"] if "/" in c})
-    out = []
-    for f in map(pathlib.Path, names):
-        ok = trusted(f)
-        k = [str(i) for i, r in enumerate(p1.jload(f / "real" / "frames.json")["frames"]) if r["name"] in ok]
-        if k:
-            out.append(f"{f / 'real'}@{','.join(k)}")
-    return out
-
-
-def after(d):
-    """Depth and colour of every returned view against the walk, the views bought before and each other -> verdict.json, report/;
-    then the votes of all of them -> votes.json here and in the folders of the earlier requests."""
+def after(d, make_client=None):
+    """The returned views, judged by the votes of all frames (t2_votes.py) -> votes.json here and in the folders of the requests that
+    gave the context, and verdict.json: pass = may go into a context, fail = goes into the training with its outvoted pixels masked.
+    The pair check of the small requests is not run: for 96 views it takes six minutes and does not tell good views from bad."""
     import t2_votes
 
-    v = p1.stage_after(d, earlier=earlier_specs(d))
-    folders = [pathlib.Path(x) for x in p1.jload(d / "plan.json").get("context_folders", [])] + [d]
-    for f, rows in t2_votes.judge(folders).items():
+    real, plan = d / "real", p1.jload(d / "plan.json")
+    if not (real / "frames.json").exists():
+        with (make_client or p1.real_client)(d) as client:
+            p1.download("p1", client, p1.fetch(client, d, "p1"), d)
+    no_depth, placeholder = p1.write_cameras(real)
+    folders = [pathlib.Path(x) for x in plan.get("context_folders", [])] + [d]
+    votes = t2_votes.judge(folders)
+    for f, rows in votes.items():
         print(f"votes: {f.name} {sum(r['trusted'] for r in rows)} of {len(rows)} trusted")
+    by = {r["name"]: r for r in votes[d]}
+    views = []
+    for v in plan["views"]:
+        r = by.get(v["name"])
+        good = bool(r and r["trusted"])
+        views.append(dict(name=v["name"], view=v["view"], verdict="pass" if good else "fail" if r else "missing", use_for_context=good,
+                          use_for_fusion=good, reasons=[] if good else [f"outvoted {r['outvoted']}, confirmed {r['confirmed']}" if r else
+                                                                        "not returned or without depth"]))
+    v = dict(request=request_id(d), check_rule="votes-1", views=views, passing=[x["name"] for x in views if x["use_for_context"]],
+             **p1.view_lists(views), no_depth=no_depth, confidence_placeholder=placeholder, judged_with=[str(f) for f in folders])
+    p1.jdump(d / "verdict.json", v)
     return v
 
 

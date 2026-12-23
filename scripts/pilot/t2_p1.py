@@ -566,8 +566,7 @@ def write_cameras(real):
     return [r["name"] for r in meta["frames"] if not r.get("depth")], placeholder
 
 
-def stage_after(d=P1, make_client=None, earlier=()):
-    """``earlier``: folder specs of accepted views bought before, judged against besides the walk."""
+def stage_after(d=P1, make_client=None):
     real = d / "real"
     plan = jload(d / "plan.json")
     if not (real / "frames.json").exists():
@@ -578,7 +577,7 @@ def stage_after(d=P1, make_client=None, earlier=()):
     import request_report as rr
 
     vfile, report = after_files(d)
-    rr.main([str(real), "--earlier", f"{WEB_T2}@0-10", *earlier, "--photo", f"{WEB_T2}@0", "--out", str(report)])
+    rr.main([str(real), "--earlier", f"{WEB_T2}@0-10", "--photo", f"{WEB_T2}@0", "--out", str(report)])
     rep = jload(report / "verdict.json")
     by = {r["frame"].split("/")[-1]: r for r in rep["frames"]}
     views = []
@@ -590,7 +589,7 @@ def stage_after(d=P1, make_client=None, earlier=()):
                           reasons=r["reasons"] if r else ["not returned or without depth"]))
     v = dict(request=REQ_ID, check_rule=CHECK_RULE, report=str(report / "report.html"), summary=rep["summary"], views=views,
              passing=[x["name"] for x in views if x["use_for_fusion"]], **view_lists(views), no_depth=no_depth,
-             confidence_placeholder=placeholder, earlier=[f"{WEB_T2}@0-10", *earlier], photo=f"{WEB_T2}@0",
+             confidence_placeholder=placeholder, earlier=f"{WEB_T2}@0-10", photo=f"{WEB_T2}@0",
              rule="request_report: a failed or unchecked view goes neither to context nor to fusion")
     jdump(vfile, v)
     print(f"after: {len(v['passing'])} of {len(views)} views pass or warn, failed {v['failed']}; "
