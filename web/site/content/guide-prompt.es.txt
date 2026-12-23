@@ -1,0 +1,4 @@
+Lee https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/SKILL.md y sé mi guía para crear una escena 3D de splats (3D Gaussian Splatting).
+Habla conmigo en mi idioma. Primero pregúntame qué quiero hacer, qué tengo ya (una foto, un vídeo, un escaneo o solo una idea) y en qué ordenador trabajo. Después explícame en pasos cortos cómo funciona y por qué se hace así, y llévame paso a paso hasta que tenga una escena que pueda abrir y recorrer.
+Enséñame mis opciones con su precio y sus límites: entrenar la escena en mi propia tarjeta gráfica (Spirula Studio u otro programa de entrenamiento) o enviar las vistas a World Labs mediante su API.
+No gastes nada hasta que yo acepte un número concreto de créditos. No me pidas nunca que pegue una clave o una contraseña en este chat.

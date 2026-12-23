@@ -1,5 +1,5 @@
 // Every page: error catching, counters, language cookie, feedback; the home page adds the request form
-// and the copy button of the agent prompt. No third-party code, no cookies besides the language.
+// and the copy buttons of the two prompts. No third-party code, no cookies besides the language.
 
 const $ = (id) => document.getElementById(id);
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
@@ -69,7 +69,7 @@ function fieldError(id, text) {
     p.hidden = !text;
 }
 
-// ---------- copy the agent prompt ----------
+// ---------- copy a prompt: [data-copy] names the element with the text ----------
 async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return true; } catch { /* fall back */ }
     try {
@@ -81,14 +81,31 @@ async function copyText(text) {
         return ok;
     } catch { return false; }
 }
-for (const [copyBtn, id, where] of [[$('copy-prompt'), 'agent-prompt', 'build'], [document.querySelector('[data-copy="scene-prompt"]'), 'scene-prompt', 'story']]) if (copyBtn) copyBtn.addEventListener('click', async () => {
-    const ok = await copyText($(id).textContent);
-    track('prompt_copy', where);
-    const old = copyBtn.dataset.label || copyBtn.textContent;
-    copyBtn.dataset.label = old;
-    copyBtn.textContent = ok ? data.copy.copied : data.copy.copyFail;
-    if (!ok) { const r = document.createRange(); r.selectNodeContents($(id)); getSelection().removeAllRanges(); getSelection().addRange(r); }
-    setTimeout(() => { copyBtn.textContent = old; }, 2000);
+document.querySelectorAll('[data-copy]').forEach((btn) => {
+    const text = $(btn.dataset.copy);
+    const line = btn.closest('.copy-zone')?.querySelector('.copy-status');
+    const label = btn.textContent;
+    let timer = 0;
+    btn.addEventListener('click', async () => {
+        const ok = await copyText(text.textContent);
+        track('prompt_copy', btn.dataset.where);
+        clearTimeout(timer);
+        if (line) { line.textContent = ok ? data.copy.next : data.copy.fail; line.classList.toggle('bad', !ok); }
+        if (ok) {
+            btn.style.minWidth = `${btn.offsetWidth}px`;   // the shorter word does not make the button jump
+            btn.textContent = data.copy.done;
+            btn.focus({ preventScroll: true });            // the fallback moved the focus to its own field
+            timer = setTimeout(() => { btn.textContent = label; }, 3000);
+            return;
+        }
+        // last resort: the text is selected, the person copies it by hand
+        text.focus({ preventScroll: true });
+        text.scrollIntoView({ block: 'nearest' });
+        const r = document.createRange();
+        r.selectNodeContents(text);
+        getSelection().removeAllRanges();
+        getSelection().addRange(r);
+    });
 });
 
 // ---------- the request form ----------

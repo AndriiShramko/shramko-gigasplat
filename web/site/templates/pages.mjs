@@ -49,12 +49,12 @@ ${alt}
 <meta property="og:image" content="${site}/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${esc(c.hero.diagramAlt)}">
+<meta property="og:image:alt" content="${esc(c.meta.ogAlt)}">
 <meta property="og:locale" content="${{ en: 'en_US', es: 'es_ES', pl: 'pl_PL', ru: 'ru_RU' }[lang]}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 ${preload}
-${page === 'home' ? '<link rel="preload" href="/img/detail-hero.svg" as="image" fetchpriority="high">\n' : ''}<link rel="stylesheet" href="${assets.css}">
+${page === 'home' ? '<link rel="preload" href="/img/scene/all-start.webp" as="image" fetchpriority="high">\n' : ''}<link rel="stylesheet" href="${assets.css}">
 <script type="module" src="${assets.js}"></script>
 </head>`;
 }
@@ -68,12 +68,12 @@ function langSwitch(ctx, page, cls) {
 function header(ctx, page) {
     const { c, lang } = ctx;
     const base = page === 'home' ? '' : `/${lang}/`;
-    const nav = [['#detail', c.nav.detail], ['#story', c.nav.story], ['#learnt', c.nav.learnt], ['#who', c.nav.who], ['#build', c.nav.build], ['#faq', c.nav.faq]];
+    const nav = [['#how', c.nav.how], ['#different', c.nav.different], ['#ways', c.nav.ways], ['#story', c.nav.story], ['#build', c.nav.build], ['#faq', c.nav.faq]];
     return `<a class="skip" href="#main">${esc(c.meta.skip)}</a>
 <header class="top">
   <a class="mark" href="/${lang}/" aria-label="${esc(c.meta.siteName)}"><svg class="mark-icon" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="#5b6f8c" stroke-width="2" stroke-dasharray="2 4"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="#f39a4c" stroke-width="2.4"/><circle cx="16" cy="16" r="3" fill="#ffd27f"/></svg><span>Gigasplat</span></a>
   <nav class="nav" aria-label="${esc(c.meta.menu)}">${nav.map(([h, t]) => `<a href="${base}${h}">${esc(t)}</a>`).join('')}</nav>
-  <a class="btn btn-hot btn-small top-cta" href="${base}#request" data-track="cta_click" data-where="header">${esc(c.nav.request)}</a>
+  <a class="btn btn-hot btn-small top-cta" href="${base}#prompt" data-track="cta_click" data-where="header">${esc(c.nav.prompt)}</a>
   ${langSwitch(ctx, page, 'top-lang')}
 </header>`;
 }
@@ -113,7 +113,10 @@ function feedbackDialog(ctx) {
 function footer(ctx, page) {
     const { c, lang, links } = ctx;
     const f = c.footer;
+    const base = page === 'home' ? '' : `/${lang}/`;
+    const sections = ['how', 'different', 'ways', 'story', 'learnt', 'detail', 'who', 'request', 'build', 'faq'];
     return `<footer class="foot">
+  <nav class="foot-nav" aria-label="${esc(f.sections)}"><p class="small">${esc(f.sections)}:</p><p class="foot-links">${sections.map((id) => `<a href="${base}#${id}">${esc(c.nav[id])}</a>`).join('')}</p></nav>
   <div class="foot-grid">
     <div>
       <p class="foot-name">${esc(f.by)}</p>
@@ -139,7 +142,7 @@ function dataBlock(ctx) {
         lang,
         feedback: c.feedback,
         request: { sending: r.sending, ok: r.ok, fail: r.fail, limited: r.limited, needRole: r.needRole, needEmail: r.needEmail, needConsent: r.needConsent },
-        copy: { copied: c.build.copied, copyFail: c.build.copyFail }
+        copy: { done: c.copy.done, next: c.copy.next, fail: c.copy.fail }
     };
     return `<script type="application/json" id="gs-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
 }
@@ -164,6 +167,13 @@ ${extra}
 
 const figure = (src, w, h, alt, caption, eager = false) => `<figure class="diagram"><img src="${src}" width="${w}" height="${h}" alt="${esc(alt)}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}>${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`;
 
+// a big headline breaks neither inside a word with a hyphen nor after a word of one letter
+const headline = (s) => esc(s).replace(/(?<=^|\s)(\S)\s/g, '$1\u00a0').replace(/[^\s-]+-[^\s-]+/g, '<span class="nb">$&</span>');
+
+// a copy button and its message line; main.js finds the line in the nearest .copy-zone
+const copyButton = (ctx, id, where, text, cls = '') => `<button type="button" class="btn btn-hot${cls ? ' ' + cls : ''}" data-copy="${id}" data-where="${where}">${esc(text)}</button>`;
+const copyStatus = '<p class="copy-status" role="status" aria-live="polite"></p>';
+
 /** The numbers of one request of the test scene, from content/scene.json, in the words of the language. */
 function stepFacts(ctx, i) {
     const s = ctx.scene[i];
@@ -173,6 +183,11 @@ function stepFacts(ctx, i) {
 
 function table(caption, cols, rows, cls) {
     return `<div class="table-wrap" tabindex="0" role="region" aria-label="${esc(caption)}"><table class="${cls}"><caption>${esc(caption)}</caption><thead><tr>${cols.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x, i) => (i === 0 ? `<th scope="row">${esc(x)}</th>` : `<td>${esc(x)}</td>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+// a table that turns into one card per row on a phone: every cell carries the name of its column
+function stackTable(caption, cols, rows) {
+    return `<table class="t-diff" role="table"><caption>${esc(caption)}</caption><thead role="rowgroup"><tr role="row">${cols.map((x) => `<th scope="col" role="columnheader">${esc(x)}</th>`).join('')}</tr></thead><tbody role="rowgroup">${rows.map((r) => `<tr role="row">${r.map((x, i) => (i === 0 ? `<th scope="row" role="rowheader">${esc(x)}</th>` : `<td role="cell" data-label="${esc(cols[i])}">${esc(x)}</td>`)).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
 // rows of the batch table: numbers from content/batches.json, labels of the language
@@ -186,66 +201,60 @@ function batchRows(ctx) {
 // ---------------------------------------------------------------- home
 
 export function homePage(ctx) {
-    const { c, lang, links, F, agentPrompt, scenePrompt } = ctx;
-    const H = c.hero, P = c.problem, D = c.detail, R = c.request, B = c.build, L = c.learnt, S = c.story;
+    const { c, lang, links, F, agentPrompt, guidePrompt } = ctx;
+    const H = c.hero, W = c.how, X = c.different, Y = c.ways, D = c.detail, T = c.tools, R = c.request, B = c.build, L = c.learnt, S = c.story;
     const main = `
 <section class="hero" id="top" aria-labelledby="hero-title">
   <div class="hero-grid">
     <div class="hero-text">
       <p class="kicker">${esc(H.kicker)}</p>
-      <h1 id="hero-title">${esc(H.title)}</h1>
+      <h1 id="hero-title">${headline(H.title)}</h1>
       <p class="hero-sub">${esc(H.sub)}</p>
+    </div>
+    <div class="hero-prompt copy-zone" id="prompt">
+      <div class="prompt-bar"><h2 id="prompt-title">${esc(H.promptTitle)}</h2>${copyButton(ctx, 'guide-prompt', 'hero', c.copy.button, 'btn-big')}</div>
+      ${copyStatus}
+      <pre class="prompt" id="guide-prompt" tabindex="0" aria-labelledby="prompt-title">${esc(guidePrompt)}</pre>
+      <p class="agents">${F.fmt(H.agents)}</p>
+    </div>
+    ${figure('/img/scene/all-start.webp', 1280, 800, H.pictureAlt, esc(H.pictureCaption), true)}
+    <div class="hero-more">
       <p class="status"><span class="status-dot" aria-hidden="true"></span>${esc(H.status)}</p>
-      <div class="hero-cta">
-        <a class="btn btn-hot btn-big" href="#request" data-track="cta_click" data-where="hero">${esc(H.cta)}</a>
-        ${a(links.repo, esc(H.repo) + ' →', ' class="text-link" data-track="repo_click" data-where="hero"')}
-      </div>
+      <p class="hero-links">${a(links.repo, esc(H.repo) + ' →', ' class="text-link" data-track="repo_click" data-where="hero"')} <a class="text-link" href="#request" data-track="cta_click" data-where="hero">${esc(H.cta)} →</a></p>
       <a class="byline" href="#people"><picture><source type="image/webp" srcset="/img/andrii-shramko-160.webp 1x, /img/andrii-shramko-320.webp 2x"><img src="/img/andrii-shramko-160.jpg" width="48" height="48" alt="${esc(H.photoAlt)}"></picture><span>${esc(H.by)}</span></a>
       <p class="proof">${F.fmt(H.proof)}</p>
     </div>
-    ${figure('/img/detail-hero.svg', 800, 520, H.diagramAlt, esc(H.diagramCaption), true)}
   </div>
-</section>
-
-<section class="problem band" id="problem" aria-labelledby="problem-title">
-  <div class="split">
-    <div>
-      <h2 id="problem-title">${esc(P.title)}</h2>
-      ${P.body.map((p) => `<p>${F.fmt(p)}</p>`).join('')}
-    </div>
-    <div class="pair">
-      ${figure('/img/detail-even.svg', 600, 400, P.evenAlt, esc(P.evenCaption))}
-      ${figure('/img/detail-aimed.svg', 600, 400, H.diagramAlt, esc(P.aimedCaption))}
-    </div>
-  </div>
-</section>
-
-<section class="detail" id="detail" aria-labelledby="detail-title">
-  <div class="section-head"><h2 id="detail-title">${esc(D.title)}</h2><p>${esc(D.intro)}</p></div>
-  <div class="cards3">
-    ${D.items.map((it) => `<article class="dcard" aria-labelledby="d-${it.id}">
-      ${figure(`/img/detail-${it.id}.svg`, 600, 400, it.alt, '')}
-      <h3 id="d-${it.id}">${esc(it.name)}</h3>
-      <p>${esc(it.text)}</p>
-      <p class="numbers">${esc(it.numbers)}</p>
-      <p class="preset"><code>preset: ${esc(it.preset)}</code></p>
-    </article>`).join('\n    ')}
-  </div>
-  <p class="more">${esc(D.more)} ${a(links.presets, esc(D.presetsLink) + ' →', ' data-track="repo_click" data-where="presets"')}</p>
-  <p class="note">${esc(D.note)}</p>
 </section>
 
 <section class="how band" id="how" aria-labelledby="how-title">
-  <h2 id="how-title">${esc(c.how.title)}</h2>
-  <ol class="steps">${c.how.steps.map((s, i) => `<li><span class="step-n">${i + 1}</span><strong>${esc(s.t)}</strong><span>${esc(s.d)}</span></li>`).join('')}</ol>
-  <p class="money">${F.fmt(c.how.money)}</p>
+  <h2 id="how-title">${esc(W.title)}</h2>
+  <ol class="steps steps-3">${W.steps.map((s, i) => `<li><span class="step-n">${i + 1}</span><strong>${esc(s.t)}</strong><span>${esc(s.d)}</span></li>`).join('')}</ol>
+  <h3>${esc(W.thenTitle)}</h3>
+  <ol class="then">${W.then.map((s) => `<li><strong>${esc(s.t)}</strong><span>${esc(s.d)}</span></li>`).join('')}</ol>
+  <p>${a(links.sceneSkill, esc(W.link) + ' →', ' class="text-link" data-track="repo_click" data-where="how"')}</p>
 </section>
 
-<section class="status-sec" id="status" aria-labelledby="status-title">
-  <div class="section-head"><h2 id="status-title">${esc(c.status.title)}</h2><p>${esc(c.status.intro)}</p></div>
-  <div class="table-wrap" tabindex="0" role="region" aria-label="${esc(c.status.caption)}"><table class="t-status"><caption>${esc(c.status.caption)}</caption><thead><tr>${c.status.cols.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${c.status.rows.map(([p, s], i) => `<tr><th scope="row">${esc(p)}</th><td><span class="st st-${c.status.kinds[i]}">${esc(s)}</span></td></tr>`).join('')}</tbody></table></div>
-  <p class="small">${esc(c.status.note)}</p>
-  <p>${a(links.statusFile, esc(c.status.link) + ' →', ' data-track="repo_click" data-where="status"')}</p>
+<section class="different" id="different" aria-labelledby="different-title">
+  <div class="section-head"><h2 id="different-title">${esc(X.title)}</h2><p>${esc(X.intro)}</p></div>
+  ${stackTable(X.caption, X.cols, X.rows)}
+  <p class="small">${F.fmt(X.note)}</p>
+</section>
+
+<section class="ways band" id="ways" aria-labelledby="ways-title">
+  <div class="section-head"><h2 id="ways-title">${esc(Y.title)}</h2><p>${esc(Y.intro)}</p></div>
+  <ol class="ways-grid">
+    ${Y.items.map((w, i) => `<li class="lcard" id="way-${w.id}"><span class="step-n">${i + 1}</span><h3>${esc(w.t)}</h3><p>${esc(w.d)}</p><dl><dt>${esc(Y.labels.need)}</dt><dd class="res">${esc(w.need)}</dd><dt>${esc(Y.labels.tested)}</dt><dd>${esc(w.tested)}</dd></dl><p class="way-links">${F.fmt(w.links)}</p></li>`).join('\n    ')}
+  </ol>
+  <p class="small">${esc(Y.note)}</p>
+</section>
+
+<section class="risks" id="risks" aria-labelledby="risks-title">
+  <div class="risk-box">
+    <h2 id="risks-title">${esc(c.risks.title)}</h2>
+    <ul>${c.risks.items.map((r) => `<li>${F.fmt(r)}</li>`).join('')}</ul>
+    <p class="row-btns">${a(links.warnings, esc(c.risks.warnings), ' class="btn" data-track="repo_click" data-where="warnings"')} ${a(links.security, esc(c.risks.security), ' class="btn" data-track="repo_click" data-where="security"')}</p>
+  </div>
 </section>
 
 <section class="story" id="story" aria-labelledby="story-title">
@@ -256,7 +265,7 @@ export function homePage(ctx) {
       <p class="facts">${stepFacts(ctx, i).map((x) => `<span>${esc(x)}</span>`).join(' ')}</p>
       <dl><dt>${esc(S.labels.why)}</dt><dd>${esc(s.why)}</dd><dt>${esc(S.labels.got)}</dt><dd class="res">${esc(s.got)}</dd></dl></li>`).join('\n    ')}
   </ol>
-  <figure class="diagram story-all"><a class="shot" href="/img/scene/all-start.webp" target="_blank" rel="noopener" aria-label="${esc(S.labels.zoom)}"><img src="/img/scene/all-start.webp" width="1280" height="800" alt="${esc(S.all.alt)}" loading="lazy" decoding="async"></a><figcaption>${esc(S.all.caption)}</figcaption></figure>
+  <figure class="diagram story-all"><a class="shot" href="/img/scene/all-top.webp" target="_blank" rel="noopener" aria-label="${esc(S.labels.zoom)}"><img src="/img/scene/all-top.webp" width="1280" height="800" alt="${esc(S.all.alt)}" loading="lazy" decoding="async"></a><figcaption>${esc(S.all.caption)}</figcaption></figure>
   <h3 class="story-h">${esc(S.judge.title)}</h3>
   <ul class="learn-grid">
     ${S.judge.items.map((x) => `<li class="lcard"><h4>${esc(x.t)}</h4><p>${esc(x.d)}</p></li>`).join('\n    ')}
@@ -266,10 +275,10 @@ export function homePage(ctx) {
     <div><h3>${esc(S.pick.title)}</h3>${S.pick.body.map((p) => `<p>${esc(p)}</p>`).join('')}</div>
     <div id="your-scene"><h3>${esc(S.rules.title)}</h3><ol class="next">${S.rules.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>
   </div>
-  <div class="door story-skill" id="skill">
+  <div class="door story-skill copy-zone" id="skill">
     <h3>${esc(S.skill.title)}</h3><p>${esc(S.skill.text)}</p>
-    <pre class="prompt" id="scene-prompt" lang="en" tabindex="0">${esc(scenePrompt)}</pre>
-    <p class="row-btns"><button type="button" class="btn btn-hot" data-copy="scene-prompt">${esc(S.skill.copy)}</button> ${a(links.sceneSkill, esc(S.skill.link), ' class="btn" data-track="repo_click" data-where="skill"')}</p>
+    <p class="row-btns">${copyButton(ctx, 'guide-prompt', 'story', c.copy.button)} ${a(links.sceneSkill, esc(S.skill.link), ' class="btn" data-track="repo_click" data-where="skill"')}</p>
+    ${copyStatus}
     <p class="small">${esc(S.skill.note)}</p>
   </div>
   <p>${a(links.sceneStory, esc(S.more) + ' →', ' data-track="repo_click" data-where="story"')}</p>
@@ -285,13 +294,48 @@ export function homePage(ctx) {
       <p class="small">${esc(L.rights)}</p>
     </div>
   </div>
-  <ul class="learn-grid">
-    ${L.items.map((it) => `<li class="lcard"><h3>${esc(it.t)}</h3>${it.tag ? `<p><span class="st st-now">${esc(it.tag)}</span></p>` : ''}<dl><dt>${esc(L.labels.problem)}</dt><dd>${esc(it.problem)}</dd><dt>${esc(L.labels.tried)}</dt><dd>${esc(it.tried)}</dd><dt>${esc(L.labels.result)}</dt><dd class="res">${esc(it.result)}</dd></dl></li>`).join('\n    ')}
+  <ul class="fold-list">
+    ${L.items.map((it) => `<li><details class="fold"><summary><h3>${esc(it.t)}</h3></summary>${it.tag ? `<p><span class="st st-now">${esc(it.tag)}</span></p>` : ''}<dl><dt>${esc(L.labels.problem)}</dt><dd>${esc(it.problem)}</dd><dt>${esc(L.labels.tried)}</dt><dd>${esc(it.tried)}</dd><dt>${esc(L.labels.result)}</dt><dd class="res">${esc(it.result)}</dd></dl></details></li>`).join('\n    ')}
   </ul>
   <p class="row-btns">${a(links.journal, esc(L.journal), ' class="btn" data-track="repo_click" data-where="journal"')} ${a(links.journalOpen, esc(L.open), ' class="btn" data-track="repo_click" data-where="journal-open"')}</p>
 </section>
 
-<section class="who band" id="who" aria-labelledby="who-title">
+<section class="detail band" id="detail" aria-labelledby="detail-title">
+  <div class="section-head"><h2 id="detail-title">${esc(D.title)}</h2><p>${esc(D.intro)}</p></div>
+  <div class="split">
+    <div>${D.limit.body.map((p) => `<p>${F.fmt(p)}</p>`).join('')}</div>
+    <div class="pair">
+      ${figure('/img/detail-even.svg', 600, 400, D.limit.evenAlt, esc(D.limit.evenCaption))}
+      ${figure('/img/detail-aimed.svg', 600, 400, D.limit.aimedAlt, esc(D.limit.aimedCaption))}
+    </div>
+  </div>
+  <div class="cards3">
+    ${D.items.map((it) => `<article class="dcard" aria-labelledby="d-${it.id}">
+      ${figure(`/img/detail-${it.id}.svg`, 600, 400, it.alt, '')}
+      <h3 id="d-${it.id}">${esc(it.name)}</h3>
+      <p>${esc(it.text)}</p>
+      <p class="numbers">${esc(it.numbers)}</p>
+      <p class="preset"><code>preset: ${esc(it.preset)}</code></p>
+    </article>`).join('\n    ')}
+  </div>
+  <p class="more">${esc(D.more)} ${a(links.presets, esc(D.presetsLink) + ' →', ' data-track="repo_click" data-where="presets"')}</p>
+  <p class="note">${esc(D.note)}</p>
+</section>
+
+<section class="tools" id="tools" aria-labelledby="tools-title">
+  <h2 id="tools-title">${esc(T.title)}</h2>
+  <ol class="steps">${T.steps.map((s, i) => `<li><span class="step-n">${i + 1}</span><strong>${esc(s.t)}</strong><span>${esc(s.d)}</span></li>`).join('')}</ol>
+  <p class="money">${F.fmt(T.money)}</p>
+</section>
+
+<section class="status-sec band" id="status" aria-labelledby="status-title">
+  <div class="section-head"><h2 id="status-title">${esc(c.status.title)}</h2><p>${esc(c.status.intro)}</p></div>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="${esc(c.status.caption)}"><table class="t-status"><caption>${esc(c.status.caption)}</caption><thead><tr>${c.status.cols.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${c.status.rows.map(([p, s], i) => `<tr><th scope="row">${esc(p)}</th><td><span class="st st-${c.status.kinds[i]}">${esc(s)}</span></td></tr>`).join('')}</tbody></table></div>
+  <p class="small">${esc(c.status.note)}</p>
+  <p>${a(links.statusFile, esc(c.status.link) + ' →', ' data-track="repo_click" data-where="status"')}</p>
+</section>
+
+<section class="who" id="who" aria-labelledby="who-title">
   <div class="section-head"><h2 id="who-title">${esc(c.who.title)}</h2><p>${esc(c.who.intro)}</p></div>
   <ul class="who-grid">
     ${c.who.items.map((w) => `<li class="wcard"><h3>${esc(w.t)}</h3><p>${esc(w.d)}</p><a class="btn btn-small" href="#request" data-role="${w.id}" data-track="cta_click" data-where="who-${w.id}">${esc(c.who.button)}</a></li>`).join('\n    ')}
@@ -334,12 +378,13 @@ export function homePage(ctx) {
   <div class="section-head"><h2 id="build-title">${esc(B.title)}</h2><p class="lead">${esc(B.lead)}</p></div>
   <p class="start-here">${a(links.startHere, `<strong>${esc(B.start)} (#12)</strong>`, ' class="btn btn-hot" data-track="issue_click" data-where="build"')} <span>${esc(B.startText)}</span></p>
   <div class="doors">
-    <div class="door">
+    <div class="door copy-zone">
       <h3>${esc(B.agentTitle)}</h3>
       <p>${esc(B.agentText)}</p>
-      <pre class="prompt" id="agent-prompt" tabindex="0">${esc(agentPrompt)}</pre>
+      <pre class="prompt" id="agent-prompt" lang="en" tabindex="0">${esc(agentPrompt)}</pre>
       <p class="small">${esc(B.promptNote)}</p>
-      <button type="button" class="btn btn-hot" id="copy-prompt">${esc(B.copy)}</button>
+      ${copyButton(ctx, 'agent-prompt', 'build', B.copy)}
+      ${copyStatus}
     </div>
     <div class="door">
       <h3>${esc(B.proTitle)}</h3>
@@ -352,20 +397,6 @@ export function homePage(ctx) {
   ${table(B.levelsCaption, B.levelsCols, B.levels, 't-levels')}
   <p>${esc(B.credit)}</p>
   <p class="row-btns">${a(links.repo, esc(B.repo), ' class="btn" data-track="repo_click" data-where="build"')} ${a(links.repo, '★ ' + esc(B.star), ' class="btn" data-track="star_click" data-where="build"')}</p>
-</section>
-
-<section class="why" id="why" aria-labelledby="why-title">
-  <div class="section-head"><h2 id="why-title">${esc(c.why.title)}</h2><p>${esc(c.why.intro)}</p></div>
-  ${table(c.why.caption, c.why.cols, c.why.rows, 't-why')}
-  <p class="small">${esc(c.why.note)}</p>
-</section>
-
-<section class="risks band" id="risks" aria-labelledby="risks-title">
-  <div class="risk-box">
-    <h2 id="risks-title">${esc(c.risks.title)}</h2>
-    <ul>${c.risks.items.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
-    <p class="row-btns">${a(links.warnings, esc(c.risks.warnings), ' class="btn" data-track="repo_click" data-where="warnings"')} ${a(links.security, esc(c.risks.security), ' class="btn" data-track="repo_click" data-where="security"')}</p>
-  </div>
 </section>
 
 <section class="faq" id="faq" aria-labelledby="faq-title">
@@ -417,35 +448,40 @@ export function notFoundPage(ctx) {
 // ---------------------------------------------------------------- markdown mirror
 
 export function homeMd(ctx) {
-    const { c, F, links, lang, site, agentPrompt, scenePrompt } = ctx;
-    const tbl = (cols, rows) => [`| ${cols.join(' | ')} |`, `|${cols.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ').replace(/\u00ad/g, '')} |`)].join('\n');
-    const out = [`# ${c.meta.siteName}: ${c.hero.title}`, '', c.hero.sub, '', `Status: ${c.hero.status}`, '', `${c.hero.cta}: ${site}/${lang}/#request · Code (MIT): ${links.repo}`, '', F.md(c.hero.proof), ''];
-    out.push(`## ${c.problem.title}`, '', ...c.problem.body.flatMap((p) => [F.md(p), '']));
-    out.push(`## ${c.detail.title}`, '', c.detail.intro, '');
-    for (const it of c.detail.items) out.push(`### ${it.name}`, '', it.text, '', `- ${it.numbers}`, `- preset: \`${it.preset}\``, '');
-    out.push(c.detail.more, `${c.detail.presetsLink}: ${links.presets}`, '', `> ${c.detail.note}`, '');
-    out.push(`## ${c.how.title}`, '');
-    c.how.steps.forEach((s, i) => out.push(`${i + 1}. **${s.t}**: ${s.d}`));
-    out.push('', F.md(c.how.money), '', `## ${c.status.title}`, '', c.status.intro, '', tbl(c.status.cols, c.status.rows), '', `${c.status.link}: ${links.statusFile}`, '');
-    const L = c.learnt;
-    out.splice(-2, 0, c.status.note, '');
-    const S = c.story;
+    const { c, F, links, lang, site, agentPrompt, guidePrompt } = ctx;
+    const tbl = (cols, rows) => [`| ${cols.map((x) => x || ' ').join(' | ')} |`, `|${cols.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ').replace(/\u00ad/g, '')} |`)].join('\n');
+    const H = c.hero, W = c.how, X = c.different, Y = c.ways, D = c.detail, T = c.tools, S = c.story, L = c.learnt, B = c.build;
+    const out = [`# ${c.meta.siteName}: ${H.title}`, '', H.sub, '', `## ${H.promptTitle}`, '', '```text', guidePrompt, '```', '', F.md(H.agents), '', `Status: ${H.status}`, '', `Code (MIT): ${links.repo} · ${H.cta}: ${site}/${lang}/#request`, '', F.md(H.proof), ''];
+    out.push(`![${H.pictureAlt}](${site}/img/scene/all-start.webp)`, '', H.pictureCaption, '');
+    out.push(`## ${W.title}`, '');
+    W.steps.forEach((s, i) => out.push(`${i + 1}. **${s.t}.** ${s.d}`));
+    out.push('', `### ${W.thenTitle}`, '');
+    W.then.forEach((s, i) => out.push(`${i + 1}. **${s.t}.** ${s.d}`));
+    out.push('', `${W.link}: ${links.sceneSkill}`, '');
+    out.push(`## ${X.title}`, '', X.intro, '', tbl(X.cols, X.rows), '', F.md(X.note), '');
+    out.push(`## ${Y.title}`, '', Y.intro, '');
+    Y.items.forEach((w, i) => out.push(`### ${i + 1}. ${w.t}`, '', w.d, '', `- **${Y.labels.need}:** ${w.need}`, `- **${Y.labels.tested}:** ${w.tested}`, `- ${F.md(w.links)}`, ''));
+    out.push(Y.note, '');
+    out.push(`## ${c.risks.title}`, '', ...c.risks.items.map((r) => `- ${F.md(r)}`), '', `- ${links.warnings}`, `- ${links.security}`, '');
     out.push(`## ${S.title}`, '', S.intro, '');
     S.steps.forEach((s, i) => out.push(`### ${i}. ${s.t}`, '', `![${s.alt}](${site}/img/scene/step-${i}.webp)`, '', stepFacts(ctx, i).join(' · '), '', `- **${S.labels.why}:** ${s.why}`, `- **${S.labels.got}:** ${s.got}`, ''));
-    out.push(`![${S.all.alt}](${site}/img/scene/all-start.webp)`, '', S.all.caption, '', `### ${S.judge.title}`, '', ...S.judge.items.map((x) => `- **${x.t}.** ${x.d}`), '');
+    out.push(`![${S.all.alt}](${site}/img/scene/all-top.webp)`, '', S.all.caption, '', `### ${S.judge.title}`, '', ...S.judge.items.map((x) => `- **${x.t}.** ${x.d}`), '');
     out.push(`${S.table.caption}:`, '', tbl(S.table.cols, S.table.rows), '', S.tableNote, '', `### ${S.pick.title}`, '', ...S.pick.body.flatMap((p) => [p, '']));
-    out.push(`### ${S.rules.title}`, '', ...S.rules.items.map((x, i) => `${i + 1}. ${x}`), '', `### ${S.skill.title}`, '', S.skill.text, '', '```text', scenePrompt.trim(), '```', '', S.skill.note, '', `- ${S.skill.link}: ${links.sceneSkill}`, `- ${S.more}: ${links.sceneStory}`, '');
+    out.push(`### ${S.rules.title}`, '', ...S.rules.items.map((x, i) => `${i + 1}. ${x}`), '', `### ${S.skill.title}`, '', S.skill.text, '', S.skill.note, '', `- ${S.skill.link}: ${links.sceneSkill}`, `- ${S.more}: ${links.sceneStory}`, '');
     out.push(`## ${L.title}`, '', L.intro, '', `${L.table.caption}:`, '', tbl(L.table.cols, batchRows(ctx)), '', L.tableNote, '', `${L.chart.alt} ${L.chart.caption.split('. ').slice(-2).join('. ')}`, '');
     for (const it of L.items) out.push(`### ${it.t}${it.tag ? ` (${it.tag})` : ''}`, '', `- **${L.labels.problem}:** ${it.problem}`, `- **${L.labels.tried}:** ${it.tried}`, `- **${L.labels.result}:** ${it.result}`, '');
     out.push(L.rights, '', `- ${L.journal}: ${links.journal}`, `- ${L.open}: ${links.journalOpen}`, '');
+    out.push(`## ${D.title}`, '', D.intro, '', ...D.limit.body.flatMap((p) => [F.md(p), '']));
+    for (const it of D.items) out.push(`### ${it.name}`, '', it.text, '', `- ${it.numbers}`, `- preset: \`${it.preset}\``, '');
+    out.push(D.more, `${D.presetsLink}: ${links.presets}`, '', `> ${D.note}`, '');
+    out.push(`## ${T.title}`, '');
+    T.steps.forEach((s, i) => out.push(`${i + 1}. **${s.t}**: ${s.d}`));
+    out.push('', F.md(T.money), '', `## ${c.status.title}`, '', c.status.intro, '', tbl(c.status.cols, c.status.rows), '', c.status.note, '', `${c.status.link}: ${links.statusFile}`, '');
     out.push(`## ${c.who.title}`, '', c.who.intro, '');
     for (const w of c.who.items) out.push(`- **${w.t}.** ${w.d}`);
     out.push('', `## ${c.request.title}`, '', c.request.intro, '', `${site}/${lang}/#request`, '');
     c.request.next.forEach((n, i) => out.push(`${i + 1}. ${n}`));
-    const B = c.build;
-    out.push('', `## ${B.title}`, '', B.lead, '', `${B.start}: ${links.startHere}`, '', `### ${B.agentTitle}`, '', B.agentText, '', '```text', agentPrompt.trim(), '```', '', `### ${B.proTitle}`, '', B.proText, '', `- ${links.architecture}`, `- ${links.decisions}`, `- ${links.contributing}`, '', `### ${B.forAgents}`, '', `- ${links.agentSetup}`, `- ${links.agents}`, `- ${links.repoLlms}`, '', tbl(B.levelsCols, B.levels), '', B.credit, '');
-    out.push(`## ${c.why.title}`, '', c.why.intro, '', tbl(c.why.cols.map((x) => x || ' '), c.why.rows), '', c.why.note, '');
-    out.push(`## ${c.risks.title}`, '', ...c.risks.items.map((r) => `- ${r}`), '', `- ${links.warnings}`, `- ${links.security}`, '');
+    out.push('', `## ${B.title}`, '', B.lead, '', `${B.start}: ${links.startHere}`, '', `### ${B.agentTitle}`, '', B.agentText, '', '```text', agentPrompt, '```', '', `### ${B.proTitle}`, '', B.proText, '', `- ${links.architecture}`, `- ${links.decisions}`, `- ${links.contributing}`, '', `### ${B.forAgents}`, '', `- ${links.agentSetup}`, `- ${links.agents}`, `- ${links.repoLlms}`, '', tbl(B.levelsCols, B.levels), '', B.credit, '');
     out.push(`## ${c.faq.title}`, '');
     for (const q of c.faq.items) out.push(`### ${q.q}`, '', F.md(q.a), '');
     out.push(`## ${c.people.title}`, '', ...c.people.body.flatMap((p) => [F.md(p), '']), c.people.phrase, '', `${c.people.call}: ${links.calendar} · LinkedIn: ${links.linkedin} · ${links.email} · GitHub: ${links.github}`, '', F.md(c.people.related), '');

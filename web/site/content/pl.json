@@ -1,50 +1,478 @@
 {
   "meta": {
-    "homeTitle": "Shramko Gigasplat: duże światy Gaussian splats, szczegół tam, gdzie patrzą ludzie",
-    "homeDescription": "Otwarty orkiestrator (MIT), który zamienia jeden obraz, kilka zdjęć lub skan 3DGS w świat 50 milionów splatów ze szczegółem, którym sterujesz. Wczesny etap: planer i kontrole działają, gotowego świata jeszcze nie ma.",
+    "homeTitle": "Shramko Gigasplat: scena 3D ze splatów z twoim agentem AI",
+    "homeDescription": "Wklej jeden prompt do Claude Code, Codex, Cursor albo Gemini CLI. Agent dostanie naszą wiedzę i poprowadzi cię do sceny 3D ze splatów. Bez aplikacji, otwarty kod (MIT).",
     "privacyTitle": "Prywatność: Shramko Gigasplat",
     "privacyDescription": "Co ta strona zapisuje, co liczy, kto dostaje twoje zgłoszenie i jak poprosić o usunięcie.",
     "notFoundTitle": "Nie znaleziono strony: Shramko Gigasplat",
     "skip": "Przejdź do treści",
     "menu": "Sekcje",
-    "untranslated": "Ta strona nie jest jeszcze przetłumaczona, dlatego widzisz tekst po angielsku."
+    "untranslated": "Ta strona nie jest jeszcze przetłumaczona, dlatego widzisz tekst po angielsku.",
+    "ogAlt": "Shramko Gigasplat: scena 3D ze splatów z twoim agentem AI. Za tekstem plan kamer sceny testowej."
   },
   "nav": {
-    "detail": "Sterowanie szczegółem",
-    "story": "Krok po kroku",
+    "prompt": "Weź prompt",
+    "how": "Jak to działa",
+    "different": "Czym się różni",
+    "ways": "Trzy drogi",
+    "story": "Prawdziwa scena",
     "learnt": "Wnioski",
+    "detail": "Sterowanie szczegółem",
     "who": "Dla kogo",
+    "request": "Zamów świat",
     "build": "Buduj z nami",
     "faq": "Pytania",
-    "request": "Zamów świat",
     "language": "Język",
     "home": "Strona główna"
   },
   "hero": {
-    "kicker": "Open source · MIT · Gaussian splatting",
-    "title": "Szczegół tam, gdzie patrzą ludzie",
-    "sub": "Shramko Gigasplat zamienia jeden obraz, kilka zdjęć albo istniejący skan 3D Gaussian splats w bardzo duży świat splatów i kładzie szczegół tam, gdzie widzowie naprawdę będą patrzeć: 50 milionów splatów jako pierwszy cel, później 200–500 milionów.",
-    "status": "23 grudnia 2026: planer, kontrole i praca w Blenderze działają. Pierwsza scena testowa jest teraz spójna we wszystkich kierunkach wzdłuż swojej trasy. Żaden gotowy świat nie został jeszcze opublikowany.",
-    "cta": "Zamów świat",
+    "kicker": "Otwarty kod · MIT · Gaussian splatting",
+    "title": "Stwórz scenę 3D ze splatów w rozmowie z własnym agentem AI",
+    "sub": "Nie ma tu żadnej aplikacji. Przekazujemy wiedzę twojemu agentowi, a on prowadzi ciebie: od zdjęcia, filmu, skanu albo samego pomysłu do sceny, po której można chodzić.",
+    "promptTitle": "Skopiuj i wklej swojemu agentowi",
+    "agents": "Dla **Claude Code, Codex, Cursor, Gemini CLI** i każdego innego agenta, który potrafi otworzyć link. Najlepiej takiego, który może uruchamiać programy na twoim komputerze: zwykły czat wyjaśni i zaplanuje, ale sceny nie zbuduje.",
+    "status": "23 grudnia 2026: tak powstała jedna scena testowa. Żaden gotowy świat nie został jeszcze opublikowany.",
+    "cta": "Albo zamów świat u nas",
     "repo": "Zobacz kod na GitHubie",
     "by": "Andrii Shramko, autor",
     "photoAlt": "Andrii Shramko",
-    "proof": "Od autora skanu „Poland”: 106 milionów splatów, największa scena we [wpisie o Spark 2.0](@spark2) na blogu World Labs.",
-    "diagramAlt": "Schemat: kanał widziany z góry z łodzią. Kropki są gęste i jasne wokół łodzi i na obu brzegach, rzadkie i ciemne w oddali.",
-    "diagramCaption": "Schemat, nie render. Gęstość kropek oznacza gęstość splatów: najjaśniej przy łodzi (2 mm na piksel), nadal gęsto na obu brzegach, ciemno w oddali (5–10 cm)."
+    "pictureAlt": "Plan kamer sceny testowej na ciemnym tle: setki małych kolorowych znaczków kamer wzdłuż spaceru, po obu jego stronach i nad nim.",
+    "pictureCaption": "Prawdziwy plan. Każdy znaczek to kamera: 656 widoków wokół jednego spaceru. Taki obrazek agent pokaże ci, zanim cokolwiek zostanie opłacone.",
+    "proof": "Od autora skanu „Poland”: 106 milionów splatów, największa scena we [wpisie o Spark 2.0](@spark2) na blogu World Labs."
   },
-  "problem": {
-    "title": "Wygenerowany świat rozkłada splaty równo",
-    "body": [
-      "Jedna rekonstrukcja World Labs zwraca około **2 milionów splatów** (ich udokumentowany przykład i prawdziwe uruchomienie). Ten budżet rozkłada się na cały świat, więc jedyne miejsce, do którego ludzie podchodzą, łódź, drzwi, pomnik, nigdy nie jest dość ostre.",
-      "Projekt Gigasplat dzieli scenę na fragmenty, planuje kamery dla każdego, rekonstruuje każdy fragment z własnym obszarem zainteresowania we wspólnym układzie i łączy je: **25 fragmentów po 2 miliony daje 50 milionów**. Gdzie trafią dodatkowe splaty, decydujesz ty, liczbami. Na razie fragmenty i łączenie działały tylko na symulatorze."
+  "copy": {
+    "button": "Skopiuj prompt",
+    "done": "Skopiowano",
+    "next": "Prompt skopiowany. Teraz wklej go swojemu agentowi.",
+    "fail": "Przeglądarka nie pozwoliła skopiować. Tekst jest już zaznaczony: naciśnij Ctrl+C (⌘C na Macu) albo przytrzymaj go palcem i wybierz „Kopiuj”."
+  },
+  "how": {
+    "title": "Jak to działa",
+    "steps": [
+      {
+        "t": "Skopiuj",
+        "d": "Naciśnij pomarańczowy przycisk. Prompt jest krótki i taki sam dla każdego agenta."
+      },
+      {
+        "t": "Wklej",
+        "d": "Otwórz agenta, którego już używasz, i wklej prompt. Nasze instrukcje na GitHubie przeczyta sam."
+      },
+      {
+        "t": "Rozmawiaj",
+        "d": "Odpowie w twoim języku i zapyta, co chcesz zrobić. Ty decydujesz, on wyjaśnia i wykonuje pracę."
+      }
     ],
-    "evenAlt": "Schemat: ten sam kanał i ta sama łódź, wszędzie te same nieliczne, ciemne kropki.",
-    "evenCaption": "Jedna generacja: wszędzie ten sam szczegół.",
-    "aimedCaption": "Plan Gigasplat: ta sama scena, szczegół wycelowany."
+    "thenTitle": "Co agent zrobi potem",
+    "then": [
+      {
+        "t": "Zapyta",
+        "d": "Co chcesz zrobić, co już masz i na jakim komputerze pracujesz?"
+      },
+      {
+        "t": "Wyjaśni dlaczego",
+        "d": "Jak powstaje scena i dlaczego każdy krok wygląda właśnie tak, w krótkich częściach."
+      },
+      {
+        "t": "Rozstawi kamery",
+        "d": "Gdzie stanąć i dokąd patrzeć. Plan zobaczysz na obrazku."
+      },
+      {
+        "t": "Pokaże cenę",
+        "d": "Ile kosztuje następny krok. Ma w instrukcji, że nie wydaje niczego, dopóki się nie zgodzisz."
+      },
+      {
+        "t": "Przygotuje widoki",
+        "d": "World Labs Atlas dorysuje to, czego nie ma na zdjęciu. Jeśli masz dość zdjęć prawdziwego miejsca, niczego nie trzeba wymyślać."
+      },
+      {
+        "t": "Sprawdzi i oczyści",
+        "d": "Każdy widok jest porównywany z pozostałymi. To, czemu one przeczą, zostaje zamaskowane i nie trafia do sceny."
+      },
+      {
+        "t": "Wytrenuje scenę",
+        "d": "Program do treningu zamieni obrazy w splaty: miliony małych, miękkich, kolorowych punktów."
+      },
+      {
+        "t": "Pokaże ci wynik",
+        "d": "Otworzysz scenę, przejdziesz się po niej i powiesz, co poprawić."
+      }
+    ],
+    "link": "Przeczytaj to, co czyta agent: skill na GitHubie"
+  },
+  "different": {
+    "title": "Czym to się różni",
+    "intro": "Do sceny można dojść różnymi drogami. Każda wymaga od ciebie czegoś innego.",
+    "caption": "Aplikacja, usługa w chmurze, poradnik i nasza droga",
+    "cols": [
+      "",
+      "Aplikacja",
+      "Usługa w chmurze",
+      "Poradnik",
+      "U nas: wiedza dla twojego agenta"
+    ],
+    "rows": [
+      [
+        "Co dostajesz",
+        "program z przyciskami",
+        "stronę, która robi wszystko sama",
+        "tekst albo film",
+        "instrukcje i skrypty, które czyta twój własny agent"
+      ],
+      [
+        "Co robisz ty",
+        "uczysz się okien i ustawień",
+        "wysyłasz i czekasz",
+        "powtarzasz ręcznie każdy krok",
+        "rozmawiasz: mówisz, czego chcesz, i decydujesz"
+      ],
+      [
+        "Kto wyjaśnia dlaczego",
+        "podręcznik",
+        "strony pomocy",
+        "autor, wszystkim tak samo",
+        "twój agent, o twojej scenie, ile razy zapytasz"
+      ],
+      [
+        "Gdzie odbywa się praca",
+        "na twoim komputerze",
+        "na cudzych serwerach",
+        "tam, gdzie ją wykonujesz",
+        "na twojej karcie albo w płatnej usłudze: ty wybierasz"
+      ],
+      [
+        "Ile kosztuje",
+        "nic albo licencję",
+        "kredyty albo abonament",
+        "często nic",
+        "instrukcje są darmowe; agent i wygenerowane widoki mogą kosztować"
+      ],
+      [
+        "Słaba strona",
+        "trzeba wiedzieć, co nacisnąć",
+        "słabo widać, co dzieje się w środku",
+        "nie zna twojego zdjęcia ani komputera",
+        "to nowość, a agent może się pomylić"
+      ]
+    ],
+    "note": "World Labs też ma [skille dla agentów](@wlSkills): uczą one agenta pracy z usługą World Labs. Nasze dotyczą całej drogi: gdzie ustawić kamery, w jakiej kolejności pytać, jak oceniać, czyścić i trenować. Możesz używać jednych i drugich."
+  },
+  "ways": {
+    "title": "Trzy drogi do splatów",
+    "intro": "Najpierw są obrazy, dla których wiadomo, gdzie stała kamera. Potem zamienia się je w splaty na jeden z trzech sposobów. Możesz później zmienić zdanie: obrazy zostają te same.",
+    "labels": {
+      "need": "Czego potrzebujesz",
+      "tested": "Co sprawdziliśmy"
+    },
+    "items": [
+      {
+        "id": "own-card",
+        "t": "Własna karta graficzna i Spirula Studio",
+        "d": "Darmowy program z otwartym kodem, który trenuje scenę na twoim komputerze.",
+        "need": "Karta graficzna NVIDIA, AMD, Intel albo Apple. Trening nie zużywa kredytów.",
+        "tested": "Nasza scena testowa: 4 miliony splatów w 16 minut na laptopowej karcie NVIDIA z 8 GB.",
+        "links": "[Spirula Studio](@spirula)"
+      },
+      {
+        "id": "other",
+        "t": "Inny program do treningu",
+        "d": "Brush, LichtFeld Studio, gsplat albo ten, który już znasz.",
+        "need": "Karta, której wymaga: Brush działa na większości kart, LichtFeld Studio i gsplat potrzebują karty NVIDIA.",
+        "tested": "Nasze pierwsze treningi szły na gsplat. Brush i LichtFeld Studio nie są jeszcze sprawdzone z tymi obrazami.",
+        "links": "[Brush](@brush) · [LichtFeld Studio](@lichtfeld) · [gsplat](@gsplat)"
+      },
+      {
+        "id": "world-labs",
+        "t": "World Labs przez API",
+        "d": "Wysyłasz obrazy, a scenę budują ich serwery.",
+        "need": "Konto u nich i kredyty, za to bez karty graficznej. Dokładna scena kosztuje 5000 kredytów (5 dolarów).",
+        "tested": "Jedno uruchomienie: wysłaliśmy 512 obrazów, po około 22 minutach dostaliśmy 2 miliony splatów.",
+        "links": "[Jak zrobić splaty, przewodnik World Labs](@wlSplats)"
+      }
+    ],
+    "note": "Informacje o tych narzędziach pochodzą z ich własnych stron, stan na 23 grudnia 2026. Agent sprawdzi je z tobą jeszcze raz."
+  },
+  "risks": {
+    "title": "Co może pójść nie tak, uczciwie",
+    "items": [
+      "**To nowość.** Od początku do końca powstała tak jedna scena: leśna ścieżka z jednego zdjęcia. Pokoje, ulice, budynki, filmy i skany nie są jeszcze sprawdzone.",
+      "**Agent się myli.** Zanim się zgodzisz, sam spójrz na plan i cenę.",
+      "**Trening wymaga mocy.** Potrzebna jest karta graficzna albo płatna usługa. Trenowaliśmy tylko na jednej laptopowej karcie NVIDIA.",
+      "**Darmowe kredyty nie są dla biznesu.** To, co powstanie na darmowych kredytach World Labs, jest tylko do użytku osobistego, niekomercyjnego, a regulamin zabrania obchodzenia limitów.",
+      "**World Labs to płatna usługa innej firmy.** Używasz własnego konta i klucza, wspólnego klucza nie ma. Nigdy nie wklejaj klucza do czatu.",
+      "**Wygenerowane widoki są wymyślone.** Model rysuje to, czego nie ma na żadnym zdjęciu: to nie pomiar, nie geodezja i nie dowód.",
+      "**Im dalej od trasy, tym bardziej miękko.** W naszej scenie testowej 24 jednostki w bok 32% widoku jest rozmyte albo niewidziane; cała trasa ma około 48 jednostek.",
+      "**Nie każda cena jest jawna.** Cenę za wygenerowany widok World Labs pokazuje w ustawieniach dewelopera po zalogowaniu. Ile kosztuje świat z 50 milionów splatów, nie wiadomo, dopóki nikt go nie zmierzy.",
+      "**Jesteśmy niezależni.** Shramko Gigasplat nie jest powiązany z World Labs ani przez nią wspierany."
+    ],
+    "warnings": "Wszystkie ostrzeżenia (docs/warnings.md)",
+    "security": "Zgłoś problem bezpieczeństwa (SECURITY.md)"
+  },
+  "story": {
+    "title": "Jak powstała jedna scena, krok po kroku",
+    "intro": "Zaczęliśmy od jednego zdjęcia i jeszcze 10 klatek spaceru prosto przed siebie. Wokół tego spaceru umieściliśmy 656 wygenerowanych widoków, w dziewięciu zapytaniach. Każdy obrazek pokazuje, gdzie stały kamery jednego zapytania i dokąd patrzyły; wcześniejsze są szare. Lasu nie ma na obrazkach: powstał na darmowych kredytach i nie wolno go publikować.",
+    "labels": {
+      "views": "{n} widoków",
+      "width": "szerokość {n}°",
+      "trusted": "wiarygodnych: {n}",
+      "credits": "{n} kredytów",
+      "why": "Dlaczego",
+      "got": "Co z tego wyszło",
+      "zoom": "Otwórz obrazek"
+    },
+    "steps": [
+      {
+        "t": "Pierwszy plan, porzucony: wiele małych zapytań",
+        "why": "Chcieliśmy wydawać po trochu: jedenaście małych operacji wzdłuż ścieżki, każda z kilkoma znanymi klatkami jako kontekstem.",
+        "got": "Zepsuta scena: dziury, mgła, drzewa ucięte w powietrzu. Każde zapytanie samo wymyśla niewidzianą część świata, a o innych wie tylko z kilku klatek wysłanych razem z nim. Żadnego z tych widoków nie ma w scenie.",
+        "alt": "Ścieżka z góry: 142 kamery o wąskim kącie stłoczone wzdłuż jednej linii."
+      },
+      {
+        "t": "Wszystko wokół ścieżki naraz",
+        "why": "Widoki, które muszą się zgadzać, powinny być w jednym zapytaniu, więc pierwsze decyduje, jak wygląda cały świat. Pięć miejsc wzdłuż ścieżki, w każdym pełny krąg, z pochyleniem na zmianę w górę i w dół, na tyle szeroko, by mieć dużo wspólnego z sąsiadami.",
+        "got": "Jeden spójny, miękki świat. Pozostałe osiem zapytań tylko go uzupełnia.",
+        "alt": "Widok z góry: pięć niebieskich grup kamer wzdłuż ścieżki."
+      },
+      {
+        "t": "Między tymi miejscami",
+        "why": "To, co leży między pięcioma miejscami, było widać tylko z daleka. Osiem nowych miejsc, na zmianę po lewej i po prawej stronie ścieżki. Węższy obiektyw zużywa te same piksele na mniejszy kawałek sceny, więc pokazuje drobniejsze szczegóły.",
+        "got": "Większość widoków zgadza się z tym, co już tam było, bo razem z zapytaniem wysłaliśmy spacer i przyjęte widoki z pierwszego zapytania.",
+        "alt": "Widok z góry: osiem zielonych grup między pierwszymi pięcioma."
+      },
+      {
+        "t": "Tam, gdzie widz nadal widzi rozmycie",
+        "why": "Od tego miejsca wybiera program. Stawia widza w 16 miejscach na ścieżce, patrzy z każdego w 48 kierunkach, znajduje to, czego żaden widok nie pokazuje dość ostro, i wybiera kamery, które naprawią najwięcej.",
+        "got": "Ostrzejsze powierzchnie wzdłuż ścieżki, dokupione tylko tam, gdzie ich brakowało.",
+        "alt": "Widok z góry: fioletowe kamery rozrzucone w wąskim pasie wokół ścieżki."
+      },
+      {
+        "t": "Mała dokładka według tego samego pomiaru",
+        "why": "Ten sam program jeszcze raz, już na nowej scenie, z kilkoma kamerami na największe luki, które zostały.",
+        "got": "Powierzchnie rozmyte lub niewidziane, oglądane ze ścieżki, spadły z 46% w scenie z małych zapytań do 25%. Ale krok w bok scena się rozpadała: mierzyliśmy tylko ze ścieżki.",
+        "alt": "Widok z góry: 16 żółtych kamer w tym samym wąskim pasie."
+      },
+      {
+        "t": "Trzy szerokości w każdą stronę",
+        "why": "Kamery stały w pasie o szerokości 8 jednostek, więc świat kończył się tuż obok ścieżki. Teraz są 24 miejsca w rzędach po prawej i po lewej, tylko tam, gdzie głębia wcześniejszych klatek dowodzi, że powietrze jest wolne. Kamery z jednego miejsca stoją na okręgu i patrzą przez jego środek, więc ich obrazy się przecinają.",
+        "got": "Stara kontrola, widok przeciw widokowi, odrzuciła 74 z tych widoków, choć ich punkty były kwestionowane równie rzadko jak punkty widoków, które przeszły: 7,6% wobec 7,0%. Od tego czasu nad każdym punktem głosują wszystkie klatki.",
+        "alt": "Widok z góry: 24 czerwone pierścienie kamer, po trzy rzędy z każdej strony ścieżki."
+      },
+      {
+        "t": "Jedno i dwa piętra wyżej",
+        "why": "Korony drzew i ziemię za przeszkodami widać tylko z góry. Dwa rzędy kamer nad całym polem.",
+        "got": "Największy udział wiarygodnych widoków ze wszystkich dziewięciu zapytań. Model jest najpewniejszy, gdy patrzy w dół: kwestionowanych jest 7% punktów przy 35° w dół i 19% stromo w górę.",
+        "alt": "Widok z boku: dwa rzędy błękitnych kamer nad szarym polem."
+      },
+      {
+        "t": "Szczegóły po lewej",
+        "why": "Szerokie widoki dały kształt, ale nie szczegóły. Ten sam program co w kroku 3, ale jego widz stoi teraz także 8, 16 i 24 jednostki z boku.",
+        "got": "Nasz błąd: 45 z tych kamer patrzyło stromo w górę, wiele w puste niebo. Na niebie klatki nie mają głębi, a planer odczytał „brak głębi” jako „nigdy niewidziane”. Zauważyliśmy to dopiero na obrazach, które wróciły.",
+        "alt": "Widok z góry: różowe kamery rozrzucone po lewej połowie pola."
+      },
+      {
+        "t": "Szczegóły wszędzie, więcej po prawej",
+        "why": "Plan był już gotowy i miał ten sam błąd. Wstrzymaliśmy go, zaplanowaliśmy od nowa i dopiero wtedy wysłaliśmy.",
+        "got": "Obejrzenie planu nic nie kosztuje, a błędne zapytanie kosztuje. Od tego czasu każdy plan oglądamy jako obrazek przed wysłaniem.",
+        "alt": "Widok z góry: białe kamery, większość z nich w prawej połowie."
+      },
+      {
+        "t": "Ostatnie luki",
+        "why": "Mgiełka w próbnej scenie ukrywa przed planerem prawdziwe luki, więc najpierw ją usunęliśmy, a potem planowaliśmy. 59 z 80 kamer patrzy w dół.",
+        "got": "Wszystkie dziewięć razem: 656 widoków, 6920 kredytów według cennika.",
+        "alt": "Widok z góry: brązowe kamery rozrzucone po całym polu."
+      }
+    ],
+    "all": {
+      "alt": "Wszystkie 656 kamer widziane z góry, każde zapytanie ma swój kolor; spacer biegnie środkiem.",
+      "caption": "Wszystkie dziewięć zapytań widziane z góry. Jeden kolor to jedno zapytanie, spacer biegnie środkiem."
+    },
+    "judge": {
+      "title": "Co trafiło do treningu i dlaczego",
+      "items": [
+        {
+          "t": "Głosują wszystkie klatki",
+          "d": "Na każdy punkt powierzchni w danym widoku patrzą wszystkie pozostałe klatki. Głos bliskiej kamery waży więcej niż dalekiej, bo wygenerowana głębia jest poprawna blisko kamery i rozjeżdża się z odległością. Wiarygodnych jest 460 z 656 widoków."
+        },
+        {
+          "t": "Maska zamiast kosza",
+          "d": "Odrzuconego widoku nie wyrzucamy. Maską zakrywamy tylko te piksele, którym przeczą inne widoki; reszta nadal pomaga. Ze wszystkimi widokami scena wyszła lepiej niż tylko z wiarygodnymi."
+        },
+        {
+          "t": "32 widoki trzymane w tajemnicy",
+          "d": "Program treningowy nigdy ich nie widzi. Pokazują, czy scena jest poprawna, czy tylko pamięta swoje obrazy."
+        },
+        {
+          "t": "Trzy liczby, nie jedna",
+          "d": "Klatki ścieżki, klatki odłożone na bok i mgiełka. Raz lepszy wynik ukrył zasłonę ze splatów wiszącą przed kamerą. Jedna liczba tego nie pokazuje."
+        },
+        {
+          "t": "Gotowy program, na laptopie",
+          "d": "Nasz własny skrypt potrzebował dwóch godzin. Spirula Studio o otwartym kodzie trenuje 4 miliony splatów w 16 minut na laptopie z 8 GB pamięci wideo."
+        },
+        {
+          "t": "Dwie małe kary przeciw mgiełce",
+          "d": "Koszt za półprzezroczyste splaty i za światło, które przechodzi na wylot. Mgiełka w odłożonych widokach spadła z 19,9% do 11,8%. Cena: klatki ścieżki są trochę bardziej miękkie, 26,4 dB zamiast 27,2."
+        }
+      ]
+    },
+    "table": {
+      "caption": "Rozmyte albo w ogóle niewidziane, dla widza stojącego w takiej odległości od ścieżki",
+      "cols": [
+        "Scena",
+        "Na ścieżce",
+        "8 jednostek",
+        "16 jednostek",
+        "24 jednostki"
+      ],
+      "rows": [
+        [
+          "Cztery zapytania wzdłuż ścieżki",
+          "13%",
+          "43%",
+          "63%",
+          "80%"
+        ],
+        [
+          "Wszystkie dziewięć zapytań",
+          "21%",
+          "31%",
+          "36%",
+          "48%"
+        ],
+        [
+          "Wszystkie dziewięć, z dwiema karami",
+          "11%",
+          "22%",
+          "21%",
+          "32%"
+        ]
+      ]
+    },
+    "tableNote": "Pierwszy wiersz wytrenował nasz własny skrypt, dwa pozostałe Spirula Studio, więc pierwszy krok porównuje dwa całe przepisy, a nie jedną zmianę. Ścieżka ma około 48 jednostek długości.",
+    "pick": {
+      "title": "512 klatek na wejściu, jedna scena na wyjściu",
+      "body": [
+        "World Labs potrafi zamienić do 512 klatek w jedną dopracowaną scenę. My mamy ich 667, więc wybierał program: spacer wchodzi zawsze, potem wszystkie wiarygodne widoki oprócz 32 odłożonych, a potem najlepsze z odrzuconych, z maską na wątpliwych pikselach. Powierzchnia liczy się tym bardziej, im większa wydaje się ze ścieżki, a drugie spojrzenie z tej samej strony liczy się mniej niż spojrzenie z nowej.",
+        "Pokazało to też, gdzie powinny stanąć następne kamery. Ziemia w promieniu 3 jednostek od ścieżki ma najmniej dobrych spojrzeń ze wszystkich bliskich pasów: 2,9 na punkt jako wartość środkowa, wobec 4,3 od 3 do 8 jednostek i 7,1 od 8 do 16.",
+        "Zapytanie objęło 512 klatek, trwało około 22 minut i zwróciło jedną scenę z 2 000 000 splatów, od razu zgraną z naszymi kamerami. Pokazało też dwa nasze błędy. W 38 z 512 klatek tuż przed obiektywem stoi coś twardego, a w połowie przypadków nasze wcześniejsze klatki już pokazywały tam pień albo krzak. A 57 % splatów leży dalej niż 15 jednostek od ścieżki, gdzie nikt nie patrzy z bliska. Teraz planer ostrzega przed takimi kamerami, zanim zapłacimy za zapytanie, a scenę potniemy na części wzdłuż ścieżki.",
+        "Potem: cztery do pięciu razy więcej kamer, podzielonych na części po około 512 klatek, każda trenowana osobno i połączona w jedną scenę."
+      ]
+    },
+    "rules": {
+      "title": "Własna scena: co warto wiedzieć na początek",
+      "items": [
+        "Najpierw przejdź ścieżkę samodzielnie, w aplikacji webowej World Labs albo kamerą w Blenderze: jedno zdjęcie, potem około 10 klatek prosto przed siebie. Cała reszta powstaje wokół nich.",
+        "Wybierz miejsce, które daje modelowi punkt zaczepienia: z fakturą, z wyraźnymi granicami, z widoczną ziemią. Duże niebo, liście, gołe ściany, cienkie przewody i okna są trudne.",
+        "Zacznij od jednego szerokiego zapytania wokół całej ścieżki. Szczegóły przyjdą później.",
+        "Między ujęciami przesuwaj kamerę, zamiast obracać ją w miejscu. Sąsiednie ujęcia powinny mieć wspólną mniej więcej połowę obrazu.",
+        "Patrz prosto i w dół. Stromo w górę tylko tam, gdzie jest co oglądać.",
+        "O szczegóły proś w mniejszych zapytaniach po 32–48 widoków, z tyloma znanymi klatkami, ile się zmieści, bliskimi i patrzącymi w tę samą stronę. Płatki, liście i żwir przechodzą tylko z klatek dołączonych do zapytania; cała reszta powstaje od nowa.",
+        "Zanim zapłacisz, obejrzyj plan i jego cenę. Zrób za darmo próbę zapytania.",
+        "Zanim zapłacisz za rekonstrukcję, sprawdź, czy żadna kamera nie stoi wewnątrz czegoś, co pokazują inne klatki.",
+        "Nie buduj na wątpliwym widoku: zakryj maską to, czemu przeczą inne, i nie dawaj tego widoku do następnego zapytania.",
+        "Oceniaj scenę z miejsc, w których może stanąć widz, a nie tylko z własnych klatek."
+      ]
+    },
+    "skill": {
+      "title": "Niech wyjaśni ci to twój agent",
+      "text": "Wszystko, co powyżej, jest w instrukcjach, które czyta agent. Skopiuj prompt i zapytaj go, dlaczego dowolny z tych kroków wygląda właśnie tak.",
+      "note": "Skill jest nowy, a w skryptach wciąż są ślady tej jednej sceny. Napisz nam, gdzie zawodzi.",
+      "link": "Przeczytaj skill na GitHubie"
+    },
+    "more": "Cała historia ze wszystkimi liczbami na GitHub (po angielsku)"
+  },
+  "learnt": {
+    "title": "Co zrobiliśmy i czego się nauczyliśmy",
+    "intro": "Jedna scena testowa: jedno zdjęcie i 10 klatek zrobionych podczas spaceru do przodu w aplikacji webowej World Labs. Wokół tej trasy dodajemy wygenerowane widoki i sprawdzamy każdy z nich. To, co się nie udało, jest tu tak samo jak każdy inny wynik.",
+    "chart": {
+      "alt": "Wykres słupkowy trzech partii. Partia 1: odrzucony 1 z 28 widoków. Partia 2: 6 z 28. Partia 3, część 1 z 3: 9 z 21.",
+      "caption": "Jeden pasek to jeden widok. Pomarańczowy: odrzucony. Niebieskoszary: zaliczony albo zaliczony z ostrzeżeniem. Progi były takie same we wszystkich trzech partiach. To partie starego planu. Co go zastąpiło, mówi pierwszy wpis poniżej.",
+      "bars": [
+        "Partia 1",
+        "Partia 2",
+        "Partia 3"
+      ],
+      "part": "część 1 z 3",
+      "count": "{f} z {n}",
+      "share": "{p} odrzuconych"
+    },
+    "table": {
+      "caption": "Stary plan: małe partie",
+      "cols": [
+        "Partia",
+        "Widoki",
+        "Przyjęte",
+        "Odrzucone",
+        "Kredyty"
+      ],
+      "batch1": "Partia 1",
+      "draft": "Rekon­strukcja szkicowa, 524 288 splatów",
+      "batch2": "Partia 2",
+      "batch3": "Partia 3, część 1 z 3",
+      "total": "Razem",
+      "totalCredits": "około 1390"
+    },
+    "tableNote": "Widok z ostrzeżeniem liczy się jako przyjęty. Tabela pokazuje pierwszy werdykt. 13 z tych 61 widoków (6, 3 i 4) nie miało sąsiada na tyle bliskiego, by je porównać. Po poprawieniu kontroli z 77 widoków 48 jest przyjętych, 17 odrzuconych, a 12 niesprawdzonych. Kredyty policzyliśmy sami z cennika World Labs: odpowiedź API nie podaje, ile pobrano. W dzienniku te partie nazywają się „requests” 1, 2 i 3.",
+    "labels": {
+      "problem": "Problem",
+      "tried": "Co sprawdziliśmy",
+      "result": "Wynik"
+    },
+    "items": [
+      {
+        "t": "Pole kamer siedem razy szersze",
+        "problem": "Scena wyglądała na spójną tylko ze ścieżki. 8 jednostek w bok 43% widoku było rozmyte albo niesfotografowane, przy 24 jednostkach 80%. Mierzyliśmy tylko ze ścieżki i tego nie widzieliśmy.",
+        "tried": "Pięć zapytań, razem 464 ujęć: po trzy szerokości w prawo i w lewo, dwa poziomy w górę, potem szczegóły według pomiaru z bocznych pasów. Kamery stoją tylko tam, gdzie głębia kadrów pokazuje wolne powietrze.",
+        "result": "Rozmyte albo niewidziane: 8 jednostek w bok 43% → 31%, 16 jednostek 63% → 36%, 24 jednostki 80% → 48%. Na samej ścieżce najpierw było gorzej, 13% → 21%: tuż przed kamerą została lekka mgiełka. Dwie małe kary za mgiełkę obniżyły to potem do 11% na ścieżce oraz 22%, 21% i 32% z boku. Pomiar liczy teraz także niebo, więc nie należy go porównywać z wpisem niżej. Im bliżej siebie stoją kamery, tym lepiej zgadzają się kadry: 3% spornych punktów do 3 jednostek, 22% przy 20–30. Dlatego kadry ocenia teraz głosowanie, w którym bliższa kamera waży więcej. Nasz błąd: w jednym zapytaniu 45 z 96 kamer patrzyło stromo w górę, wiele w puste niebo, bo planer brał niebo za miejsce, którego nikt nie widział. Trenujemy teraz w otwartym programie Spirula Studio: cała scena w 13 minut na laptopie zamiast dwóch godzin naszym kodem."
+      },
+      {
+        "t": "Jedno duże, szerokie zapytanie zamiast wielu małych",
+        "problem": "142 widoki o szerokości 68 stopni, kupione w jedenastu małych operacjach, dały zepsutą scenę: dziury, mgłę, smugi. Dokładniejsze kontrole i ostrzejsze zasady nie pomogły.",
+        "tried": "Nowy plan: jedno zapytanie o 32 widoki o szerokości 110 stopni wokół całej trasy. Potem trzy kolejne, 160 widoków: między tymi punktami oraz tam, gdzie widz nadal widziałby rozmycie. Po każdym kroku trening na laptopie.",
+        "result": "Każde zapytanie samo wymyśla niewidoczną część świata, więc małe zapytania są ze sobą sprzeczne. Już pierwsze szerokie zapytanie dało jeden spójny świat. Potem wytrenowaliśmy oba zestawy widoków w ten sam sposób. Przy małych partiach 46% powierzchni widzianych z trasy jest rozmytych lub nieujętych na żadnym widoku, przy czterech szerokich zapytaniach 25%, za prawie tyle samo kredytów: 1860 i 2080. Odsetek przyjętych widoków się nie poprawił, więc nie mierzy on jakości sceny. Powierzchnie blisko trasy są nadal miękkie."
+      },
+      {
+        "t": "Zaplanować, pokazać, dopiero potem zapłacić",
+        "problem": "Wygenerowany widok może sam wyglądać dobrze, a mimo to przeczyć sąsiadom: ściana stoi dwa razy, pojawia się obiekt, którego nie widzi żaden inny widok. Jeden zły widok psuje wszystko, co na nim zbudujemy.",
+        "tried": "Kamery rozrastają się rundami na zewnątrz od trasy spaceru. Plan widać w Blenderze i każda płatna partia przechodzi najpierw darmową próbę i ma twardy limit wydatków. Każdy widok, który wraca, rzutujemy na sąsiednie i porównujemy: głębię, kolor, podwójne powierzchnie, nowe obiekty, kopie.",
+        "result": "Z 77 widoków 48 przeszło, 16 odpadło, a 13 nie miało sąsiada do porównania. To była luka w naszej kontroli. Jest już zamknięta: niesprawdzony widok nie liczy się jako przyjęty. Odrzucony widok nie trafia ani do następnej partii, ani do rekonstrukcji, a progów nie luzujemy po fakcie, żeby go uratować."
+      },
+      {
+        "t": "W każdej partii odpada więcej widoków",
+        "problem": "W pierwszej partii odpadł 1 z 28 widoków, w drugiej 6 z 28, w trzeciej 9 z 21.",
+        "tried": "Podejrzewaliśmy zbyt ubogi kontekst i każdemu nowemu widokowi z trzeciej partii daliśmy dwie znane klatki, które powinny najlepiej widzieć jego cel. Potem porównaliśmy te same powierzchnie na wszystkich 88 klatkach.",
+        "result": "Dwie klatki nie wystarczyły: odpadło 9 z 21. Przyczyną nie jest dryf koloru ani głębi. Nowe widoki są sprzeczne z wcześniejszymi klatkami, których nie było w ich zapytaniu: nie zgadza się 25% takich par, a 7% z klatkami, które w nim były. Później małe partie zastąpił nowy plan: patrz pierwszy wpis."
+      },
+      {
+        "t": "Maski działają, ale nikt za nas nie posprząta",
+        "problem": "Czasem w dobrym widoku zły jest tylko mały obszar. Czy rekonstrukcja szkicowa sama go uśredni i usunie?",
+        "tried": "Namalowaliśmy kolorowy krążek na dwóch klatkach i jeden z krążków zakryliśmy maską tej klatki.",
+        "result": "Krążek bez maski został: 99% jego powierzchni nadal miało kolor. Krążek pod maską zniknął: 0%. Miejscowy defekt dostaje więc maskę. Sprawdzone tylko na podłożonych defektach."
+      },
+      {
+        "t": "Nasza wycena była cztery razy za wysoka",
+        "problem": "Cen za wygenerowany widok nie ma w publicznej dokumentacji API. Liczyliśmy każdy widok tak, jakby był pierwszy w swojej operacji.",
+        "tried": "Odczytaliśmy cennik pokazany w ustawieniach dewelopera po zalogowaniu, 22 grudnia 2026.",
+        "result": "28 widoków w jednej operacji kosztuje 320 kredytów, a nie 1400. Trzy partie i jedna rekonstrukcja szkicowa to razem około 1390 kredytów."
+      },
+      {
+        "t": "Pierwszy lokalny trening nie nadawał się do użytku",
+        "problem": "Chmura zwraca stałą ilość szczegółu. Żeby nią sterować, chcemy trenować splaty sami.",
+        "tried": "gsplat ze strategią MCMC i 1 milionem splatów na wygenerowanych klatkach, na laptopowej karcie graficznej z 8 GB pamięci.",
+        "result": "31–59% splatów odleciało daleko od sceny. Pomógł trening w znormalizowanym świecie. Tak wytrenowano scenę z pierwszego wpisu."
+      },
+      {
+        "t": "Zdjęcie było obrócone o 37 stopni",
+        "problem": "W Blenderze pierwsza klatka patrzyła w bok, chociaż spacer prowadzi prosto przed siebie.",
+        "tried": "Zmierzyliśmy obrót między dwiema pierwszymi klatkami z samych obrazów i porównaliśmy go z zaimportowanymi kamerami.",
+        "result": "Obrazy mówiły 3,1 stopnia, nasze kamery 35,3. Aplikacja webowa obraca świat zdjęcia o 36,87 stopnia, zanim zacznie się spacer. Importer bierze teraz właściwą kamerę i pilnuje tego test."
+      }
+    ],
+    "rights": "Dlaczego nie ma tu obrazu sceny: te przebiegi korzystały z darmowych kredytów, a według regulaminu World Labs takie wyniki są tylko do użytku osobistego, niekomercyjnego. Dlatego strona pokazuje liczby i nasze własne schematy.",
+    "journal": "Cały dziennik na GitHubie (po angielsku)",
+    "open": "Otwarte pytania, które sprawdzisz bez kredytów"
   },
   "detail": {
-    "title": "Trzy sposoby, by wskazać, gdzie szczegół ma znaczenie",
+    "title": "Ty decydujesz, gdzie trafia szczegół",
     "intro": "Szczegół mierzy się jako powierzchnię na piksel obrazu (GSD). 2 mm na piksel wystarczą, by przeczytać litery wysokości około 2 cm; 10 cm na piksel to spokojne tło. Wybierasz kształt i kilka liczb; planer zamienia je na odległości kamer, liczbę widoków, liczbę splatów i kredyty, zanim cokolwiek zostanie opłacone.",
     "unit": "mm na piksel",
     "items": [
@@ -75,10 +503,20 @@
     ],
     "more": "Inne presety w projekcie: spacer (2 mm → 10 cm), widok miasta (10–50 cm), restyle pomieszczenia (5 mm–2 cm).",
     "presetsLink": "Wszystkie presety z liczbami",
-    "note": "Wygenerowane zbliżenia wymyśla model. Nie są zapisem prawdziwego obiektu: nie używaj ich do pomiarów, geodezji ani jako dowodu."
+    "note": "Wygenerowane zbliżenia wymyśla model. Nie są zapisem prawdziwego obiektu: nie używaj ich do pomiarów, geodezji ani jako dowodu.",
+    "limit": {
+      "body": [
+        "Liczba splatów jest ograniczona. Gdy rozłożyć je równo po całym świecie, niewiele zostaje dla jedynego miejsca, do którego ludzie podchodzą: łodzi, drzwi, pomnika.",
+        "Bardzo duży świat ma być dzielony na fragmenty, które potem się łączy: **25 fragmentów po 2 miliony daje 50 milionów**. Gdzie trafią dodatkowe splaty, decydujesz ty, liczbami. Na razie taki świat działał tylko na symulatorze."
+      ],
+      "evenAlt": "Schemat: ten sam kanał i ta sama łódź, wszędzie te same nieliczne, ciemne kropki.",
+      "evenCaption": "Wszędzie ten sam szczegół.",
+      "aimedAlt": "Schemat: kanał widziany z góry z łodzią. Kropki są gęste i jasne wokół łodzi i na obu brzegach, rzadkie i ciemne w oddali.",
+      "aimedCaption": "Plan: ta sama scena, szczegół wycelowany."
+    }
   },
-  "how": {
-    "title": "Jak to działa i co jest dopiero w planach",
+  "tools": {
+    "title": "Jakie narzędzia są w środku i co jest dopiero w planach",
     "steps": [
       {
         "t": "Pole szczegółu",
@@ -184,271 +622,6 @@
     "link": "Na jakim etapie jest praca: STATUS.md",
     "note": "* Jeszcze niepubliczne: ta gałąź jest w trakcie pracy. Reszta tabeli jest już w main."
   },
-  "story": {
-    "title": "Jak powstała jedna scena, krok po kroku",
-    "intro": "Zaczęliśmy od jednego zdjęcia i jeszcze 10 klatek spaceru prosto przed siebie. Wokół tego spaceru umieściliśmy 656 wygenerowanych widoków, w dziewięciu zapytaniach. Każdy obrazek pokazuje, gdzie stały kamery jednego zapytania i dokąd patrzyły; wcześniejsze są szare. Lasu nie ma na obrazkach: powstał na darmowych kredytach i nie wolno go publikować.",
-    "labels": {
-      "views": "{n} widoków",
-      "width": "szerokość {n}°",
-      "trusted": "wiarygodnych: {n}",
-      "credits": "{n} kredytów",
-      "why": "Dlaczego",
-      "got": "Co z tego wyszło",
-      "zoom": "Otwórz obrazek"
-    },
-    "steps": [
-      {
-        "t": "Pierwszy plan, porzucony: wiele małych zapytań",
-        "why": "Chcieliśmy wydawać po trochu: jedenaście małych operacji wzdłuż ścieżki, każda z kilkoma znanymi klatkami jako kontekstem.",
-        "got": "Zepsuta scena: dziury, mgła, drzewa ucięte w powietrzu. Każde zapytanie samo wymyśla niewidzianą część świata, a o innych wie tylko z kilku klatek wysłanych razem z nim. Żadnego z tych widoków nie ma w scenie.",
-        "alt": "Ścieżka z góry: 142 kamery o wąskim kącie stłoczone wzdłuż jednej linii."
-      },
-      {
-        "t": "Wszystko wokół ścieżki naraz",
-        "why": "Widoki, które muszą się zgadzać, powinny być w jednym zapytaniu, więc pierwsze decyduje, jak wygląda cały świat. Pięć miejsc wzdłuż ścieżki, w każdym pełny krąg, z pochyleniem na zmianę w górę i w dół, na tyle szeroko, by mieć dużo wspólnego z sąsiadami.",
-        "got": "Jeden spójny, miękki świat. Pozostałe osiem zapytań tylko go uzupełnia.",
-        "alt": "Widok z góry: pięć niebieskich grup kamer wzdłuż ścieżki."
-      },
-      {
-        "t": "Między tymi miejscami",
-        "why": "To, co leży między pięcioma miejscami, było widać tylko z daleka. Osiem nowych miejsc, na zmianę po lewej i po prawej stronie ścieżki. Węższy obiektyw zużywa te same piksele na mniejszy kawałek sceny, więc pokazuje drobniejsze szczegóły.",
-        "got": "Większość widoków zgadza się z tym, co już tam było, bo razem z zapytaniem wysłaliśmy spacer i przyjęte widoki z pierwszego zapytania.",
-        "alt": "Widok z góry: osiem zielonych grup między pierwszymi pięcioma."
-      },
-      {
-        "t": "Tam, gdzie widz nadal widzi rozmycie",
-        "why": "Od tego miejsca wybiera program. Stawia widza w 16 miejscach na ścieżce, patrzy z każdego w 48 kierunkach, znajduje to, czego żaden widok nie pokazuje dość ostro, i wybiera kamery, które naprawią najwięcej.",
-        "got": "Ostrzejsze powierzchnie wzdłuż ścieżki, dokupione tylko tam, gdzie ich brakowało.",
-        "alt": "Widok z góry: fioletowe kamery rozrzucone w wąskim pasie wokół ścieżki."
-      },
-      {
-        "t": "Mała dokładka według tego samego pomiaru",
-        "why": "Ten sam program jeszcze raz, już na nowej scenie, z kilkoma kamerami na największe luki, które zostały.",
-        "got": "Powierzchnie rozmyte lub niewidziane, oglądane ze ścieżki, spadły z 46% w scenie z małych zapytań do 25%. Ale krok w bok scena się rozpadała: mierzyliśmy tylko ze ścieżki.",
-        "alt": "Widok z góry: 16 żółtych kamer w tym samym wąskim pasie."
-      },
-      {
-        "t": "Trzy szerokości w każdą stronę",
-        "why": "Kamery stały w pasie o szerokości 8 jednostek, więc świat kończył się tuż obok ścieżki. Teraz są 24 miejsca w rzędach po prawej i po lewej, tylko tam, gdzie głębia wcześniejszych klatek dowodzi, że powietrze jest wolne. Kamery z jednego miejsca stoją na okręgu i patrzą przez jego środek, więc ich obrazy się przecinają.",
-        "got": "Stara kontrola, widok przeciw widokowi, odrzuciła 74 z tych widoków, choć ich punkty były kwestionowane równie rzadko jak punkty widoków, które przeszły: 7,6% wobec 7,0%. Od tego czasu nad każdym punktem głosują wszystkie klatki.",
-        "alt": "Widok z góry: 24 czerwone pierścienie kamer, po trzy rzędy z każdej strony ścieżki."
-      },
-      {
-        "t": "Jedno i dwa piętra wyżej",
-        "why": "Korony drzew i ziemię za przeszkodami widać tylko z góry. Dwa rzędy kamer nad całym polem.",
-        "got": "Największy udział wiarygodnych widoków ze wszystkich dziewięciu zapytań. Model jest najpewniejszy, gdy patrzy w dół: kwestionowanych jest 7% punktów przy 35° w dół i 19% stromo w górę.",
-        "alt": "Widok z boku: dwa rzędy błękitnych kamer nad szarym polem."
-      },
-      {
-        "t": "Szczegóły po lewej",
-        "why": "Szerokie widoki dały kształt, ale nie szczegóły. Ten sam program co w kroku 3, ale jego widz stoi teraz także 8, 16 i 24 jednostki z boku.",
-        "got": "Nasz błąd: 45 z tych kamer patrzyło stromo w górę, wiele w puste niebo. Na niebie klatki nie mają głębi, a planer odczytał „brak głębi” jako „nigdy niewidziane”. Zauważyliśmy to dopiero na obrazach, które wróciły.",
-        "alt": "Widok z góry: różowe kamery rozrzucone po lewej połowie pola."
-      },
-      {
-        "t": "Szczegóły wszędzie, więcej po prawej",
-        "why": "Plan był już gotowy i miał ten sam błąd. Wstrzymaliśmy go, zaplanowaliśmy od nowa i dopiero wtedy wysłaliśmy.",
-        "got": "Obejrzenie planu nic nie kosztuje, a błędne zapytanie kosztuje. Od tego czasu każdy plan oglądamy jako obrazek przed wysłaniem.",
-        "alt": "Widok z góry: białe kamery, większość z nich w prawej połowie."
-      },
-      {
-        "t": "Ostatnie luki",
-        "why": "Mgiełka w próbnej scenie ukrywa przed planerem prawdziwe luki, więc najpierw ją usunęliśmy, a potem planowaliśmy. 59 z 80 kamer patrzy w dół.",
-        "got": "Wszystkie dziewięć razem: 656 widoków, 6920 kredytów według cennika.",
-        "alt": "Widok z góry: brązowe kamery rozrzucone po całym polu."
-      }
-    ],
-    "all": {
-      "alt": "Wszystkie 656 kamer widziane zza początku ścieżki, każde zapytanie w innym kolorze.",
-      "caption": "Wszystkie dziewięć zapytań, widziane zza początku spaceru. Jeden kolor to jedno zapytanie."
-    },
-    "judge": {
-      "title": "Co trafiło do treningu i dlaczego",
-      "items": [
-        {
-          "t": "Głosują wszystkie klatki",
-          "d": "Na każdy punkt powierzchni w danym widoku patrzą wszystkie pozostałe klatki. Głos bliskiej kamery waży więcej niż dalekiej, bo wygenerowana głębia jest poprawna blisko kamery i rozjeżdża się z odległością. Wiarygodnych jest 460 z 656 widoków."
-        },
-        {
-          "t": "Maska zamiast kosza",
-          "d": "Odrzuconego widoku nie wyrzucamy. Maską zakrywamy tylko te piksele, którym przeczą inne widoki; reszta nadal pomaga. Ze wszystkimi widokami scena wyszła lepiej niż tylko z wiarygodnymi."
-        },
-        {
-          "t": "32 widoki trzymane w tajemnicy",
-          "d": "Program treningowy nigdy ich nie widzi. Pokazują, czy scena jest poprawna, czy tylko pamięta swoje obrazy."
-        },
-        {
-          "t": "Trzy liczby, nie jedna",
-          "d": "Klatki ścieżki, klatki odłożone na bok i mgiełka. Raz lepszy wynik ukrył zasłonę ze splatów wiszącą przed kamerą. Jedna liczba tego nie pokazuje."
-        },
-        {
-          "t": "Gotowy program, na laptopie",
-          "d": "Nasz własny skrypt potrzebował dwóch godzin. Spirula Studio o otwartym kodzie trenuje 4 miliony splatów w 16 minut na laptopie z 8 GB pamięci wideo."
-        },
-        {
-          "t": "Dwie małe kary przeciw mgiełce",
-          "d": "Koszt za półprzezroczyste splaty i za światło, które przechodzi na wylot. Mgiełka w odłożonych widokach spadła z 19,9% do 11,8%. Cena: klatki ścieżki są trochę bardziej miękkie, 26,4 dB zamiast 27,2."
-        }
-      ]
-    },
-    "table": {
-      "caption": "Rozmyte albo w ogóle niewidziane, dla widza stojącego w takiej odległości od ścieżki",
-      "cols": [
-        "Scena",
-        "Na ścieżce",
-        "8 jednostek",
-        "16 jednostek",
-        "24 jednostki"
-      ],
-      "rows": [
-        [
-          "Cztery zapytania wzdłuż ścieżki",
-          "13%",
-          "43%",
-          "63%",
-          "80%"
-        ],
-        [
-          "Wszystkie dziewięć zapytań",
-          "21%",
-          "31%",
-          "36%",
-          "48%"
-        ],
-        [
-          "Wszystkie dziewięć, z dwiema karami",
-          "11%",
-          "22%",
-          "21%",
-          "32%"
-        ]
-      ]
-    },
-    "tableNote": "Pierwszy wiersz wytrenował nasz własny skrypt, dwa pozostałe Spirula Studio, więc pierwszy krok porównuje dwa całe przepisy, a nie jedną zmianę. Ścieżka ma około 48 jednostek długości.",
-    "pick": {
-      "title": "512 klatek na wejściu, jedna scena na wyjściu",
-      "body": [
-        "World Labs potrafi zamienić do 512 klatek w jedną dopracowaną scenę. My mamy ich 667, więc wybierał program: spacer wchodzi zawsze, potem wszystkie wiarygodne widoki oprócz 32 odłożonych, a potem najlepsze z odrzuconych, z maską na wątpliwych pikselach. Powierzchnia liczy się tym bardziej, im większa wydaje się ze ścieżki, a drugie spojrzenie z tej samej strony liczy się mniej niż spojrzenie z nowej.",
-        "Pokazało to też, gdzie powinny stanąć następne kamery. Ziemia w promieniu 3 jednostek od ścieżki ma najmniej dobrych spojrzeń ze wszystkich bliskich pasów: 2,9 na punkt jako wartość środkowa, wobec 4,3 od 3 do 8 jednostek i 7,1 od 8 do 16.",
-        "Zapytanie objęło 512 klatek, trwało około 22 minut i zwróciło jedną scenę z 2 000 000 splatów, od razu zgraną z naszymi kamerami. Pokazało też dwa nasze błędy. W 38 z 512 klatek tuż przed obiektywem stoi coś twardego, a w połowie przypadków nasze wcześniejsze klatki już pokazywały tam pień albo krzak. A 57 % splatów leży dalej niż 15 jednostek od ścieżki, gdzie nikt nie patrzy z bliska. Teraz planer ostrzega przed takimi kamerami, zanim zapłacimy za zapytanie, a scenę potniemy na części wzdłuż ścieżki.",
-        "Potem: cztery do pięciu razy więcej kamer, podzielonych na części po około 512 klatek, każda trenowana osobno i połączona w jedną scenę."
-      ]
-    },
-    "rules": {
-      "title": "Własna scena: co warto wiedzieć na początek",
-      "items": [
-        "Najpierw przejdź ścieżkę samodzielnie, w aplikacji webowej World Labs albo kamerą w Blenderze: jedno zdjęcie, potem około 10 klatek prosto przed siebie. Cała reszta powstaje wokół nich.",
-        "Wybierz miejsce, które daje modelowi punkt zaczepienia: z fakturą, z wyraźnymi granicami, z widoczną ziemią. Duże niebo, liście, gołe ściany, cienkie przewody i okna są trudne.",
-        "Zacznij od jednego szerokiego zapytania wokół całej ścieżki. Szczegóły przyjdą później.",
-        "Między ujęciami przesuwaj kamerę, zamiast obracać ją w miejscu. Sąsiednie ujęcia powinny mieć wspólną mniej więcej połowę obrazu.",
-        "Patrz prosto i w dół. Stromo w górę tylko tam, gdzie jest co oglądać.",
-        "O szczegóły proś w mniejszych zapytaniach po 32–48 widoków, z tyloma znanymi klatkami, ile się zmieści, bliskimi i patrzącymi w tę samą stronę. Płatki, liście i żwir przechodzą tylko z klatek dołączonych do zapytania; cała reszta powstaje od nowa.",
-        "Zanim zapłacisz, obejrzyj plan i jego cenę. Zrób za darmo próbę zapytania.",
-        "Zanim zapłacisz za rekonstrukcję, sprawdź, czy żadna kamera nie stoi wewnątrz czegoś, co pokazują inne klatki.",
-        "Nie buduj na wątpliwym widoku: zakryj maską to, czemu przeczą inne, i nie dawaj tego widoku do następnego zapytania.",
-        "Oceniaj scenę z miejsc, w których może stanąć widz, a nie tylko z własnych klatek."
-      ]
-    },
-    "skill": {
-      "title": "Niech nauczy cię twój agent AI",
-      "text": "Ten produkt to nie program z jednym przyciskiem. To skill: instrukcje, które uczą agenta AI, jak ci to wszystko wyjaśnić, planować razem z tobą, sprawdzać i pytać, zanim wyda pieniądze. Skopiuj ten prompt do swojego agenta.",
-      "note": "Dla agentów, którzy potrafią uruchamiać programy na twoim komputerze. Skill jest nowy: jak dotąd powstała w ten sposób jedna scena, a w skryptach wciąż zostały po niej ślady. Napisz nam, gdzie zawodzi.",
-      "copy": "Skopiuj prompt",
-      "link": "Przeczytaj skill na GitHub"
-    },
-    "more": "Cała historia ze wszystkimi liczbami na GitHub (po angielsku)"
-  },
-  "learnt": {
-    "title": "Co zrobiliśmy i czego się nauczyliśmy",
-    "intro": "Jedna scena testowa: jedno zdjęcie i 10 klatek zrobionych podczas spaceru do przodu w aplikacji webowej World Labs. Wokół tej trasy dodajemy wygenerowane widoki i sprawdzamy każdy z nich. To, co się nie udało, jest tu tak samo jak każdy inny wynik.",
-    "chart": {
-      "alt": "Wykres słupkowy trzech partii. Partia 1: odrzucony 1 z 28 widoków. Partia 2: 6 z 28. Partia 3, część 1 z 3: 9 z 21.",
-      "caption": "Jeden pasek to jeden widok. Pomarańczowy: odrzucony. Niebieskoszary: zaliczony albo zaliczony z ostrzeżeniem. Progi były takie same we wszystkich trzech partiach. To partie starego planu. Co go zastąpiło, mówi pierwsza karta poniżej.",
-      "bars": [
-        "Partia 1",
-        "Partia 2",
-        "Partia 3"
-      ],
-      "part": "część 1 z 3",
-      "count": "{f} z {n}",
-      "share": "{p} odrzuconych"
-    },
-    "table": {
-      "caption": "Stary plan: małe partie",
-      "cols": [
-        "Partia",
-        "Widoki",
-        "Przyjęte",
-        "Odrzucone",
-        "Kredyty"
-      ],
-      "batch1": "Partia 1",
-      "draft": "Rekon­strukcja szkicowa, 524 288 splatów",
-      "batch2": "Partia 2",
-      "batch3": "Partia 3, część 1 z 3",
-      "total": "Razem",
-      "totalCredits": "około 1390"
-    },
-    "tableNote": "Widok z ostrzeżeniem liczy się jako przyjęty. Tabela pokazuje pierwszy werdykt. 13 z tych 61 widoków (6, 3 i 4) nie miało sąsiada na tyle bliskiego, by je porównać. Po poprawieniu kontroli z 77 widoków 48 jest przyjętych, 17 odrzuconych, a 12 niesprawdzonych. Kredyty policzyliśmy sami z cennika World Labs: odpowiedź API nie podaje, ile pobrano. W dzienniku te partie nazywają się „requests” 1, 2 i 3.",
-    "labels": {
-      "problem": "Problem",
-      "tried": "Co sprawdziliśmy",
-      "result": "Wynik"
-    },
-    "items": [
-      {
-        "t": "Pole kamer siedem razy szersze",
-        "problem": "Scena wyglądała na spójną tylko ze ścieżki. 8 jednostek w bok 43% widoku było rozmyte albo niesfotografowane, przy 24 jednostkach 80%. Mierzyliśmy tylko ze ścieżki i tego nie widzieliśmy.",
-        "tried": "Pięć zapytań, razem 464 ujęć: po trzy szerokości w prawo i w lewo, dwa poziomy w górę, potem szczegóły według pomiaru z bocznych pasów. Kamery stoją tylko tam, gdzie głębia kadrów pokazuje wolne powietrze.",
-        "result": "Rozmyte albo niewidziane: 8 jednostek w bok 43% → 31%, 16 jednostek 63% → 36%, 24 jednostki 80% → 48%. Na samej ścieżce najpierw było gorzej, 13% → 21%: tuż przed kamerą została lekka mgiełka. Dwie małe kary za mgiełkę obniżyły to potem do 11% na ścieżce oraz 22%, 21% i 32% z boku. Pomiar liczy teraz także niebo, więc nie należy go porównywać z wpisem niżej. Im bliżej siebie stoją kamery, tym lepiej zgadzają się kadry: 3% spornych punktów do 3 jednostek, 22% przy 20–30. Dlatego kadry ocenia teraz głosowanie, w którym bliższa kamera waży więcej. Nasz błąd: w jednym zapytaniu 45 z 96 kamer patrzyło stromo w górę, wiele w puste niebo, bo planer brał niebo za miejsce, którego nikt nie widział. Trenujemy teraz w otwartym programie Spirula Studio: cała scena w 13 minut na laptopie zamiast dwóch godzin naszym kodem."
-      },
-      {
-        "t": "Jedno duże, szerokie zapytanie zamiast wielu małych",
-        "problem": "142 widoki o szerokości 68 stopni, kupione w jedenastu małych operacjach, dały zepsutą scenę: dziury, mgłę, smugi. Dokładniejsze kontrole i ostrzejsze zasady nie pomogły.",
-        "tried": "Nowy plan: jedno zapytanie o 32 widoki o szerokości 110 stopni wokół całej trasy. Potem trzy kolejne, 160 widoków: między tymi punktami oraz tam, gdzie widz nadal widziałby rozmycie. Po każdym kroku trening na laptopie.",
-        "result": "Każde zapytanie samo wymyśla niewidoczną część świata, więc małe zapytania są ze sobą sprzeczne. Już pierwsze szerokie zapytanie dało jeden spójny świat. Potem wytrenowaliśmy oba zestawy widoków w ten sam sposób. Przy małych partiach 46% powierzchni widzianych z trasy jest rozmytych lub nieujętych na żadnym widoku, przy czterech szerokich zapytaniach 25%, za prawie tyle samo kredytów: 1860 i 2080. Odsetek przyjętych widoków się nie poprawił, więc nie mierzy on jakości sceny. Powierzchnie blisko trasy są nadal miękkie."
-      },
-      {
-        "t": "Zaplanować, pokazać, dopiero potem zapłacić",
-        "problem": "Wygenerowany widok może sam wyglądać dobrze, a mimo to przeczyć sąsiadom: ściana stoi dwa razy, pojawia się obiekt, którego nie widzi żaden inny widok. Jeden zły widok psuje wszystko, co na nim zbudujemy.",
-        "tried": "Kamery rozrastają się rundami na zewnątrz od trasy spaceru. Plan widać w Blenderze i każda płatna partia przechodzi najpierw darmową próbę i ma twardy limit wydatków. Każdy widok, który wraca, rzutujemy na sąsiednie i porównujemy: głębię, kolor, podwójne powierzchnie, nowe obiekty, kopie.",
-        "result": "Z 77 widoków 48 przeszło, 16 odpadło, a 13 nie miało sąsiada do porównania. To była luka w naszej kontroli. Jest już zamknięta: niesprawdzony widok nie liczy się jako przyjęty. Odrzucony widok nie trafia ani do następnej partii, ani do rekonstrukcji, a progów nie luzujemy po fakcie, żeby go uratować."
-      },
-      {
-        "t": "W każdej partii odpada więcej widoków",
-        "problem": "W pierwszej partii odpadł 1 z 28 widoków, w drugiej 6 z 28, w trzeciej 9 z 21.",
-        "tried": "Podejrzewaliśmy zbyt ubogi kontekst i każdemu nowemu widokowi z trzeciej partii daliśmy dwie znane klatki, które powinny najlepiej widzieć jego cel. Potem porównaliśmy te same powierzchnie na wszystkich 88 klatkach.",
-        "result": "Dwie klatki nie wystarczyły: odpadło 9 z 21. Przyczyną nie jest dryf koloru ani głębi. Nowe widoki są sprzeczne z wcześniejszymi klatkami, których nie było w ich zapytaniu: nie zgadza się 25% takich par, a 7% z klatkami, które w nim były. Później małe partie zastąpił nowy plan: patrz pierwszy wpis."
-      },
-      {
-        "t": "Maski działają, ale nikt za nas nie posprząta",
-        "problem": "Czasem w dobrym widoku zły jest tylko mały obszar. Czy rekonstrukcja szkicowa sama go uśredni i usunie?",
-        "tried": "Namalowaliśmy kolorowy krążek na dwóch klatkach i jeden z krążków zakryliśmy maską tej klatki.",
-        "result": "Krążek bez maski został: 99% jego powierzchni nadal miało kolor. Krążek pod maską zniknął: 0%. Miejscowy defekt dostaje więc maskę. Sprawdzone tylko na podłożonych defektach."
-      },
-      {
-        "t": "Nasza wycena była cztery razy za wysoka",
-        "problem": "Cen za wygenerowany widok nie ma w publicznej dokumentacji API. Liczyliśmy każdy widok tak, jakby był pierwszy w swojej operacji.",
-        "tried": "Odczytaliśmy cennik pokazany w ustawieniach dewelopera po zalogowaniu, 22 grudnia 2026.",
-        "result": "28 widoków w jednej operacji kosztuje 320 kredytów, a nie 1400. Trzy partie i jedna rekonstrukcja szkicowa to razem około 1390 kredytów."
-      },
-      {
-        "t": "Pierwszy lokalny trening nie nadawał się do użytku",
-        "problem": "Chmura zwraca stałą ilość szczegółu. Żeby nią sterować, chcemy trenować splaty sami.",
-        "tried": "gsplat ze strategią MCMC i 1 milionem splatów na wygenerowanych klatkach, na laptopowej karcie graficznej z 8 GB pamięci.",
-        "result": "31–59% splatów odleciało daleko od sceny. Pomógł trening w znormalizowanym świecie. Tak wytrenowano scenę z pierwszego wpisu."
-      },
-      {
-        "t": "Zdjęcie było obrócone o 37 stopni",
-        "problem": "W Blenderze pierwsza klatka patrzyła w bok, chociaż spacer prowadzi prosto przed siebie.",
-        "tried": "Zmierzyliśmy obrót między dwiema pierwszymi klatkami z samych obrazów i porównaliśmy go z zaimportowanymi kamerami.",
-        "result": "Obrazy mówiły 3,1 stopnia, nasze kamery 35,3. Aplikacja webowa obraca świat zdjęcia o 36,87 stopnia, zanim zacznie się spacer. Importer bierze teraz właściwą kamerę i pilnuje tego test."
-      }
-    ],
-    "rights": "Dlaczego nie ma tu obrazu sceny: te przebiegi korzystały z darmowych kredytów, a według regulaminu World Labs takie wyniki są tylko do użytku osobistego, niekomercyjnego. Dlatego strona pokazuje liczby i nasze własne schematy.",
-    "journal": "Cały dziennik na GitHubie (po angielsku)",
-    "open": "Otwarte pytania, które sprawdzisz bez kredytów"
-  },
   "who": {
     "title": "Dla kogo to jest",
     "intro": "Jeśli rozpoznajesz się w którymś z nich, napisz, co byś zbudował. Zgłoszenia decydują, co testujemy najpierw.",
@@ -530,10 +703,7 @@
     "agentTitle": "Bez programowania, z agentem AI",
     "agentText": "Claude Code, Codex, Cursor, Copilot, Gemini albo zwykły czat. Skopiuj ten prompt do swojego agenta; przeczyta projekt i przeprowadzi cię przez jedno zadanie.",
     "promptNote": "Prompt jest celowo po angielsku: agent odpowie ci w twoim języku.",
-    "copy": "Kopiuj prompt",
-    "copied": "Skopiowano",
-    "copyFail": "Nie udało się skopiować: zaznacz tekst poniżej",
-    "showPrompt": "Pokaż prompt",
+    "copy": "Skopiuj prompt dla współtwórcy",
     "proTitle": "Programiści",
     "proText": "Przeczytaj architekturę i decyzje (nie są po cichu otwierane na nowo: zaproponuj zmianę w issue). Wybierz issue według poziomu, napisz „I'm taking it”, zrób fork i otwórz pull request z podpisem DCO.",
     "levelsCaption": "Etykiety issue według poziomu",
@@ -569,78 +739,28 @@
     "repo": "Otwórz repozytorium",
     "star": "Gwiazdka na GitHubie"
   },
-  "why": {
-    "title": "Dlaczego tak",
-    "intro": "Trzy sposoby na duży świat splatów. Fakty mają daty; to, czego nikt jeszcze nie zmierzył, ma dopisek „nieznane”.",
-    "caption": "Porównanie, sprawdzone 20 grudnia 2026; kolumna Gigasplat 23 grudnia 2026",
-    "cols": [
-      "",
-      "Jedna generacja World Labs",
-      "Nagrać i wytrenować samemu",
-      "Shramko Gigasplat (planowany)"
-    ],
-    "rows": [
-      [
-        "Splaty w jednym świecie",
-        "około 2 milionów",
-        "tyle, ile pozwolą zdjęcia i GPU",
-        "najpierw 50 milionów, później 200–500 milionów"
-      ],
-      [
-        "Gdzie trafia szczegół",
-        "równo",
-        "tam, gdzie zrobiono zdjęcia",
-        "tam, gdzie wskażesz: punkt, trasa, równo"
-      ],
-      [
-        "Od czego zaczynasz",
-        "tekst, obraz lub kilka obrazów",
-        "od setek do tysięcy zdjęć",
-        "obraz, kilka zdjęć lub istniejący skan 3DGS"
-      ],
-      [
-        "Prawdziwy przykład",
-        "około 2 milionów splatów na świat (dokumentacja World Labs i prawdziwe uruchomienie)",
-        "około 20 000 zdjęć, około 40 h na jednej RTX 4090, 106 milionów splatów",
-        "gotowego świata jeszcze brak; jedna scena testowa w toku"
-      ],
-      [
-        "Koszt znany przed zapłatą",
-        "kredyty za generację",
-        "twój czas i sprzęt",
-        "darmowa wycena przed każdym zapytaniem; suma dla 50 milionów splatów nieznana"
-      ],
-      [
-        "Działa dziś",
-        "tak",
-        "tak",
-        "częściowo: planer i kontrole działają, gotowego świata jeszcze nie ma"
-      ]
-    ],
-    "note": "Przykład z 20 000 zdjęć to własny skan Andrija obszaru około 4 × 2 km."
-  },
-  "risks": {
-    "title": "Ryzyka i ograniczenia: przeczytaj przed planowaniem",
-    "items": [
-      "World Labs to płatna usługa zewnętrzna. Każdy użytkownik używa własnego klucza i konta; nie ma wspólnego klucza ani łączenia kluczy.",
-      "Regulamin World Labs zabrania obchodzenia limitów użycia, a wyniki z darmowych kredytów są tylko do użytku osobistego, niekomercyjnego.",
-      "Wygenerowane zbliżenia wymyśla model: to nigdy nie jest pomiar, geodezja ani dowód.",
-      "World Labs pokazuje ceny za wygenerowany widok w ustawieniach dewelopera po zalogowaniu, a nie w publicznej dokumentacji API. Prawdziwy koszt świata 50 milionów pozostaje nieznany, dopóki nikt go nie zmierzy.",
-      "Shramko Gigasplat jest niezależny i nie jest powiązany z World Labs ani przez nią wspierany."
-    ],
-    "warnings": "Wszystkie ostrzeżenia (docs/warnings.md)",
-    "security": "Zgłoś problem bezpieczeństwa (SECURITY.md)"
-  },
   "faq": {
     "title": "Pytania",
     "items": [
       {
         "q": "Czy mogę tego użyć dziś?",
-        "a": "Częściowo. Prototyp offline (pole szczegółu, darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działa na twoim komputerze bez klucza API: zobacz [szybki start](@quickstart). Na prawdziwych generacjach jest na razie jedna scena testowa: 656 widoków w dziewięciu zapytaniach, wytrenowana na laptopie, spójna we wszystkich kierunkach wzdłuż trasy. Im dalej od trasy, tym bardziej miękko: 24 jednostki w bok 32% jest rozmyte albo niewidziane. Gotowy świat nie został jeszcze opublikowany."
+        "a": "Tak, z własnym agentem, jeśli godzisz się na to, że to nowość. Na razie jest jedna scena testowa: 656 wygenerowanych widoków w dziewięciu zapytaniach, wytrenowana na laptopie, spójna we wszystkich kierunkach wzdłuż trasy. Im dalej od trasy, tym bardziej miękko. Narzędzia offline (darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działają też bez agenta i bez klucza API: zobacz [szybki start](@quickstart). Gotowy świat nie został jeszcze opublikowany."
+      },
+      {
+        "q": "Jakiego agenta potrzebuję?",
+        "a": "Takiego, który otwiera linki i uruchamia programy na twoim komputerze, na przykład Claude Code, Codex, Cursor albo Gemini CLI. Zwykły czat, który tylko czyta linki, też pomoże: wyjaśni, zaplanuje i zapisze kolejne kroki."
+      },
+      {
+        "q": "Czy muszę programować albo znać angielski?",
+        "a": "Nie. Rozmawiasz z agentem w swoim języku, a część techniczną wykonuje on. Instrukcje, które czyta, są po angielsku."
+      },
+      {
+        "q": "Mam setki zdjęć prawdziwego miejsca. Czy to dla mnie?",
+        "a": "Wtedy nie potrzebujesz wygenerowanych widoków: scena powstanie z samych zdjęć. Tak powstał skan Andrija „Poland”: około 20 000 zdjęć obszaru około 4 × 2 km, około 40 godzin treningu na jednej RTX 4090, 106 milionów splatów. Z agentem tej drogi jeszcze nie sprawdziliśmy."
       },
       {
         "q": "Czy to jest darmowe?",
-        "a": "Kod jest wolny i otwarty na licencji MIT. Generacja odbywa się w World Labs, płatnej usłudze, na twoim własnym koncie i kluczu, więc uruchomienie będzie kosztować kredyty World Labs."
+        "a": "Instrukcje i kod są wolne i otwarte, na licencji MIT. Twój agent AI może wymagać własnego abonamentu. Wygenerowane widoki tworzy World Labs, płatna usługa, na twoim własnym koncie i kluczu. Trening na własnej karcie nie kosztuje kredytów."
       },
       {
         "q": "Ile kosztuje partia widoków?",
@@ -673,7 +793,7 @@
     "title": "Andrii Shramko",
     "body": [
       "Skanuję miasta i budynki jako Gaussian splats 3D i 4D dronami i kamerami 360° i buduję wokół nich otwarte narzędzia. Moja największa publiczna scena to Stare Miasto w Lublinie: [259 milionów splatów z 13 poziomami szczegółu](@lublin).",
-      "Zacząłem Gigasplat, bo wygenerowany świat rozkłada swoje 2 miliony splatów równo, a jedyne miejsce, do którego ludzie podchodzą, nigdy nie jest dość ostre."
+      "Zacząłem Gigasplat, żeby szczegół był tam, gdzie ludzie podchodzą. To, czego uczę się po drodze, trafia do instrukcji dla twojego agenta."
     ],
     "phrase": "Otwarty na ciekawych ludzi i gotowy pomagać zespołom budować ambitne projekty: pipeline’y splatów, modele świata, VR, współpraca, licencje lub finansowanie.",
     "call": "Umów rozmowę",
@@ -688,7 +808,8 @@
     "repo": "Kod na GitHubie",
     "privacy": "Prywatność",
     "feedback": "Opinie",
-    "languages": "Języki"
+    "languages": "Języki",
+    "sections": "Na tej stronie"
   },
   "feedback": {
     "button": "Opinie",
