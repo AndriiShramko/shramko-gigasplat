@@ -238,9 +238,9 @@
     "items": [
       {
         "t": "One large wide request instead of many small ones",
-        "problem": "134 views, 68 degrees wide, bought in nine small operations, gave a scene with black gaps and fog. Better checks and stricter rules did not help.",
+        "problem": "142 views, 68 degrees wide, bought in eleven small operations, gave a broken scene: gaps, fog, smears. Better checks and stricter rules did not help.",
         "tried": "A new plan: one request of 32 views, 110 degrees wide, around the whole path. Then three more, 160 views: between those places, and where a visitor would still see a blur. Local training on a laptop after each step.",
-        "result": "Every request invents the unseen part of the world on its own, so small requests contradict each other. The first wide request alone gave one closed world. With all four, no empty pixels are seen from the path (5.8% before; a part of that comes from a change in the training) and 25% of the surfaces are still blurred or unseen (33% before). The share of accepted views did not improve, so it does not measure a scene. Surfaces close to the path are still soft."
+        "result": "Every request invents the unseen part of the world on its own, so small requests contradict each other. The first wide request alone gave one closed world. We then trained both sets of views in the same way. The small batches leave 46% of the surfaces seen from the path blurred or unseen, the four wide requests 25%, for about the same credits: 1,860 and 2,080. The share of accepted views did not improve, so it does not measure a scene. Surfaces close to the path are still soft."
       },
       {
         "t": "Plan, show, then pay",

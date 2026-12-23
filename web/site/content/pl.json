@@ -219,9 +219,9 @@
     "items": [
       {
         "t": "Jedno duże, szerokie zapytanie zamiast wielu małych",
-        "problem": "134 widoki o szerokości 68 stopni, kupione w dziewięciu małych operacjach, dały scenę z czarnymi dziurami i mgłą. Dokładniejsze kontrole i ostrzejsze zasady nie pomogły.",
+        "problem": "142 widoki o szerokości 68 stopni, kupione w jedenastu małych operacjach, dały zepsutą scenę: dziury, mgłę, smugi. Dokładniejsze kontrole i ostrzejsze zasady nie pomogły.",
         "tried": "Nowy plan: jedno zapytanie o 32 widoki o szerokości 110 stopni wokół całej trasy. Potem trzy kolejne, 160 widoków: między tymi punktami oraz tam, gdzie widz nadal widziałby rozmycie. Po każdym kroku trening na laptopie.",
-        "result": "Każde zapytanie samo wymyśla niewidoczną część świata, więc małe zapytania są ze sobą sprzeczne. Już pierwsze szerokie zapytanie dało jeden spójny świat. Przy wszystkich czterech z trasy nie widać pustych pikseli (wcześniej 5,8%; część różnicy wynika ze zmiany w treningu), a rozmyte lub nieujęte na żadnym widoku pozostaje 25% powierzchni (wcześniej 33%). Odsetek przyjętych widoków się nie poprawił, więc nie mierzy on jakości sceny. Powierzchnie blisko trasy są nadal miękkie."
+        "result": "Każde zapytanie samo wymyśla niewidoczną część świata, więc małe zapytania są ze sobą sprzeczne. Już pierwsze szerokie zapytanie dało jeden spójny świat. Potem wytrenowaliśmy oba zestawy widoków w ten sam sposób. Przy małych partiach 46% powierzchni widzianych z trasy jest rozmytych lub nieujętych na żadnym widoku, przy czterech szerokich zapytaniach 25%, za prawie tyle samo kredytów: 1860 i 2080. Odsetek przyjętych widoków się nie poprawił, więc nie mierzy on jakości sceny. Powierzchnie blisko trasy są nadal miękkie."
       },
       {
         "t": "Zaplanować, pokazać, dopiero potem zapłacić",
