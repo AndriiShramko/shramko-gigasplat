@@ -11,6 +11,7 @@ import json
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -147,6 +148,15 @@ class Protocol(unittest.TestCase):
                 self.assertEqual((s, a["error"]["code"]), (200, -32602), (method, uri))
 
     def test_odd_bodies(self):
+        for deep in (b"[" * 65, b'{"a":' * 65, b'["]",' * 65):
+            with self.assertRaisesRegex(ValueError, "too deep"):
+                m.shallow_json(deep)
+        self.assertEqual(m.shallow_json(b'{"a": "' + b"[" * 900 + b'\\"{"}'), {"a": "[" * 900 + '"{'})
+        t = time.perf_counter()
+        for slow in (b'"' * 400000, b'"' + b'\\"' * 200000, b"[]" * 200000):
+            with self.assertRaises(ValueError):
+                m.shallow_json(slow)
+        self.assertLess(time.perf_counter() - t, 3)
         for raw, code in ((b"", -32700), (b"{", -32700), (b"\xff\xfe", -32700), (b"[" * 40000, -32700), (b"[]", -32600), (b"3", -32600), (b"null", -32600), (b"{}", -32600),
                           (b'{"jsonrpc":"2.0","id":null,"method":"ping"}', -32600), (b'{"jsonrpc":"2.0","id":true,"method":"ping"}', -32600),
                           (b'{"jsonrpc":"2.0","id":1,"method":5}', -32600), (b'{"jsonrpc":"2.0","id":1,"method":"ping","params":[]}', -32600),

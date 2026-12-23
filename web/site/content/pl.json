@@ -75,7 +75,7 @@
       "b": "Skopiuj adres"
     },
     "next": "Skopiowano. Teraz wklej to tam.",
-    "note": "Co podłączasz: te same pliki tekstowe, które są otwarte na GitHubie, tylko do odczytu. Nasz serwer nie dostaje od Ciebie obrazów, kluczy ani rozmów; liczy użycia w ciągu dnia i nic więcej. Wybierz jeden sposób, nie dwa: inaczej agent będzie miał tę samą wiedzę podwójnie.",
+    "note": "Co podłączasz: te same pliki tekstowe, które są otwarte na GitHubie, tylko do odczytu. Nasz serwer nie dostaje od Ciebie obrazów, kluczy ani rozmów; liczy użycia w ciągu dnia według rodzaju programu i, jak każdy serwer WWW, przechowuje techniczne logi dostępu najwyżej przez kilka tygodni. Wybierz jeden sposób, nie dwa: inaczej agent będzie miał tę samą wiedzę podwójnie.",
     "tested": "23 grudnia 2026 sprawdziliśmy to w Claude Code i Codex. Przyciski dla Claude, VS Code i Cursor powstały według dokumentacji tych programów."
   },
   "copy": {

@@ -34,8 +34,8 @@ The prompt works once, in one chat. Connect the know-how instead, and your agent
 | Gemini CLI and other agents with skills | `npx skills add AndriiShramko/shramko-gigasplat` |
 | ChatGPT or any program that takes MCP servers | add the MCP server `https://gigasplat.flyreelstudio.eu/mcp` (streamable HTTP, no login) |
 
-The plugin and `npx skills` copy the folder [skills/splat-scene](skills/splat-scene/SKILL.md) to your computer. The MCP server hands out the same files, read-only: it gets no pictures, keys or chats from you, only the name of the
-file your agent asks for, and it counts uses per day. Its code: [web/api/mcp_skills.py](web/api/mcp_skills.py). Checked on 23 December 2026 with Claude Code and Codex; the buttons follow the documentation of those programs.
+The plugin and `npx skills` copy the skill [splat-scene](skills/splat-scene/SKILL.md) to your computer; the plugin brings the [recipes](skills/recipes) along. The MCP server hands out the files of the skill, read-only. It gets the name of the
+file your agent asks for, the name and version of your program and, like any web server, your IP address; it keeps daily totals by kind of program and a technical access log for a few weeks at most. It asks for no pictures, keys or chats. Its code: [web/api/mcp_skills.py](web/api/mcp_skills.py). Checked on 23 December 2026 with Claude Code and Codex; the buttons follow the documentation of those programs.
 
 > **Status, 23 December 2026: early, with the first closed scene.**
 > The guide's rules for generated views come from one real scene, a path of 11 frames through a swamp forest. It holds together in all directions along the path and, softer, up to 24 units aside: 928 wide views from the World Labs API in

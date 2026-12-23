@@ -76,7 +76,7 @@
       "b": "Copy the address"
     },
     "next": "Copied. Now paste it there.",
-    "note": "What you connect: the same text files that are open on GitHub, read-only. Our server gets no pictures, no keys and no chat from you; it counts uses per day and nothing else. Choose one way, not two: otherwise your agent has the same know-how twice.",
+    "note": "What you connect: the same text files that are open on GitHub, read-only. Our server gets no pictures, no keys and no chat from you; it counts uses per day by kind of program and, like any web server, keeps a technical access log for a few weeks at most. Choose one way, not two: otherwise your agent has the same know-how twice.",
     "tested": "Checked by us on 23 December 2026 with Claude Code and Codex. The buttons for Claude, VS Code and Cursor follow the documentation of those programs."
   },
   "copy": {

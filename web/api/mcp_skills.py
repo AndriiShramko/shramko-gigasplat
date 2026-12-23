@@ -25,7 +25,8 @@ HERE = Path(__file__).resolve().parent
 OUR_ORIGIN = "https://gigasplat.flyreelstudio.eu"
 MODERN = "2026-07-28"
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
-MAX_BODY = 64 * 1024
+MAX_BODY = 16 * 1024
+MAX_NEST = 64
 FRESH = {"ttlMs": 3600_000, "cacheScope": "public"}   # the text changes only with a deploy
 META = "io.modelcontextprotocol/"
 SKILLS_EXTENSION = META + "skills"
@@ -65,6 +66,8 @@ class Skills:
                 rel = f.relative_to(folder).as_posix()
                 if not re.fullmatch(r"[\w-][\w.-]*(/[\w-][\w.-]*)*", rel, re.A) or f.suffix not in MIME:
                     raise ValueError(f"{name}/{rel}: not a file this server hands out")
+                if f.is_symlink() or not f.resolve().is_relative_to(root.resolve()):
+                    raise ValueError(f"{name}/{rel}: a link, not a file of the skill")
                 raw = f.read_bytes().replace(b"\r\n", b"\n")   # the same bytes from a Windows checkout and from Linux
                 uri = f"skill://{name}/{rel}"
                 self.files[uri] = (raw.decode("utf-8"), MIME[f.suffix])
@@ -223,6 +226,18 @@ def _client(method: str, params: dict) -> str:
                                         ("antigravity", "gemini")) if key in name), "other")
 
 
+def shallow_json(raw: bytes):
+    """json.loads for a body from outside. A deep pile of brackets can overflow the small stack of a thread on Linux and take the whole
+    API down before Python raises anything, so the depth is counted first, brackets inside strings left out, in one pass."""
+    depth = 0
+    for t in re.finditer(rb'"[^"\\]*+(?:\\.[^"\\]*+)*+"?|[\[\]{}]', raw, re.S):
+        c = t[0][:1]
+        depth += (c in b"[{") - (c in b"]}")
+        if depth > MAX_NEST:
+            raise ValueError("nested too deep")
+    return json.loads(raw)
+
+
 def origin_ok(origin: str | None) -> bool:
     """Programs send no Origin. A web page of someone else does, and has nothing to do here."""
     return origin is None or origin == OUR_ORIGIN
@@ -233,7 +248,7 @@ def answer(headers, raw: bytes) -> tuple[int, dict | None, tuple[str, str] | Non
     if not origin_ok(headers.get("Origin")):
         return 403, {"jsonrpc": "2.0", "error": {"code": -32600, "message": "Origin not allowed"}}, None
     try:
-        msg = json.loads(raw)
+        msg = shallow_json(raw)
     except (ValueError, RecursionError):
         return 400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}, None
     mid = msg.get("id") if isinstance(msg, dict) else None

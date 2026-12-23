@@ -75,7 +75,7 @@
       "b": "Copiar la dirección"
     },
     "next": "Copiado. Ahora pégalo allí.",
-    "note": "Lo que conectas: los mismos archivos de texto que están abiertos en GitHub, solo de lectura. Nuestro servidor no recibe de ti imágenes, claves ni conversaciones; cuenta los usos por día y nada más. Elige una sola vía, no dos: si no, tu agente tendrá el mismo conocimiento dos veces.",
+    "note": "Lo que conectas: los mismos archivos de texto que están abiertos en GitHub, solo de lectura. Nuestro servidor no recibe de ti imágenes, claves ni conversaciones; cuenta los usos por día y tipo de programa y, como cualquier servidor web, guarda un registro técnico de accesos durante unas semanas como máximo. Elige una sola vía, no dos: si no, tu agente tendrá el mismo conocimiento dos veces.",
     "tested": "El 23 de diciembre de 2026 lo comprobamos con Claude Code y Codex. Los botones de Claude, VS Code y Cursor siguen la documentación de esos programas."
   },
   "copy": {

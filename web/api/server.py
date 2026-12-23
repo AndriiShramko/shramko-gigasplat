@@ -816,7 +816,7 @@ class Handler(BaseHTTPRequestHandler):
             self._drain(4 * MAX_BODY)
             raise BadBody(413)
         try:
-            v = json.loads(self.rfile.read(n))
+            v = mcp_skills.shallow_json(self.rfile.read(n))
         except ValueError as e:  # UnicodeDecodeError too
             raise BadBody(400) from e
         if not isinstance(v, dict):
@@ -840,7 +840,7 @@ class Handler(BaseHTTPRequestHandler):
         elif enc != "identity":
             raise BadBody(415)
         try:
-            v = json.loads(raw)
+            v = mcp_skills.shallow_json(raw)
         except ValueError as e:
             raise BadBody(400) from e
         if not isinstance(v, dict):
@@ -972,6 +972,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 128
 
     def handle_error(self, request, client_address):  # the default prints the client address
         e = sys.exc_info()[1]

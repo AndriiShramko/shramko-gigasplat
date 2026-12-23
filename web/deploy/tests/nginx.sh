@@ -200,7 +200,7 @@ expect "POST /api/lead 9 KB" "$(head -c 9216 /dev/zero | tr '\0' a | curl -s -o 
 expect "POST /api/e 9 KB" "$(head -c 9216 /dev/zero | tr '\0' a | curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @- "$URL/api/e")" 413
 expect "POST /api/e small" "$(code -X POST -d '{"e":"page_view"}' "$URL/api/e")" 200
 expect "GET /api/e" "$(code "$URL/api/e")" 403
-expect "POST /mcp 60 KB" "$(head -c 60000 /dev/zero | tr '\0' a | curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @- "$URL/mcp")" 200
+expect "POST /mcp 15 KB" "$(head -c 15000 /dev/zero | tr '\0' a | curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @- "$URL/mcp")" 200
 expect "POST /mcp 70 KB" "$(head -c 70000 /dev/zero | tr '\0' a | curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @- "$URL/mcp")" 413
 expect "PUT /mcp" "$(code -X PUT -d x "$URL/mcp")" 403
 expect "/api/other -> JSON 404 from nginx" "$(curl -s "$URL/api/other")" '{"ok":false}'
