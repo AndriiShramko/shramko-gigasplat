@@ -30,8 +30,16 @@ def test_look_is_the_camera():
     M = pose(2.0, 50.0)
     u, _, vt = np.linalg.svd(wide.LEVEL)
     A = (u @ vt).T
-    p, f = wide.look(wide.camera(M, 85.0))
+    p, f = wide.seen_from(wide.camera(M, 85.0))
     assert np.allclose(p, A @ M[:3, 3], atol=1e-5) and np.allclose(f, -(A @ M[:3, 2]), atol=1e-5)
+
+
+def test_a_camera_at_a_known_surface_is_counted_even_when_others_look_through():
+    wall = np.stack(np.meshgrid(np.arange(-3, 3, .1), np.arange(-3, 3, .1), [0.0]), -1).reshape(-1, 3)
+    far, area = wall + [0, 0, -40.0], np.full(len(wall), .01)
+    frames = [(wall, area), (wall, area)] + [(far, area)] * 9 + [(wall[:0], area[:0])]          # two see it, nine look through
+    assert wide.occupied([view("in", 0.0), view("beside", 30.0)], frames).tolist() == [2, 0]
+    assert wide.occupied([view("speck", 0.0)], [(np.zeros((3, 3)), np.full(3, .01))]).tolist() == [0]
 
 
 def test_counts_near_ones_that_look_the_same_way():

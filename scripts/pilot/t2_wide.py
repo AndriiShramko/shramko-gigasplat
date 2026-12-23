@@ -171,6 +171,32 @@ def folder_points(d, step=4):
     return np.concatenate(X)
 
 
+def clouds(folders, step=4, far=60.0):
+    """Frame by frame, the walk's first: (surface points in the planner frame, the area each point stands for)."""
+    for d, walk in [(p1.WEB_T2, True)] + [(pathlib.Path(x) / "real", False) for x in folders]:
+        for f in p1.g.load_frames(str(d), 320, True) if walk else p1.g.load_frames(str(d), 320):
+            h, w = f.depth.shape
+            v, u = np.mgrid[0:h:step, 0:w:step]
+            z = f.depth[v, u]
+            ok = f.valid[v, u] & np.isfinite(z) & (z < far)
+            loc = np.stack(((u + .5 - f.k["cx"]) / f.k["fx"] * z, -(v + .5 - f.k["cy"]) / f.k["fy"] * z, -z), -1)[ok]
+            yield (loc @ f.R.T + f.p) @ LEVEL.T, (z[ok] * step / f.k["fx"]) ** 2
+
+
+def occupied(views, frames, radius=CLEAR, share=0.3):
+    """For each new view: how many known frames put a real piece of surface within ``radius`` of its camera.
+
+    How many frames look through the place does not count. 23.12.2026: the map of free air called a place free when more frames looked
+    through it than saw a surface there, so thin trunks and bushes passed as air, and 18 cameras of 512 that two or more known frames had
+    warned about ended up inside something."""
+    C, n = np.array([np.asarray(v["c2w"], float)[:3, 3] for v in views]), np.zeros(len(views), int)
+    for X, area in frames:
+        if len(X):
+            for i in np.flatnonzero(np.all((C > X.min(0) - radius) & (C < X.max(0) + radius), axis=1)):
+                n[i] += area[((X - C[i]) ** 2).sum(1) < radius ** 2].sum() > share * radius ** 2
+    return n
+
+
 def trusted(d):
     """The names of the views of a request that may go into a context: by votes of all frames (t2_votes.py) when they were taken,
     else by the pair check, which is made for requests up to 32 views."""
@@ -253,7 +279,7 @@ def near_context(rows, room, views, d, per=300, reach=25.0):
     return [rows[i] for i in sorted(pick)]
 
 
-def look(cam):
+def seen_from(cam):
     """(where an Atlas camera stands, which way it looks)."""
     x, y, z, w = cam["extrinsics"]["quaternion"]
     return np.asarray(cam["extrinsics"]["position"], float), -np.array([2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)])
@@ -265,7 +291,7 @@ def neighbours(views, rows, taken, far=6.0, turn=40.0):
     neighbour in the context, 19 % without (23.12.2026, 656 views)."""
     if not rows:
         return 0, 1.0, 0
-    V, E = [look(camera(np.asarray(v["c2w"]), v["fov_h_deg"])) for v in views], [look(r["camera"]) for r in rows]
+    V, E = [seen_from(camera(np.asarray(v["c2w"]), v["fov_h_deg"])) for v in views], [seen_from(r["camera"]) for r in rows]
     d = np.linalg.norm(np.array([p for p, _ in V])[:, None] - np.array([p for p, _ in E])[None], axis=2)
     near = (d < far) & (np.array([f for _, f in V]) @ np.array([f for _, f in E]).T > math.cos(math.radians(turn)))
     inside = near & np.array([r["id"] in taken for r in rows])[None]
@@ -297,6 +323,10 @@ def build(d, a):
     print(f"close neighbours already bought: {close}, in the context {share:.0%}; new views whose neighbours all stay out: {alone}")
     if alone > n / 10 and n > 48:
         print(f"  ! {n} new views leave {TOGETHER - n} places for context. Split into requests of 32 to 48: 40 credits more each, and the detail agrees")
+    hit = occupied(views, clouds(a.context))
+    if (hit >= 2).any():
+        print(f"  ! {(hit >= 2).sum()} new cameras stand where two or more known frames see a surface; move them before you pay: "
+              + ", ".join(f"{views[i]['id']} ({hit[i]})" for i in np.argsort(-hit) if hit[i] >= 2))
     q = dict(normal=50.0 + 10 * (n - 1), worst=1.25 * (50 + 10 * (n - 1)), estimate=1.25 * (50 + 10 * (n - 1)), known=True,
              cap=1.25 * (50 + 10 * (n - 1)), rule="rate card 22.12.2026: RGBD 50 for the first frame + 10 for each further one")
     rows = [dict(name=f"{i + 1:03d}_{v['id']}", view=v["id"]) for i, v in enumerate(views)]
