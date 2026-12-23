@@ -24,12 +24,15 @@ CHUNK = 2000             # rays per carving chunk
 def verdict_parts(verdict):
     """N1p: a verdict file -> (accepted, failed, holdout) view ids. Reads the checks' ``report/verdict.json``
     ("frames") and the runner's ``p<n>/verdict.json`` ("views": the same verdicts with the probe / holdout flags).
-    Failed: verdict "fail", or not usable in context or fusion; holdout: passed, kept out of context and fusion."""
+    Failed: verdict "fail", or not usable in context or fusion; holdout: passed, kept out of context and fusion. N2: a
+    view with verdict "unchecked" (no full pair: compared with nothing) is in none of the three (``unchecked_views``)."""
     ok, bad, hold = [], [], []
     for f in verdict.get("views") or verdict["frames"]:
         vid = f.get("view") or Path(f["frame"]).name.split("_", 1)[1]
         if f.get("verdict") == "fail":
             bad.append(vid)
+        elif f.get("verdict") == "unchecked":
+            continue
         elif f.get("holdout"):
             hold.append(vid)
         else:
@@ -44,30 +47,49 @@ def verdict_split(verdict):
     return ok, bad + hold
 
 
-def read_verdict(p_dir):
-    """The runner's verdict (with holdout flags) of a bought request folder, else the checks' own."""
+def unchecked_views(verdict):
+    """N2: the views compared with nothing. Not accepted (neither context nor fusion nor known ground), not failed either:
+    a later accepted neighbour that makes a full pair with one settles it for free."""
+    return [f.get("view") or Path(f["frame"]).name.split("_", 1)[1] for f in verdict.get("views") or verdict["frames"]
+            if f.get("verdict") == "unchecked"]
+
+
+def read_verdict(p_dir, compared=False):
+    """The runner's verdict (with holdout flags) of a bought request folder, else the checks' own. ``compared`` (N2): the
+    states of the check since P0e: ``verdict_v2.json`` where the folder has one (a request checked before that rule); a
+    folder without it, whose own report counts no checked pair for an accepted view: that view is "unchecked"."""
     p = Path(p_dir)
-    f = p / "verdict.json"
-    return json.loads((f if f.exists() else p / "report" / "verdict.json").read_text(encoding="utf-8"))
+    f, v2, rep = p / "verdict.json", p / "verdict_v2.json", p / "report" / "verdict.json"
+    if compared and v2.exists():
+        return json.loads(v2.read_text(encoding="utf-8"))
+    v = json.loads((f if f.exists() else rep).read_text(encoding="utf-8"))
+    if not compared or not rep.exists():
+        return v
+    key = "views" if v.get("views") else "frames"
+    name = lambda x: x.get("view") or Path(x["frame"]).name.split("_", 1)[1]
+    pairs = {name(x): x.get("checked_pairs", 1) for x in json.loads(rep.read_text(encoding="utf-8"))["frames"]}
+    none = lambda x: x["verdict"] != "fail" and not pairs.get(name(x), 1)
+    return dict(v, **{key: [dict(x, verdict="unchecked", use_for_context=False, use_for_fusion=False) if none(x) else x
+                            for x in v[key]]})
 
 
-def refused_views(p_dir, tree_views):
-    """N1p: the bought views that are not known (setting ``walk_refused``): [{"id", "c2w", "fov", "why": "failed" /
+def refused_views(p_dir, tree_views, **kw):
+    """``kw``: ``read_verdict``'s (N2: an unchecked view is not refused). N1p: the bought views that are not known (setting ``walk_refused``): [{"id", "c2w", "fov", "why": "failed" /
     "holdout"}]. Their poses are never planned again; they are in no context, no fusion and not in the grid."""
-    _, bad, hold = verdict_parts(read_verdict(p_dir))
+    _, bad, hold = verdict_parts(read_verdict(p_dir, **kw))
     by_id = {v["id"]: v for v in tree_views}
     return [{"id": x, "c2w": np.asarray(by_id[x]["c2w"], np.float64).round(7).tolist(),
              "fov": float(by_id[x]["fov_h_deg"]), "why": w} for w, xs in (("failed", bad), ("holdout", hold)) for x in xs]
 
 
-def accepted_views(p1_dir, tree_views, frame_fix=None):
+def accepted_views(p1_dir, tree_views, frame_fix=None, **kw):
     """The accepted views of a bought request: [{"id", "c2w" (planner frame, the camera the request was made from),
     "fov", "frame" (file stem in real/), "pos_err_m" (frames.json camera vs the planned one, when frame_fix is
-    given)}], and the failed ids (a holdout is in neither). ``tree_views``: the planned tree's views (id -> c2w,
+    given)}], and the failed ids (a holdout is in neither). ``kw``: ``read_verdict``'s. ``tree_views``: the planned tree's views (id -> c2w,
     fov_h_deg)."""
     p1 = Path(p1_dir)
     frames = json.loads((p1 / "real" / "frames.json").read_text(encoding="utf-8"))["frames"]
-    ok, bad, _ = verdict_parts(read_verdict(p1))
+    ok, bad, _ = verdict_parts(read_verdict(p1, **kw))
     by_id = {v["id"]: v for v in tree_views}
     M = None
     if frame_fix is not None:
@@ -107,12 +129,13 @@ def _rays(depth, conf, fov_h, stride=STRIDE):
     return np.stack(((x + 0.5 - w / 2.0) / fx * d, -(y + 0.5 - h / 2.0) / fx * d, -d), 1)
 
 
-def add_depth(g, known_occ, views, load, stride=STRIDE):
+def add_depth(g, known_occ, views, load, stride=STRIDE, touched=None):
     """Put the real depth of ``views`` (accepted_views entries; ``load(view) -> (depth, confidence or None)``) into
     the grid in place: surface voxels -> occupied (dist 0) and seen-occupied (``known_occ``); voxels along the ray
     before the surface (minus FREE_GAP_VOX) that were unknown (blocked, not seen-occupied) -> free with dist 1 (the
     smallest clearance: rays pass, no station stands in newly carved space without a rebuilt distance field). Voxels
-    his frames saw as occupied are never carved (counted as ``conflicts``). -> report dict."""
+    his frames saw as occupied are never carved (counted as ``conflicts``). ``touched``: a list that gets the flat indices of
+    every voxel written (N3: the cache of a batch). -> report dict."""
     rep = {"views": 0, "rays": 0, "surface_vox_new_known": 0, "surface_vox_was_free": 0, "carved_vox": 0,
            "conflicts_vox": 0, "out_of_grid_rays": 0, "stride": stride, "depth_cap_m": DEPTH_CAP_M,
            "depth_median_k": DEPTH_MED_K}
@@ -135,6 +158,8 @@ def add_depth(g, known_occ, views, load, stride=STRIDE):
         rep["surface_vox_was_free"] += int((g.dist[fs] > 0).sum())
         known_occ[fs] = True
         g.dist[fs] = 0
+        if touched is not None:
+            touched.append(fs)
         L = np.linalg.norm(P - o, axis=1)
         for a in range(0, len(P), CHUNK):
             Pa, La = P[a:a + CHUNK], L[a:a + CHUNK]
@@ -154,6 +179,8 @@ def add_depth(g, known_occ, views, load, stride=STRIDE):
             cv = f[blocked & ~seen]
             rep["carved_vox"] += int(len(cv))
             g.dist[cv] = 1
+            if touched is not None:
+                touched.append(cv)
     return rep
 
 

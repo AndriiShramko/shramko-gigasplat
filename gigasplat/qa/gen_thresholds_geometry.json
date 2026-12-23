@@ -1,0 +1,54 @@
+{
+ "date": "2026-12-22",
+ "method": "scripts/qa/calibrate_turn.py fit: clean one-sided directions (own overlap >= min_overlap, mutual below verdict_overlap); warn = clean p95, fail = midpoint(clean p99, planted p10) or clean p99; max_turn_deg = last turn bin with false alarms <= 5 % and catch >= 50 %",
+ "min_overlap": 0.2,
+ "profiles": {
+  "narrow": {
+   "scenes": {
+    "scan": 287,
+    "t2": 26
+   },
+   "metrics": {
+    "freespace_share": {
+     "detector": "free_space",
+     "warn": 0.2098,
+     "fail": 0.4068,
+     "bad": "high",
+     "rule": "clean p99 (planted p10 not above it)",
+     "max_turn_deg": 180
+    },
+    "front_share": {
+     "detector": "front_region",
+     "warn": 0.0547,
+     "fail": 0.162,
+     "bad": "high",
+     "rule": "clean p99 (planted p10 not above it)",
+     "max_turn_deg": 180
+    }
+   }
+  },
+  "wide": {
+   "scenes": {
+    "mexica": 565
+   },
+   "metrics": {
+    "freespace_share": {
+     "detector": "free_space",
+     "warn": 0.0408,
+     "fail": 0.1166,
+     "bad": "high",
+     "rule": "midpoint(clean p99, planted p10)",
+     "max_turn_deg": 180
+    },
+    "front_share": {
+     "detector": "front_region",
+     "warn": 0.0089,
+     "fail": 0.0376,
+     "bad": "high",
+     "rule": "midpoint(clean p99, planted p10)",
+     "max_turn_deg": 180
+    }
+   }
+  }
+ }
+}

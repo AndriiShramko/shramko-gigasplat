@@ -24,13 +24,23 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
 | measures | `viewer_cover.py :: tree_measure` (~485), `evaluate` (~423); `tree_requirements.check_requirements` (R1-R14, R13/R14 ~459) | coverage x1, pair share, vppd |
 | bought views (walk plans) | `walk_bought.py` (verdicts, depth into the grid); `walk_plan.py :: refused_pose`, `sphere_bought`, `observe_bought`; `scripts/proto/t2_run.py :: load_bought_n` | settings `walk_bought`, `walk_refused` (failed, holdout), `walk_node_prefix`; `walk.bought.replanned` must be empty |
 | context per target | `walk_context.py :: splat_frame`, `deep_needs`, `split_operations`; export `scripts/proto/t2_plan_k.py` | N1p: the two best predicted frames of every target in its operation, <= 11 frames; fixed targets: `fixed_context`, `need_misses`; rebuild after a checked operation: `scripts/proto/t2_ops_context.py` (P3-R) |
+| the next batch from any state | `scripts/proto/t2_plan_next.py` (`directions`, `evaluate`, `choose`), `scripts/proto/t2_state.py` (bought list, cached grid) | N3: exit 0 batch, exit 3 nothing worth buying |
+| who judges a view | `walk_judges.py :: judges`, `best_judge`, `need`, `pack`, `context`; `scripts/proto/t2_judges.py` (calibration, backtest, prediction); `scripts/proto/t2_plan_l.py` | N2: every frame that will judge a target stands in its context; a target needs a judge >= 0.25 both ways; `walk_bought.read_verdict(compared=True)` = verdict_v2.json with the state unchecked |
 
 ## The paid path (lane pilot-run, `scripts/pilot/`)
 - `t2_pn.py` (request n >= 2, `--operation k` for one of several): `stage_build` -> `operation_context` (order, verdicts,
   context file) -> `build_body` -> `map_context` / `map_view` (refusals); `paid_stage` -> `send_gate` -> `run_paid` (journal,
   budget guard, one POST); `stage_after` (request_report, verdict.json); `stage_rehearse` (mock transport, `--chain`).
+- `t2_test.py` (paired test of the context, two arms A / B): `measure` (failed views x accepted frames) -> `arm_a` / `arm_b` -> `stage_build`;
+  `gate` -> `stage_send` (t2_pn's `paid_stage` per arm); `judge_arm` -> `compare` -> `decide`. `t2_rule_cost.py`: operations under its rule.
 - `t2_p1.py` lends the helpers: `sent_line`, `spent`, `download`, `write_cameras`, `mock_factory`, `t2_splats`.
-- The contexts of the operations left: walk-plan `scripts/proto/t2_ops_context.py`. Tests: `tests/test_pilot_t2_pn.py`.
+- Verdicts: `t2_p1.verdict_file` (verdict_v2.json before verdict.json), `after_files`, `view_lists` (failed / unchecked); batches
+  of several plans: `t2_pn.batch_of`, `batches`, `bought_requests`; rates per pair and the prediction: `t2_pairs.py`.
+- `t2_loop.py` (batches back to back, contract of 22.12.2026): `Loop.cycles` -> `adopt` / `plan` (`choose`: the rules on directions) ->
+  `show` -> `operate` (`context`, `rehearse` for the first one, `build`, `send`, `check`; `sent` reads the journal) -> `finish` ->
+  `streak`; one command = `step`; money = `approval`, `spent`; stops = `Stop` / `EXIT`. `t2_loop_context.py` = walk-plan's context command
+  with the loop's batches, `t2_loop_standins.py` = made-up plan and show; mock root: `t2_pn.use_mock_root`. Tests: `tests/test_pilot_t2_loop.py`.
+- The contexts of the operations left: walk-plan `scripts/proto/t2_ops_context.py`. Tests: `tests/test_pilot_t2_pn.py`, `test_pilot_t2_batch.py`.
 
 ## Runs and pictures
 - Plan + rows: `scripts/proto/s18_run.py mexica|kitchen2|splats1 --out work/... --set key=value` (venv python, under

@@ -20,6 +20,17 @@ and leave the overlap; the overlap is the co-visible rest. A pair overlaps when 
 - copies: direct image similarity (NCC of 80-px greys, no warp) against similarity after the depth warp; a frame
   that matches another frame better unwarped than warped while the poses predict visible motion is a copy.
 
+Which pairs give a verdict: the full check needs a mutual overlap >= ``verdict_overlap`` and a turn <= ``verdict_turn``
+("checked"). The turn: two frames that look at each other see the two sides of a trunk or a leaf, a few percent apart in
+depth and of different colour. Renders of two finished worlds, which cannot contradict themselves, failed the colour test in 1 %
+of 566 pairs up to 60 deg, 5 % of 292 at 60-90 and 37 % of 87 above 90. Any other pair gets the geometry check (P0e): free space and front regions (doubled + new object together: the split
+between them is a colour test, which a turn breaks) of the directions whose own overlap is large enough, with
+thresholds and turn limits of their own (gen_thresholds_geometry.json, scripts/qa/calibrate_turn.py). It can fail
+a frame, never accept one: planted defects in the frame such a pair would accept are mostly missed (a wide partner
+stands far away, so the frame's own depth errors are small there; a surface too far reads as occluded). A frame without
+a full pair was compared with nothing that could speak for it: its verdict is ``unchecked`` (not a failure, and not
+accepted: it goes neither into a context nor into the fusion).
+
 ``python -m gigasplat.qa.gen_checks FRAMES [--earlier SPEC ...] --out DIR [--width 320] [--pics 8]
 [--thresholds FILE]`` writes ``DIR/gen_checks.json`` (per pair and per frame scores and verdicts, regions) and
 ``DIR/pairs/<a>__<b>.png`` heat maps for the worst pairs.
@@ -37,10 +48,11 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 THRESH_FILE = pathlib.Path(__file__).with_name("gen_thresholds.json")
+GEO_FILE = pathlib.Path(__file__).with_name("gen_thresholds_geometry.json")
 
 # pixel-level parameters of the detectors (part of their definition, not calibrated per request)
 PIX = {"conf_min": 0.3, "hidden_rel": 0.2, "front_k": 4.0, "front_min": 0.1, "front_max": 0.3, "col_new": 0.12,
-       "col_k": 2.0, "min_region": 0.002, "min_overlap": 0.10, "verdict_overlap": 0.2, "copy_sdir_min": 0.8,
+       "col_k": 2.0, "min_region": 0.002, "min_overlap": 0.10, "verdict_overlap": 0.2, "verdict_turn": 90.0, "copy_sdir_min": 0.8,
        "copy_motion_min": 0.02, "ssim_win": 3, "wide_hfov_deg": 100.0,
        # noise filters (P0c, calibrated in docs/wip/pilot-checks.md): free space / doubled / new objects skip source
        # pixels deeper than far_k x the frame's median confident depth (generated sky depth follows the camera);
@@ -64,7 +76,10 @@ DEFAULT_THRESHOLDS = {
 DETECTORS = {"geometry": ["depth_med_rel", "depth_share10"], "colour": ["colour_l1", "ssim"],
              "free_space": ["freespace_share"], "doubled": ["doubled_share"], "new_object": ["new_share"],
              "copy": ["copy_score"]}
-RANK = {"pass": 0, "warn": 1, "fail": 2, "n/a": -1}
+RANK = {"pass": 0, "warn": 1, "unchecked": 2, "fail": 3, "n/a": -1}
+ACCEPTED = ("pass", "warn")        # the frame verdicts that may go into a context or the fusion
+# the geometry check of one-sided pairs: detector -> metric; front_share = doubled_share + new_share, shown as "doubled"
+GEO_DETECTORS = {"free_space": "freespace_share", "doubled": "front_share"}
 
 
 # --- frames ---------------------------------------------------------------------------------------------------------
@@ -381,7 +396,8 @@ def check_pair(a, b, keep_maps=False):
     rec = {"a": a.name, "b": b.name, "overlap_ab": round(ab["overlap"], 3), "overlap_ba": round(ba["overlap"], 3),
            "rot_deg": round(rot_deg(a.R, b.R), 2), "dist": round(float(np.linalg.norm(a.p - b.p)), 3),
            "overlapping": bool(dirs),
-           "checked": bool(dirs) and min(ab["overlap"], ba["overlap"]) >= PIX["verdict_overlap"]}
+           "checked": bool(dirs) and min(ab["overlap"], ba["overlap"]) >= PIX["verdict_overlap"]
+           and rot_deg(a.R, b.R) <= PIX["verdict_turn"]}
     sc = {}
     if dirs:
         for m in ("depth_med_rel", "depth_share10", "colour_l1", "freespace_share", "doubled_share", "new_share"):
@@ -398,6 +414,10 @@ def check_pair(a, b, keep_maps=False):
     rec.update({"ncc_direct": round(sdir, 3), "ncc_warp": round(swarp, 3), "motion": round(motion, 4)})
     rec["scores"] = {k: (None if v is None else round(float(v), 4)) for k, v in sc.items()}
     rec["regions"] = regs_a + regs_b
+    rec["directions"] = [{"src": d["src"], "ref": d["ref"], "overlap": round(d["overlap"], 4),
+                          "hidden": round(d["hidden"], 4), "freespace_share": round(d["freespace_share"], 4),
+                          "front_share": round(d["doubled_share"] + d["new_share"], 4)}
+                         for d in (ab, ba) if "n" in d]
     return rec, ({"a": maps_a, "b": maps_b} if keep_maps else None)
 
 
@@ -525,6 +545,44 @@ def verdicts(scores, th, checked=True):
     return out
 
 
+def load_geometry(profile="narrow", path=None):
+    """The geometry check of one-sided pairs: {"min_overlap", "metrics": {metric: warn, fail, bad, max_turn_deg}} of a
+    profile; None when it is not calibrated."""
+    p = pathlib.Path(path) if path else GEO_FILE
+    if not p.exists():
+        return None
+    doc = json.loads(p.read_text(encoding="utf-8"))
+    ms = {m: t for m, t in doc["profiles"].get(profile, {}).get("metrics", {}).items() if t["max_turn_deg"] > 0}
+    return {"min_overlap": doc["min_overlap"], "metrics": ms} if ms else None
+
+
+def geometry_scores(rec, geo):
+    """The geometry check of a pair without a full check -> (scores, the source frames of the tested directions) or None.
+    Tested directions: own overlap >= geo["min_overlap"]; metrics: those calibrated at the pair's turn."""
+    if not geo or rec["checked"]:
+        return None
+    dirs = [d for d in rec.get("directions", []) if d["overlap"] >= geo["min_overlap"]]
+    ms = [m for m, t in geo["metrics"].items() if rec["rot_deg"] <= t["max_turn_deg"]]
+    if not dirs or not ms:
+        return None
+    return {m: max(d[m] for d in dirs) for m in ms}, [d["src"] for d in dirs]
+
+
+def judge_pair(rec, th, geo=None):
+    """Adds verdicts, verdict and badness to a pair record; with ``geo`` also the geometry check of a one-sided pair
+    (rec["geometry"]), whose fail counts and whose pass proves nothing."""
+    v = verdicts(rec["scores"], th, rec["checked"])
+    b = badness(rec["scores"], th, rec["checked"])
+    got = geometry_scores(rec, geo)
+    if got:
+        sc, tested = got
+        rec["geometry"] = {"scores": sc, "tested": tested}
+        v.update({det: level(sc[m], geo["metrics"][m]) for det, m in GEO_DETECTORS.items() if m in sc})
+        b = max(b, badness(sc, geo["metrics"]))
+    rec["verdicts"], rec["verdict"], rec["badness"] = v, worst(v.values()), round(b, 3)
+    return rec
+
+
 def badness(scores, th, checked=True):
     """Largest value / fail threshold over the metrics (ssim: (1 - v) / (1 - fail))."""
     b = 0.0
@@ -539,6 +597,13 @@ def badness(scores, th, checked=True):
 def worst(levels):
     lv = [x for x in levels if x != "n/a"]
     return max(lv, key=lambda s: RANK[s]) if lv else "n/a"
+
+
+def frame_verdict(levels, compared):
+    """The verdict of a frame with ``compared`` full pairs: a found defect fails it; without a full pair it is
+    unchecked, whatever the rest says."""
+    v = worst(levels)
+    return v if v == "fail" or (compared and v != "n/a") else "pass" if compared else "unchecked"
 
 
 # --- pictures -------------------------------------------------------------------------------------------------------
@@ -601,10 +666,12 @@ def _safe(name):
     return name.replace("/", "_").replace("\\", "_")
 
 
-def run(frames, earlier=(), out=None, pics=8, thresholds=None, log=print, multiview=True):
-    """All pairs among ``frames`` and between ``frames`` and ``earlier`` -> result dict (written to out)."""
+def run(frames, earlier=(), out=None, pics=8, thresholds=None, log=print, multiview=True, geometry=True):
+    """All pairs among ``frames`` and between ``frames`` and ``earlier`` -> result dict (written to out).
+    ``geometry`` False: no geometry check of one-sided pairs (the rule before P0e; also with a thresholds dict)."""
     profile = profile_of(frames)
     th = load_thresholds(thresholds, profile) if not isinstance(thresholds, dict) else thresholds
+    geo = load_geometry(profile) if geometry and not isinstance(thresholds, dict) else None
     t0 = time.perf_counter()
     cand = [(a, b) for i, a in enumerate(frames) for b in frames[i + 1:]] + [(e, f) for f in frames for e in earlier]
     pairs = []
@@ -619,10 +686,7 @@ def run(frames, earlier=(), out=None, pics=8, thresholds=None, log=print, multiv
                    "overlapping": False, "checked": False, "ncc_direct": round(sdir, 3), "ncc_warp": None,
                    "motion": None, "scores": {"copy_score": round(sdir, 4) if sdir >= PIX["copy_sdir_min"] else 0.0},
                    "regions": []}
-        rec["verdicts"] = verdicts(rec["scores"], th, rec["checked"])
-        rec["verdict"] = worst(rec["verdicts"].values())
-        rec["badness"] = round(badness(rec["scores"], th, rec["checked"]), 3)
-        pairs.append(rec)
+        pairs.append(judge_pair(rec, th, geo))
     pairs.sort(key=lambda r: -r["badness"])
     by_name = {f.name: f for f in list(frames) + list(earlier)}
     # L1: per pixel of each frame under test, the number of other frames that agree (forward-backward)
@@ -644,7 +708,8 @@ def run(frames, earlier=(), out=None, pics=8, thresholds=None, log=print, multiv
         regs = [r for p in mine for r in p["regions"] if r["frame"] == f.name]
         chk = [p for p in mine if p["checked"]]
         fr.append({"frame": f.name, "pairs": len(mine), "overlapping_pairs": sum(p["overlapping"] for p in mine),
-                   "checked_pairs": len(chk), "verdicts": v, "verdict": worst(v.values()),
+                   "checked_pairs": len(chk), "geometry_pairs": sum("geometry" in p for p in mine), "verdicts": v,
+                   "verdict": frame_verdict(v.values(), len(chk)),
                    "worst_pair": (lambda m: [m["a"], m["b"], m["badness"]])(max(mine, key=lambda p: p["badness"]))
                    if mine else None,
                    "max_scores": {m: (max((p["scores"].get(m) for p in chk if p["scores"].get(m) is not None),
@@ -674,16 +739,18 @@ def run(frames, earlier=(), out=None, pics=8, thresholds=None, log=print, multiv
     for rec in pairs:
         for r in rec["regions"]:
             r.pop("_idx", None)
-    result = {"date": time.strftime("%Y-%m-%d"), "params": PIX, "profile": profile, "thresholds": th,
+    result = {"date": time.strftime("%Y-%m-%d"), "params": PIX, "profile": profile, "thresholds": th, "geometry": geo,
               "frames_checked": [f.name for f in frames], "earlier": [f.name for f in earlier],
               "n_pairs": len(pairs), "n_overlapping": sum(p["overlapping"] for p in pairs),
+              "unchecked": [f["frame"] for f in fr if f["verdict"] == "unchecked"],
               "verdict": worst(f["verdict"] for f in fr), "frames": fr, "pairs": pairs,
               "seconds": round(time.perf_counter() - t0, 1)}
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
         (out / "gen_checks.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
         log(f"gen_checks: {len(frames)} frames (+{len(earlier)} earlier), {len(pairs)} pairs, "
-            f"{result['n_overlapping']} overlapping, verdict {result['verdict']}, {len(pics_done)} pictures, "
+            f"{result['n_overlapping']} overlapping, verdict {result['verdict']}, {len(result['unchecked'])} "
+            f"unchecked, {len(pics_done)} pictures, "
             f"{result['seconds']} s -> {out / 'gen_checks.json'}")
     return result
 

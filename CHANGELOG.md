@@ -31,7 +31,7 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ### Phase 2: first real generations (2026-12-21 and 2026-12-22)
 
-Code of this phase is on working branches that are being merged into `main` (lane table in `STATUS.md`).
+Code of this phase was merged into `main` on 22 December 2026 (lane table in `STATUS.md`); local training is still on its own branch.
 
 - Added: import of a World Labs web walk into Blender by free reads. Fixed: the photo's camera was turned by 36.87
   degrees, because the web app turns the world before the walk starts.
@@ -47,3 +47,14 @@ Code of this phase is on working branches that are being merged into `main` (lan
   further one. The earlier estimate was about four times too high.
 - Stopped: the failure rate rose with every batch, so the rest of request 3 was not sent (D35).
 - Docs: `docs/journal.md`, decisions D30 to D35, rate card in `docs/warnings.md`.
+
+### First closed scene (2026-12-23)
+
+- Changed: a scene along a path starts with one large request of wide views around the whole path (D36, `scripts/pilot/t2_wide.py`). The
+  small batches are dropped.
+- Run: "test 2", 192 views in four requests, 2,080 credits by the rate card. Trained locally into a scene that is closed in all directions
+  along the path.
+- Added: context frames chosen by what they show, so that context and targets fit into 128; a spending limit in a local file, without which no
+  paid request goes out; the draft tool picks the 32 frames that show the most.
+- Fixed: the spend counter did not include drafts kept directly under `work/pilot`.
+- Added: a trained scene is drawn in the Blender window as splats, not as points (`scripts/proto/t2_show_world.py`).
