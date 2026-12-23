@@ -76,19 +76,22 @@ class Views:
         return float((no > yes).mean()), float(((yes >= no) & ~alone).mean())
 
 
-def judge(folders, workers=4, limit=MAX_OUT, width=160):
+def judge(folders, workers=4, limit=MAX_OUT, width=160, only=None):
+    """All frames of ``folders`` vote. ``only``: the folders whose views are judged (default: all of them)."""
     folders = [pathlib.Path(d).resolve() for d in folders]
+    only = folders if only is None else [pathlib.Path(d).resolve() for d in only]
     F, own = p1.g.load_frames(str(p1.WEB_T2), width, True), []
     n = len(F)
-    for d in folders:
-        G = p1.g.load_frames(str(d / "real"), width)
+    with ThreadPoolExecutor(workers) as ex:
+        sets = list(ex.map(lambda d: p1.g.load_frames(str(d / "real"), width), folders))
+    for d, G in zip(folders, sets):
         own += [(d, f.name.split("/")[-1]) for f in G]
         F += G
     V = Views(F, [i < n for i in range(len(F))], step=1)
     with ThreadPoolExecutor(workers) as ex:
-        res = list(ex.map(V.judge, range(n, len(F))))
+        res = list(ex.map(lambda i: V.judge(i) if own[i - n][0] in only else None, range(n, len(F))))
     out = {}
-    for d in folders:
+    for d in only:
         rows = [dict(name=x, outvoted=round(r[0], 3), confirmed=round(r[1], 3), trusted=bool(r[0] <= limit and r[1] >= MIN_YES))
                 for (e, x), r in zip(own, res) if e == d]
         out[d] = rows
@@ -101,8 +104,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("folders", nargs="+")
     ap.add_argument("--max", type=float, default=MAX_OUT)
+    ap.add_argument("--only", nargs="+", help="judge the views of these folders only; the others just vote")
     a = ap.parse_args(argv)
-    for d, rows in judge(a.folders, limit=a.max).items():
+    for d, rows in judge(a.folders, limit=a.max, only=a.only).items():
         print(f"{d.name}: {sum(r['trusted'] for r in rows)} of {len(rows)} trusted, outvoted {np.mean([r['outvoted'] for r in rows]):.3f} "
               f"on average, {max(r['outvoted'] for r in rows):.3f} at most, confirmed {np.mean([r['confirmed'] for r in rows]):.2f}")
 

@@ -306,8 +306,8 @@ def check(body, views):
 
 
 def after(d, make_client=None):
-    """The returned views, judged by the votes of all frames (t2_votes.py) -> votes.json here and in the folders of the requests that
-    gave the context, and verdict.json: pass = may go into a context, fail = goes into the training with its outvoted pixels masked.
+    """The returned views, judged by the votes of all frames (t2_votes.py) -> votes.json and
+    verdict.json: pass = may go into a context, fail = goes into the training with its outvoted pixels masked.
     The pair check of the small requests is not run: for 96 views it takes six minutes and does not tell good views from bad."""
     import t2_votes
 
@@ -317,7 +317,7 @@ def after(d, make_client=None):
             p1.download("p1", client, p1.fetch(client, d, "p1"), d)
     no_depth, placeholder = p1.write_cameras(real)
     folders = [pathlib.Path(x) for x in plan.get("context_folders", [])] + [d]
-    votes = t2_votes.judge(folders)
+    votes = t2_votes.judge(folders, only=[d])                      # the verdicts of the earlier requests stay as they are
     for f, rows in votes.items():
         print(f"votes: {f.name} {sum(r['trusted'] for r in rows)} of {len(rows)} trusted")
     by = {r["name"]: r for r in votes[d]}
