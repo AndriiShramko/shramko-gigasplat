@@ -194,6 +194,19 @@ class Full(tw.View):
     def free(self):
         return (0, self.region.width) if self.whole else super().free()
 
+    def fit(self, P, frac):
+        """The picture is SIZE, lower than the region: a wide field must fit into that part."""
+        r = super().fit(P, frac)
+        if self.whole:
+            for _ in range(4):
+                H = min(self.region.height, self.region.width * SIZE[1] / SIZE[0])
+                over = float(np.ptp(self.proj(P)[:, 1])) / (H * frac)
+                if over <= 1.0:
+                    break
+                self.rv3d.view_distance *= over * 1.01
+                self.rv3d.update()
+        return r
+
 
 def cameras_at():
     """{operation: middle points of its frusta}."""

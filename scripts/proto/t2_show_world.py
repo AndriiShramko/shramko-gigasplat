@@ -91,11 +91,14 @@ def planned(folder, k):
                 bought=False, shown_result=False)
 
 
-def rows(ops, n):
+def rows(ops, n, before=0):
     plan = [o for o in ops if not o["bought"]]
     if len(plan) == len(ops):
-        return ["План, ещё не отправлен: " + ", ".join(f"{len(o['views'])} видов, {o['credits']:g} кредитов" for o in plan),
-                [("новые камеры", plan[0]["rgb"]), ("путь", sb.HIS_RGB)], f"В окне {n:,}".replace(",", " ") + " сплатов сцены, для которой они выбраны"]
+        views, credits = sum(len(o["views"]) for o in plan), sum(o["credits"] for o in plan)
+        return [f"План, ещё не отправлен: {views} видов, {credits:g} кредитов",
+                [(f"запрос {o['send']}: {len(o['views'])}", o["rgb"]) for o in plan]
+                + ([(f"уже есть: {before}", sb.OLD_RGB)] if before else []) + [("путь", sb.HIS_RGB)],
+                f"В окне {n:,}".replace(",", " ") + " сплатов нынешней сцены"]
     st = [v["state"] for o in ops for v in o["views"]]
     return [f"Новый мир: {len(ops)} больших запроса, {len(st)} широких видов вокруг всего пути" if len(ops) > 1 else
             f"Новый мир: один запрос, {len(st)} широких вида вокруг всего пути",
@@ -108,6 +111,7 @@ def main(argv=None):
     ap.add_argument("--splats", type=Path, required=True)
     ap.add_argument("--bought", type=Path, nargs="*", default=[])
     ap.add_argument("--planned", type=Path, nargs="*", default=[], help="requests that are built and not sent")
+    ap.add_argument("--before", type=Path, nargs="*", default=[], help="bought requests, drawn small and grey behind a plan")
     ap.add_argument("--shots", type=Path, required=True)
     ap.add_argument("--prefix", default="world_")
     a = ap.parse_args(argv)
@@ -118,9 +122,10 @@ def main(argv=None):
     ops += [planned(d, len(ops) + k) for k, d in enumerate(a.planned, 1)]
     if not ops:
         ap.error("--bought or --planned")
+    old = [dict(v, name=f"{o['send']} {v['name']}") for o in operations(a.before) for v in o["views"]]
     P = np.array([np.asarray(v["c2w"])[:3, 3] for o in ops for v in o["views"]], np.float32)     # a dot per camera, hidden later
     np.savez(out / "points.npz", P=P, C=np.zeros((len(P), 3), np.uint8), V=np.zeros(len(P), np.int32), names=np.array(["камеры"]))
-    (out / "spec.json").write_text(json.dumps(dict(plan="world", mode="result", operations=ops, old=[], state_rgb=sb.STATE_RGB,
+    (out / "spec.json").write_text(json.dumps(dict(plan="world", mode="result", operations=ops, old=old, state_rgb=sb.STATE_RGB,
                                                    old_rgb=sb.OLD_RGB, npz=str(out / "points.npz")), ensure_ascii=False), encoding="utf-8")
     raw, dump = {k: out / f"{k}_raw.png" for k in ("top", "start")}, out / "window.json"
     for f in (*raw.values(), dump):
@@ -145,7 +150,7 @@ def main(argv=None):
     got = {(c["send"], c["id"]) for c in sb.jload(dump)["cameras"]}
     want = {(o["send"], v["id"]) for o in ops for v in o["views"]}
     for k in raw:
-        sb.caption(raw[k], a.shots / f"{a.prefix}{k}.png", rows(ops, n))
+        sb.caption(raw[k], a.shots / f"{a.prefix}{k}.png", rows(ops, n, len(old)))
     print(json.dumps(dict(cameras=len(got), wanted=len(want), same=got == want, splats=n, pid=session["pid"], started=started,
                           memory=mem, shots=[str(a.shots / f"{a.prefix}{k}.png") for k in raw]), ensure_ascii=False))
     return 0 if got == want else 1
