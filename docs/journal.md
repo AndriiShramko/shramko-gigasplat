@@ -13,7 +13,7 @@ what we tried, the result with numbers, and what follows from it. Attempts that 
 - We then changed the plan: one large request of wide views around the whole path, then requests that add detail. 192 views in four
   requests gave a closed scene in all directions along the path, trained on a laptop. Five more requests (464 views) made the field of cameras seven times wider.
 - The whole story with pictures of the cameras, request by request: [how-one-scene-was-made.md](how-one-scene-was-made.md).
-- There is no refined reconstruction, no real chunked scene and no 50-million-splat world yet.
+- One refined reconstruction from 512 frames is done. There is no real chunked scene and no 50-million-splat world yet.
 
 **Words used here.** A *generated view* is an image with depth and a camera, made by the model. An *operation* is one
 API call that returns the views of one plan step, with depth. A *request* or *batch* is one or more operations sent for one plan.
@@ -57,7 +57,12 @@ that see the same place: 39 % the same inside one request, 31 % between a new vi
 three requests had room for only 32 to 48 context frames, and only 16 to 33 % of the close neighbours we already had were among them. From now on: 32 to 48 new views, 80 to 96 context frames. Masks afterwards, with one owner per piece of ground, did not cure it: blur 28 % instead of 25 %. Details in
 [how one scene was made](how-one-scene-was-made.md#why-the-petals-on-the-water-turned-to-porridge).
 
-<!-- refined-result -->
+**The refined run came back.** 512 frames, one request, 5,000 credits, 22 minutes, 2,000,000 splats, already in the frame of our cameras. It showed two faults of ours. In 38 of the 512
+frames something solid stands right before the lens, and 23 of the 38 had passed the votes. We first blamed later requests. In fact, for 19 of them a frame bought earlier already showed a surface
+at that place: our map of free air let the frames that look past a thin trunk outvote the ones that see it. The planner now warns when two known frames see a surface within 1 unit; that would have found
+18 of the 38 before paying. A second check before the reconstruction, with all frames, marks 71 and finds 21. And 57 % of the splats lie farther than 15 units from the path, 26 % within 8. So chunks
+along the path are needed for the detail at our feet, not only because of the limit on frames. The file also needs anti-aliased drawing, or tiny splats show as dots. Details in
+[how one scene was made](how-one-scene-was-made.md#the-refined-run-what-came-back).
 
 
 ### The scene was good only where the cameras had stood, so the field became seven times wider

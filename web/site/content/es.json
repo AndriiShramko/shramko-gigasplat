@@ -169,8 +169,12 @@
         "encontrada"
       ],
       [
-        "Reconstrucción refinada, fragmentos reales más allá de unos 2 millones de splats",
-        "primera ejecución en marcha, el resultado llegará después"
+        "Reconstrucción refinada: una escena de 2 millones de splats a partir de 512 fotogramas",
+        "ejecutado con generaciones reales"
+      ],
+      [
+        "Fragmentos reales más allá de unos 2 millones de splats",
+        "aún sin hacer"
       ],
       [
         "Página web con visor de splats; entrenador local para 200–500 millones de splats",
@@ -322,10 +326,11 @@
     },
     "tableNote": "La primera fila la entrenó nuestro propio código, las otras dos Spirula Studio, así que el primer paso compara dos recetas completas, no un solo cambio. El camino mide unas 48 unidades.",
     "pick": {
-      "title": "Lo siguiente: 512 fotogramas para una reconstrucción refinada",
+      "title": "Entran 512 fotogramas, sale una escena",
       "body": [
         "World Labs puede convertir hasta 512 fotogramas en una escena refinada. Tenemos 667, así que eligió un programa: el paseo entra siempre, después todas las vistas fiables salvo las 32 reservadas, y luego las mejores de las rechazadas, con sus píxeles dudosos tapados con máscara. Una superficie cuenta más cuanto más grande se ve desde el camino, y una segunda mirada desde el mismo lado cuenta menos que una desde un lado nuevo.",
-        "También mostró dónde deben ir las próximas cámaras. El suelo a menos de 3 unidades del camino es el que menos miradas buenas tiene de todas las franjas cercanas: 2,9 por punto como valor central, frente a 4,3 entre 3 y 8 unidades y 7,1 entre 8 y 16. La petición pasó un ensayo completo en nuestra imitación del servicio; su resultado se añadirá aquí.",
+        "También mostró dónde deben ir las próximas cámaras. El suelo a menos de 3 unidades del camino es el que menos miradas buenas tiene de todas las franjas cercanas: 2,9 por punto como valor central, frente a 4,3 entre 3 y 8 unidades y 7,1 entre 8 y 16.",
+        "La petición llevó 512 fotogramas, tardó unos 22 minutos y devolvió una escena de 2.000.000 de splats, ya alineada con nuestras cámaras. También mostró dos errores nuestros. En 38 de los 512 fotogramas hay algo sólido justo delante del objetivo, y en la mitad de los casos nuestros propios fotogramas anteriores ya mostraban allí un tronco o un arbusto. Y el 57 % de los splats queda a más de 15 unidades del camino, donde nadie mira de cerca. Ahora el planificador avisa de esas cámaras antes de pagar la petición, y cortaremos la escena en bloques a lo largo del camino.",
         "Después: de cuatro a cinco veces más cámaras, divididas en bloques de unos 512 fotogramas, cada uno entrenado por separado y unidos en una sola escena."
       ]
     },
@@ -339,6 +344,7 @@
         "Mira recto y hacia abajo. Muy hacia arriba solo donde haya algo que ver.",
         "Pide el detalle en peticiones más pequeñas, de 32 a 48 vistas, con todos los fotogramas conocidos que quepan, cercanos y con la misma dirección. Los pétalos, las hojas y la grava solo se heredan de los fotogramas incluidos en la petición; lo demás se inventa de nuevo.",
         "Mira el plan y su precio antes de pagar. Ensaya la petición gratis.",
+        "Antes de pagar una reconstrucción, comprueba que ninguna cámara esté dentro de algo que muestran los demás fotogramas.",
         "No construyas sobre una vista dudosa: tapa con máscara lo que otras contradicen y deja la vista fuera de la siguiente petición.",
         "Juzga la escena desde donde puede estar un visitante, no solo desde tus propios fotogramas."
       ]

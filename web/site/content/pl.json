@@ -169,8 +169,12 @@
         "znaleziona"
       ],
       [
-        "Rekonstrukcja dokładna, prawdziwe fragmenty powyżej około 2 milionów splatów",
-        "trwa pierwsze uruchomienie, wynik później"
+        "Rekonstrukcja dokładna: jedna scena, 2 miliony splatów z 512 klatek",
+        "działało na prawdziwych generacjach"
+      ],
+      [
+        "Prawdziwe fragmenty powyżej około 2 milionów splatów",
+        "jeszcze nie zrobione"
       ],
       [
         "Strona z przeglądarką splatów; lokalny trener dla 200–500 milionów splatów",
@@ -322,10 +326,11 @@
     },
     "tableNote": "Pierwszy wiersz wytrenował nasz własny skrypt, dwa pozostałe Spirula Studio, więc pierwszy krok porównuje dwa całe przepisy, a nie jedną zmianę. Ścieżka ma około 48 jednostek długości.",
     "pick": {
-      "title": "Dalej: 512 klatek na jedną dopracowaną rekonstrukcję",
+      "title": "512 klatek na wejściu, jedna scena na wyjściu",
       "body": [
         "World Labs potrafi zamienić do 512 klatek w jedną dopracowaną scenę. My mamy ich 667, więc wybierał program: spacer wchodzi zawsze, potem wszystkie wiarygodne widoki oprócz 32 odłożonych, a potem najlepsze z odrzuconych, z maską na wątpliwych pikselach. Powierzchnia liczy się tym bardziej, im większa wydaje się ze ścieżki, a drugie spojrzenie z tej samej strony liczy się mniej niż spojrzenie z nowej.",
-        "Pokazało to też, gdzie powinny stanąć następne kamery. Ziemia w promieniu 3 jednostek od ścieżki ma najmniej dobrych spojrzeń ze wszystkich bliskich pasów: 2,9 na punkt jako wartość środkowa, wobec 4,3 od 3 do 8 jednostek i 7,1 od 8 do 16. Zapytanie przeszło pełną próbę na naszej atrapie usługi, a jego wynik pojawi się tutaj.",
+        "Pokazało to też, gdzie powinny stanąć następne kamery. Ziemia w promieniu 3 jednostek od ścieżki ma najmniej dobrych spojrzeń ze wszystkich bliskich pasów: 2,9 na punkt jako wartość środkowa, wobec 4,3 od 3 do 8 jednostek i 7,1 od 8 do 16.",
+        "Zapytanie objęło 512 klatek, trwało około 22 minut i zwróciło jedną scenę z 2 000 000 splatów, od razu zgraną z naszymi kamerami. Pokazało też dwa nasze błędy. W 38 z 512 klatek tuż przed obiektywem stoi coś twardego, a w połowie przypadków nasze wcześniejsze klatki już pokazywały tam pień albo krzak. A 57 % splatów leży dalej niż 15 jednostek od ścieżki, gdzie nikt nie patrzy z bliska. Teraz planer ostrzega przed takimi kamerami, zanim zapłacimy za zapytanie, a scenę potniemy na części wzdłuż ścieżki.",
         "Potem: cztery do pięciu razy więcej kamer, podzielonych na części po około 512 klatek, każda trenowana osobno i połączona w jedną scenę."
       ]
     },
@@ -339,6 +344,7 @@
         "Patrz prosto i w dół. Stromo w górę tylko tam, gdzie jest co oglądać.",
         "O szczegóły proś w mniejszych zapytaniach po 32–48 widoków, z tyloma znanymi klatkami, ile się zmieści, bliskimi i patrzącymi w tę samą stronę. Płatki, liście i żwir przechodzą tylko z klatek dołączonych do zapytania; cała reszta powstaje od nowa.",
         "Zanim zapłacisz, obejrzyj plan i jego cenę. Zrób za darmo próbę zapytania.",
+        "Zanim zapłacisz za rekonstrukcję, sprawdź, czy żadna kamera nie stoi wewnątrz czegoś, co pokazują inne klatki.",
         "Nie buduj na wątpliwym widoku: zakryj maską to, czemu przeczą inne, i nie dawaj tego widoku do następnego zapytania.",
         "Oceniaj scenę z miejsc, w których może stanąć widz, a nie tylko z własnych klatek."
       ]

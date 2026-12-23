@@ -169,7 +169,36 @@ frames 0.1 dB worse. So nothing was lost.
 3 units, 4.3 at 3 to 8, 7.1 at 8 to 30, 4.9 beyond. The ground right at the walk, which a visitor sees largest, has the fewest. The planner had spent
 its views on the wide field. That is the first thing the next plan will repair.
 
-<!-- refined-result -->
+## The refined run: what came back
+
+One request, 512 frames, 5,000 credits. The upload took 16 minutes, the run 22. Back came one file with 2,000,000 splats, already in the frame of our
+cameras: nothing had to be moved, turned or scaled. We show no picture of it and do not compare it with other trainers, for the reason at the top of this page.
+What it taught us about our own cameras and about the format is here:
+
+**1. Some cameras stood inside things.** For 38 of the 512 frames there is something solid right before the lens in the finished scene; 12 of them see almost
+nothing else. 34 of the 38 are in the wide field, 4 near the path. The votes did not notice: 23 of the 38 counted as trusted, because a vote compares surfaces and does not ask where the
+camera stands.
+
+Our first explanation was that a later request had drawn a trunk where the camera was planned. The depth maps say something else. For **19 of the 38 a frame bought earlier already showed a
+surface** within 1 unit of that place. For 6 it was the same request, for 3 only later ones, and for 10 no frame shows anything there. So half of them were our planner's fault: its map of free air
+called a place free when more frames looked through it than saw a surface there. Thin trunks and bushes pass such a vote as air.
+
+*Before a request* the planner now warns about each camera where two or more known frames see a surface within 1 unit, however many look past it. That would have marked 78 of the 512 and
+found 18 of the 38. Moving a camera costs nothing before the request is paid.
+
+*Before a reconstruction,* for each camera, count the other frames whose depth puts a real piece of surface within 1 unit of it. Four or more: look at the frame by
+eye before it goes into a run. Among the 512 that marks 71 and finds 21 of the 38. It needs only cameras and depth maps and takes about a minute for 667 frames:
+[`scripts/qa/cameras_inside.py`](../scripts/qa/cameras_inside.py). It does not find the rest.
+
+**2. One run is one budget.** The two million splats cover the whole field. 26 % lie within 8 units of the path, 57 % farther than 15 units from it, where the visitor
+hardly ever looks closely. So a scene is cut into chunks along the path not only because of the limit of 512 frames. Each chunk brings its own two million, and the ground at the walk gets its share.
+
+**3. A scene keeps what its frames agree on.** Leaves, petals and gravel that every request had scattered in its own way cannot survive in one scene, whoever trains it. The next
+section shows where that came from.
+
+**4. Draw the file the way it was made.** The header of the file carries a flag (`0x40`) that the public readers of the SPZ format do not know. Drawn as usual, the scene is strewn with
+black and white dots: splats much smaller than a pixel, each shown at full strength. With anti-aliased drawing, where a splat fades as it gets smaller than a pixel (`rasterize_mode="antialiased"`
+in gsplat), the dots are gone. That the flag means this is our reading, not a documented fact.
 
 ## Why the petals on the water turned to porridge
 
@@ -202,7 +231,7 @@ softer. Every mask also removes good data. The cure belongs in the request, not 
 
 ## What comes next
 
-Four to five times as many cameras, split into chunks of about 512 frames. Each chunk is trained on its own, first locally, and then
+Four to five times as many cameras, the row at the path looking down first, split into chunks of about 512 frames. Each chunk is trained on its own, first locally, and then
 merged into one scene.
 
 ## The rules we took from it

@@ -31,7 +31,9 @@ Then the field of cameras became seven times wider (D37 to D39). These requests 
   32 % at 24.
 - **The story with pictures of all cameras:** [docs/how-one-scene-was-made.md](docs/how-one-scene-was-made.md). **The skill for agents:**
   [skills/splat-scene/SKILL.md](skills/splat-scene/SKILL.md) (D42).
-- **Not done.** Refined reconstruction of this scene, chunks past about 2 million splats, any measured 50-million-splat scene, any
+- **One refined reconstruction** of this scene: 512 frames in one request, 2,000,000 splats back. What it taught us about our cameras:
+  [docs/how-one-scene-was-made.md](docs/how-one-scene-was-made.md#the-refined-run-what-came-back).
+- **Not done.** Chunks past about 2 million splats, any measured 50-million-splat scene, any
   published world.
 
 What was tried, what failed and what follows: [docs/journal.md](docs/journal.md).
@@ -63,7 +65,7 @@ In this order:
 - [x] 1. A closed scene of "test 2" along the whole path (D36).
 - [ ] 2. Sharper surfaces close to the path: the ground within 3 units of it has the fewest good looks. Then four to five times as many cameras, in chunks of
       about 512 frames, trained one by one and merged.
-- [ ] 3. Refined reconstruction of "test 2" from all frames, after the maintainer's yes (D26).
+- [x] 3. Refined reconstruction of "test 2" from the best 512 frames.
 - [x] 4. Merge of the finished lanes into `main`, with the whole default test suite.
 - [ ] 5. Put the rate card into the price data that `gigasplat estimate` reads (D14).
 - [ ] 6. The wide-request planner as a command of the package instead of a script.

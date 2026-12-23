@@ -102,7 +102,8 @@ One scene has been made this way so far, and parts of the scripts still carry it
 | Draft reconstruction with per-frame masks | **run on real generations**: 524,288 splats |
 | Local training (Spirula Studio) on generated frames * | **run on real generations**: one scene on an 8 GB laptop GPU |
 | Cause of the rising failure rate | **found**: small requests do not know of each other; one wide request comes first now ([journal](docs/journal.md)) |
-| Refined reconstruction, real chunks past about 2 million splats | first run under way, result to follow |
+| Refined reconstruction | one run: 512 frames, 2,000,000 splats |
+| Real chunks past about 2 million splats | not done yet |
 | Web page with clicks on a splat viewer | later |
 | Local trainer backend for 200–500M splats (own or rented GPU) | later |
 
