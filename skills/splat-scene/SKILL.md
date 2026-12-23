@@ -72,6 +72,8 @@ Look at every frame with the person. A frame they do not like is redone now; eve
 - One piece of ground near the path belongs to one request. The frame that shows it largest goes into the context of all later ones.
 - Level and down are safe. Steeply up only where there is a surface. **Sky has no depth: "no depth" does not mean "never seen".**
 - Give the ground right at the path more looks than anything else. We gave it the fewest, and it shows.
+- **No camera inside a thing.** A place is taken when two known frames see a surface within one unit of it, **however many others look past it**: a thin trunk is always outvoted. The planner
+  (`scripts/pilot/t2_wide.py build`) prints a warning; move those cameras before you pay. A later request can still draw something there, so test all cameras again before a reconstruction (section 9).
 - By type of scene:
   - *path or street:* the table above;
   - *room:* the walls are the limit; places in the corners and in the middle, look across the room, more looks at bare walls from different sides;
@@ -111,12 +113,24 @@ path and beside it**. Then look at pictures from places where no camera stood. A
 | a hole or a smear | nobody looked there | one more request by measurement |
 | good on the path, bad beside it | cameras in a narrow band | rows to the sides |
 | soft ground at your feet | few looks at the ground near the path | cameras close to the path that look down |
+| black and white dots all over the picture | tiny splats drawn at full strength | anti-aliased drawing (section 9) |
 | petals, leaves or gravel turned to porridge | several requests drew the same ground, each its own way | one request per piece of ground, its closest frame in the context of the others |
 
 ## 9. The refined reconstruction
 
 Only when the local scene is good: the same frames cost far more there. At most 512 frames per run: the walk, all trusted views except the kept-out ones, then the best of the rest
 with masks. If one frame has a mask, every frame needs one. Every frame needs depth. For a larger scene split it into chunks with an overlap and merge them.
+
+What our first run (512 frames, 2,000,000 splats) taught us:
+
+- **Look for cameras inside things first.** `python scripts/qa/cameras_inside.py DATASET` names the cameras where four or more other frames see a surface within one unit. Look at those frames by eye and
+  leave out the ones that stare at bark or leaves right before the lens. We had 38 such frames among 512. The votes had trusted 23 of them, and this check finds 21 of the 38, so look at the plan as well.
+- **Think in splats per volume.** The run has one budget for everything the frames show. Ours gave 26 % to the 8 units around the path and 57 % to what lies beyond 15. Cut chunks along the path and
+  keep the far field for one of them, or leave it out.
+- **The scene keeps what the frames agree on.** Fine detail that each request drew in its own way is lost. Cure it in the requests (section 4), not here.
+- **The walk gets no extra weight** because it is the walk. If it matters most, give it more consistent neighbours.
+- **Draw the result with anti-aliasing** (`rasterize_mode="antialiased"` in gsplat) when the SPZ header has the flag `0x40`. Otherwise it is strewn with black and white dots.
+- Judge it by the kept-out frames and by pictures, as in section 8. The file comes back in the frame of your cameras.
 
 ## 10. Report
 
