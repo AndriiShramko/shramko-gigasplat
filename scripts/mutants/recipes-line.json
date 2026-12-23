@@ -1,0 +1,9 @@
+[
+ {
+  "file": "scripts/recipes.py",
+  "test": "tests/test_recipes.py",
+  "kind": "a line that is not in the form is skipped without an error",
+  "old": "            errors.append(f\"line {n}: only 'field: value' from the form; no comments, quotes, links or sentences\")\n",
+  "new": ""
+ }
+]

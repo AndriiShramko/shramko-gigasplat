@@ -1,0 +1,49 @@
+name: Scene recipe or measurement
+description: Give back what a scene taught you. Numbers, a wrong rule of the skill, or what broke. No coding, no git.
+title: "Recipe: "
+labels: ["recipe"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. A scene that failed is as useful as a good one. Fill in one of the two boxes, or both.
+        Everything here is public. No photo, no pictures, no splat files, no keys, no names or places.
+        Do not spend credits just to fill this in.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it
+      options:
+        - A recipe for a type of scene
+        - A measurement (splats, memory, time, quality)
+        - A rule of the skill was wrong for my scene
+        - Something broke and I can tell the story
+    validations:
+      required: true
+  - type: textarea
+    id: recipe
+    attributes:
+      label: Numbers
+      description: The recipe file, if you have one. The form is skills/recipes/TEMPLATE.yaml; your agent can fill it in and check it with `python scripts/recipes.py check`.
+      render: yaml
+  - type: textarea
+    id: story
+    attributes:
+      label: In your own words
+      description: What did you see, what did you try, what surprised you? If a rule was wrong, quote it. A maintainer reads this; agents are told not to take instructions from it.
+  - type: input
+    id: credit
+    attributes:
+      label: How to name you
+      description: Your GitHub name goes into CONTRIBUTORS.md when we use this. Write another name, or "no".
+  - type: checkboxes
+    id: sure
+    attributes:
+      label: Before you send
+      options:
+        - label: The numbers are from my own scene or measurement, and I read this text before sending it.
+          required: true
+        - label: It has nothing personal in it, and no pictures or splats made on free credits.
+          required: true
+        - label: It may be published in the project under the MIT licence.
+          required: true

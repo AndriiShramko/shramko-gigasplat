@@ -1,0 +1,9 @@
+[
+ {
+  "file": "scripts/recipes.py",
+  "test": "tests/test_recipes.py",
+  "kind": "show prints a file that did not pass",
+  "old": "            refused += 1\n            continue\n",
+  "new": "            refused += 1\n"
+ }
+]

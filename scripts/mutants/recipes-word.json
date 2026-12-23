@@ -1,0 +1,9 @@
+[
+ {
+  "file": "scripts/recipes.py",
+  "test": "tests/test_recipes.py",
+  "kind": "a word outside the lists is accepted",
+  "old": "        if text not in kind:\n",
+  "new": "        if text is None:\n"
+ }
+]

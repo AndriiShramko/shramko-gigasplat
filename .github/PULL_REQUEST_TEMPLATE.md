@@ -5,8 +5,9 @@
 ## Kind
 
 - [ ] Docs, research, preset proposal, example or translation
+- [ ] Scene recipe or measurement (`skills/recipes/<scene>-<setting>-<two digits>.yaml`; output of `python scripts/recipes.py check` below)
 - [ ] Code (with tests)
-- [ ] Agent-steering files (`AGENTS.md`, `AGENT_SETUP.md`, `llms.txt`, `.claude/`, `.github/`, `.mcp.json`), alone in this pull request
+- [ ] Agent-steering files (`AGENTS.md`, `AGENT_SETUP.md`, `llms.txt`, `.claude/`, `.github/`, `.mcp.json`, `scripts/recipes.py`, `skills/` except the recipe files (`skills/recipes/<scene>-<setting>-<two digits>.yaml`)), alone in this pull request
 
 ## How I checked it
 
@@ -19,7 +20,7 @@
 - [ ] No paid API call and no network in tests; nothing pools or rotates keys across accounts.
 - [ ] No code copied from a source with an unknown or non-commercial licence (for example the INRIA gaussian-splatting rasterizer).
 - [ ] Nothing here claims a feature works if it is not built and tested.
-- [ ] I added myself to `CONTRIBUTORS.md` (one line), or I do not want to be listed.
+- [ ] The last line of this description says how to name me in `CONTRIBUTORS.md`, or that I do not want to be listed. The maintainer adds the line.
 
 ## AI agent used (optional)
 

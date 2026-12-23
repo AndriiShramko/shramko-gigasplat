@@ -30,8 +30,8 @@ An agent that can run programs does the work with you. A plain chat can teach, p
 > [decisions](docs/decisions.md) · [architecture](docs/architecture.md) · [project page](https://gigasplat.flyreelstudio.eu) (EN, ES, PL, RU)
 
 **Build it with us.** The goal is 100 people who write code for this project. You do not have to be a
-programmer: if you pay for an AI coding agent, it can do the technical part with you.
-[How to start](#build-it-with-us) · [open tasks](https://github.com/AndriiShramko/shramko-gigasplat/issues)
+programmer: if you pay for an AI coding agent, it can do the technical part with you. The numbers of a scene you made count too.
+[How to start](#build-it-with-us) · [open tasks](https://github.com/AndriiShramko/shramko-gigasplat/issues?q=is%3Aissue+is%3Aopen+author%3AAndriiShramko)
 
 ## The larger goal: detail where people look
 
@@ -164,17 +164,27 @@ Blender (driven headless by the tool, or live through an MCP): [docs/blender.md]
 
 ## Build it with us
 
-Two doors, both equal:
+Three doors, all equal:
+
+**You made a scene.** We know one forest path. Nobody here knows yet which cameras a room, a statue or an open square needs. The numbers of your scene, good or broken, are a contribution: a small file
+called a [recipe](skills/recipes/README.md), no pictures, nothing sent without your yes. A better step of the skill counts too. When you are done, paste this into the same chat:
+
+```text
+Give back to the open project Shramko Gigasplat what this scene taught us. Follow https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/recipes/give-back.md
+Show me the exact text before anything leaves my computer, and send it only after my yes.
+```
+
+Never used GitHub? [Your agent does it, you click about ten times, once](docs/first-contribution.md).
 
 **No programming, with an AI agent** (Claude Code, Codex, Cursor, Copilot, Gemini or a plain chat).
 Copy this into your agent:
 
 ```text
 I want to help the open-source project Shramko Gigasplat: https://github.com/AndriiShramko/shramko-gigasplat
-Read its README, AGENTS.md and CONTRIBUTING.md. Show me the open issues labelled "level: 20$-chat" or
-"good first issue" and explain each in one plain sentence in my language. When I pick one, do only what the
-issue asks, in my fork, sign every commit with `git commit -s`, and open a pull request from my account.
-Never ask me for passwords, tokens or API keys, and never spend money on any API.
+Read its README, AGENTS.md and CONTRIBUTING.md. Show me the open issues that AndriiShramko opened with the label "level: 20$-chat" or
+"good first issue" and explain each in one plain sentence in my language. When I pick one, do only what the issue asks.
+Then follow skills/recipes/give-back.md, sections 3 to 6: show me the exact text first, and send it from my account only after my yes.
+Never ask me for passwords, codes, tokens or API keys, and never spend money on any API.
 ```
 
 **Programmers.** Read [docs/architecture.md](docs/architecture.md) and [docs/decisions.md](docs/decisions.md)
@@ -190,7 +200,7 @@ The journal ends with [open questions](docs/journal.md#open-questions) you can t
 | `level: pro` | you know 3DGS, rendering or formats deeply | format design, seam metrics, reconstruction |
 
 Every accepted contribution is credited in [CONTRIBUTORS.md](CONTRIBUTORS.md). Rules and the sign-off in
-plain words: [CONTRIBUTING.md](CONTRIBUTING.md). If you like working here, a star helps other people find
+plain words: [CONTRIBUTING.md](CONTRIBUTING.md). No GitHub account yet: [your first contribution](docs/first-contribution.md). If you like working here, a star helps other people find
 the project.
 
 ## Safety and limits

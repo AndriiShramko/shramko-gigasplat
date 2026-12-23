@@ -9,6 +9,7 @@ contribution: code, a preset, an example, research with sources, a translation, 
 - **Ideas and fixes taken from a comment or a fork** get a `Co-authored-by:` line in the commit and a line here.
 - **Research, measurements and test reports** posted in an issue count as contributions and get a line here
   when they are used.
+- **Recipes of scenes** ([skills/recipes](skills/recipes/README.md)) get a line that says what became possible, for example "First recipe for a room".
 
 ## What we do not do
 
@@ -21,4 +22,4 @@ contribution: code, a preset, an example, research with sources, a translation, 
 |---|---|
 | [Andrii Shramko](https://github.com/AndriiShramko) | Idea and maintainer; architecture, decisions, detail presets, build spec. |
 
-Add yourself in the same pull request as your contribution, one line, in the order of arrival.
+The last line of your pull request says how you want to be named, or that you do not want to be listed. The maintainer adds the line at merge, in the order of arrival.
