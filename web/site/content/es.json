@@ -219,9 +219,9 @@
     "items": [
       {
         "t": "Una petición grande y amplia en lugar de muchas pequeñas",
-        "problem": "134 vistas de 68 grados, compradas en nueve operaciones pequeñas, dieron una escena con huecos negros y niebla. Unos controles mejores y unas reglas más estrictas no ayudaron.",
+        "problem": "142 vistas de 68 grados, compradas en once operaciones pequeñas, dieron una escena rota: huecos, niebla, manchas. Unos controles mejores y unas reglas más estrictas no ayudaron.",
         "tried": "Un plan nuevo: una petición de 32 vistas de 110 grados alrededor de todo el recorrido. Después otras tres, 160 vistas: entre esos puntos y donde un visitante todavía vería borroso. Tras cada paso, entrenamiento en un portátil.",
-        "result": "Cada petición inventa por su cuenta la parte no vista del mundo, así que las peticiones pequeñas se contradicen. La primera petición amplia ya dio un solo mundo coherente. Con las cuatro no se ven píxeles vacíos desde el recorrido (antes el 5,8 %; una parte se debe a un cambio en el entrenamiento) y sigue borroso o sin cubrir el 25 % de las superficies (antes el 33 %). La proporción de vistas aceptadas no mejoró, así que no mide la calidad de una escena. Las superficies cercanas al recorrido siguen poco nítidas."
+        "result": "Cada petición inventa por su cuenta la parte no vista del mundo, así que las peticiones pequeñas se contradicen. La primera petición amplia ya dio un solo mundo coherente. Después entrenamos los dos conjuntos de vistas de la misma manera. Con los lotes pequeños, el 46 % de las superficies vistas desde el recorrido queda borroso o sin cubrir; con las cuatro peticiones amplias, el 25 %, por casi los mismos créditos: 1860 y 2080. La proporción de vistas aceptadas no mejoró, así que no mide la calidad de una escena. Las superficies cercanas al recorrido siguen poco nítidas."
       },
       {
         "t": "Planificar, enseñar y solo entonces pagar",
