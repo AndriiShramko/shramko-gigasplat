@@ -245,7 +245,7 @@
       {
         "t": "Plan, show, then pay",
         "problem": "A generated view can look good alone and still contradict its neighbours: a wall that stands twice, an object no other view sees. One bad view spoils everything built on it.",
-        "tried": "Cameras grow outward from the walked path in rounds. The plan is shown in Blender, and no paid batch goes out without an explicit yes from the maintainer. Every view that comes back is projected into its neighbours and compared: depth, colour, doubled surfaces, new objects, copies.",
+        "tried": "Cameras grow outward from the walked path in rounds. The plan is shown in Blender, and every paid batch passes a free rehearsal and a hard spending cap first. Every view that comes back is projected into its neighbours and compared: depth, colour, doubled surfaces, new objects, copies.",
         "result": "Of 77 views 48 passed, 16 failed, and 13 had no neighbour to be compared with. That was a gap in our check. It is closed: an unchecked view no longer counts as accepted. A failed view goes neither into the next batch nor into the reconstruction, and the thresholds are not loosened afterwards to save it."
       },
       {

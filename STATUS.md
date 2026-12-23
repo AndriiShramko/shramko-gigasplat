@@ -57,7 +57,7 @@ In this order:
 - [ ] 7. First real chunk with `regionOfInterest`: splat count against the estimate, calibrates `k` (E2).
 - [ ] 8. Restyle test: a scan rendered from planned cameras, depth only against depth plus colour (E3).
 
-Every step that spends credits needs the plan shown in Blender and an explicit yes from the maintainer (D26).
+Every step that spends credits runs under a hard cap, after a free rehearsal and local checks (D40).
 
 ## Blockers
 

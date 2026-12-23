@@ -226,7 +226,7 @@
       {
         "t": "Zaplanować, pokazać, dopiero potem zapłacić",
         "problem": "Wygenerowany widok może sam wyglądać dobrze, a mimo to przeczyć sąsiadom: ściana stoi dwa razy, pojawia się obiekt, którego nie widzi żaden inny widok. Jeden zły widok psuje wszystko, co na nim zbudujemy.",
-        "tried": "Kamery rozrastają się rundami na zewnątrz od trasy spaceru. Plan widać w Blenderze i żadna płatna partia nie wychodzi bez wyraźnej zgody opiekuna projektu. Każdy widok, który wraca, rzutujemy na sąsiednie i porównujemy: głębię, kolor, podwójne powierzchnie, nowe obiekty, kopie.",
+        "tried": "Kamery rozrastają się rundami na zewnątrz od trasy spaceru. Plan widać w Blenderze i każda płatna partia przechodzi najpierw darmową próbę i ma twardy limit wydatków. Każdy widok, który wraca, rzutujemy na sąsiednie i porównujemy: głębię, kolor, podwójne powierzchnie, nowe obiekty, kopie.",
         "result": "Z 77 widoków 48 przeszło, 16 odpadło, a 13 nie miało sąsiada do porównania. To była luka w naszej kontroli. Jest już zamknięta: niesprawdzony widok nie liczy się jako przyjęty. Odrzucony widok nie trafia ani do następnej partii, ani do rekonstrukcji, a progów nie luzujemy po fakcie, żeby go uratować."
       },
       {

@@ -226,7 +226,7 @@
       {
         "t": "Planificar, enseñar y solo entonces pagar",
         "problem": "Una vista generada puede verse bien sola y aun así contradecir a sus vecinas: una pared que aparece dos veces, un objeto que ninguna otra vista ve. Una vista mala estropea todo lo que se apoya en ella.",
-        "tried": "Las cámaras crecen por rondas hacia fuera desde el recorrido. El plan se ve en Blender y ningún lote de pago sale sin un sí explícito del responsable del proyecto. Cada vista que llega se proyecta sobre sus vecinas y se compara: profundidad, color, superficies dobles, objetos nuevos, copias.",
+        "tried": "Las cámaras crecen por rondas hacia fuera desde el recorrido. El plan se ve en Blender y cada lote de pago pasa antes por un ensayo gratuito y un tope de gasto fijo. Cada vista que llega se proyecta sobre sus vecinas y se compara: profundidad, color, superficies dobles, objetos nuevos, copias.",
         "result": "De 77 vistas, 48 pasaron, 16 fallaron y 13 no tenían vecina con la que compararse. Era un hueco en nuestra comprobación. Ya está cerrado: una vista sin comprobar ya no cuenta como aceptada. Una vista fallida no entra ni en el lote siguiente ni en la reconstrucción, y los umbrales no se relajan después para salvarla."
       },
       {

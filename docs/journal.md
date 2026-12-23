@@ -27,6 +27,40 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 ## 23 December 2026
 
+### The scene was good only where the cameras had stood, so the field became seven times wider
+
+**Problem.** The scene of the entry below looked closed from the path. One step aside it fell apart. We had measured it only from the path, so
+the number did not show it.
+
+**What we tried.**
+
+1. **Measuring from the side.** The visitor of our gap measure now also stands 8, 16 and 24 units to the right and to the left (the cameras had stood in a
+   band 8 units wide). Blurred or not seen at all: 20 % on the path, 50 % at 8 units, 71 % at 16, 88 % at 24.
+2. **A map of free air.** A program reads the depth of all bought views and marks where the air is known to be free. Cameras stand only there, in a
+   crossing pattern: the cameras of one place stand on a circle and look through its middle.
+3. **Two wide requests, then three for detail,** 96 views each, the last one 80. The first covers three bands to each side (110 degrees), the second one and two storeys above
+   (100 degrees). The other three (85 degrees) go where the measure still finds blur.
+
+**What we learnt about the generated views.**
+
+- **The pair check is the wrong judge for a wide request.** It failed 74 of the 96 views of the first one. But the pixels of the failed views were denied by
+  other frames as rarely as those of the passed ones: 7.6 % against 7.0 %. Now all frames vote on every surface point, and a near
+  camera has more weight than a far one (D37).
+- **Views agree by distance.** The share of shared pixels that contradict each other is 3 % for cameras up to 3 units apart, about 10 % at 6 to 12 and 22 % at 20 to 30.
+  Being in the same request helps only a little. So the context of a detail request is now picked near what the new views look at (D38).
+- **Looking down is safe, looking up is not.** Contradicted points by pitch: 7 % at 35 degrees down, 10 % at 18 down, about 15 % near the horizon, 19 % steeply up.
+- **Our mistake: 45 of the 96 views of the third request looked steeply up, many of them into empty sky.** Frames have no depth in the sky, and the planner took "no depth" for "never seen", so it
+  kept ordering sky. We saw it on the contact sheet of the returned views, held the fourth request back before it was sent, and planned it again.
+
+- **Part of the fog beside the path was not missing views.** It was splats hanging in air that the frames see as empty: 13 % of the splats of a short trial. Now the frames vote on
+  every splat too. When the near frames see through it, it becomes transparent, and the trainer sets it to work somewhere else. Trees and
+  arches appeared behind the fog, from the same images.
+- **Our forecast was wrong.** The measure on the old scene promised that 19 % would stay blurred after the fourth request. A short trial scene showed 41 %, and still 39 % after
+  the cleaning. So the fog explains only a small part of the miss. The trial was trained for a few minutes at half size, and we do not know yet how much of the rest is that.
+- **Plan on a cleaned scene.** Before the cleaning 42 of 80 planned cameras looked up, after it 15. The fifth and last request (80 views) was planned after the cleaning.
+
+**Result.** @@RESULT@@
+
 ### One wide request around the whole path gave the scene that eleven small ones did not
 
 **Problem.** We had bought 142 views of "test 2" in eleven operations, each view 68 degrees wide. The scene trained from them looked
