@@ -7,7 +7,7 @@ import { SHARED, diffContent, diffNumbers, numbers } from '../tools/parity.mjs';
 const load = (name) => JSON.parse(readFileSync(new URL(`../content/${name}.json`, import.meta.url), 'utf8'));
 const en = load('en');
 const OTHERS = ['es', 'pl', 'ru'];
-const FACTS = ['hero', 'problem', 'how', 'status', 'learnt', 'why', 'risks', 'faq'];
+const FACTS = ['hero', 'problem', 'how', 'status', 'story', 'learnt', 'why', 'risks', 'faq'];
 const { rows } = load('batches');
 
 for (const lang of OTHERS) {
@@ -59,4 +59,13 @@ test('batch numbers add up and follow the rate card', () => {
         const alt = numbers(c.learnt.chart.alt).join(' ');
         assert.equal(alt, numbers(batches.map((r, i) => `${i + 1}: ${r.failed} / ${r.views}`).join('; ') + '; 1 / 3').join(' '));
     }
+});
+
+test('the test scene: nine requests add up, follow the rate card and have a text in every language', () => {
+    const { steps } = load('scene');
+    const nine = steps.slice(1);
+    const sum = (k) => nine.reduce((a, s) => a + s[k], 0);
+    assert.deepEqual([nine.length, sum('views'), sum('trusted'), sum('credits')], [9, 656, 460, 6920]);
+    for (const s of nine) assert.equal(s.credits, 40 + 10 * s.views, `step ${s.id}`); // first view with depth 50, each further one 10
+    for (const c of [en, ...OTHERS.map(load)]) assert.equal(c.story.steps.length, steps.length);
 });

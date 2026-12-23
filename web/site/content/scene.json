@@ -1,0 +1,15 @@
+{
+  "_note": "The nine large requests of the test scene, in the order they were sent; the same numbers as in docs/how-one-scene-was-made.md. Step 0 is the dropped first plan. Labels are in content/<lang>.json under story.",
+  "steps": [
+    { "id": 0, "views": 142, "width": 68, "credits": 1860 },
+    { "id": 1, "views": 32, "width": 110, "trusted": 13, "credits": 360 },
+    { "id": 2, "views": 64, "width": 85, "trusted": 49, "credits": 680 },
+    { "id": 3, "views": 80, "width": 85, "trusted": 62, "credits": 840 },
+    { "id": 4, "views": 16, "width": 85, "trusted": 10, "credits": 200 },
+    { "id": 5, "views": 96, "width": 110, "trusted": 69, "credits": 1000 },
+    { "id": 6, "views": 96, "width": 100, "trusted": 87, "credits": 1000 },
+    { "id": 7, "views": 96, "width": 85, "trusted": 57, "credits": 1000 },
+    { "id": 8, "views": 96, "width": 85, "trusted": 67, "credits": 1000 },
+    { "id": 9, "views": 80, "width": 85, "trusted": 46, "credits": 840 }
+  ]
+}

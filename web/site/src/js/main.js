@@ -81,14 +81,13 @@ async function copyText(text) {
         return ok;
     } catch { return false; }
 }
-const copyBtn = $('copy-prompt');
-if (copyBtn) copyBtn.addEventListener('click', async () => {
-    const ok = await copyText($('agent-prompt').textContent);
-    track('prompt_copy', 'build');
+for (const [copyBtn, id, where] of [[$('copy-prompt'), 'agent-prompt', 'build'], [document.querySelector('[data-copy="scene-prompt"]'), 'scene-prompt', 'story']]) if (copyBtn) copyBtn.addEventListener('click', async () => {
+    const ok = await copyText($(id).textContent);
+    track('prompt_copy', where);
     const old = copyBtn.dataset.label || copyBtn.textContent;
     copyBtn.dataset.label = old;
     copyBtn.textContent = ok ? data.copy.copied : data.copy.copyFail;
-    if (!ok) { const r = document.createRange(); r.selectNodeContents($('agent-prompt')); getSelection().removeAllRanges(); getSelection().addRange(r); }
+    if (!ok) { const r = document.createRange(); r.selectNodeContents($(id)); getSelection().removeAllRanges(); getSelection().addRange(r); }
     setTimeout(() => { copyBtn.textContent = old; }, 2000);
 });
 

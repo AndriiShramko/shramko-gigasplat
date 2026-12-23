@@ -26,5 +26,7 @@
   "lublin": "https://superspl.at/scene/2f1ddf5f",
   "spark2": "https://www.worldlabs.ai/blog/spark-2.0",
   "sog": "https://sog.flyreelstudio.eu",
-  "gsfpv": "https://github.com/AndriiShramko/ShramkoGSFPV"
+  "gsfpv": "https://github.com/AndriiShramko/ShramkoGSFPV",
+  "sceneStory": "https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md",
+  "sceneSkill": "https://github.com/AndriiShramko/shramko-gigasplat/blob/main/skills/splat-scene/SKILL.md"
 }
