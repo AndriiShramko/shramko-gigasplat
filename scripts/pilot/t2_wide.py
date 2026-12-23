@@ -189,23 +189,19 @@ TOGETHER = 128                             # context + targets that Atlas holds 
 
 
 def draft_tools():
-    """t2_draft.py of this folder by its path: scripts/proto holds another file of that name."""
-    import importlib.util
+    import t2_fuse_draft
 
-    s = importlib.util.spec_from_file_location("pilot_t2_draft", pathlib.Path(__file__).with_name("t2_draft.py"))
-    m = importlib.util.module_from_spec(s)
-    s.loader.exec_module(m)
-    return m
+    return t2_fuse_draft
 
 
 def best_context(rows, room, d):
     """The walk's frames and, of the others, those that together show the most of the scene, ``room`` rows in all, order kept."""
     if len(rows) <= room:
         return rows
-    t2_draft = draft_tools()
-    S = t2_draft.seen(t2_draft.load(rows, d, "context"))
+    fd = draft_tools()
+    S = fd.seen(fd.load(rows, d, "context"))
     n = len(p1.his_manifest())
-    k = t2_draft.choose(S[n:], room - n)
+    k = fd.choose(S[n:], room - n)
     return rows[:n] + [rows[n + i] for i in k]
 
 
@@ -314,9 +310,9 @@ def main(argv=None):
         cap = p1.jload(d / "quote.json")["cap"]
         room(cap)
         if a.paid_send and p1.sent_line(d / "journal.jsonl", request_id(d)) is None:
-            import t2_draft
+            import t2_fuse_draft
 
-            t2_draft.preupload(d)
+            t2_fuse_draft.preupload(d)
         if p1.paid_stage("p1", d, a.paid_send, cap, p1.real_client, a.retry_failed) == "sent":
             after(d)
     else:
