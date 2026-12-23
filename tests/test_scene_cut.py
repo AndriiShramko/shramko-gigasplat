@@ -1,8 +1,11 @@
-"""scripts/scene/cut_floaters.py on a made-up room of splats: scraps in the air go, walls, a thin pole and everything the judge cannot see stay."""
+"""scripts/scene/cut_floaters.py on a made-up room of splats: scraps in the air go; walls, a thin pole, everything the judge cannot see
+and a post that the frames show and the judge lacks stay."""
 import json
+import shutil
 
 import numpy as np
 import pytest
+from PIL import Image
 
 import scene_worlds as sw
 from gigasplat.geometry.ply import read_header, read_ply, write_ply
@@ -11,6 +14,7 @@ from gigasplat.geometry.splats import Splats
 tool = sw.tool("cut_floaters")
 RING = [(2.5 * np.sin(t), 1.6, 2.5 * np.cos(t), np.degrees(-t) + turn) for t in np.linspace(0, 2 * np.pi, 8, endpoint=False) for turn in (0, 60)]
 OPEN = 2.0                                                     # the judge has no wall at x = -6 beyond this z: nothing is known there
+POST = (np.array([-0.15, 0.0, 1.3]), np.array([0.15, 4.0, 1.6]), (40, 40, 230))             # the frames show it, the judge does not have it
 
 
 def walls(rng, gap=0.15, size=0.1):
@@ -29,8 +33,8 @@ def walls(rng, gap=0.15, size=0.1):
     return np.concatenate(X), np.concatenate(S)
 
 
-def pole(rng, n=2500):
-    return rng.uniform(sw.POLE[0], sw.POLE[1], (n, 3)), np.full((n, 3), 0.025)
+def pole(rng, n=2500, box=sw.POLE):
+    return rng.uniform(box[0], box[1], (n, 3)), np.full((n, 3), 0.025)
 
 
 def splats(parts, opacity):
@@ -56,15 +60,32 @@ def world(tmp_path_factory):
     return d, {k: slice(n[i], n[i + 1]) for i, k in enumerate(("walls", "pole", "scraps", "unknown"))}
 
 
-def cut(d, *more, scene="scene.ply", judge="judge.ply", out="cut.ply"):
-    code = tool.main([str(d / scene), "--judge", str(d / judge), "--scene", str(d / "scene"), "--width", "160", "--out", str(d / out), *more])
+@pytest.fixture(scope="module")
+def post(world):
+    """The same room with a post in it: every frame shows it, the scene has it, the judge does not."""
+    d, part = world
+    s, (x, r) = read_ply(d / "scene.ply"), pole(np.random.default_rng(6), 4000, POST)
+    p = splats([(x, r)], 0.9)
+    p = Splats(*(np.concatenate([getattr(s, k), getattr(p, k)]) for k in ("pos", "log_scale", "quat", "logit_opacity", "f_dc", "f_rest")))
+    write_ply(d / "post.ply", p)
+    sw.posed_scene(d / "with_post", [(at, (sw.POLE, POST)) for at in RING])
+    return d, {**part, "post": slice(len(s.pos), len(p.pos))}
+
+
+def cut(d, *more, scene="scene.ply", judge="judge.ply", out="cut.ply", frames="scene"):
+    code = tool.main([str(d / scene), "--judge", str(d / judge), "--scene", str(d / frames), "--width", "160", "--out", str(d / out), *more])
     return code, (d / out)
 
 
-def kept(d, out):
+def kept(d, out, scene="scene.ply"):
     """Which splats of the scene are still there (the order is kept)."""
     left = {x.tobytes() for x in read_ply(out).pos}
-    return np.array([x.tobytes() in left for x in read_ply(d / "scene.ply").pos])
+    return np.array([x.tobytes() in left for x in read_ply(d / scene).pos])
+
+
+def shares(said):
+    """What --measure printed: percent of the colour in the air before and after the cut."""
+    return tuple(float(said.split(f"{w} the cut: ")[1].split("%")[0]) for w in ("before", "after"))
 
 
 def test_scraps_go_and_a_thin_pole_stays(world, capsys):
@@ -76,9 +97,84 @@ def test_scraps_go_and_a_thin_pole_stays(world, capsys):
     assert k[part["pole"]].mean() > 0.99, "the pole of 12 cm, which the judge has too, stays"
     assert k[part["walls"]].mean() > 0.995
     said = capsys.readouterr().out
-    before, after = (float(said.split(f"{w} the cut: ")[1].split("%")[0]) for w in ("before", "after"))
+    before, after = shares(said)
     assert before > 1.0 and after < 0.25 * before
     assert "--init-ply" in said and "--means-lr 0 --means-lr-final 0 --noise-lr 0 --noise-lr-final 0 --refine-start-iter 999999 --floater-suppression strong --num-iterations 1200" in said
+
+
+def test_what_the_frames_show_and_the_judge_lacks_stays(post, capsys):
+    d, part = post
+    code, out = cut(d, "--measure", scene="post.ply", out="post_kept.ply", frames="with_post")
+    said = capsys.readouterr().out
+    k = kept(d, out, "post.ply")
+    assert code == 0 and "the frames show them, the judge does not" in said
+    assert k[part["post"]].mean() > 0.99, "every frame shows the post"
+    assert k[part["scraps"]].mean() < 0.03, "no frame shows the scraps"
+    assert k[part["pole"]].mean() > 0.99 and k[part["walls"]].mean() > 0.995
+    before, after = shares(said)
+
+    code, out = cut(d, "--measure", "--judge-alone", "--most", "1", scene="post.ply", out="post_gone.ply", frames="with_post")
+    said = capsys.readouterr().out
+    k = kept(d, out, "post.ply")
+    assert code == 0 and "the frames show them" not in said
+    assert k[part["post"]].mean() < 0.4, "a judge without the post takes most of it away; near floor and ceiling it has no clear word"
+    assert k[part["scraps"]].mean() < 0.03
+    alone = shares(said)[0]
+    assert after < 0.25 * before and before < 0.7 * alone, "the post is not counted as rubbish when the frames confirm it"
+
+
+def test_a_scene_without_depth_is_cut_by_the_judge_alone(post, capsys):
+    d, part = post
+    top = json.loads((d / "with_post" / "transforms.json").read_text(encoding="utf-8"))
+    (d / "no_depth").mkdir()
+    for f in top["frames"]:
+        del f["depth_file_path"]
+    (d / "no_depth" / "transforms.json").write_text(json.dumps(top), encoding="utf-8")
+    code, out = cut(d, "--most", "1", scene="post.ply", out="no_depth.ply", frames="no_depth")
+    k = kept(d, out, "post.ply")
+    assert code == 0 and "no frame of this folder has a depth file" in capsys.readouterr().out
+    assert k[part["scraps"]].mean() < 0.03 and k[part["pole"]].mean() > 0.99 and k[part["post"]].mean() < 0.4
+
+
+def test_black_in_the_mask_has_no_word(post):
+    """The post is black in every mask: then no frame speaks for it."""
+    d, part = post
+    shutil.copytree(d / "with_post", d / "masked")
+    top = json.loads((d / "masked" / "transforms.json").read_text(encoding="utf-8"))
+    (d / "masked" / "masks").mkdir()
+    for f in top["frames"]:
+        f["mask_path"] = f["file_path"].replace("images", "masks")
+        rgb = np.asarray(Image.open(d / "masked" / f["file_path"]))
+        black = Image.fromarray(((rgb != np.array(POST[2])).any(-1) * 255).astype(np.uint8))
+        black.resize((2 * sw.W, 2 * sw.H), Image.NEAREST).save(d / "masked" / f["mask_path"])       # a mask may be larger than the depth
+    (d / "masked" / "transforms.json").write_text(json.dumps(top), encoding="utf-8")
+    code, out = cut(d, "--most", "1", scene="post.ply", out="masked.ply", frames="masked")
+    k = kept(d, out, "post.ply")
+    assert code == 0 and k[part["post"]].mean() < 0.4 and k[part["walls"]].mean() > 0.995
+    (d / "masked" / top["frames"][3]["mask_path"]).unlink()
+    with pytest.raises(SystemExit) as e:
+        cut(d, scene="post.ply", out="x.ply", frames="masked")
+    assert e.value.code == 2
+
+
+def test_a_wrong_step_of_the_depth_is_noticed(post, capsys):
+    """Depth in the wrong unit would protect nothing: that must not pass in silence. views.json names the right step."""
+    d, part = post
+    code, out = cut(d, "--depth-step", "0.001", "--most", "1", scene="post.ply", out="wrong.ply", frames="with_post")
+    assert code == 1 and not out.exists() and "--depth-step" in capsys.readouterr().out
+    sw.posed_scene(d / "millimetres", [(at, (sw.POLE, POST)) for at in RING], step=0.001)
+    (d / "millimetres" / "views.json").write_text(json.dumps({"depth_step": 0.001, "frames": []}), encoding="utf-8")
+    code, out = cut(d, scene="post.ply", out="right.ply", frames="millimetres")
+    assert code == 0 and kept(d, out, "post.ply")[part["post"]].mean() > 0.99
+
+
+def test_a_frame_that_is_in_twice_has_one_voice(post):
+    d, _ = post
+    top = json.loads((d / "with_post" / "transforms.json").read_text(encoding="utf-8"))
+    again = {**top["frames"][0], "depth_file_path": "depths/again.png"}
+    shutil.copyfile(d / "with_post" / "depths/000.png", d / "with_post" / "depths/again.png")
+    frames = [{**f, "M": np.array(f["transform_matrix"])} for f in (*top["frames"], again, {**again, "depth_file_path": "depths/none.png"})]
+    assert [f["depth_file_path"] for f in tool.with_depth(d / "with_post", frames)] == [f["depth_file_path"] for f in top["frames"]]
 
 
 def test_no_word_no_cut(world):

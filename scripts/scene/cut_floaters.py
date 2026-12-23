@@ -6,18 +6,24 @@
 SCENE.ply  the sharp scene with scraps in the air.
 CLEAN.ply  the judge: another scene from the same cameras that may be softer but knows where the air is free, for example a draft or refined run
            of `posedImages2Splats` (.spz works too) or a training with stronger penalties. Both must lie in the same coordinates.
-scene/     the folder with transforms.json; its cameras are the places to look from.
+scene/     the folder with transforms.json; its cameras are the places to look from, and the depth of its frames has the last word.
 
 From each camera the judge is drawn small, in layers of depth, by a plain numpy program: each splat with its true size, shape and opacity. That tells
 how far the judge's surface is on every pixel. A splat of SCENE nearer than 0.8 of that distance hangs in free air: a vote against it. A splat beside
 the surface: a vote for it. A vote counts 1 / distance^2. A splat goes when the votes against it weigh more and at least three cameras saw through
 it. Where the judge shows nothing solid, or matter at several distances (sky, holes, thin twigs before something), it has no word, and the splat stays.
 
---measure  also draws SCENE itself and prints which share of the drawn colour hangs before the judge's surface, before and after the cut.
-           Without --out it only measures.
-Refuses to write when more than 15 % of the splats would go, or when the two scenes do not fit together (--force writes anyway).
+A judge can lack things. Ours showed a low stump where the frames show a whole tree, and the first cut took half of the trunk away. So the frames are
+asked too: their depth votes in the same way, and a splat with more votes for it than against it is never cut and never counted as rubbish. A pixel
+without depth, or black in the mask that vote.py wrote, has no word. A folder without depth is said to be one, and then the judge decides alone.
+
+--judge-alone  do not ask the frames.
+--measure      also draws SCENE itself and prints which share of the drawn colour hangs before the judge's surface, before and after the cut.
+               Without --out it only measures.
+Refuses to write when more than 15 % of the splats would go, or when the two scenes or the depth of the frames do not fit (--force writes anyway).
 Afterwards train a short time with fixed positions, so that colours and sizes close the small gaps; the command is printed at the end.
-No graphics card is used. Needs numpy. Exit code 0: done; 1: refused; 2: wrong input.
+Then look at the scene before and after from the same places, also beside the walk: scores do not show a trunk that became thinner.
+No graphics card is used. Needs numpy and Pillow. Exit code 0: done; 1: refused; 2: wrong input.
 """
 from __future__ import annotations
 
@@ -29,6 +35,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[2])]
 import scene_io as io  # noqa: E402
@@ -189,15 +196,56 @@ def vote(X, cam, wall, close):
     return j[said], against[said], word
 
 
-def in_front(S, cam, wall):
-    """Share of the drawn colour of S that comes from before the judge's surface, over the pixels where the judge shows one."""
+def tally(count, jobs, ask, pool, at_once):
+    """The votes of all jobs on ``count`` splats, a few jobs at a time: (weight against, weight for, how many saw through)."""
+    no, yes, saw = np.zeros(count, np.float32), np.zeros(count, np.float32), np.zeros(count, np.int32)
+    for a in range(0, len(jobs), at_once):
+        for j, against, word in pool.map(ask, jobs[a:a + at_once]):
+            no[j] += word * against
+            yes[j] += word * ~against
+            saw[j] += against
+    return no, yes, saw
+
+
+def with_depth(scene, frames):
+    """The frames whose depth file is there, each picture once: a frame that is in several times has one voice."""
+    F = [f for f in frames if f.get("depth_file_path") and (scene / f["depth_file_path"]).is_file()]
+    return [F[g[0]] for g in io.groups([{**f, "file_path": f["depth_file_path"]} for f in F], scene)]
+
+
+def frame_depth(scene, f, step, width):
+    """(camera, depth) of a frame at the small size; 0 where the depth is not known or the mask is black: no word there."""
+    w, h, k = io.small(f, width)
+    z = io.pick(io.read_depth(scene / f["depth_file_path"], step), w, h)
+    if f.get("mask_path"):
+        if not (scene / f["mask_path"]).is_file():
+            io.die(f"transforms.json names {f['mask_path']}, but the file is not there")
+        z[io.pick(np.asarray(Image.open(scene / f["mask_path"]).convert("L")), w, h) < 128] = 0
+    return (w, h, k, f["M"]), z
+
+
+def against_judge(F, depth, cams, views):
+    """How many times the distance of the judge's surface the depth of the frames is, in the middle over some frames: about 1 when both use one unit."""
+    at = {c[3].tobytes(): i for i, c in enumerate(cams)}
+    both = [(f, views[at[f["M"].tobytes()]]) for f in F if f["M"].tobytes() in at]
+    r = [z[ok] / wall[ok] for f, wall in both[::max(1, len(both) // 20)] for z in [depth(f)[1]] for ok in [(z > 0) & (wall > 0)]]
+    r = np.concatenate(r) if r else np.empty(0)
+    return float(np.median(r)) if len(r) else 1.0
+
+
+def in_front(S, rest, cam, wall):
+    """Share of the drawn colour of S that comes from before the judge's surface, over the pixels where the judge shows one.
+    Only the splats ``rest`` count, a part of S; the others, which the frames confirm, still hide what is behind them."""
     clear = wall.ravel() > 0
     if clear.mean() < 0.02:
         return None
     T, edge = layers(S, cam)
+    T = T[clear]
+    R = T if rest is S else layers(rest, cam, edge)[0][clear]
     n = np.searchsorted(edge, NEARER * wall.ravel()[clear], side="right") - 2          # the last layer that ends before the limit
-    before = np.where(n >= 0, T[clear][np.arange(len(n)), np.maximum(n, 0)], 0)
-    return float((1 - np.exp(-before)).mean())
+    ends = -np.diff(np.exp(-T), axis=1, prepend=np.float32(1))                          # the share of the light that ends in each layer
+    part = np.diff(R, axis=1, prepend=np.float32(0)) / np.maximum(np.diff(T, axis=1, prepend=np.float32(0)), 1e-9)
+    return float((ends * part * (np.arange(LAYERS) <= n[:, None])).sum(1).mean())
 
 
 def write_cut(src, dst, keep):
@@ -222,6 +270,8 @@ def main(argv=None):
     ap.add_argument("--scene", type=Path, required=True, help="folder with transforms.json")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--measure", action="store_true", help="print the share of the drawn colour that hangs in the air")
+    ap.add_argument("--judge-alone", action="store_true", help="do not ask the frames: what the judge lacks is cut too, also when every frame shows it")
+    ap.add_argument("--depth-step", type=float, help="scene units per step of a 16-bit depth of the frames (default: from views.json, else 0.0025)")
     ap.add_argument("--cameras", type=int, default=240, help="look from at most so many of the cameras, spread out (default 240); fewer are faster and find less")
     ap.add_argument("--width", type=int, default=320, help="the judge is drawn this wide (default 320)")
     ap.add_argument("--most", type=float, default=0.15, help="refuse when a larger share of the splats would go (default 0.15)")
@@ -249,29 +299,40 @@ def main(argv=None):
         close = (0.1 * float(np.median(np.concatenate([z[z > 0] for z in views])))) ** 2
         print(f"the judge shows one clear surface on {solid:.0%} of the pixels ({time.time() - t0:.0f} s)", flush=True)
         del J
-        no, yes, saw = np.zeros(len(S), np.float32), np.zeros(len(S), np.float32), np.zeros(len(S), np.int32)
-        for a0 in range(0, len(cams), 2 * a.workers):
-            part = range(a0, min(a0 + 2 * a.workers, len(cams)))
-            for j, against, word in pool.map(lambda i: vote(S.pos, cams[i], views[i], close), part):
-                no[j] += word * against
-                yes[j] += word * ~against
-                saw[j] += against
+        no, yes, saw = tally(len(S), range(len(cams)), lambda i: vote(S.pos, cams[i], views[i], close), pool, 2 * a.workers)
         gone = (no > yes) & (saw >= SAW)
         opaque = S.alpha > 0.5
+        real, unit, F = np.zeros(len(S), bool), 1.0, [] if a.judge_alone else with_depth(a.scene, frames)
+        if F:
+            step = a.depth_step or io.notes_of(a.scene).get("depth_step", io.DEPTH_STEP)
+            depth = lambda f: frame_depth(a.scene, f, step, a.width)  # noqa: E731
+            unit = against_judge(F, depth, cams, views)
+            ask = np.arange(len(S)) if a.measure else np.flatnonzero(gone)
+            X = S.pos[ask]
+            against, for_, _ = tally(len(ask), F, lambda f: vote(X, *depth(f), close), pool, 2 * a.workers)
+            real[ask] = for_ > against
+            print(f"the judge alone would cut {gone.sum()} splats ({gone.mean():.1%}). {(gone & real).sum()} of them are kept: the frames show them, the judge does not "
+                  f"({len(F)} frames with depth, which is {unit:.2f} times the distance of the judge; {time.time() - t0:.0f} s)", flush=True)
+            gone &= ~real
+        elif not a.judge_alone:
+            print("NOTE no frame of this folder has a depth file, so the judge decides alone: a thing that it lacks is cut, also when every frame shows it", flush=True)
         silent = (no + yes) == 0
         fits = float((yes > no)[opaque & ~silent].mean()) if (opaque & ~silent).any() else 0.0
         print(f"{gone.mean():.1%} of the splats hang in free air ({gone.sum()}), {gone[opaque].mean() if opaque.any() else 0:.1%} of the opaque ones; the judge has no word on "
               f"{silent.mean():.1%} and confirms {fits:.0%} of the opaque ones it can judge ({time.time() - t0:.0f} s)", flush=True)
         if a.measure:
             some = np.unique(np.linspace(0, len(cams) - 1, min(40, len(cams))).astype(int))
-            for name, T in (("before the cut", S), ("after the cut", S.take(~gone))) if a.out else (("in the scene", S),):
-                got = [x for x in pool.map(lambda i: in_front(T, cams[i], views[i]), some) if x is not None]
+            for name, left in (("before the cut", ~np.zeros_like(gone)), ("after the cut", ~gone)) if a.out else (("in the scene", ~np.zeros_like(gone)),):
+                T = S if left.all() else S.take(left)
+                rest = S.take(left & ~real) if real.any() else T
+                got = [x for x in pool.map(lambda i: in_front(T, rest, cams[i], views[i]), some) if x is not None]
                 print(f"colour that hangs before the judge's surface, {name}: {np.mean(got):.1%} ({len(got)} cameras, {time.time() - t0:.0f} s)" if got else
                       "the judge shows no clear surface from these cameras, so nothing can be measured", flush=True)
     if not a.out:
         return 0
     refusal = f"{gone.mean():.0%} of the splats would go, more than {a.most:.0%}" if gone.mean() > a.most else \
-        f"the judge confirms only {fits:.0%} of the opaque splats; the two scenes do not lie in the same place" if fits < 0.5 else ""
+        f"the judge confirms only {fits:.0%} of the opaque splats; the two scenes do not lie in the same place" if fits < 0.5 else \
+        "" if 0.8 < unit < 1.25 else f"the depth of the frames is {unit:.2g} times the distance that the judge shows, so it protects nothing; is its step right (--depth-step)?"
     if refusal and not a.force:
         print(f"REFUSED, nothing written: {refusal}. Look at both scenes from the same camera first; --force writes anyway")
         return 1
@@ -280,6 +341,7 @@ def main(argv=None):
     print(f"{a.out} written, {int((~gone).sum())} splats. Now the repair with fixed positions; add the depth, mask and camera flags of your own training:")
     print(f"spirula train 3dgs --data {a.scene.as_posix()} --output-dir-prefix runs --output-dir-name repaired --init-ply {a.out.as_posix()} --means-lr 0 --means-lr-final 0 "
           f"--noise-lr 0 --noise-lr-final 0 --refine-start-iter 999999 --floater-suppression strong --num-iterations {steps}")
+    print("Then look at the scene before and after from the same places, also from a few steps beside the walk: did a thing become thinner, or vanish? Scores do not show it")
     return 0
 
 
