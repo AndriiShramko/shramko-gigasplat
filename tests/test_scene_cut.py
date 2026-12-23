@@ -97,6 +97,32 @@ def test_no_word_no_cut(world):
     assert k[part["unknown"]].mean() > 0.95 and k[part["scraps"]].mean() < 0.03
 
 
+def test_how_votes_are_counted():
+    """A wall 4 units away with a pole of one pixel before it, 2 units away; the camera stands in the origin and looks along -z."""
+    k, M = np.array([50.0, 50.0, 50.0, 50.0]), np.eye(4)
+    wall = np.full((100, 100), 4.0, np.float32)
+    wall[:, 50] = 2.0
+    wall[:20] = 0
+    at = lambda u, v, d: [(u + 0.5 - 50) / 50 * d, -(v + 0.5 - 50) / 50 * d, -d]  # noqa: E731
+    X = np.array([at(30, 50, 2.0), at(30, 50, 4.0), at(30, 50, 3.5), at(51, 50, 2.0), at(30, 5, 2.0), at(30, 20, 2.0), at(30, 50, 6.0)], np.float32)
+    n, against, word = tool.vote(X, (100, 100, k, M), wall, 0.01)
+    said = dict(zip(n.tolist(), against.tolist()))
+    assert said == {0: True, 1: False, 3: False}, "free air; the wall; one pixel beside the pole counts as the pole; no word: near the wall, unknown, its edge, behind"
+    assert np.allclose(word, 1 / (X[n] ** 2).sum(1))
+
+
+def test_two_cameras_are_not_enough(world):
+    """Two cameras that see through the scraps cut nothing, six cut most of them."""
+    d, part = world
+    top = json.loads((d / "scene" / "transforms.json").read_text(encoding="utf-8"))
+    ahead = [f for f in top["frames"] if abs(np.array(f["transform_matrix"])[:3, 2] @ np.array(f["transform_matrix"])[:3, 3] - 2.5) < 0.01]
+    for n, share in ((2, 1.0), (6, 0.2)):
+        (d / f"few{n}").mkdir()
+        (d / f"few{n}" / "transforms.json").write_text(json.dumps({**top, "frames": ahead[:n]}), encoding="utf-8")
+        assert tool.main([str(d / "scene.ply"), "--judge", str(d / "judge.ply"), "--scene", str(d / f"few{n}"), "--width", "160", "--out", str(d / f"few{n}.ply")]) == 0
+        assert (kept(d, d / f"few{n}.ply")[part["scraps"]].mean() >= share) == (n == 2)
+
+
 def test_everything_else_in_the_file_stays_as_it_was(world):
     d, _ = world
     h = read_header(d / "scene.ply")
