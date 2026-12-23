@@ -11,7 +11,7 @@ const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application
 mkdirSync(out, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
 const problems = [];
-const SECTIONS = ['how', 'status', 'story', 'learnt'];
+const SECTIONS = ['how', 'different', 'ways', 'risks', 'story', 'detail', 'status'];
 for (const lang of langs) {
     for (const [w, h, tag] of [[1440, 900, 'desktop'], [375, 812, 'mobile']]) {
         for (const path of ['', 'privacy/']) {

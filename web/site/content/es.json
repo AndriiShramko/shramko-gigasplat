@@ -1,47 +1,475 @@
 {
   "meta": {
-    "homeTitle": "Shramko Gigasplat: grandes mundos de Gaussian splats, detalle donde la gente mira",
-    "homeDescription": "Orquestador de código abierto (MIT) que convierte una imagen, unas fotos o un escaneo 3DGS en un mundo de 50 millones de splats con el detalle que tú controlas. Fase temprana: planificador y controles en marcha, aún sin mundo terminado.",
+    "homeTitle": "Shramko Gigasplat: crea una escena 3D de splats con tu agente de IA",
+    "homeDescription": "Pega un solo prompt en Claude Code, Codex, Cursor o Gemini CLI. Tu agente recibe lo que sabemos y te guía hasta una escena 3D de splats. Sin aplicación, código abierto (MIT).",
     "privacyTitle": "Privacidad: Shramko Gigasplat",
     "privacyDescription": "Qué guarda este sitio, qué cuenta, quién recibe tu solicitud y cómo pedir que se borre.",
     "notFoundTitle": "Página no encontrada: Shramko Gigasplat",
     "skip": "Saltar al contenido",
     "menu": "Secciones",
-    "untranslated": "Esta página aún no está traducida, por eso ves el texto en inglés."
+    "untranslated": "Esta página aún no está traducida, por eso ves el texto en inglés.",
+    "ogAlt": "Shramko Gigasplat: crea una escena 3D de splats con tu agente de IA. Detrás del texto, el plan de cámaras de la escena de prueba."
   },
   "nav": {
-    "detail": "Control del detalle",
-    "story": "Paso a paso",
+    "prompt": "Ver el prompt",
+    "how": "Cómo funciona",
+    "different": "Qué cambia",
+    "ways": "Tres caminos",
+    "story": "Una escena real",
     "learnt": "Qué aprendimos",
+    "detail": "Control del detalle",
     "who": "Para quién",
-    "build": "Constrúyelo con nosotros",
-    "faq": "Preguntas",
     "request": "Pedir un mundo",
+    "build": "Colabora",
+    "faq": "Preguntas",
     "language": "Idioma",
     "home": "Inicio"
   },
   "hero": {
     "kicker": "Código abierto · MIT · Gaussian splatting",
-    "title": "Detalle donde la gente mira",
-    "sub": "Shramko Gigasplat convierte una imagen, unas pocas fotos o un escaneo existente de 3D Gaussian splats en un mundo de splats muy grande, y pone el detalle donde de verdad mirará la gente: 50 millones de splats como primer objetivo, 200–500 millones más adelante.",
-    "status": "23 de diciembre de 2026: el planificador, los controles y el trabajo en Blender ya funcionan. La primera escena de prueba ya es coherente en todas las direcciones a lo largo de su recorrido. Todavía no hay ningún mundo terminado publicado.",
-    "cta": "Pedir un mundo",
+    "title": "Crea una escena 3D de splats hablando con tu propio agente de IA",
+    "sub": "Aquí no hay ninguna aplicación. Le damos a tu agente lo que sabemos y él te guía: de una foto, un vídeo, un escaneo o solo una idea a una escena por la que puedes caminar.",
+    "promptTitle": "Cópialo y pégalo en tu agente",
+    "agents": "Para **Claude Code, Codex, Cursor, Gemini CLI** y cualquier otro agente que sepa abrir un enlace. Mejor si puede ejecutar programas en tu ordenador: un chat normal explica y planifica, pero no puede construir la escena.",
+    "status": "23 de diciembre de 2026: así se ha hecho una escena de prueba. Todavía no hay ningún mundo terminado publicado.",
+    "cta": "O pídenos un mundo",
     "repo": "Ver el código en GitHub",
     "by": "Andrii Shramko, autor",
     "photoAlt": "Andrii Shramko",
-    "proof": "Del autor del escaneo «Poland»: 106 millones de splats, la escena más grande del [artículo sobre Spark 2.0](@spark2) en el blog de World Labs.",
-    "diagramAlt": "Diagrama: un canal visto desde arriba con un barco. Los puntos son densos y brillantes alrededor del barco y en ambas orillas, escasos y tenues lejos.",
-    "diagramCaption": "Diagrama, no un render. La densidad de puntos representa la densidad de splats: lo más brillante en el barco (2 mm por píxel), todavía denso en ambas orillas, tenue a lo lejos (5–10 cm)."
+    "pictureAlt": "Plan de cámaras de la escena de prueba sobre fondo oscuro: cientos de pequeñas marcas de cámara de colores a lo largo de un paseo, a ambos lados y por encima.",
+    "pictureCaption": "Un plan real. Cada marca es una cámara: 656 vistas alrededor de un paseo. Tu agente te enseña una imagen así antes de pagar nada.",
+    "proof": "Del autor del escaneo «Poland»: 106 millones de splats, la escena más grande del [artículo sobre Spark 2.0](@spark2) en el blog de World Labs."
   },
-  "problem": {
-    "title": "Un mundo generado reparte sus splats por igual",
-    "body": [
-      "Una reconstrucción de World Labs devuelve unos **2 millones de splats** (su ejemplo documentado y una ejecución real). Ese presupuesto se reparte por todo el mundo, así que el único lugar al que la gente se acerca, un barco, una puerta, una estatua, nunca queda lo bastante nítido.",
-      "El diseño de Gigasplat divide la escena en fragmentos, planifica las cámaras de cada uno, reconstruye cada fragmento con su propia región de interés en un único marco común y los une: **25 fragmentos de 2 millones dan 50 millones**. Dónde van los splats extra lo decides tú, con números. Por ahora los fragmentos y la unión solo se han ejecutado en un simulador."
+  "copy": {
+    "button": "Copiar el prompt",
+    "done": "Copiado",
+    "next": "Prompt copiado. Ahora pégalo en tu agente.",
+    "fail": "El navegador no ha permitido copiar. El texto ya está seleccionado: pulsa Ctrl+C (⌘C en un Mac) o mantén el dedo sobre él y elige «Copiar»."
+  },
+  "how": {
+    "title": "Cómo funciona",
+    "steps": [
+      {
+        "t": "Copia",
+        "d": "Pulsa el botón naranja. El prompt es corto y el mismo para todos los agentes."
+      },
+      {
+        "t": "Pega",
+        "d": "Abre el agente que ya usas y pega el prompt. Él solo lee nuestras instrucciones en GitHub."
+      },
+      {
+        "t": "Habla",
+        "d": "Te responde en tu idioma y te pregunta qué quieres hacer. Tú decides; él explica y hace el trabajo."
+      }
     ],
-    "evenAlt": "Diagrama: el mismo canal y el mismo barco, con los mismos pocos puntos tenues en todas partes.",
-    "evenCaption": "Una generación: el mismo detalle en todas partes.",
-    "aimedCaption": "Plan de Gigasplat: la misma escena, el detalle dirigido."
+    "thenTitle": "Qué hace tu agente después",
+    "then": [
+      {
+        "t": "Pregunta",
+        "d": "¿Qué quieres hacer, qué tienes ya y en qué ordenador trabajas?"
+      },
+      {
+        "t": "Explica por qué",
+        "d": "Cómo se hace una escena y por qué cada paso es así, en trozos cortos."
+      },
+      {
+        "t": "Coloca las cámaras",
+        "d": "Dónde ponerse y hacia dónde mirar. Ves el plan en una imagen."
+      },
+      {
+        "t": "Enseña el precio",
+        "d": "Cuánto cuesta el paso siguiente. Tiene instrucciones de no gastar nada hasta que digas que sí."
+      },
+      {
+        "t": "Prepara las vistas",
+        "d": "World Labs Atlas dibuja lo que tu foto no enseña. Si tienes bastantes fotos de un lugar real, no hay que inventar nada."
+      },
+      {
+        "t": "Revisa y limpia",
+        "d": "Cada vista se compara con las demás. Lo que estas contradicen se tapa con una máscara y no llega a la escena."
+      },
+      {
+        "t": "Entrena la escena",
+        "d": "Un programa de entrenamiento convierte las imágenes en splats: millones de pequeños puntos de color suaves."
+      },
+      {
+        "t": "Te la enseña",
+        "d": "Abres la escena, la recorres y dices qué debería mejorar."
+      }
+    ],
+    "link": "Lee lo mismo que lee tu agente: la skill en GitHub"
+  },
+  "different": {
+    "title": "Qué cambia aquí",
+    "intro": "A una escena se llega por varios caminos. Cada uno te pide algo distinto.",
+    "caption": "Una aplicación, un servicio en la nube, un tutorial y esto",
+    "cols": [
+      "",
+      "Una aplicación",
+      "Un servicio en la nube",
+      "Un tutorial",
+      "Esto: conocimiento para tu agente"
+    ],
+    "rows": [
+      [
+        "Qué recibes",
+        "un programa con botones",
+        "una web que hace el trabajo",
+        "un texto o un vídeo",
+        "instrucciones y scripts que lee tu propio agente"
+      ],
+      [
+        "Qué haces tú",
+        "aprender sus ventanas y ajustes",
+        "subir archivos y esperar",
+        "repetir cada paso a mano",
+        "hablar: decir qué quieres y decidir"
+      ],
+      [
+        "Quién explica por qué",
+        "el manual",
+        "las páginas de ayuda",
+        "el autor, igual para todos",
+        "tu agente, sobre tu escena, cuantas veces preguntes"
+      ],
+      [
+        "Dónde se hace el trabajo",
+        "en tu ordenador",
+        "en sus servidores",
+        "donde tú lo hagas",
+        "en tu tarjeta gráfica o con un servicio de pago: eliges tú"
+      ],
+      [
+        "Cuánto cuesta",
+        "nada o una licencia",
+        "créditos o una suscripción",
+        "a menudo nada",
+        "las instrucciones son gratis; tu agente y las vistas generadas pueden costar dinero"
+      ],
+      [
+        "Punto débil",
+        "hay que saber qué pulsar",
+        "se ve poco de lo que pasa dentro",
+        "no conoce tu foto ni tu ordenador",
+        "es nuevo, y un agente puede equivocarse"
+      ]
+    ],
+    "note": "World Labs también tiene [skills para agentes](@wlSkills): enseñan a un agente a trabajar con el servicio de World Labs. Las nuestras tratan de todo el camino: dónde poner las cámaras, en qué orden pedir, cómo revisar, limpiar y entrenar. Puedes usar las dos."
+  },
+  "ways": {
+    "title": "Tres caminos hasta los splats",
+    "intro": "Primero hay imágenes de las que se sabe dónde estaba la cámara. Después se convierten en splats por uno de tres caminos. Puedes cambiar de idea más tarde: las imágenes siguen siendo las mismas.",
+    "labels": {
+      "need": "Qué necesitas",
+      "tested": "Qué hemos probado"
+    },
+    "items": [
+      {
+        "id": "own-card",
+        "t": "Tu propia tarjeta gráfica, con Spirula Studio",
+        "d": "Un programa gratuito y de código abierto que entrena la escena en tu ordenador.",
+        "need": "Una tarjeta gráfica NVIDIA, AMD, Intel o Apple. El entrenamiento no gasta créditos.",
+        "tested": "Nuestra escena de prueba: 4 millones de splats en 16 minutos con una tarjeta NVIDIA de portátil de 8 GB.",
+        "links": "[Spirula Studio](@spirula)"
+      },
+      {
+        "id": "other",
+        "t": "Otro programa de entrenamiento",
+        "d": "Brush, LichtFeld Studio, gsplat o el que ya conozcas.",
+        "need": "La tarjeta que pida: Brush funciona en casi todas; LichtFeld Studio y gsplat necesitan una NVIDIA.",
+        "tested": "Nuestros primeros entrenamientos fueron con gsplat. Brush y LichtFeld Studio aún no están probados con estas imágenes.",
+        "links": "[Brush](@brush) · [LichtFeld Studio](@lichtfeld) · [gsplat](@gsplat)"
+      },
+      {
+        "id": "world-labs",
+        "t": "World Labs, mediante su API",
+        "d": "Tú envías las imágenes y sus servidores construyen la escena.",
+        "need": "Una cuenta allí y créditos, pero ninguna tarjeta gráfica. Una escena refinada cuesta 5000 créditos (5 dólares).",
+        "tested": "Una ejecución: enviamos 512 imágenes y unos 22 minutos después recibimos 2 millones de splats.",
+        "links": "[Cómo hacer splats, guía de World Labs](@wlSplats)"
+      }
+    ],
+    "note": "Los datos sobre estas herramientas vienen de sus propias páginas, leídas el 23 de diciembre de 2026. Tu agente los vuelve a comprobar contigo."
+  },
+  "risks": {
+    "title": "Qué puede salir mal, con franqueza",
+    "items": [
+      "**Es nuevo.** De principio a fin se ha hecho así una sola escena: un sendero de bosque a partir de una foto. Habitaciones, calles, edificios, vídeos y escaneos aún no están probados.",
+      "**Un agente se equivoca.** Mira tú mismo el plan y el precio antes de decir que sí.",
+      "**Entrenar exige potencia.** Necesitas una tarjeta gráfica o un servicio de pago. Solo hemos entrenado con una tarjeta NVIDIA de portátil.",
+      "**Los créditos gratuitos no son para negocios.** Lo que hagas con créditos gratuitos de World Labs es solo para uso personal y no comercial, y sus condiciones prohíben eludir las cuotas de uso.",
+      "**World Labs es un servicio de pago de otra empresa.** Usas tu propia cuenta y tu propia clave; no hay clave compartida. Nunca pegues una clave en un chat.",
+      "**Las vistas generadas son inventadas.** Un modelo dibuja lo que ninguna foto enseña: no sirve como medición, topografía ni prueba.",
+      "**Lejos del recorrido la escena pierde nitidez.** En nuestra escena de prueba, a 24 unidades hacia un lado, el 32% de lo que se ve está borroso o sin ver; el recorrido mide unas 48 unidades.",
+      "**No todos los precios son públicos.** World Labs muestra el precio por vista generada en los ajustes de desarrollador, con la sesión iniciada. Lo que cuesta un mundo de 50 millones de splats se desconoce hasta que se mida uno.",
+      "**Somos independientes.** Shramko Gigasplat no está afiliado a World Labs ni respaldado por ella."
+    ],
+    "warnings": "Todas las advertencias (docs/warnings.md)",
+    "security": "Informar de un problema de seguridad (SECURITY.md)"
+  },
+  "story": {
+    "title": "Cómo se hizo una escena, paso a paso",
+    "intro": "Empezamos con una foto y 10 fotogramas más de un paseo en línea recta hacia delante. Alrededor de ese recorrido colocamos 656 vistas generadas, en nueve peticiones. Cada imagen muestra dónde estaban las cámaras de una petición y hacia dónde miraban; las anteriores aparecen en gris. El bosque no sale en las imágenes: se hizo con créditos gratuitos y no se puede publicar.",
+    "labels": {
+      "views": "{n} vistas",
+      "width": "{n}° de ancho",
+      "trusted": "{n} fiables",
+      "credits": "{n} créditos",
+      "why": "Por qué",
+      "got": "Qué salió",
+      "zoom": "Abrir la imagen"
+    },
+    "steps": [
+      {
+        "t": "Primer plan, descartado: muchas peticiones pequeñas",
+        "why": "Queríamos gastar poco cada vez: once operaciones pequeñas a lo largo del camino, cada una con unos pocos fotogramas conocidos como contexto.",
+        "got": "Una escena rota: huecos, niebla, árboles cortados en el aire. Cada petición inventa por su cuenta la parte no vista del mundo y solo conoce las demás por los pocos fotogramas que van con ella. Ninguna de estas vistas está en la escena.",
+        "alt": "Vista superior del camino: 142 cámaras de ángulo estrecho apiñadas a lo largo de una sola línea."
+      },
+      {
+        "t": "Todo alrededor del camino a la vez",
+        "why": "Las vistas que deben coincidir van en una sola petición, así que la primera decide cómo es el mundo entero. Cinco puntos a lo largo del camino, un círculo completo en cada uno, inclinadas hacia arriba y hacia abajo por turnos, y lo bastante anchas para compartir mucho con sus vecinas.",
+        "got": "Un solo mundo cerrado y suave. Las otras ocho peticiones solo le añaden cosas.",
+        "alt": "Vista superior: cinco grupos azules de cámaras a lo largo del camino."
+      },
+      {
+        "t": "Entre esos puntos",
+        "why": "Lo que hay entre los cinco puntos solo se había visto de lejos. Ocho puntos nuevos, a la izquierda y a la derecha del camino por turnos. Un objetivo más estrecho gasta los mismos píxeles en una parte menor de la escena, así que muestra más detalle.",
+        "got": "La mayoría de las vistas coinciden con lo que ya había, porque se enviaron también el paseo y las vistas aceptadas de la primera petición.",
+        "alt": "Vista superior: ocho grupos verdes entre los primeros cinco."
+      },
+      {
+        "t": "Donde un visitante todavía ve borroso",
+        "why": "A partir de aquí elige un programa. Pone a un visitante en 16 puntos del camino, mira en 48 direcciones desde cada uno, busca lo que ninguna vista muestra con suficiente nitidez y escoge las cámaras que más arreglan.",
+        "got": "Superficies más nítidas a lo largo del camino, compradas solo donde faltaban.",
+        "alt": "Vista superior: cámaras moradas repartidas en una banda estrecha alrededor del camino."
+      },
+      {
+        "t": "Un pequeño añadido con la misma medida",
+        "why": "El mismo programa otra vez, sobre la escena nueva, con unas pocas cámaras para los huecos más grandes que quedaban.",
+        "got": "Las superficies borrosas o sin ver, miradas desde el camino, bajaron del 46% en la escena de las peticiones pequeñas al 25%. Pero a un paso hacia un lado la escena se deshacía: solo habíamos medido desde el camino.",
+        "alt": "Vista superior: 16 cámaras amarillas en la misma banda estrecha."
+      },
+      {
+        "t": "Tres anchuras hacia cada lado",
+        "why": "Las cámaras habían estado en una banda de 8 unidades de ancho, así que el mundo terminaba justo al lado del camino. Ahora hay 24 puntos en filas a la derecha y a la izquierda, solo donde la profundidad de los fotogramas anteriores demuestra que el aire está libre. Las cámaras de un punto se colocan en un círculo y miran a través de su centro, así que sus imágenes se cruzan.",
+        "got": "La comprobación antigua, vista contra vista, rechazó 74 de estas vistas, aunque sus puntos se contradecían tan poco como los de las vistas que pasaron: 7,6% frente a 7,0%. Desde entonces todos los fotogramas votan sobre cada punto.",
+        "alt": "Vista superior: 24 anillos rojos de cámaras, tres filas a cada lado del camino."
+      },
+      {
+        "t": "Uno y dos pisos más arriba",
+        "why": "Las copas de los árboles y el suelo detrás de los obstáculos solo se ven desde arriba. Dos filas de cámaras por encima de todo el campo.",
+        "got": "La mayor proporción de vistas fiables de las nueve peticiones. El modelo es más seguro mirando hacia abajo: se contradice el 7% de los puntos a 35° hacia abajo y el 19% muy hacia arriba.",
+        "alt": "Vista lateral: dos filas de cámaras cian sobre el campo gris."
+      },
+      {
+        "t": "Detalle a la izquierda",
+        "why": "Las vistas anchas dieron la forma, no el detalle. El mismo programa que en el paso 3, pero ahora su visitante también se coloca 8, 16 y 24 unidades hacia un lado.",
+        "got": "Nuestro error: 45 de estas cámaras miraban muy hacia arriba, muchas al cielo vacío. Los fotogramas no tienen profundidad en el cielo, y el planificador entendió «sin profundidad» como «nunca visto». Solo lo notamos en las imágenes que volvieron.",
+        "alt": "Vista superior: cámaras rosas repartidas por la mitad izquierda del campo."
+      },
+      {
+        "t": "Detalle en todas partes, más a la derecha",
+        "why": "El plan ya estaba listo y tenía el mismo error. Lo frenamos, lo planificamos de nuevo y solo entonces lo enviamos.",
+        "got": "Mirar un plan es gratis, una petición equivocada no. Desde entonces cada plan se mira como imagen antes de enviarlo.",
+        "alt": "Vista superior: cámaras blancas, la mayoría en la mitad derecha."
+      },
+      {
+        "t": "Los últimos huecos",
+        "why": "La neblina en una escena de prueba esconde al planificador los huecos reales, así que primero limpiamos la neblina y después planificamos. 59 de las 80 cámaras miran hacia abajo.",
+        "got": "Las nueve juntas: 656 vistas, 6920 créditos según la tabla de tarifas.",
+        "alt": "Vista superior: cámaras marrones repartidas por todo el campo."
+      }
+    ],
+    "all": {
+      "alt": "Las 656 cámaras vistas desde arriba, un color por petición; el paseo pasa por el centro.",
+      "caption": "Las nueve peticiones vistas desde arriba. Un color es una petición; el paseo pasa por el centro."
+    },
+    "judge": {
+      "title": "Qué entró en el entrenamiento y por qué",
+      "items": [
+        {
+          "t": "Todos los fotogramas votan",
+          "d": "Todos los demás fotogramas miran cada punto de superficie de una vista. El voto de una cámara cercana pesa más que el de una lejana, porque la profundidad generada es correcta cerca de la cámara y se desvía con la distancia. Son fiables 460 de las 656 vistas."
+        },
+        {
+          "t": "Una máscara en vez de la papelera",
+          "d": "Una vista rechazada no se tira. Solo se tapan con una máscara los píxeles que otras contradicen; el resto sigue ayudando. Con todas las vistas la escena salió mejor que solo con las fiables."
+        },
+        {
+          "t": "32 vistas guardadas en secreto",
+          "d": "El programa de entrenamiento nunca las ve. Muestran si la escena es correcta o si solo recuerda sus imágenes."
+        },
+        {
+          "t": "Tres números, no uno",
+          "d": "Fotogramas del camino, fotogramas reservados y neblina. Una vez, una mejor puntuación escondía un velo de splats colgado delante de la cámara. Un solo número no muestra eso."
+        },
+        {
+          "t": "Un programa ya hecho, en un portátil",
+          "d": "Nuestro propio código necesitaba dos horas. Spirula Studio, de código abierto, entrena 4 millones de splats en 16 minutos en un portátil con 8 GB de memoria de vídeo."
+        },
+        {
+          "t": "Dos pequeñas penalizaciones contra la neblina",
+          "d": "Un coste para los splats semitransparentes y para la luz que los atraviesa. La neblina en las vistas reservadas bajó del 19,9% al 11,8%. El precio: los fotogramas del camino quedan un poco más suaves, 26,4 dB en vez de 27,2."
+        }
+      ]
+    },
+    "table": {
+      "caption": "Borroso o sin ver, para un visitante que está a esta distancia del camino",
+      "cols": [
+        "Escena",
+        "En el camino",
+        "8 unidades",
+        "16 unidades",
+        "24 unidades"
+      ],
+      "rows": [
+        [
+          "Cuatro peticiones a lo largo del camino",
+          "13%",
+          "43%",
+          "63%",
+          "80%"
+        ],
+        [
+          "Las nueve peticiones",
+          "21%",
+          "31%",
+          "36%",
+          "48%"
+        ],
+        [
+          "Las nueve, con las dos penalizaciones",
+          "11%",
+          "22%",
+          "21%",
+          "32%"
+        ]
+      ]
+    },
+    "tableNote": "La primera fila la entrenó nuestro propio código, las otras dos Spirula Studio, así que el primer paso compara dos recetas completas, no un solo cambio. El camino mide unas 48 unidades.",
+    "pick": {
+      "title": "Entran 512 fotogramas, sale una escena",
+      "body": [
+        "World Labs puede convertir hasta 512 fotogramas en una escena refinada. Tenemos 667, así que eligió un programa: el paseo entra siempre, después todas las vistas fiables salvo las 32 reservadas, y luego las mejores de las rechazadas, con sus píxeles dudosos tapados con máscara. Una superficie cuenta más cuanto más grande se ve desde el camino, y una segunda mirada desde el mismo lado cuenta menos que una desde un lado nuevo.",
+        "También mostró dónde deben ir las próximas cámaras. El suelo a menos de 3 unidades del camino es el que menos miradas buenas tiene de todas las franjas cercanas: 2,9 por punto como valor central, frente a 4,3 entre 3 y 8 unidades y 7,1 entre 8 y 16.",
+        "La petición llevó 512 fotogramas, tardó unos 22 minutos y devolvió una escena de 2.000.000 de splats, ya alineada con nuestras cámaras. También mostró dos errores nuestros. En 38 de los 512 fotogramas hay algo sólido justo delante del objetivo, y en la mitad de los casos nuestros propios fotogramas anteriores ya mostraban allí un tronco o un arbusto. Y el 57 % de los splats queda a más de 15 unidades del camino, donde nadie mira de cerca. Ahora el planificador avisa de esas cámaras antes de pagar la petición, y cortaremos la escena en bloques a lo largo del camino.",
+        "Después: de cuatro a cinco veces más cámaras, divididas en bloques de unos 512 fotogramas, cada uno entrenado por separado y unidos en una sola escena."
+      ]
+    },
+    "rules": {
+      "title": "Haz tu propia escena: qué saber antes",
+      "items": [
+        "Recorre primero el camino tú, en la aplicación web de World Labs o con una cámara en Blender: una foto y después unos 10 fotogramas en línea recta hacia delante. Todo lo demás se construye alrededor de ellos.",
+        "Elige un lugar que dé al modelo algo a lo que agarrarse: con textura, con límites, con el suelo visible. Los cielos grandes, las hojas, las paredes lisas, los cables finos y las ventanas son difíciles.",
+        "Empieza con una petición ancha alrededor de todo el camino. El detalle viene después.",
+        "Mueve la cámara entre tomas en lugar de girarla en el mismo sitio. Las tomas vecinas deben compartir más o menos la mitad de la imagen.",
+        "Mira recto y hacia abajo. Muy hacia arriba solo donde haya algo que ver.",
+        "Pide el detalle en peticiones más pequeñas, de 32 a 48 vistas, con todos los fotogramas conocidos que quepan, cercanos y con la misma dirección. Los pétalos, las hojas y la grava solo se heredan de los fotogramas incluidos en la petición; lo demás se inventa de nuevo.",
+        "Mira el plan y su precio antes de pagar. Ensaya la petición gratis.",
+        "Antes de pagar una reconstrucción, comprueba que ninguna cámara esté dentro de algo que muestran los demás fotogramas.",
+        "No construyas sobre una vista dudosa: tapa con máscara lo que otras contradicen y deja la vista fuera de la siguiente petición.",
+        "Juzga la escena desde donde puede estar un visitante, no solo desde tus propios fotogramas."
+      ]
+    },
+    "skill": {
+      "title": "Deja que te lo explique tu agente",
+      "text": "Todo lo anterior está en las instrucciones que lee tu agente. Copia el prompt y pregúntale por qué cualquiera de estos pasos se hace así.",
+      "note": "La skill es nueva y sus scripts todavía conservan rastros de esta única escena. Dinos dónde falla.",
+      "link": "Leer la skill en GitHub"
+    },
+    "more": "Toda la historia con todos los números en GitHub (en inglés)"
+  },
+  "learnt": {
+    "title": "Qué hicimos y qué aprendimos",
+    "intro": "Una escena de prueba: una foto y 10 fotogramas hechos al caminar hacia delante en la aplicación web de World Labs. Alrededor de ese recorrido añadimos vistas generadas y comprobamos cada una. Lo que salió mal también está aquí, como un resultado más.",
+    "chart": {
+      "alt": "Gráfico de barras de los tres lotes. Lote 1: falló 1 de 28 vistas. Lote 2: 6 de 28. Lote 3, parte 1 de 3: 9 de 21.",
+      "caption": "Cada franja es una vista. Naranja: falló. Gris azulado: pasó, o pasó con aviso. Los umbrales fueron los mismos en los tres lotes. Son los lotes del plan antiguo. Lo que lo sustituyó está en la primera tarjeta.",
+      "bars": [
+        "Lote 1",
+        "Lote 2",
+        "Lote 3"
+      ],
+      "part": "parte 1 de 3",
+      "count": "{f} de {n}",
+      "share": "falló el {p}"
+    },
+    "table": {
+      "caption": "El plan antiguo: lotes pequeños",
+      "cols": [
+        "Lote",
+        "Vistas",
+        "Aceptadas",
+        "Fallaron",
+        "Créditos"
+      ],
+      "batch1": "Lote 1",
+      "draft": "Recons­trucción borrador, 524.288 splats",
+      "batch2": "Lote 2",
+      "batch3": "Lote 3, parte 1 de 3",
+      "total": "Total",
+      "totalCredits": "unos 1390"
+    },
+    "tableNote": "Una vista con aviso cuenta como aceptada. La tabla muestra el primer veredicto. 13 de estas 61 vistas (6, 3 y 4) no tenían una vecina lo bastante cercana para compararlas. Con la comprobación corregida, de 77 vistas hay 48 aceptadas, 17 fallidas y 12 sin comprobar. Los créditos los sumamos nosotros con la tabla de tarifas de World Labs: la respuesta de la API no dice cuánto se cobró. En el diario estos lotes se llaman «requests» 1, 2 y 3.",
+    "labels": {
+      "problem": "Problema",
+      "tried": "Qué probamos",
+      "result": "Resultado"
+    },
+    "items": [
+      {
+        "t": "Un campo de cámaras siete veces más ancho",
+        "problem": "La escena parecía cerrada solo desde el camino. A 8 unidades hacia un lado, el 43% de la vista estaba borroso o sin ver; a 24 unidades, el 80%. Solo habíamos medido desde el camino y no lo vimos.",
+        "tried": "Cinco peticiones, 464 vistas en total: tres anchuras a cada lado, dos niveles por encima y después detalles elegidos midiendo desde los carriles laterales. Las cámaras solo están donde la profundidad de las imágenes muestra aire libre.",
+        "result": "Borroso o sin ver: a 8 unidades 43% → 31%, a 16 unidades 63% → 36%, a 24 unidades 80% → 48%. En el propio camino primero empeoró, 13% → 21%: quedaba un velo ligero justo delante de la cámara. Dos pequeñas penalizaciones contra la neblina lo bajaron después al 11% en el camino y al 22%, 21% y 32% a los lados. La medida cuenta ahora también el cielo, así que no debe compararse con la entrada de abajo. Cuanto más cerca están dos cámaras, mejor coinciden sus imágenes: 3% de puntos en conflicto hasta 3 unidades, 22% a 20–30. Por eso ahora las imágenes se juzgan por votación, y una cámara cercana cuenta más. Nuestro error: en una petición, 45 de las 96 cámaras miraban muy hacia arriba, muchas al cielo vacío, porque el planificador tomaba el cielo por un lugar que nadie había visto. Ahora entrenamos con Spirula Studio, un programa de código abierto: toda la escena en 13 minutos en un portátil, en lugar de dos horas con nuestro código."
+      },
+      {
+        "t": "Una petición grande y amplia en lugar de muchas pequeñas",
+        "problem": "142 vistas de 68 grados, compradas en once operaciones pequeñas, dieron una escena rota: huecos, niebla, manchas. Unos controles mejores y unas reglas más estrictas no ayudaron.",
+        "tried": "Un plan nuevo: una petición de 32 vistas de 110 grados alrededor de todo el recorrido. Después otras tres, 160 vistas: entre esos puntos y donde un visitante todavía vería borroso. Tras cada paso, entrenamiento en un portátil.",
+        "result": "Cada petición inventa por su cuenta la parte no vista del mundo, así que las peticiones pequeñas se contradicen. La primera petición amplia ya dio un solo mundo coherente. Después entrenamos los dos conjuntos de vistas de la misma manera. Con los lotes pequeños, el 46 % de las superficies vistas desde el recorrido queda borroso o sin cubrir; con las cuatro peticiones amplias, el 25 %, por casi los mismos créditos: 1860 y 2080. La proporción de vistas aceptadas no mejoró, así que no mide la calidad de una escena. Las superficies cercanas al recorrido siguen poco nítidas."
+      },
+      {
+        "t": "Planificar, enseñar y solo entonces pagar",
+        "problem": "Una vista generada puede verse bien sola y aun así contradecir a sus vecinas: una pared que aparece dos veces, un objeto que ninguna otra vista ve. Una vista mala estropea todo lo que se apoya en ella.",
+        "tried": "Las cámaras crecen por rondas hacia fuera desde el recorrido. El plan se ve en Blender y cada lote de pago pasa antes por un ensayo gratuito y un tope de gasto fijo. Cada vista que llega se proyecta sobre sus vecinas y se compara: profundidad, color, superficies dobles, objetos nuevos, copias.",
+        "result": "De 77 vistas, 48 pasaron, 16 fallaron y 13 no tenían vecina con la que compararse. Era un hueco en nuestra comprobación. Ya está cerrado: una vista sin comprobar ya no cuenta como aceptada. Una vista fallida no entra ni en el lote siguiente ni en la reconstrucción, y los umbrales no se relajan después para salvarla."
+      },
+      {
+        "t": "En cada lote fallan más vistas",
+        "problem": "En el primer lote falló 1 de 28 vistas, en el segundo 6 de 28 y en el tercero 9 de 21.",
+        "tried": "Sospechábamos de un contexto pobre y dimos a cada vista nueva del tercer lote los dos fotogramas conocidos que mejor debían ver su objetivo. Después comparamos las mismas superficies en los 88 fotogramas.",
+        "result": "Dos fotogramas no bastaron: fallaron 9 de 21. La causa no es una deriva del color ni de la profundidad. Las vistas nuevas contradicen fotogramas anteriores que no estaban en su petición: falla el 25 % de esos pares, frente al 7 % con los que sí estaban. Más tarde un plan nuevo sustituyó a los lotes pequeños: véase la primera entrada."
+      },
+      {
+        "t": "Las máscaras funcionan, pero nadie limpia por nosotros",
+        "problem": "A veces solo está mal una zona pequeña de una buena vista. ¿La borra la reconstrucción borrador al promediar?",
+        "tried": "Pintamos un disco de color en dos fotogramas y tapamos uno de los discos con una máscara de ese fotograma.",
+        "result": "El disco sin máscara se quedó: el 99 % de su área seguía coloreada. El disco con máscara desapareció: 0 %. Así que un defecto local recibe una máscara. Probado solo con defectos puestos a propósito."
+      },
+      {
+        "t": "Nuestra estimación de coste era cuatro veces mayor",
+        "problem": "Los precios por vista generada no están en la documentación pública de la API. Habíamos contado cada vista como si fuera la primera de su operación.",
+        "tried": "Leímos la tabla de tarifas que muestran los ajustes de desarrollador con la sesión iniciada, el 22 de diciembre de 2026.",
+        "result": "28 vistas en una operación cuestan 320 créditos, no 1400. Tres lotes y una reconstrucción borrador suman unos 1390 créditos."
+      },
+      {
+        "t": "El primer entrenamiento local no sirvió",
+        "problem": "La nube devuelve una cantidad fija de detalle. Para controlarla queremos entrenar los splats nosotros mismos.",
+        "tried": "gsplat con la estrategia MCMC y 1 millón de splats sobre fotogramas generados, en la GPU de un portátil con 8 GB de memoria.",
+        "result": "Entre el 31 y el 59 % de los splats salió volando lejos de la escena. Entrenar en un mundo normalizado lo arregló. Así se entrenó la escena de la primera entrada."
+      },
+      {
+        "t": "La foto estaba girada 37 grados",
+        "problem": "En Blender el primer fotograma miraba hacia un lado, aunque el recorrido va recto.",
+        "tried": "Medimos el giro entre los dos primeros fotogramas solo con las imágenes y lo comparamos con las cámaras que habíamos importado.",
+        "result": "Las imágenes decían 3,1 grados; nuestras cámaras, 35,3. La aplicación web gira el mundo de la foto 36,87 grados antes de empezar el recorrido. Ahora el importador toma la cámara correcta y una prueba lo vigila."
+      }
+    ],
+    "rights": "Por qué no hay ninguna imagen de la escena: estas ejecuciones usaron créditos gratuitos y, según las condiciones de World Labs, esos resultados son solo para uso personal y no comercial. Por eso esta página enseña números y diagramas propios.",
+    "journal": "El diario completo en GitHub (en inglés)",
+    "open": "Preguntas abiertas que puedes probar sin créditos"
   },
   "detail": {
     "title": "Tres formas de decir dónde importa el detalle",
@@ -75,10 +503,20 @@
     ],
     "more": "Otros presets del diseño: recorrido a pie (2 mm → 10 cm), vista de ciudad (10–50 cm), restyle de una sala (5 mm–2 cm).",
     "presetsLink": "Todos los presets con sus números",
-    "note": "Los primeros planos generados los inventa el modelo. No son el registro de un objeto real: no los uses para medir, topografía ni como prueba."
+    "note": "Los primeros planos generados los inventa el modelo. No son el registro de un objeto real: no los uses para medir, topografía ni como prueba.",
+    "limit": {
+      "body": [
+        "El número de splats es limitado. Repartidos por igual en todo un mundo, quedan pocos para el único lugar al que la gente se acerca: un barco, una puerta, una estatua.",
+        "Un mundo muy grande se dividirá en fragmentos que luego se unen: **25 fragmentos de 2 millones dan 50 millones**. Dónde van los splats extra lo decides tú, con números. Por ahora un mundo así solo se ha ejecutado en un simulador."
+      ],
+      "evenAlt": "Diagrama: el mismo canal y el mismo barco, con los mismos pocos puntos tenues en todas partes.",
+      "evenCaption": "El mismo detalle en todas partes.",
+      "aimedAlt": "Diagrama: un canal visto desde arriba con un barco. Los puntos son densos y brillantes alrededor del barco y en ambas orillas, escasos y tenues lejos.",
+      "aimedCaption": "El plan: la misma escena, el detalle dirigido."
+    }
   },
-  "how": {
-    "title": "Cómo funciona y qué falta todavía",
+  "tools": {
+    "title": "Qué herramientas hay dentro y qué falta todavía",
     "steps": [
       {
         "t": "Campo de detalle",
@@ -184,271 +622,6 @@
     "link": "En qué punto está el trabajo: STATUS.md",
     "note": "* Todavía no es público: esta rama sigue en desarrollo. Todo lo demás de la tabla está en main."
   },
-  "story": {
-    "title": "Cómo se hizo una escena, paso a paso",
-    "intro": "Empezamos con una foto y 10 fotogramas más de un paseo en línea recta hacia delante. Alrededor de ese recorrido colocamos 656 vistas generadas, en nueve peticiones. Cada imagen muestra dónde estaban las cámaras de una petición y hacia dónde miraban; las anteriores aparecen en gris. El bosque no sale en las imágenes: se hizo con créditos gratuitos y no se puede publicar.",
-    "labels": {
-      "views": "{n} vistas",
-      "width": "{n}° de ancho",
-      "trusted": "{n} fiables",
-      "credits": "{n} créditos",
-      "why": "Por qué",
-      "got": "Qué salió",
-      "zoom": "Abrir la imagen"
-    },
-    "steps": [
-      {
-        "t": "Primer plan, descartado: muchas peticiones pequeñas",
-        "why": "Queríamos gastar poco cada vez: once operaciones pequeñas a lo largo del camino, cada una con unos pocos fotogramas conocidos como contexto.",
-        "got": "Una escena rota: huecos, niebla, árboles cortados en el aire. Cada petición inventa por su cuenta la parte no vista del mundo y solo conoce las demás por los pocos fotogramas que van con ella. Ninguna de estas vistas está en la escena.",
-        "alt": "Vista superior del camino: 142 cámaras de ángulo estrecho apiñadas a lo largo de una sola línea."
-      },
-      {
-        "t": "Todo alrededor del camino a la vez",
-        "why": "Las vistas que deben coincidir van en una sola petición, así que la primera decide cómo es el mundo entero. Cinco puntos a lo largo del camino, un círculo completo en cada uno, inclinadas hacia arriba y hacia abajo por turnos, y lo bastante anchas para compartir mucho con sus vecinas.",
-        "got": "Un solo mundo cerrado y suave. Las otras ocho peticiones solo le añaden cosas.",
-        "alt": "Vista superior: cinco grupos azules de cámaras a lo largo del camino."
-      },
-      {
-        "t": "Entre esos puntos",
-        "why": "Lo que hay entre los cinco puntos solo se había visto de lejos. Ocho puntos nuevos, a la izquierda y a la derecha del camino por turnos. Un objetivo más estrecho gasta los mismos píxeles en una parte menor de la escena, así que muestra más detalle.",
-        "got": "La mayoría de las vistas coinciden con lo que ya había, porque se enviaron también el paseo y las vistas aceptadas de la primera petición.",
-        "alt": "Vista superior: ocho grupos verdes entre los primeros cinco."
-      },
-      {
-        "t": "Donde un visitante todavía ve borroso",
-        "why": "A partir de aquí elige un programa. Pone a un visitante en 16 puntos del camino, mira en 48 direcciones desde cada uno, busca lo que ninguna vista muestra con suficiente nitidez y escoge las cámaras que más arreglan.",
-        "got": "Superficies más nítidas a lo largo del camino, compradas solo donde faltaban.",
-        "alt": "Vista superior: cámaras moradas repartidas en una banda estrecha alrededor del camino."
-      },
-      {
-        "t": "Un pequeño añadido con la misma medida",
-        "why": "El mismo programa otra vez, sobre la escena nueva, con unas pocas cámaras para los huecos más grandes que quedaban.",
-        "got": "Las superficies borrosas o sin ver, miradas desde el camino, bajaron del 46% en la escena de las peticiones pequeñas al 25%. Pero a un paso hacia un lado la escena se deshacía: solo habíamos medido desde el camino.",
-        "alt": "Vista superior: 16 cámaras amarillas en la misma banda estrecha."
-      },
-      {
-        "t": "Tres anchuras hacia cada lado",
-        "why": "Las cámaras habían estado en una banda de 8 unidades de ancho, así que el mundo terminaba justo al lado del camino. Ahora hay 24 puntos en filas a la derecha y a la izquierda, solo donde la profundidad de los fotogramas anteriores demuestra que el aire está libre. Las cámaras de un punto se colocan en un círculo y miran a través de su centro, así que sus imágenes se cruzan.",
-        "got": "La comprobación antigua, vista contra vista, rechazó 74 de estas vistas, aunque sus puntos se contradecían tan poco como los de las vistas que pasaron: 7,6% frente a 7,0%. Desde entonces todos los fotogramas votan sobre cada punto.",
-        "alt": "Vista superior: 24 anillos rojos de cámaras, tres filas a cada lado del camino."
-      },
-      {
-        "t": "Uno y dos pisos más arriba",
-        "why": "Las copas de los árboles y el suelo detrás de los obstáculos solo se ven desde arriba. Dos filas de cámaras por encima de todo el campo.",
-        "got": "La mayor proporción de vistas fiables de las nueve peticiones. El modelo es más seguro mirando hacia abajo: se contradice el 7% de los puntos a 35° hacia abajo y el 19% muy hacia arriba.",
-        "alt": "Vista lateral: dos filas de cámaras cian sobre el campo gris."
-      },
-      {
-        "t": "Detalle a la izquierda",
-        "why": "Las vistas anchas dieron la forma, no el detalle. El mismo programa que en el paso 3, pero ahora su visitante también se coloca 8, 16 y 24 unidades hacia un lado.",
-        "got": "Nuestro error: 45 de estas cámaras miraban muy hacia arriba, muchas al cielo vacío. Los fotogramas no tienen profundidad en el cielo, y el planificador entendió «sin profundidad» como «nunca visto». Solo lo notamos en las imágenes que volvieron.",
-        "alt": "Vista superior: cámaras rosas repartidas por la mitad izquierda del campo."
-      },
-      {
-        "t": "Detalle en todas partes, más a la derecha",
-        "why": "El plan ya estaba listo y tenía el mismo error. Lo frenamos, lo planificamos de nuevo y solo entonces lo enviamos.",
-        "got": "Mirar un plan es gratis, una petición equivocada no. Desde entonces cada plan se mira como imagen antes de enviarlo.",
-        "alt": "Vista superior: cámaras blancas, la mayoría en la mitad derecha."
-      },
-      {
-        "t": "Los últimos huecos",
-        "why": "La neblina en una escena de prueba esconde al planificador los huecos reales, así que primero limpiamos la neblina y después planificamos. 59 de las 80 cámaras miran hacia abajo.",
-        "got": "Las nueve juntas: 656 vistas, 6920 créditos según la tabla de tarifas.",
-        "alt": "Vista superior: cámaras marrones repartidas por todo el campo."
-      }
-    ],
-    "all": {
-      "alt": "Las 656 cámaras vistas desde detrás del inicio del camino, un color por petición.",
-      "caption": "Las nueve peticiones, vistas desde detrás del inicio del paseo. Un color es una petición."
-    },
-    "judge": {
-      "title": "Qué entró en el entrenamiento y por qué",
-      "items": [
-        {
-          "t": "Todos los fotogramas votan",
-          "d": "Todos los demás fotogramas miran cada punto de superficie de una vista. El voto de una cámara cercana pesa más que el de una lejana, porque la profundidad generada es correcta cerca de la cámara y se desvía con la distancia. Son fiables 460 de las 656 vistas."
-        },
-        {
-          "t": "Una máscara en vez de la papelera",
-          "d": "Una vista rechazada no se tira. Solo se tapan con una máscara los píxeles que otras contradicen; el resto sigue ayudando. Con todas las vistas la escena salió mejor que solo con las fiables."
-        },
-        {
-          "t": "32 vistas guardadas en secreto",
-          "d": "El programa de entrenamiento nunca las ve. Muestran si la escena es correcta o si solo recuerda sus imágenes."
-        },
-        {
-          "t": "Tres números, no uno",
-          "d": "Fotogramas del camino, fotogramas reservados y neblina. Una vez, una mejor puntuación escondía un velo de splats colgado delante de la cámara. Un solo número no muestra eso."
-        },
-        {
-          "t": "Un programa ya hecho, en un portátil",
-          "d": "Nuestro propio código necesitaba dos horas. Spirula Studio, de código abierto, entrena 4 millones de splats en 16 minutos en un portátil con 8 GB de memoria de vídeo."
-        },
-        {
-          "t": "Dos pequeñas penalizaciones contra la neblina",
-          "d": "Un coste para los splats semitransparentes y para la luz que los atraviesa. La neblina en las vistas reservadas bajó del 19,9% al 11,8%. El precio: los fotogramas del camino quedan un poco más suaves, 26,4 dB en vez de 27,2."
-        }
-      ]
-    },
-    "table": {
-      "caption": "Borroso o sin ver, para un visitante que está a esta distancia del camino",
-      "cols": [
-        "Escena",
-        "En el camino",
-        "8 unidades",
-        "16 unidades",
-        "24 unidades"
-      ],
-      "rows": [
-        [
-          "Cuatro peticiones a lo largo del camino",
-          "13%",
-          "43%",
-          "63%",
-          "80%"
-        ],
-        [
-          "Las nueve peticiones",
-          "21%",
-          "31%",
-          "36%",
-          "48%"
-        ],
-        [
-          "Las nueve, con las dos penalizaciones",
-          "11%",
-          "22%",
-          "21%",
-          "32%"
-        ]
-      ]
-    },
-    "tableNote": "La primera fila la entrenó nuestro propio código, las otras dos Spirula Studio, así que el primer paso compara dos recetas completas, no un solo cambio. El camino mide unas 48 unidades.",
-    "pick": {
-      "title": "Entran 512 fotogramas, sale una escena",
-      "body": [
-        "World Labs puede convertir hasta 512 fotogramas en una escena refinada. Tenemos 667, así que eligió un programa: el paseo entra siempre, después todas las vistas fiables salvo las 32 reservadas, y luego las mejores de las rechazadas, con sus píxeles dudosos tapados con máscara. Una superficie cuenta más cuanto más grande se ve desde el camino, y una segunda mirada desde el mismo lado cuenta menos que una desde un lado nuevo.",
-        "También mostró dónde deben ir las próximas cámaras. El suelo a menos de 3 unidades del camino es el que menos miradas buenas tiene de todas las franjas cercanas: 2,9 por punto como valor central, frente a 4,3 entre 3 y 8 unidades y 7,1 entre 8 y 16.",
-        "La petición llevó 512 fotogramas, tardó unos 22 minutos y devolvió una escena de 2.000.000 de splats, ya alineada con nuestras cámaras. También mostró dos errores nuestros. En 38 de los 512 fotogramas hay algo sólido justo delante del objetivo, y en la mitad de los casos nuestros propios fotogramas anteriores ya mostraban allí un tronco o un arbusto. Y el 57 % de los splats queda a más de 15 unidades del camino, donde nadie mira de cerca. Ahora el planificador avisa de esas cámaras antes de pagar la petición, y cortaremos la escena en bloques a lo largo del camino.",
-        "Después: de cuatro a cinco veces más cámaras, divididas en bloques de unos 512 fotogramas, cada uno entrenado por separado y unidos en una sola escena."
-      ]
-    },
-    "rules": {
-      "title": "Haz tu propia escena: qué saber antes",
-      "items": [
-        "Recorre primero el camino tú, en la aplicación web de World Labs o con una cámara en Blender: una foto y después unos 10 fotogramas en línea recta hacia delante. Todo lo demás se construye alrededor de ellos.",
-        "Elige un lugar que dé al modelo algo a lo que agarrarse: con textura, con límites, con el suelo visible. Los cielos grandes, las hojas, las paredes lisas, los cables finos y las ventanas son difíciles.",
-        "Empieza con una petición ancha alrededor de todo el camino. El detalle viene después.",
-        "Mueve la cámara entre tomas en lugar de girarla en el mismo sitio. Las tomas vecinas deben compartir más o menos la mitad de la imagen.",
-        "Mira recto y hacia abajo. Muy hacia arriba solo donde haya algo que ver.",
-        "Pide el detalle en peticiones más pequeñas, de 32 a 48 vistas, con todos los fotogramas conocidos que quepan, cercanos y con la misma dirección. Los pétalos, las hojas y la grava solo se heredan de los fotogramas incluidos en la petición; lo demás se inventa de nuevo.",
-        "Mira el plan y su precio antes de pagar. Ensaya la petición gratis.",
-        "Antes de pagar una reconstrucción, comprueba que ninguna cámara esté dentro de algo que muestran los demás fotogramas.",
-        "No construyas sobre una vista dudosa: tapa con máscara lo que otras contradicen y deja la vista fuera de la siguiente petición.",
-        "Juzga la escena desde donde puede estar un visitante, no solo desde tus propios fotogramas."
-      ]
-    },
-    "skill": {
-      "title": "Deja que tu agente de IA te enseñe",
-      "text": "El producto no es un programa con un solo botón. Es una skill: instrucciones que enseñan a un agente de IA a explicarte todo esto, a planificar contigo, a comprobar y a preguntar antes de gastar. Copia este prompt en tu agente.",
-      "note": "Para agentes que pueden ejecutar programas en tu ordenador. La skill es nueva: hasta ahora se ha hecho así una escena, y los scripts todavía conservan rastros de ella. Dinos dónde falla.",
-      "copy": "Copiar el prompt",
-      "link": "Leer la skill en GitHub"
-    },
-    "more": "Toda la historia con todos los números en GitHub (en inglés)"
-  },
-  "learnt": {
-    "title": "Qué hicimos y qué aprendimos",
-    "intro": "Una escena de prueba: una foto y 10 fotogramas hechos al caminar hacia delante en la aplicación web de World Labs. Alrededor de ese recorrido añadimos vistas generadas y comprobamos cada una. Lo que salió mal también está aquí, como un resultado más.",
-    "chart": {
-      "alt": "Gráfico de barras de los tres lotes. Lote 1: falló 1 de 28 vistas. Lote 2: 6 de 28. Lote 3, parte 1 de 3: 9 de 21.",
-      "caption": "Cada franja es una vista. Naranja: falló. Gris azulado: pasó, o pasó con aviso. Los umbrales fueron los mismos en los tres lotes. Son los lotes del plan antiguo. Lo que lo sustituyó está en la primera tarjeta.",
-      "bars": [
-        "Lote 1",
-        "Lote 2",
-        "Lote 3"
-      ],
-      "part": "parte 1 de 3",
-      "count": "{f} de {n}",
-      "share": "falló el {p}"
-    },
-    "table": {
-      "caption": "El plan antiguo: lotes pequeños",
-      "cols": [
-        "Lote",
-        "Vistas",
-        "Aceptadas",
-        "Fallaron",
-        "Créditos"
-      ],
-      "batch1": "Lote 1",
-      "draft": "Recons­trucción borrador, 524.288 splats",
-      "batch2": "Lote 2",
-      "batch3": "Lote 3, parte 1 de 3",
-      "total": "Total",
-      "totalCredits": "unos 1390"
-    },
-    "tableNote": "Una vista con aviso cuenta como aceptada. La tabla muestra el primer veredicto. 13 de estas 61 vistas (6, 3 y 4) no tenían una vecina lo bastante cercana para compararlas. Con la comprobación corregida, de 77 vistas hay 48 aceptadas, 17 fallidas y 12 sin comprobar. Los créditos los sumamos nosotros con la tabla de tarifas de World Labs: la respuesta de la API no dice cuánto se cobró. En el diario estos lotes se llaman «requests» 1, 2 y 3.",
-    "labels": {
-      "problem": "Problema",
-      "tried": "Qué probamos",
-      "result": "Resultado"
-    },
-    "items": [
-      {
-        "t": "Un campo de cámaras siete veces más ancho",
-        "problem": "La escena parecía cerrada solo desde el camino. A 8 unidades hacia un lado, el 43% de la vista estaba borroso o sin ver; a 24 unidades, el 80%. Solo habíamos medido desde el camino y no lo vimos.",
-        "tried": "Cinco peticiones, 464 vistas en total: tres anchuras a cada lado, dos niveles por encima y después detalles elegidos midiendo desde los carriles laterales. Las cámaras solo están donde la profundidad de las imágenes muestra aire libre.",
-        "result": "Borroso o sin ver: a 8 unidades 43% → 31%, a 16 unidades 63% → 36%, a 24 unidades 80% → 48%. En el propio camino primero empeoró, 13% → 21%: quedaba un velo ligero justo delante de la cámara. Dos pequeñas penalizaciones contra la neblina lo bajaron después al 11% en el camino y al 22%, 21% y 32% a los lados. La medida cuenta ahora también el cielo, así que no debe compararse con la entrada de abajo. Cuanto más cerca están dos cámaras, mejor coinciden sus imágenes: 3% de puntos en conflicto hasta 3 unidades, 22% a 20–30. Por eso ahora las imágenes se juzgan por votación, y una cámara cercana cuenta más. Nuestro error: en una petición, 45 de las 96 cámaras miraban muy hacia arriba, muchas al cielo vacío, porque el planificador tomaba el cielo por un lugar que nadie había visto. Ahora entrenamos con Spirula Studio, un programa de código abierto: toda la escena en 13 minutos en un portátil, en lugar de dos horas con nuestro código."
-      },
-      {
-        "t": "Una petición grande y amplia en lugar de muchas pequeñas",
-        "problem": "142 vistas de 68 grados, compradas en once operaciones pequeñas, dieron una escena rota: huecos, niebla, manchas. Unos controles mejores y unas reglas más estrictas no ayudaron.",
-        "tried": "Un plan nuevo: una petición de 32 vistas de 110 grados alrededor de todo el recorrido. Después otras tres, 160 vistas: entre esos puntos y donde un visitante todavía vería borroso. Tras cada paso, entrenamiento en un portátil.",
-        "result": "Cada petición inventa por su cuenta la parte no vista del mundo, así que las peticiones pequeñas se contradicen. La primera petición amplia ya dio un solo mundo coherente. Después entrenamos los dos conjuntos de vistas de la misma manera. Con los lotes pequeños, el 46 % de las superficies vistas desde el recorrido queda borroso o sin cubrir; con las cuatro peticiones amplias, el 25 %, por casi los mismos créditos: 1860 y 2080. La proporción de vistas aceptadas no mejoró, así que no mide la calidad de una escena. Las superficies cercanas al recorrido siguen poco nítidas."
-      },
-      {
-        "t": "Planificar, enseñar y solo entonces pagar",
-        "problem": "Una vista generada puede verse bien sola y aun así contradecir a sus vecinas: una pared que aparece dos veces, un objeto que ninguna otra vista ve. Una vista mala estropea todo lo que se apoya en ella.",
-        "tried": "Las cámaras crecen por rondas hacia fuera desde el recorrido. El plan se ve en Blender y cada lote de pago pasa antes por un ensayo gratuito y un tope de gasto fijo. Cada vista que llega se proyecta sobre sus vecinas y se compara: profundidad, color, superficies dobles, objetos nuevos, copias.",
-        "result": "De 77 vistas, 48 pasaron, 16 fallaron y 13 no tenían vecina con la que compararse. Era un hueco en nuestra comprobación. Ya está cerrado: una vista sin comprobar ya no cuenta como aceptada. Una vista fallida no entra ni en el lote siguiente ni en la reconstrucción, y los umbrales no se relajan después para salvarla."
-      },
-      {
-        "t": "En cada lote fallan más vistas",
-        "problem": "En el primer lote falló 1 de 28 vistas, en el segundo 6 de 28 y en el tercero 9 de 21.",
-        "tried": "Sospechábamos de un contexto pobre y dimos a cada vista nueva del tercer lote los dos fotogramas conocidos que mejor debían ver su objetivo. Después comparamos las mismas superficies en los 88 fotogramas.",
-        "result": "Dos fotogramas no bastaron: fallaron 9 de 21. La causa no es una deriva del color ni de la profundidad. Las vistas nuevas contradicen fotogramas anteriores que no estaban en su petición: falla el 25 % de esos pares, frente al 7 % con los que sí estaban. Más tarde un plan nuevo sustituyó a los lotes pequeños: véase la primera entrada."
-      },
-      {
-        "t": "Las máscaras funcionan, pero nadie limpia por nosotros",
-        "problem": "A veces solo está mal una zona pequeña de una buena vista. ¿La borra la reconstrucción borrador al promediar?",
-        "tried": "Pintamos un disco de color en dos fotogramas y tapamos uno de los discos con una máscara de ese fotograma.",
-        "result": "El disco sin máscara se quedó: el 99 % de su área seguía coloreada. El disco con máscara desapareció: 0 %. Así que un defecto local recibe una máscara. Probado solo con defectos puestos a propósito."
-      },
-      {
-        "t": "Nuestra estimación de coste era cuatro veces mayor",
-        "problem": "Los precios por vista generada no están en la documentación pública de la API. Habíamos contado cada vista como si fuera la primera de su operación.",
-        "tried": "Leímos la tabla de tarifas que muestran los ajustes de desarrollador con la sesión iniciada, el 22 de diciembre de 2026.",
-        "result": "28 vistas en una operación cuestan 320 créditos, no 1400. Tres lotes y una reconstrucción borrador suman unos 1390 créditos."
-      },
-      {
-        "t": "El primer entrenamiento local no sirvió",
-        "problem": "La nube devuelve una cantidad fija de detalle. Para controlarla queremos entrenar los splats nosotros mismos.",
-        "tried": "gsplat con la estrategia MCMC y 1 millón de splats sobre fotogramas generados, en la GPU de un portátil con 8 GB de memoria.",
-        "result": "Entre el 31 y el 59 % de los splats salió volando lejos de la escena. Entrenar en un mundo normalizado lo arregló. Así se entrenó la escena de la primera entrada."
-      },
-      {
-        "t": "La foto estaba girada 37 grados",
-        "problem": "En Blender el primer fotograma miraba hacia un lado, aunque el recorrido va recto.",
-        "tried": "Medimos el giro entre los dos primeros fotogramas solo con las imágenes y lo comparamos con las cámaras que habíamos importado.",
-        "result": "Las imágenes decían 3,1 grados; nuestras cámaras, 35,3. La aplicación web gira el mundo de la foto 36,87 grados antes de empezar el recorrido. Ahora el importador toma la cámara correcta y una prueba lo vigila."
-      }
-    ],
-    "rights": "Por qué no hay ninguna imagen de la escena: estas ejecuciones usaron créditos gratuitos y, según las condiciones de World Labs, esos resultados son solo para uso personal y no comercial. Por eso esta página enseña números y diagramas propios.",
-    "journal": "El diario completo en GitHub (en inglés)",
-    "open": "Preguntas abiertas que puedes probar sin créditos"
-  },
   "who": {
     "title": "Para quién es",
     "intro": "Si te reconoces en alguno, cuéntame qué construirías. Las solicitudes deciden qué probamos primero.",
@@ -530,10 +703,7 @@
     "agentTitle": "Sin programar, con un agente de IA",
     "agentText": "Claude Code, Codex, Cursor, Copilot, Gemini o un chat normal. Copia este prompt en tu agente; leerá el proyecto y te guiará por una tarea.",
     "promptNote": "El prompt está en inglés a propósito: tu agente te responderá en tu idioma.",
-    "copy": "Copiar el prompt",
-    "copied": "Copiado",
-    "copyFail": "No se pudo copiar: selecciona el texto de abajo",
-    "showPrompt": "Mostrar el prompt",
+    "copy": "Copiar el prompt para colaborar",
     "proTitle": "Programadores",
     "proText": "Lee la arquitectura y las decisiones (no se reabren en silencio: propón un cambio en un issue). Elige un issue por nivel, escribe «I'm taking it», haz un fork y abre un pull request con firma DCO.",
     "levelsCaption": "Etiquetas de issues por nivel",
@@ -569,78 +739,28 @@
     "repo": "Abrir el repositorio",
     "star": "Estrella en GitHub"
   },
-  "why": {
-    "title": "Por qué así",
-    "intro": "Tres formas de conseguir un gran mundo de splats. Los datos tienen fecha; lo que nadie ha medido aún dice «desconocido».",
-    "caption": "Comparación, comprobada el 20 de diciembre de 2026; columna de Gigasplat, el 23 de diciembre de 2026",
-    "cols": [
-      "",
-      "Una generación de World Labs",
-      "Capturar y entrenar tú mismo",
-      "Shramko Gigasplat (planificado)"
-    ],
-    "rows": [
-      [
-        "Splats en un mundo",
-        "unos 2 millones",
-        "tantos como permitan tus fotos y tu GPU",
-        "50 millones primero, 200–500 millones después"
-      ],
-      [
-        "Dónde va el detalle",
-        "por igual",
-        "donde hiciste fotos",
-        "donde lo pidas: punto, ruta, uniforme"
-      ],
-      [
-        "De qué partes",
-        "texto, una imagen o unas pocas imágenes",
-        "de cientos a miles de fotos",
-        "una imagen, unas pocas fotos o un escaneo 3DGS existente"
-      ],
-      [
-        "Ejemplo real",
-        "unos 2 millones de splats por mundo (documentación de World Labs y una ejecución real)",
-        "unas 20.000 fotos, unas 40 h en una RTX 4090, 106 millones de splats",
-        "ningún mundo terminado; una escena de prueba en marcha"
-      ],
-      [
-        "Coste conocido antes de pagar",
-        "créditos por generación",
-        "tu tiempo y tu hardware",
-        "estimación gratuita antes de cualquier petición; total para 50 millones de splats desconocido"
-      ],
-      [
-        "Funciona hoy",
-        "sí",
-        "sí",
-        "en parte: el planificador y los controles funcionan, aún no hay un mundo terminado"
-      ]
-    ],
-    "note": "El ejemplo de 20.000 fotos es un escaneo propio de Andrii de una zona de unos 4 × 2 km."
-  },
-  "risks": {
-    "title": "Riesgos y límites: léelos antes de planificar",
-    "items": [
-      "World Labs es un servicio de pago de terceros. Cada usuario usa su propia clave y su propia cuenta; no hay clave compartida ni reparto de claves.",
-      "Las condiciones de World Labs prohíben eludir las cuotas de uso, y lo generado con créditos gratuitos es solo para uso personal y no comercial.",
-      "Los primeros planos generados los inventa un modelo: nunca son medición, topografía ni prueba.",
-      "World Labs muestra sus precios por vista generada en los ajustes de desarrollador, con la sesión iniciada, y no en la documentación pública de la API. El coste real de un mundo de 50 millones se desconoce hasta que se mida uno.",
-      "Shramko Gigasplat es independiente y no está afiliado a World Labs ni respaldado por ella."
-    ],
-    "warnings": "Todas las advertencias (docs/warnings.md)",
-    "security": "Informar de un problema de seguridad (SECURITY.md)"
-  },
   "faq": {
     "title": "Preguntas",
     "items": [
       {
         "q": "¿Puedo usarlo hoy?",
-        "a": "En parte. El prototipo sin conexión (campo de detalle, estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) funciona en tu ordenador sin clave de API: mira la [guía de inicio rápido](@quickstart). Con generaciones reales hay, por ahora, una escena de prueba: 656 vistas amplias en nueve peticiones, entrenada en un portátil y coherente en todas las direcciones a lo largo del recorrido. Lejos del recorrido pierde nitidez: a 24 unidades hacia un lado, el 32% está borroso o sin ver. Todavía no hay ningún mundo terminado publicado."
+        "a": "Sí, con tu propio agente, si aceptas que es nuevo. Por ahora hay una escena de prueba: 656 vistas generadas en nueve peticiones, entrenada en un portátil y coherente en todas las direcciones a lo largo del recorrido. Lejos del recorrido pierde nitidez. Las herramientas sin conexión (estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) también funcionan sin agente y sin clave de API: mira la [guía de inicio rápido](@quickstart). Todavía no hay ningún mundo terminado publicado."
+      },
+      {
+        "q": "¿Qué agente necesito?",
+        "a": "Uno que abra enlaces y ejecute programas en tu ordenador, por ejemplo Claude Code, Codex, Cursor o Gemini CLI. Un chat normal que solo lee enlaces también ayuda: explica, planifica y te escribe los pasos."
+      },
+      {
+        "q": "¿Tengo que programar o saber inglés?",
+        "a": "No. Hablas con el agente en tu idioma y él hace la parte técnica. Las instrucciones que lee están en inglés."
+      },
+      {
+        "q": "Tengo cientos de fotos de un lugar real. ¿Es para mí?",
+        "a": "Entonces no necesitas vistas generadas: la escena sale de las propias fotos. Así se hizo el escaneo «Poland» de Andrii: unas 20.000 fotos de una zona de unos 4 × 2 km, unas 40 horas de entrenamiento en una RTX 4090, 106 millones de splats. Con el agente todavía no hemos probado este camino."
       },
       {
         "q": "¿Es gratis?",
-        "a": "El código es libre y de código abierto bajo licencia MIT. La generación se hace en World Labs, un servicio de pago, con tu propia cuenta y clave, así que ejecutarlo costará créditos de World Labs."
+        "a": "Las instrucciones y el código son libres y de código abierto, con licencia MIT. Tu agente de IA puede necesitar su propia suscripción. Las vistas generadas las hace World Labs, un servicio de pago, con tu propia cuenta y clave. Entrenar en tu propia tarjeta no cuesta créditos."
       },
       {
         "q": "¿Cuánto cuesta un lote de vistas?",
@@ -673,7 +793,7 @@
     "title": "Andrii Shramko",
     "body": [
       "Escaneo ciudades y edificios como Gaussian splats 3D y 4D con drones y cámaras 360° y construyo herramientas abiertas a su alrededor. Mi escena pública más grande es el casco antiguo de Lublin: [259 millones de splats con 13 niveles de detalle](@lublin).",
-      "Empecé Gigasplat porque un mundo generado reparte sus 2 millones de splats por igual, y el único lugar al que la gente se acerca nunca queda lo bastante nítido."
+      "Empecé Gigasplat para poner el detalle allí donde la gente se acerca. Lo que aprendo por el camino pasa a las instrucciones de tu agente."
     ],
     "phrase": "Abierto a gente interesante y dispuesto a ayudar a equipos a construir proyectos ambiciosos: pipelines de splats, modelos de mundo, VR, colaboraciones, licencias o financiación.",
     "call": "Reservar una llamada",
@@ -688,7 +808,8 @@
     "repo": "Código en GitHub",
     "privacy": "Privacidad",
     "feedback": "Comentarios",
-    "languages": "Idiomas"
+    "languages": "Idiomas",
+    "sections": "En esta página"
   },
   "feedback": {
     "button": "Comentarios",

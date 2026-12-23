@@ -28,5 +28,11 @@
   "sog": "https://sog.flyreelstudio.eu",
   "gsfpv": "https://github.com/AndriiShramko/ShramkoGSFPV",
   "sceneStory": "https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md",
-  "sceneSkill": "https://github.com/AndriiShramko/shramko-gigasplat/blob/main/skills/splat-scene/SKILL.md"
+  "sceneSkill": "https://github.com/AndriiShramko/shramko-gigasplat/blob/main/skills/splat-scene/SKILL.md",
+  "spirula": "https://github.com/harry7557558/spirula-studio",
+  "brush": "https://github.com/ArthurBrussee/brush",
+  "lichtfeld": "https://github.com/MrNeRF/LichtFeld-Studio",
+  "gsplat": "https://github.com/nerfstudio-project/gsplat",
+  "wlSplats": "https://docs.atlas.worldlabs.ai/scene-to-splats",
+  "wlSkills": "https://docs.atlas.worldlabs.ai/skills-and-plugins"
 }

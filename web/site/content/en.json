@@ -1,48 +1,476 @@
 {
   "meta": {
     "siteName": "Shramko Gigasplat",
-    "homeTitle": "Shramko Gigasplat: big Gaussian splat worlds, detail where people look",
-    "homeDescription": "Open-source (MIT) orchestrator that turns one image, a few photos or a 3DGS scan into a 50-million-splat world with detail you control. Early: planner and checks run, no finished world yet.",
+    "homeTitle": "Shramko Gigasplat: make a 3D splat scene with your own AI agent",
+    "homeDescription": "Copy one prompt into Claude Code, Codex, Cursor or Gemini CLI. Your agent reads our know-how and guides you to a 3D Gaussian splat scene. No app, open source (MIT).",
     "privacyTitle": "Privacy: Shramko Gigasplat",
     "privacyDescription": "What this site stores, what it counts, who gets your request and how to have it deleted.",
     "notFoundTitle": "Page not found: Shramko Gigasplat",
     "skip": "Skip to the content",
     "menu": "Sections",
-    "untranslated": "This page is not translated yet, so you see the English text."
+    "untranslated": "This page is not translated yet, so you see the English text.",
+    "ogAlt": "Shramko Gigasplat: make a 3D splat scene with your own AI agent. Behind the text, the camera plan of the test scene."
   },
   "nav": {
-    "detail": "Detail control",
-    "story": "Step by step",
+    "prompt": "Get the prompt",
+    "how": "How it works",
+    "different": "What is different",
+    "ways": "Three ways",
+    "story": "One real scene",
     "learnt": "What we learnt",
+    "detail": "Detail control",
     "who": "Who it is for",
+    "request": "Request a world",
     "build": "Build it with us",
     "faq": "Questions",
-    "request": "Request a world",
     "language": "Language",
     "home": "Home"
   },
   "hero": {
     "kicker": "Open source · MIT · Gaussian splatting",
-    "title": "Detail where people look",
-    "sub": "Shramko Gigasplat turns one image, a few photos or an existing 3D Gaussian splat scan into a very large splat world, and puts the detail where viewers will actually look: 50 million splats as the first target, 200–500 million later.",
-    "status": "23 December 2026: the planner, the checks and the Blender workflow run. The first test scene now holds together in all directions along its path. No finished world is published yet.",
-    "cta": "Request a world",
+    "title": "Make a 3D splat scene by talking to your own AI agent",
+    "sub": "There is no app. We give your agent the know-how, and it guides you: from a photo, a video, a scan or only an idea to a scene you can walk around in.",
+    "promptTitle": "Copy this and paste it into your agent",
+    "agents": "For **Claude Code, Codex, Cursor, Gemini CLI** and any other agent that can read a link. Best is one that can run programs on your computer: a plain chat can explain and plan, but it cannot build the scene.",
+    "status": "23 December 2026: one test scene has been made this way. No finished world is published yet.",
+    "cta": "Or request a world from us",
     "repo": "See the code on GitHub",
     "by": "Andrii Shramko, author",
     "photoAlt": "Andrii Shramko",
-    "proof": "From the author of the scan “Poland”: 106 million splats, the largest scene in [the Spark 2.0 post](@spark2) on the World Labs blog.",
-    "diagramAlt": "Diagram: a canal seen from above with a boat. Dots are dense and bright around the boat and along both banks, sparse and dim far away.",
-    "diagramCaption": "Diagram, not a render. Dot density stands for splat density: brightest at the boat (2 mm per pixel), still dense along both banks, dim far away (5–10 cm)."
+    "pictureAlt": "Camera plan of the test scene on a dark background: hundreds of small coloured camera marks along a walk, to both sides of it and above it.",
+    "pictureCaption": "A real plan. Every mark is a camera: 656 views around one walk. Your agent shows you such a picture before anything is paid.",
+    "proof": "From the author of the scan “Poland”: 106 million splats, the largest scene in [the Spark 2.0 post](@spark2) on the World Labs blog."
   },
-  "problem": {
-    "title": "A generated world spends its splats evenly",
-    "body": [
-      "One World Labs reconstruction returns about **2 million splats** (their documented example and a real run). That budget is spread over the whole world, so the one place people walk up to, a boat, a doorway, a statue, is never sharp enough.",
-      "Gigasplat's design splits the scene into chunks, plans the cameras for each, reconstructs every chunk with its own region of interest in one shared frame and merges them: **25 chunks of 2 million give 50 million**. Where the extra splats go is your decision, written as numbers. So far chunks and merge have run only on a mock."
+  "copy": {
+    "button": "Copy the prompt",
+    "done": "Copied",
+    "next": "The prompt is copied. Now paste it into your agent.",
+    "fail": "Your browser did not allow copying. The text is selected now: press Ctrl+C (⌘C on a Mac), or hold your finger on it and choose “Copy”."
+  },
+  "how": {
+    "title": "How it works",
+    "steps": [
+      {
+        "t": "Copy",
+        "d": "Press the orange button. The prompt is short and the same for every agent."
+      },
+      {
+        "t": "Paste",
+        "d": "Open the agent you already use and paste the prompt. The agent reads our instructions on GitHub by itself."
+      },
+      {
+        "t": "Talk",
+        "d": "It answers in your language and asks what you want to make. You decide, it explains and does the work."
+      }
     ],
-    "evenAlt": "Diagram: the same canal and boat, with the same few dim dots everywhere.",
-    "evenCaption": "One generation: the same detail everywhere.",
-    "aimedCaption": "Gigasplat plan: the same scene, detail aimed."
+    "thenTitle": "What your agent does then",
+    "then": [
+      {
+        "t": "Asks",
+        "d": "What do you want to make, what do you already have, and what computer do you work on?"
+      },
+      {
+        "t": "Explains why",
+        "d": "How a scene is made and why every step is done this way, in short pieces."
+      },
+      {
+        "t": "Plans the cameras",
+        "d": "Where to stand and where to look. You see the plan as a picture."
+      },
+      {
+        "t": "Shows the price",
+        "d": "What the next step costs. It is told to spend nothing before you say yes."
+      },
+      {
+        "t": "Makes the views",
+        "d": "World Labs Atlas draws what your photo does not show. Enough photos of a real place need no invented views."
+      },
+      {
+        "t": "Judges and cleans",
+        "d": "Every view is compared with the others. What they contradict is masked and does not reach the scene."
+      },
+      {
+        "t": "Trains the scene",
+        "d": "A trainer turns the pictures into splats: millions of small soft dots of colour."
+      },
+      {
+        "t": "Shows it to you",
+        "d": "You open the scene, walk through it and say what should be better."
+      }
+    ],
+    "link": "Read what your agent reads: the skill on GitHub"
+  },
+  "different": {
+    "title": "What is different here",
+    "intro": "You can get to a scene in several ways. Each asks something else of you.",
+    "caption": "An app, a cloud service, a tutorial and this",
+    "cols": [
+      "",
+      "An app",
+      "A cloud service",
+      "A tutorial",
+      "This: knowledge for your agent"
+    ],
+    "rows": [
+      [
+        "What you get",
+        "a program with buttons",
+        "a website that does the work",
+        "a text or a video",
+        "instructions and scripts that your own agent reads"
+      ],
+      [
+        "What you do",
+        "learn its windows and settings",
+        "upload and wait",
+        "repeat every step by hand",
+        "talk: say what you want and decide"
+      ],
+      [
+        "Who explains why",
+        "the manual",
+        "the help pages",
+        "the author, the same for everyone",
+        "your agent, about your scene, as often as you ask"
+      ],
+      [
+        "Where the work runs",
+        "on your computer",
+        "on their servers",
+        "wherever you do it",
+        "on your card or with a paid service: you choose"
+      ],
+      [
+        "What it costs",
+        "nothing or a licence",
+        "credits or a subscription",
+        "often nothing",
+        "the instructions are free; your agent and generated views may cost money"
+      ],
+      [
+        "Weak side",
+        "you have to know what to press",
+        "you see little of what happens inside",
+        "it does not know your photo or your computer",
+        "it is new, and an agent can be wrong"
+      ]
+    ],
+    "note": "World Labs has [skills for agents](@wlSkills) too: they teach an agent to work with the World Labs service. Ours are about the whole way: where the cameras stand, in which order to ask, how to judge, clean and train. You can use both."
+  },
+  "ways": {
+    "title": "Three ways to get the splats",
+    "intro": "First there are pictures with known camera positions. Then they are turned into splats, in one of three ways. You can change your mind later: the pictures stay the same.",
+    "labels": {
+      "need": "What you need",
+      "tested": "What we have tested"
+    },
+    "items": [
+      {
+        "id": "own-card",
+        "t": "Your own graphics card, with Spirula Studio",
+        "d": "A free, open-source program that trains the scene on your computer.",
+        "need": "A graphics card from NVIDIA, AMD, Intel or Apple. No credits for the training.",
+        "tested": "Our test scene: 4 million splats in 16 minutes on an NVIDIA laptop card with 8 GB.",
+        "links": "[Spirula Studio](@spirula)"
+      },
+      {
+        "id": "other",
+        "t": "Another trainer",
+        "d": "Brush, LichtFeld Studio, gsplat or the one you already know.",
+        "need": "The card it asks for: Brush runs on most cards, LichtFeld Studio and gsplat need an NVIDIA one.",
+        "tested": "Our first trainings ran on gsplat. Brush and LichtFeld Studio are not tested with these pictures yet.",
+        "links": "[Brush](@brush) · [LichtFeld Studio](@lichtfeld) · [gsplat](@gsplat)"
+      },
+      {
+        "id": "world-labs",
+        "t": "World Labs, through its API",
+        "d": "You send the pictures, their servers build the scene.",
+        "need": "An account there and credits, but no graphics card. A refined scene costs 5,000 credits ($5).",
+        "tested": "One run: we sent 512 pictures and got 2 million splats back after about 22 minutes.",
+        "links": "[Make splats, World Labs guide](@wlSplats)"
+      }
+    ],
+    "note": "Facts about these tools come from their own pages, read on 23 December 2026. Your agent checks them again with you."
+  },
+  "risks": {
+    "title": "What can go wrong, honestly",
+    "items": [
+      "**It is new.** One scene, a forest path made from one photo, went this way from start to end. Rooms, streets, buildings, videos and scans are not tested yet.",
+      "**An agent makes mistakes.** Look at the plan and the price yourself before you say yes.",
+      "**Training needs power.** You need a graphics card or a paid service. We have trained on one NVIDIA laptop card only.",
+      "**Free credits are not for business.** What you make with free World Labs credits is for personal, non-commercial use only, and their terms forbid getting around usage quotas.",
+      "**World Labs is a paid service of another company.** You use your own account and key; there is no shared key. Never paste a key into a chat.",
+      "**Generated views are invented.** A model draws what no photo shows: never use it as measurement, survey or evidence.",
+      "**The scene gets softer away from the path.** In our test scene 32% of the view is blurred or unseen at 24 units aside; the path is about 48 units long.",
+      "**Not every price is public.** World Labs shows the price per generated view in the signed-in developer settings. What a world of 50 million splats costs is unknown until one is measured.",
+      "**We are independent.** Shramko Gigasplat is not affiliated with or endorsed by World Labs."
+    ],
+    "warnings": "All warnings (docs/warnings.md)",
+    "security": "Report a security problem (SECURITY.md)"
+  },
+  "story": {
+    "title": "How one scene was made, step by step",
+    "intro": "We started with one photo and 10 more frames of a walk straight ahead. Around that walk we placed 656 generated views, in nine requests. Each picture shows where the cameras of one request stood and where they looked; earlier ones are grey. The forest is not in the pictures: it was made on free credits and may not be published.",
+    "labels": {
+      "views": "{n} views",
+      "width": "{n}° wide",
+      "trusted": "{n} trusted",
+      "credits": "{n} credits",
+      "why": "Why",
+      "got": "What came of it",
+      "zoom": "Open the picture"
+    },
+    "steps": [
+      {
+        "t": "First plan, dropped: many small requests",
+        "why": "We wanted to spend little at a time: eleven small operations along the path, each with a few known frames as context.",
+        "got": "A broken scene: gaps, fog, trees cut off in the air. Every request invents the unseen part of the world on its own and knows the others only by the few frames sent with it. None of these views is in the scene.",
+        "alt": "Top view of the path: 142 narrow cameras crowded along one line."
+      },
+      {
+        "t": "Everything around the path at once",
+        "why": "Views that must agree belong in one request, so the first one decides what the whole world looks like. Five places along the path, a full circle at each, tilted up and down in turn, wide enough to share a lot with their neighbours.",
+        "got": "One closed, soft world. The other eight requests only add to it.",
+        "alt": "Top view: five blue clusters of cameras along the path."
+      },
+      {
+        "t": "Between those places",
+        "why": "What lies between the five places was seen only from afar. Eight new places, left and right of the path in turn. A narrower lens spends the same pixels on a smaller part of the scene, so it shows finer detail.",
+        "got": "Most views agree with what was there, because the walk and the accepted views of the first request were sent along.",
+        "alt": "Top view: eight green clusters between the first five."
+      },
+      {
+        "t": "Where a visitor still sees blur",
+        "why": "From here on a program chooses. It puts a visitor at 16 places on the path, looks in 48 directions from each, finds what no view shows sharply enough, and picks the cameras that repair the most.",
+        "got": "Sharper surfaces along the path, bought only where they were missing.",
+        "alt": "Top view: purple cameras scattered in a narrow band around the path."
+      },
+      {
+        "t": "A small top-up by the same measure",
+        "why": "The same program again, on the new scene, with a few cameras for the largest gaps left.",
+        "got": "Blurred or unseen surfaces, seen from the path, fell from 46% in the scene of the small requests to 25%. But one step aside the scene fell apart: we had measured only from the path.",
+        "alt": "Top view: 16 yellow cameras in the same narrow band."
+      },
+      {
+        "t": "Three widths to each side",
+        "why": "The cameras had stood in a band 8 units wide, so the world ended right beside the path. Now 24 places in rows to the right and left, only where the depth of earlier frames proves that the air is free. The cameras of one place stand on a circle and look through its middle, so their pictures cross.",
+        "got": "The old check, view against view, failed 74 of these views, although their points were contradicted as rarely as those of the views that passed: 7.6% against 7.0%. Since then all frames vote on every point.",
+        "alt": "Top view: 24 red rings of cameras, three rows on each side of the path."
+      },
+      {
+        "t": "One and two storeys up",
+        "why": "Crowns of trees and the ground behind obstacles are seen only from above. Two rows of cameras above the whole field.",
+        "got": "The best share of trusted views of all nine. The model is safest looking down: 7% of the points are contradicted at 35° down, 19% steeply up.",
+        "alt": "Side view: two rows of cyan cameras above the grey field."
+      },
+      {
+        "t": "Detail on the left",
+        "why": "The wide views gave the shape, not the detail. The same program as in step 3, but its visitor now also stands 8, 16 and 24 units aside.",
+        "got": "Our mistake: 45 of these cameras looked steeply up, many into empty sky. Frames have no depth in the sky, and the planner read “no depth” as “never seen”. We noticed it only on the pictures that came back.",
+        "alt": "Top view: pink cameras spread over the left half of the field."
+      },
+      {
+        "t": "Detail everywhere, more on the right",
+        "why": "The plan was ready with the same mistake in it. We held it back, planned it again and only then sent it.",
+        "got": "Looking at a plan is free, a wrong request is not. Since then every plan is looked at as a picture before it is sent.",
+        "alt": "Top view: white cameras, most of them in the right half."
+      },
+      {
+        "t": "The last gaps",
+        "why": "Haze in a trial scene hides the real gaps from the planner, so we cleaned the haze first and planned after that. 59 of the 80 cameras look down.",
+        "got": "All nine together: 656 views, 6,920 credits by the rate card.",
+        "alt": "Top view: brown cameras spread over the whole field."
+      }
+    ],
+    "all": {
+      "alt": "All 656 cameras seen from above, one colour per request; the walk runs through the middle.",
+      "caption": "All nine requests, seen from above. One colour is one request, the walk runs through the middle."
+    },
+    "judge": {
+      "title": "What went into the training, and why",
+      "items": [
+        {
+          "t": "All frames vote",
+          "d": "Every surface point of a view is looked at by all the other frames. The vote of a near camera weighs more than that of a far one, because generated depth is right near the camera and drifts with distance. 460 of the 656 views are trusted."
+        },
+        {
+          "t": "A mask instead of the bin",
+          "d": "A view that failed is not thrown away. Only the pixels that others contradict are masked; the rest still helps. With all views the scene came out better than with the trusted ones alone."
+        },
+        {
+          "t": "32 views kept secret",
+          "d": "The trainer never sees them. They tell whether the scene is right or only remembers its pictures."
+        },
+        {
+          "t": "Three numbers, not one",
+          "d": "Frames of the path, kept-out frames and haze. Once a better score hid a veil of splats hanging in front of the camera. One number does not show that."
+        },
+        {
+          "t": "A ready trainer, on a laptop",
+          "d": "Our own script needed two hours. The open-source Spirula Studio trains 4 million splats in 16 minutes on a laptop with 8 GB of video memory."
+        },
+        {
+          "t": "Two small penalties against haze",
+          "d": "A price for half-transparent splats and for light that passes through. The haze in the kept-out views fell from 19.9% to 11.8%. The price: the frames of the path are a little softer, 26.4 dB instead of 27.2."
+        }
+      ]
+    },
+    "table": {
+      "caption": "Blurred or not seen at all, for a visitor who stands so far from the path",
+      "cols": [
+        "Scene",
+        "On the path",
+        "8 units",
+        "16 units",
+        "24 units"
+      ],
+      "rows": [
+        [
+          "Four requests along the path",
+          "13%",
+          "43%",
+          "63%",
+          "80%"
+        ],
+        [
+          "All nine requests",
+          "21%",
+          "31%",
+          "36%",
+          "48%"
+        ],
+        [
+          "All nine, with the two penalties",
+          "11%",
+          "22%",
+          "21%",
+          "32%"
+        ]
+      ]
+    },
+    "tableNote": "The first row was trained by our own script, the other two in Spirula Studio, so the first step compares two whole recipes, not one change. The path is about 48 units long.",
+    "pick": {
+      "title": "512 frames in, one scene out",
+      "body": [
+        "World Labs can turn up to 512 frames into one refined scene. We have 667, so a program chose: the walk always goes in, then every trusted view except the 32 kept out, then the best of the failed ones with their doubtful pixels masked. A surface counts the more, the larger it looks from the path, and a second look from the same side counts less than a look from a new one.",
+        "It also showed where the next cameras belong. The ground within 3 units of the path has the fewest good looks of all near bands: 2.9 per point in the middle, against 4.3 at 3 to 8 units and 7.1 at 8 to 16.",
+        "The request took 512 frames and about 22 minutes and returned one scene of 2,000,000 splats, already lined up with our cameras. It also showed two of our own mistakes. In 38 of the 512 frames something solid stands right before the lens, and for half of them our own earlier frames had already shown a trunk or a bush there. And 57 % of the splats lie more than 15 units from the path, where nobody looks closely. The planner now warns about such cameras before the request is paid, and we will cut the scene into chunks along the path.",
+        "After that: four to five times as many cameras, split into chunks of about 512 frames, each trained on its own and merged into one scene."
+      ]
+    },
+    "rules": {
+      "title": "Making your own scene: what to know first",
+      "items": [
+        "Walk the path yourself first, in the World Labs web app or with a camera in Blender: one photo, then about 10 frames straight ahead. Everything else is built around them.",
+        "Choose a place that gives the model something to hold on to: textured, bounded, with visible ground. Large skies, leaves, bare walls, thin wires and windows are hard.",
+        "Start with one wide request around the whole path. Detail comes later.",
+        "Move the camera between shots instead of turning it on the spot. Neighbours should share about half of the picture.",
+        "Look level and down. Steeply up only where there is something to see.",
+        "Ask for detail in smaller requests of 32 to 48 views with as many known frames as fit, close by and looking the same way. Petals, leaves and gravel only carry over from frames that are in the request; everything else is invented again.",
+        "Look at the plan and its price before you pay. Rehearse the request for free.",
+        "Before you pay for a reconstruction, check that no camera stands inside something your other frames show.",
+        "Do not build on a doubtful view: mask what others contradict and keep the view out of the next request.",
+        "Judge the scene from where a visitor may stand, not only from your own frames."
+      ]
+    },
+    "skill": {
+      "title": "Let your agent explain it",
+      "text": "Everything above is in the instructions your agent reads. Copy the prompt and ask it why any of these steps is done this way.",
+      "note": "The skill is new, and its scripts still carry traces of this one scene. Tell us where it fails.",
+      "link": "Read the skill on GitHub"
+    },
+    "more": "The whole story with all numbers on GitHub (in English)"
+  },
+  "learnt": {
+    "title": "What we did and what we learnt",
+    "intro": "One test scene: one photo and 10 frames made while walking forward in the World Labs web app. Around that path we add generated views and check every one of them. What went wrong is listed here like any other result.",
+    "chart": {
+      "alt": "Bar chart of the three batches. Batch 1: 1 of 28 views failed. Batch 2: 6 of 28. Batch 3, part 1 of 3: 9 of 21.",
+      "caption": "One stripe is one view. Orange: failed. Blue-grey: passed, or passed with a warning. The thresholds were the same for all three batches. These are the batches of the old plan. What replaced it is in the first card below.",
+      "bars": [
+        "Batch 1",
+        "Batch 2",
+        "Batch 3"
+      ],
+      "part": "part 1 of 3",
+      "count": "{f} of {n}",
+      "share": "{p} failed"
+    },
+    "table": {
+      "caption": "The old plan: small batches",
+      "cols": [
+        "Batch",
+        "Views",
+        "Passed or warned",
+        "Failed",
+        "Credits"
+      ],
+      "batch1": "Batch 1",
+      "draft": "Draft reconstruction, 524,288 splats",
+      "batch2": "Batch 2",
+      "batch3": "Batch 3, part 1 of 3",
+      "total": "Total",
+      "totalCredits": "about 1,390"
+    },
+    "tableNote": "A warning counts as passed. The table shows the first verdict. 13 of these 61 views (6, 3 and 4) had no neighbour close enough to be compared with. With the corrected check, of 77 views 48 are accepted, 17 failed and 12 are unchecked. Credits are our sums from the World Labs rate card: the API answer does not report the charge. The journal calls these batches requests 1, 2 and 3.",
+    "labels": {
+      "problem": "Problem",
+      "tried": "What we tried",
+      "result": "Result"
+    },
+    "items": [
+      {
+        "t": "A field of cameras seven times wider",
+        "problem": "The scene looked closed only from the path. At 8 units aside 43% of the view was blurred or unseen, at 24 units 80%. We had measured from the path only, so we did not see it.",
+        "tried": "Five requests, 464 views in all: three widths to each side, two storeys above, then details chosen by measuring from the side lanes. Cameras stand only where the depth of the frames shows free air.",
+        "result": "Blurred or unseen: 8 units aside 43% → 31%, 16 units 63% → 36%, 24 units 80% → 48%. On the path itself it first got worse, 13% → 21%: a light veil was left right before the camera. Two small penalties for haze then brought it to 11% on the path, 22%, 21% and 32% aside. The measure now counts the sky too, so do not compare it with the entry below. The closer two cameras stand, the better their frames agree: 3% of the points contradict each other up to 3 units apart, 22% at 20–30. So frames are now judged by a vote in which a near camera counts for more. Our mistake: in one request 45 of the 96 cameras looked steeply up, many into empty sky, because the planner took sky for a place nobody had seen. We now train in the open-source Spirula Studio: the whole scene in 13 minutes on a laptop instead of two hours with our own code."
+      },
+      {
+        "t": "One large wide request instead of many small ones",
+        "problem": "142 views, 68 degrees wide, bought in eleven small operations, gave a broken scene: gaps, fog, smears. Better checks and stricter rules did not help.",
+        "tried": "A new plan: one request of 32 views, 110 degrees wide, around the whole path. Then three more, 160 views: between those places, and where a visitor would still see a blur. Local training on a laptop after each step.",
+        "result": "Every request invents the unseen part of the world on its own, so small requests contradict each other. The first wide request alone gave one closed world. We then trained both sets of views in the same way. The small batches leave 46% of the surfaces seen from the path blurred or unseen, the four wide requests 25%, for about the same credits: 1,860 and 2,080. The share of accepted views did not improve, so it does not measure a scene. Surfaces close to the path are still soft."
+      },
+      {
+        "t": "Plan, show, then pay",
+        "problem": "A generated view can look good alone and still contradict its neighbours: a wall that stands twice, an object no other view sees. One bad view spoils everything built on it.",
+        "tried": "Cameras grow outward from the walked path in rounds. The plan is shown in Blender, and every paid batch passes a free rehearsal and a hard spending cap first. Every view that comes back is projected into its neighbours and compared: depth, colour, doubled surfaces, new objects, copies.",
+        "result": "Of 77 views 48 passed, 16 failed, and 13 had no neighbour to be compared with. That was a gap in our check. It is closed: an unchecked view no longer counts as accepted. A failed view goes neither into the next batch nor into the reconstruction, and the thresholds are not loosened afterwards to save it."
+      },
+      {
+        "t": "More views fail in every batch",
+        "problem": "1 of 28 views failed in the first batch, 6 of 28 in the second, 9 of 21 in the third.",
+        "tried": "We suspected poor context and gave every new view of the third batch the two known frames that should see its target best. Then we compared the same surfaces in all 88 frames.",
+        "result": "Two frames were not enough: 9 of 21 failed. Colour and depth drift are not the cause. New views contradict earlier frames that were missing from their request: 25% of such pairs fail, against 7% for frames that were in it. Later a new plan replaced the small batches: see the first entry."
+      },
+      {
+        "t": "Masks work, but nothing cleans up for us",
+        "problem": "Sometimes only a small region of a good view is wrong. Does the draft reconstruction average it away?",
+        "tried": "We painted a coloured disc on each of two frames and covered one of the discs with a per-frame mask.",
+        "result": "The disc without a mask stayed: 99% of its area was still coloured. The masked one was gone: 0%. So a local defect gets a mask. Tested on planted defects only."
+      },
+      {
+        "t": "Our cost estimate was four times too high",
+        "problem": "Prices per generated view are not in the public API docs. We had priced every view as if it were the first one in its operation.",
+        "tried": "We read the rate card shown in the signed-in developer settings on 22 December 2026.",
+        "result": "28 views in one operation cost 320 credits, not 1,400. Three batches and one draft reconstruction come to about 1,390 credits."
+      },
+      {
+        "t": "The first local training was unusable",
+        "problem": "The cloud run returns a fixed amount of detail. To control it, we want to train the splats ourselves.",
+        "tried": "gsplat with the MCMC strategy and 1 million splats on generated frames, on a laptop GPU with 8 GB of memory.",
+        "result": "31–59% of the splats flew far away from the scene. Training in a normalised world fixed that. The scene of the first entry was trained this way."
+      },
+      {
+        "t": "The photo was turned by 37 degrees",
+        "problem": "In Blender the first frame looked to the side, although the walk goes straight ahead.",
+        "tried": "We measured the turn between the first two frames from the images alone and compared it with our imported cameras.",
+        "result": "The images said 3.1 degrees, our cameras 35.3. The web app turns the world of the photo by 36.87 degrees before the walk starts. The importer now takes the right camera, and a test guards it."
+      }
+    ],
+    "rights": "Why there is no picture of the scene: these runs used free credits, and by the World Labs terms such outputs are for personal, non-commercial use only. So this page shows numbers and our own diagrams.",
+    "journal": "The whole journal on GitHub",
+    "open": "Open questions you can test without credits"
   },
   "detail": {
     "title": "Three ways to say where detail matters",
@@ -76,10 +504,20 @@
     ],
     "more": "Other presets in the design: walkthrough (2 mm → 10 cm), city overview (10–50 cm), restyle a room (5 mm–2 cm).",
     "presetsLink": "All presets with their numbers",
-    "note": "Generated close-ups are invented by the model. They are not a record of a real object: do not use them for measurement, survey or evidence."
+    "note": "Generated close-ups are invented by the model. They are not a record of a real object: do not use them for measurement, survey or evidence.",
+    "limit": {
+      "body": [
+        "The number of splats is limited. Spread evenly over a whole world, few of them are left for the one place people walk up to: a boat, a doorway, a statue.",
+        "The design for very large worlds splits the scene into chunks and merges them: **25 chunks of 2 million give 50 million**. Where the extra splats go is your decision, written as numbers. So far such a world has run only on a mock."
+      ],
+      "evenAlt": "Diagram: the same canal and boat, with the same few dim dots everywhere.",
+      "evenCaption": "The same detail everywhere.",
+      "aimedAlt": "Diagram: a canal seen from above with a boat. Dots are dense and bright around the boat and along both banks, sparse and dim far away.",
+      "aimedCaption": "The plan: the same scene, detail aimed."
+    }
   },
-  "how": {
-    "title": "How it works, and what is still planned",
+  "tools": {
+    "title": "The tools behind it, and what is still planned",
     "steps": [
       {
         "t": "Detail field",
@@ -204,271 +642,6 @@
     ],
     "note": "* Not public yet: this branch is still in work. Everything else in the table is in main."
   },
-  "story": {
-    "title": "How one scene was made, step by step",
-    "intro": "We started with one photo and 10 more frames of a walk straight ahead. Around that walk we placed 656 generated views, in nine requests. Each picture shows where the cameras of one request stood and where they looked; earlier ones are grey. The forest is not in the pictures: it was made on free credits and may not be published.",
-    "labels": {
-      "views": "{n} views",
-      "width": "{n}° wide",
-      "trusted": "{n} trusted",
-      "credits": "{n} credits",
-      "why": "Why",
-      "got": "What came of it",
-      "zoom": "Open the picture"
-    },
-    "steps": [
-      {
-        "t": "First plan, dropped: many small requests",
-        "why": "We wanted to spend little at a time: eleven small operations along the path, each with a few known frames as context.",
-        "got": "A broken scene: gaps, fog, trees cut off in the air. Every request invents the unseen part of the world on its own and knows the others only by the few frames sent with it. None of these views is in the scene.",
-        "alt": "Top view of the path: 142 narrow cameras crowded along one line."
-      },
-      {
-        "t": "Everything around the path at once",
-        "why": "Views that must agree belong in one request, so the first one decides what the whole world looks like. Five places along the path, a full circle at each, tilted up and down in turn, wide enough to share a lot with their neighbours.",
-        "got": "One closed, soft world. The other eight requests only add to it.",
-        "alt": "Top view: five blue clusters of cameras along the path."
-      },
-      {
-        "t": "Between those places",
-        "why": "What lies between the five places was seen only from afar. Eight new places, left and right of the path in turn. A narrower lens spends the same pixels on a smaller part of the scene, so it shows finer detail.",
-        "got": "Most views agree with what was there, because the walk and the accepted views of the first request were sent along.",
-        "alt": "Top view: eight green clusters between the first five."
-      },
-      {
-        "t": "Where a visitor still sees blur",
-        "why": "From here on a program chooses. It puts a visitor at 16 places on the path, looks in 48 directions from each, finds what no view shows sharply enough, and picks the cameras that repair the most.",
-        "got": "Sharper surfaces along the path, bought only where they were missing.",
-        "alt": "Top view: purple cameras scattered in a narrow band around the path."
-      },
-      {
-        "t": "A small top-up by the same measure",
-        "why": "The same program again, on the new scene, with a few cameras for the largest gaps left.",
-        "got": "Blurred or unseen surfaces, seen from the path, fell from 46% in the scene of the small requests to 25%. But one step aside the scene fell apart: we had measured only from the path.",
-        "alt": "Top view: 16 yellow cameras in the same narrow band."
-      },
-      {
-        "t": "Three widths to each side",
-        "why": "The cameras had stood in a band 8 units wide, so the world ended right beside the path. Now 24 places in rows to the right and left, only where the depth of earlier frames proves that the air is free. The cameras of one place stand on a circle and look through its middle, so their pictures cross.",
-        "got": "The old check, view against view, failed 74 of these views, although their points were contradicted as rarely as those of the views that passed: 7.6% against 7.0%. Since then all frames vote on every point.",
-        "alt": "Top view: 24 red rings of cameras, three rows on each side of the path."
-      },
-      {
-        "t": "One and two storeys up",
-        "why": "Crowns of trees and the ground behind obstacles are seen only from above. Two rows of cameras above the whole field.",
-        "got": "The best share of trusted views of all nine. The model is safest looking down: 7% of the points are contradicted at 35° down, 19% steeply up.",
-        "alt": "Side view: two rows of cyan cameras above the grey field."
-      },
-      {
-        "t": "Detail on the left",
-        "why": "The wide views gave the shape, not the detail. The same program as in step 3, but its visitor now also stands 8, 16 and 24 units aside.",
-        "got": "Our mistake: 45 of these cameras looked steeply up, many into empty sky. Frames have no depth in the sky, and the planner read “no depth” as “never seen”. We noticed it only on the pictures that came back.",
-        "alt": "Top view: pink cameras spread over the left half of the field."
-      },
-      {
-        "t": "Detail everywhere, more on the right",
-        "why": "The plan was ready with the same mistake in it. We held it back, planned it again and only then sent it.",
-        "got": "Looking at a plan is free, a wrong request is not. Since then every plan is looked at as a picture before it is sent.",
-        "alt": "Top view: white cameras, most of them in the right half."
-      },
-      {
-        "t": "The last gaps",
-        "why": "Haze in a trial scene hides the real gaps from the planner, so we cleaned the haze first and planned after that. 59 of the 80 cameras look down.",
-        "got": "All nine together: 656 views, 6,920 credits by the rate card.",
-        "alt": "Top view: brown cameras spread over the whole field."
-      }
-    ],
-    "all": {
-      "alt": "All 656 cameras from behind the start of the path, one colour per request.",
-      "caption": "All nine requests, seen from behind the start of the walk. One colour is one request."
-    },
-    "judge": {
-      "title": "What went into the training, and why",
-      "items": [
-        {
-          "t": "All frames vote",
-          "d": "Every surface point of a view is looked at by all the other frames. The vote of a near camera weighs more than that of a far one, because generated depth is right near the camera and drifts with distance. 460 of the 656 views are trusted."
-        },
-        {
-          "t": "A mask instead of the bin",
-          "d": "A view that failed is not thrown away. Only the pixels that others contradict are masked; the rest still helps. With all views the scene came out better than with the trusted ones alone."
-        },
-        {
-          "t": "32 views kept secret",
-          "d": "The trainer never sees them. They tell whether the scene is right or only remembers its pictures."
-        },
-        {
-          "t": "Three numbers, not one",
-          "d": "Frames of the path, kept-out frames and haze. Once a better score hid a veil of splats hanging in front of the camera. One number does not show that."
-        },
-        {
-          "t": "A ready trainer, on a laptop",
-          "d": "Our own script needed two hours. The open-source Spirula Studio trains 4 million splats in 16 minutes on a laptop with 8 GB of video memory."
-        },
-        {
-          "t": "Two small penalties against haze",
-          "d": "A price for half-transparent splats and for light that passes through. The haze in the kept-out views fell from 19.9% to 11.8%. The price: the frames of the path are a little softer, 26.4 dB instead of 27.2."
-        }
-      ]
-    },
-    "table": {
-      "caption": "Blurred or not seen at all, for a visitor who stands so far from the path",
-      "cols": [
-        "Scene",
-        "On the path",
-        "8 units",
-        "16 units",
-        "24 units"
-      ],
-      "rows": [
-        [
-          "Four requests along the path",
-          "13%",
-          "43%",
-          "63%",
-          "80%"
-        ],
-        [
-          "All nine requests",
-          "21%",
-          "31%",
-          "36%",
-          "48%"
-        ],
-        [
-          "All nine, with the two penalties",
-          "11%",
-          "22%",
-          "21%",
-          "32%"
-        ]
-      ]
-    },
-    "tableNote": "The first row was trained by our own script, the other two in Spirula Studio, so the first step compares two whole recipes, not one change. The path is about 48 units long.",
-    "pick": {
-      "title": "512 frames in, one scene out",
-      "body": [
-        "World Labs can turn up to 512 frames into one refined scene. We have 667, so a program chose: the walk always goes in, then every trusted view except the 32 kept out, then the best of the failed ones with their doubtful pixels masked. A surface counts the more, the larger it looks from the path, and a second look from the same side counts less than a look from a new one.",
-        "It also showed where the next cameras belong. The ground within 3 units of the path has the fewest good looks of all near bands: 2.9 per point in the middle, against 4.3 at 3 to 8 units and 7.1 at 8 to 16.",
-        "The request took 512 frames and about 22 minutes and returned one scene of 2,000,000 splats, already lined up with our cameras. It also showed two of our own mistakes. In 38 of the 512 frames something solid stands right before the lens, and for half of them our own earlier frames had already shown a trunk or a bush there. And 57 % of the splats lie more than 15 units from the path, where nobody looks closely. The planner now warns about such cameras before the request is paid, and we will cut the scene into chunks along the path.",
-        "After that: four to five times as many cameras, split into chunks of about 512 frames, each trained on its own and merged into one scene."
-      ]
-    },
-    "rules": {
-      "title": "Making your own scene: what to know first",
-      "items": [
-        "Walk the path yourself first, in the World Labs web app or with a camera in Blender: one photo, then about 10 frames straight ahead. Everything else is built around them.",
-        "Choose a place that gives the model something to hold on to: textured, bounded, with visible ground. Large skies, leaves, bare walls, thin wires and windows are hard.",
-        "Start with one wide request around the whole path. Detail comes later.",
-        "Move the camera between shots instead of turning it on the spot. Neighbours should share about half of the picture.",
-        "Look level and down. Steeply up only where there is something to see.",
-        "Ask for detail in smaller requests of 32 to 48 views with as many known frames as fit, close by and looking the same way. Petals, leaves and gravel only carry over from frames that are in the request; everything else is invented again.",
-        "Look at the plan and its price before you pay. Rehearse the request for free.",
-        "Before you pay for a reconstruction, check that no camera stands inside something your other frames show.",
-        "Do not build on a doubtful view: mask what others contradict and keep the view out of the next request.",
-        "Judge the scene from where a visitor may stand, not only from your own frames."
-      ]
-    },
-    "skill": {
-      "title": "Let your AI agent teach you",
-      "text": "The product is not a program with one button. It is a skill: instructions that teach an AI agent to explain all this to you, to plan with you, to check, and to ask before it spends. Copy this prompt into your agent.",
-      "note": "For agents that can run programs on your computer. The skill is new: one scene has been made this way so far, and the scripts still carry traces of it. Tell us where it fails.",
-      "copy": "Copy the prompt",
-      "link": "Read the skill on GitHub"
-    },
-    "more": "The whole story with all numbers on GitHub (in English)"
-  },
-  "learnt": {
-    "title": "What we did and what we learnt",
-    "intro": "One test scene: one photo and 10 frames made while walking forward in the World Labs web app. Around that path we add generated views and check every one of them. What went wrong is listed here like any other result.",
-    "chart": {
-      "alt": "Bar chart of the three batches. Batch 1: 1 of 28 views failed. Batch 2: 6 of 28. Batch 3, part 1 of 3: 9 of 21.",
-      "caption": "One stripe is one view. Orange: failed. Blue-grey: passed, or passed with a warning. The thresholds were the same for all three batches. These are the batches of the old plan. What replaced it is in the first card below.",
-      "bars": [
-        "Batch 1",
-        "Batch 2",
-        "Batch 3"
-      ],
-      "part": "part 1 of 3",
-      "count": "{f} of {n}",
-      "share": "{p} failed"
-    },
-    "table": {
-      "caption": "The old plan: small batches",
-      "cols": [
-        "Batch",
-        "Views",
-        "Passed or warned",
-        "Failed",
-        "Credits"
-      ],
-      "batch1": "Batch 1",
-      "draft": "Draft reconstruction, 524,288 splats",
-      "batch2": "Batch 2",
-      "batch3": "Batch 3, part 1 of 3",
-      "total": "Total",
-      "totalCredits": "about 1,390"
-    },
-    "tableNote": "A warning counts as passed. The table shows the first verdict. 13 of these 61 views (6, 3 and 4) had no neighbour close enough to be compared with. With the corrected check, of 77 views 48 are accepted, 17 failed and 12 are unchecked. Credits are our sums from the World Labs rate card: the API answer does not report the charge. The journal calls these batches requests 1, 2 and 3.",
-    "labels": {
-      "problem": "Problem",
-      "tried": "What we tried",
-      "result": "Result"
-    },
-    "items": [
-      {
-        "t": "A field of cameras seven times wider",
-        "problem": "The scene looked closed only from the path. At 8 units aside 43% of the view was blurred or unseen, at 24 units 80%. We had measured from the path only, so we did not see it.",
-        "tried": "Five requests, 464 views in all: three widths to each side, two storeys above, then details chosen by measuring from the side lanes. Cameras stand only where the depth of the frames shows free air.",
-        "result": "Blurred or unseen: 8 units aside 43% → 31%, 16 units 63% → 36%, 24 units 80% → 48%. On the path itself it first got worse, 13% → 21%: a light veil was left right before the camera. Two small penalties for haze then brought it to 11% on the path, 22%, 21% and 32% aside. The measure now counts the sky too, so do not compare it with the entry below. The closer two cameras stand, the better their frames agree: 3% of the points contradict each other up to 3 units apart, 22% at 20–30. So frames are now judged by a vote in which a near camera counts for more. Our mistake: in one request 45 of the 96 cameras looked steeply up, many into empty sky, because the planner took sky for a place nobody had seen. We now train in the open-source Spirula Studio: the whole scene in 13 minutes on a laptop instead of two hours with our own code."
-      },
-      {
-        "t": "One large wide request instead of many small ones",
-        "problem": "142 views, 68 degrees wide, bought in eleven small operations, gave a broken scene: gaps, fog, smears. Better checks and stricter rules did not help.",
-        "tried": "A new plan: one request of 32 views, 110 degrees wide, around the whole path. Then three more, 160 views: between those places, and where a visitor would still see a blur. Local training on a laptop after each step.",
-        "result": "Every request invents the unseen part of the world on its own, so small requests contradict each other. The first wide request alone gave one closed world. We then trained both sets of views in the same way. The small batches leave 46% of the surfaces seen from the path blurred or unseen, the four wide requests 25%, for about the same credits: 1,860 and 2,080. The share of accepted views did not improve, so it does not measure a scene. Surfaces close to the path are still soft."
-      },
-      {
-        "t": "Plan, show, then pay",
-        "problem": "A generated view can look good alone and still contradict its neighbours: a wall that stands twice, an object no other view sees. One bad view spoils everything built on it.",
-        "tried": "Cameras grow outward from the walked path in rounds. The plan is shown in Blender, and every paid batch passes a free rehearsal and a hard spending cap first. Every view that comes back is projected into its neighbours and compared: depth, colour, doubled surfaces, new objects, copies.",
-        "result": "Of 77 views 48 passed, 16 failed, and 13 had no neighbour to be compared with. That was a gap in our check. It is closed: an unchecked view no longer counts as accepted. A failed view goes neither into the next batch nor into the reconstruction, and the thresholds are not loosened afterwards to save it."
-      },
-      {
-        "t": "More views fail in every batch",
-        "problem": "1 of 28 views failed in the first batch, 6 of 28 in the second, 9 of 21 in the third.",
-        "tried": "We suspected poor context and gave every new view of the third batch the two known frames that should see its target best. Then we compared the same surfaces in all 88 frames.",
-        "result": "Two frames were not enough: 9 of 21 failed. Colour and depth drift are not the cause. New views contradict earlier frames that were missing from their request: 25% of such pairs fail, against 7% for frames that were in it. Later a new plan replaced the small batches: see the first entry."
-      },
-      {
-        "t": "Masks work, but nothing cleans up for us",
-        "problem": "Sometimes only a small region of a good view is wrong. Does the draft reconstruction average it away?",
-        "tried": "We painted a coloured disc on each of two frames and covered one of the discs with a per-frame mask.",
-        "result": "The disc without a mask stayed: 99% of its area was still coloured. The masked one was gone: 0%. So a local defect gets a mask. Tested on planted defects only."
-      },
-      {
-        "t": "Our cost estimate was four times too high",
-        "problem": "Prices per generated view are not in the public API docs. We had priced every view as if it were the first one in its operation.",
-        "tried": "We read the rate card shown in the signed-in developer settings on 22 December 2026.",
-        "result": "28 views in one operation cost 320 credits, not 1,400. Three batches and one draft reconstruction come to about 1,390 credits."
-      },
-      {
-        "t": "The first local training was unusable",
-        "problem": "The cloud run returns a fixed amount of detail. To control it, we want to train the splats ourselves.",
-        "tried": "gsplat with the MCMC strategy and 1 million splats on generated frames, on a laptop GPU with 8 GB of memory.",
-        "result": "31–59% of the splats flew far away from the scene. Training in a normalised world fixed that. The scene of the first entry was trained this way."
-      },
-      {
-        "t": "The photo was turned by 37 degrees",
-        "problem": "In Blender the first frame looked to the side, although the walk goes straight ahead.",
-        "tried": "We measured the turn between the first two frames from the images alone and compared it with our imported cameras.",
-        "result": "The images said 3.1 degrees, our cameras 35.3. The web app turns the world of the photo by 36.87 degrees before the walk starts. The importer now takes the right camera, and a test guards it."
-      }
-    ],
-    "rights": "Why there is no picture of the scene: these runs used free credits, and by the World Labs terms such outputs are for personal, non-commercial use only. So this page shows numbers and our own diagrams.",
-    "journal": "The whole journal on GitHub",
-    "open": "Open questions you can test without credits"
-  },
   "who": {
     "title": "Who it is for",
     "intro": "If one of these is you, tell me what you would build. Requests decide what we test first.",
@@ -550,10 +723,7 @@
     "agentTitle": "No programming, with an AI agent",
     "agentText": "Claude Code, Codex, Cursor, Copilot, Gemini or a plain chat. Copy this prompt into your agent; it reads the project and walks you through one task.",
     "promptNote": "The prompt is in English on purpose: your agent will answer in your language.",
-    "copy": "Copy the prompt",
-    "copied": "Copied",
-    "copyFail": "Copy did not work: select the text below",
-    "showPrompt": "Show the prompt",
+    "copy": "Copy the contributor prompt",
     "proTitle": "Programmers",
     "proText": "Read the architecture and the decisions (they are not reopened silently: propose a change in an issue). Pick an issue by level, say “I'm taking it”, fork, and open a pull request with a DCO sign-off.",
     "levelsCaption": "Issue labels by level",
@@ -589,78 +759,28 @@
     "repo": "Open the repository",
     "star": "Star on GitHub"
   },
-  "why": {
-    "title": "Why this way",
-    "intro": "Three ways to get a big splat world. Facts are dated; what nobody has measured yet says “unknown”.",
-    "caption": "Comparison, checked 20 December 2026; Gigasplat column 23 December 2026",
-    "cols": [
-      "",
-      "One World Labs generation",
-      "Capture and train yourself",
-      "Shramko Gigasplat (planned)"
-    ],
-    "rows": [
-      [
-        "Splats in one world",
-        "about 2 million",
-        "as many as your photos and GPU allow",
-        "50 million first, 200–500 million later"
-      ],
-      [
-        "Where detail goes",
-        "evenly",
-        "where you took photos",
-        "where you ask: point, path, even"
-      ],
-      [
-        "What you start from",
-        "text, an image or a few images",
-        "hundreds to thousands of photos",
-        "an image, a few photos or an existing 3DGS scan"
-      ],
-      [
-        "Real example",
-        "about 2 million splats per world (World Labs docs and a real run)",
-        "about 20,000 photos, about 40 h on one RTX 4090, 106 million splats",
-        "no finished world yet; one test scene in work"
-      ],
-      [
-        "Cost known before you pay",
-        "credits per generation",
-        "your time and hardware",
-        "free estimate before any request; total for 50 million splats unknown"
-      ],
-      [
-        "Works today",
-        "yes",
-        "yes",
-        "in part: planner and checks run, no finished world yet"
-      ]
-    ],
-    "note": "The 20,000-photo example is Andrii's own scan of an area of about 4 × 2 km."
-  },
-  "risks": {
-    "title": "Risks and limits, read before you plan",
-    "items": [
-      "World Labs is a paid third-party service. Each user brings their own key and account; there is no shared key and no key pooling.",
-      "World Labs terms forbid getting around usage quotas, and outputs made on free credits are for personal, non-commercial use only.",
-      "Generated close-ups are invented by a model: never measurement, survey or evidence.",
-      "World Labs shows its prices per generated view in the signed-in developer settings, not in the public API docs. The real cost of a 50-million world is unknown until one is measured.",
-      "Shramko Gigasplat is independent and not affiliated with or endorsed by World Labs."
-    ],
-    "warnings": "All warnings (docs/warnings.md)",
-    "security": "Report a security problem (SECURITY.md)"
-  },
   "faq": {
     "title": "Questions",
     "items": [
       {
         "q": "Can I use it today?",
-        "a": "In part. The offline prototype (detail field, free estimate, camera planner, mock run, merge, export) works on your own computer without an API key: see the [quick start](@quickstart). On real generations there is one test scene so far: 656 views in nine requests, trained on a laptop, closed in all directions along its path. It gets softer away from the path: 24 units aside 32% is blurred or unseen. No finished world is published yet."
+        "a": "Yes, with your own agent, if you accept that it is new. There is one test scene so far: 656 generated views in nine requests, trained on a laptop, closed in all directions along its path. It gets softer away from the path. The offline tools (free estimate, camera planner, mock run, merge, export) also work without an agent and without an API key: see the [quick start](@quickstart). No finished world is published yet."
+      },
+      {
+        "q": "Which agent do I need?",
+        "a": "One that can read a link and run programs on your computer, for example Claude Code, Codex, Cursor or Gemini CLI. A plain chat that only reads links can still explain, plan and write the steps down for you."
+      },
+      {
+        "q": "Do I have to program or know English?",
+        "a": "No. You talk to the agent in your language, and it does the technical part. The instructions it reads are in English."
+      },
+      {
+        "q": "I have hundreds of photos of a real place. Is this for me?",
+        "a": "Then you need no generated views: the photos themselves become the scene. Andrii's scan “Poland” was made like that: about 20,000 photos of an area of about 4 × 2 km, about 40 hours of training on one RTX 4090, 106 million splats. With the agent we have not tested this way yet."
       },
       {
         "q": "Is it free?",
-        "a": "The code is free and open source under the MIT licence. Generation runs on World Labs, a paid service, with your own account and key, so running it will cost World Labs credits."
+        "a": "The instructions and the code are free and open source under the MIT licence. Your AI agent may need its own subscription. Generated views come from World Labs, a paid service, with your own account and key. Training on your own card costs no credits."
       },
       {
         "q": "What does a batch of views cost?",
@@ -693,7 +813,7 @@
     "title": "Andrii Shramko",
     "body": [
       "I scan cities and buildings as 3D and 4D Gaussian splats with drones and 360° cameras, and build open tools around them. My largest public scene is the old town of Lublin: [259 million splats with 13 levels of detail](@lublin).",
-      "I started Gigasplat because a generated world spends its 2 million splats evenly, and the one place people walk up to is never sharp enough."
+      "I started Gigasplat to put the detail where people walk up to. What I learn on the way goes into the instructions for your agent."
     ],
     "phrase": "Open to interesting people and ready to help teams build ambitious projects: splat pipelines, world models, VR, partnerships, licensing or funding.",
     "call": "Book a call",
@@ -708,7 +828,8 @@
     "repo": "Code on GitHub",
     "privacy": "Privacy",
     "feedback": "Feedback",
-    "languages": "Languages"
+    "languages": "Languages",
+    "sections": "On this page"
   },
   "feedback": {
     "button": "Feedback",
