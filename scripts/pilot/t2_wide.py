@@ -253,9 +253,28 @@ def near_context(rows, room, views, d, per=300, reach=25.0):
     return [rows[i] for i in sorted(pick)]
 
 
+def look(cam):
+    """(where an Atlas camera stands, which way it looks)."""
+    x, y, z, w = cam["extrinsics"]["quaternion"]
+    return np.asarray(cam["extrinsics"]["position"], float), -np.array([2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)])
+
+
+def neighbours(views, rows, taken, far=6.0, turn=40.0):
+    """(close neighbours of the new views among ``rows``, the share of them in ``taken``, new views that have some but none in it).
+    Small detail (petals, leaves) passes to a new view only from its context: the same pattern in 31 % of the windows with a
+    neighbour in the context, 19 % without (23.12.2026, 656 views)."""
+    if not rows:
+        return 0, 1.0, 0
+    V, E = [look(camera(np.asarray(v["c2w"]), v["fov_h_deg"])) for v in views], [look(r["camera"]) for r in rows]
+    d = np.linalg.norm(np.array([p for p, _ in V])[:, None] - np.array([p for p, _ in E])[None], axis=2)
+    near = (d < far) & (np.array([f for _, f in V]) @ np.array([f for _, f in E]).T > math.cos(math.radians(turn)))
+    inside = near & np.array([r["id"] in taken for r in rows])[None]
+    return int(near.sum()), float(inside.sum() / max(near.sum(), 1)), int((near.any(1) & ~inside.any(1)).sum())
+
+
 def build(d, a):
     P, X = walk_points()
-    ctx = context(a.context)
+    ctx = every = context(a.context)
     if a.views:
         views = json.loads(a.views.read_text(encoding="utf-8"))
     elif a.layout == "between":
@@ -274,6 +293,10 @@ def build(d, a):
     if bad:
         raise SystemExit(f"wide body: {bad[:5]}")
     n = len(views)
+    close, share, alone = neighbours(views, every, {r["id"] for r in ctx})
+    print(f"close neighbours already bought: {close}, in the context {share:.0%}; new views whose neighbours all stay out: {alone}")
+    if alone > n / 10 and n > 48:
+        print(f"  ! {n} new views leave {TOGETHER - n} places for context. Split into requests of 32 to 48: 40 credits more each, and the detail agrees")
     q = dict(normal=50.0 + 10 * (n - 1), worst=1.25 * (50 + 10 * (n - 1)), estimate=1.25 * (50 + 10 * (n - 1)), known=True,
              cap=1.25 * (50 + 10 * (n - 1)), rule="rate card 22.12.2026: RGBD 50 for the first frame + 10 for each further one")
     rows = [dict(name=f"{i + 1:03d}_{v['id']}", view=v["id"]) for i, v in enumerate(views)]
