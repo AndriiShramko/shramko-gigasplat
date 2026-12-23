@@ -104,7 +104,7 @@ credits = 50 + 10 * (len(targets) - 1)                                        # 
   taken). With 8 context frames about 1,500 new views fit (docs).
 - A larger request is not a better one by itself. Our largest, 259 views as one ordered path, came back complete after 8 minutes; the votes trusted 59 % of it. Requests of 32 to 96 views got between 41 and 91 %.
 - **Order it place by place.** A request agrees with itself over about 16 views in a row. In our path of 259 views neighbours in the list denied 0.3 % of each other's points, views 9 to 16 apart 4 %, farther ones 4 to 5 %, as much as
-  separate requests. So put all looks at one piece of ground in a row, around it, and do not come back to it later.
+  separate requests. So put all looks at one piece of ground in a row, around it, and do not come back to it later. A ring of 13 looks at one place, 20° apart, came back with 13 of 13 trusted; older views of the same place and tilt: 29 of 34.
 - One piece of ground near the path belongs to one request.
 - **Context:** the walk always; then the trusted views that see the same surfaces from nearby, looking the same way. Choose by what they see, not only by where they stand. Never a doubtful view, never a render of a foggy scene.
   Small detail travels only this way ([numbers](why.md#why-one-request-agrees-with-itself)). More context is not better by itself.

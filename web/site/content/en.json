@@ -210,7 +210,7 @@
   },
   "story": {
     "title": "How one scene was made, step by step",
-    "intro": "We started with one photo and 10 more frames of a walk straight ahead. Around that walk we placed 656 generated views, in nine requests. Each picture shows where the cameras of one request stood and where they looked; earlier ones are grey. The forest is not in the pictures: it was made on free credits and may not be published.",
+    "intro": "We started with one photo and 10 more frames of a walk straight ahead. Around that walk we placed 915 generated views, in ten requests. Each picture shows where the cameras of one request stood and where they looked; earlier ones are grey. The forest is not in the pictures: it was made on free credits and may not be published.",
     "labels": {
       "views": "{n} views",
       "width": "{n}° wide",
@@ -278,13 +278,19 @@
       {
         "t": "The last gaps",
         "why": "Haze in a trial scene hides the real gaps from the planner, so we cleaned the haze first and planned after that. 59 of the 80 cameras look down.",
-        "got": "All nine together: 656 views, 6,920 credits by the rate card.",
+        "got": "The first nine together: 656 views, 6,920 credits by the rate card.",
         "alt": "Top view: brown cameras spread over the whole field."
+      },
+      {
+        "t": "One long path through everything",
+        "why": "Small detail does not agree between separate requests. So we asked for 259 views in one request, in the order of one camera path.",
+        "got": "Clean pictures, but only 59% trusted. A request agrees with itself for about 16 views in a row, not over its whole length. The better order goes place by place: all looks at one spot in a row, and never back. A small test of it: 13 of 13 views trusted.",
+        "alt": "Top view: green cameras strung on one long line that crosses the field."
       }
     ],
     "all": {
-      "alt": "All 656 cameras seen from above, one colour per request; the walk runs through the middle.",
-      "caption": "All nine requests, seen from above. One colour is one request, the walk runs through the middle."
+      "alt": "All 915 cameras seen from above, one colour per request; the walk runs through the middle.",
+      "caption": "All ten requests, seen from above. One colour is one request, the walk runs through the middle."
     },
     "judge": {
       "title": "What went into the training, and why",
