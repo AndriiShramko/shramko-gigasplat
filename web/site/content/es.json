@@ -385,7 +385,7 @@
     "intro": "Una escena de prueba: una foto y 10 fotogramas hechos al caminar hacia delante en la aplicación web de World Labs. Alrededor de ese recorrido añadimos vistas generadas y comprobamos cada una. Lo que salió mal también está aquí, como un resultado más.",
     "chart": {
       "alt": "Gráfico de barras de los tres lotes. Lote 1: falló 1 de 28 vistas. Lote 2: 6 de 28. Lote 3, parte 1 de 3: 9 de 21.",
-      "caption": "Cada franja es una vista. Naranja: falló. Gris azulado: pasó, o pasó con aviso. Los umbrales fueron los mismos en los tres lotes. Son los lotes del plan antiguo. Lo que lo sustituyó está en la primera tarjeta.",
+      "caption": "Cada franja es una vista. Naranja: falló. Gris azulado: pasó, o pasó con aviso. Los umbrales fueron los mismos en los tres lotes. Son los lotes del plan antiguo. Lo que lo sustituyó está en la primera entrada de abajo.",
       "bars": [
         "Lote 1",
         "Lote 2",
@@ -472,7 +472,7 @@
     "open": "Preguntas abiertas que puedes probar sin créditos"
   },
   "detail": {
-    "title": "Tres formas de decir dónde importa el detalle",
+    "title": "Tú decides dónde va el detalle",
     "intro": "El detalle se mide como superficie por píxel de imagen (GSD). 2 mm por píxel bastan para leer letras de unos 2 cm; 10 cm por píxel es un fondo tranquilo. Eliges una forma y unos pocos números; el planificador los convierte en distancias de cámara, número de vistas, número de splats y créditos antes de pagar nada.",
     "unit": "mm por píxel",
     "items": [

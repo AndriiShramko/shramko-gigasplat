@@ -167,8 +167,8 @@ ${extra}
 
 const figure = (src, w, h, alt, caption, eager = false) => `<figure class="diagram"><img src="${src}" width="${w}" height="${h}" alt="${esc(alt)}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}>${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`;
 
-// a big headline breaks neither inside a word with a hyphen nor after a word of one or two letters
-const headline = (s) => esc(s).replace(/(?<=^|\s)(\S{1,2})\s/g, '$1\u00a0').replace(/[^\s-]+-[^\s-]+/g, '<span class="nb">$&</span>');
+// a big headline breaks neither inside a word with a hyphen nor after a word of one letter
+const headline = (s) => esc(s).replace(/(?<=^|\s)(\S)\s/g, '$1\u00a0').replace(/[^\s-]+-[^\s-]+/g, '<span class="nb">$&</span>');
 
 // a copy button and its message line; main.js finds the line in the nearest .copy-zone
 const copyButton = (ctx, id, where, text, cls = '') => `<button type="button" class="btn btn-hot${cls ? ' ' + cls : ''}" data-copy="${id}" data-where="${where}">${esc(text)}</button>`;
@@ -294,8 +294,8 @@ export function homePage(ctx) {
       <p class="small">${esc(L.rights)}</p>
     </div>
   </div>
-  <ul class="learn-grid">
-    ${L.items.map((it) => `<li class="lcard"><h3>${esc(it.t)}</h3>${it.tag ? `<p><span class="st st-now">${esc(it.tag)}</span></p>` : ''}<dl><dt>${esc(L.labels.problem)}</dt><dd>${esc(it.problem)}</dd><dt>${esc(L.labels.tried)}</dt><dd>${esc(it.tried)}</dd><dt>${esc(L.labels.result)}</dt><dd class="res">${esc(it.result)}</dd></dl></li>`).join('\n    ')}
+  <ul class="fold-list">
+    ${L.items.map((it) => `<li><details class="fold"><summary><h3>${esc(it.t)}</h3></summary>${it.tag ? `<p><span class="st st-now">${esc(it.tag)}</span></p>` : ''}<dl><dt>${esc(L.labels.problem)}</dt><dd>${esc(it.problem)}</dd><dt>${esc(L.labels.tried)}</dt><dd>${esc(it.tried)}</dd><dt>${esc(L.labels.result)}</dt><dd class="res">${esc(it.result)}</dd></dl></details></li>`).join('\n    ')}
   </ul>
   <p class="row-btns">${a(links.journal, esc(L.journal), ' class="btn" data-track="repo_click" data-where="journal"')} ${a(links.journalOpen, esc(L.open), ' class="btn" data-track="repo_click" data-where="journal-open"')}</p>
 </section>

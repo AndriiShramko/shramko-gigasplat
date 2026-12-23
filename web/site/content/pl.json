@@ -385,7 +385,7 @@
     "intro": "Jedna scena testowa: jedno zdjęcie i 10 klatek zrobionych podczas spaceru do przodu w aplikacji webowej World Labs. Wokół tej trasy dodajemy wygenerowane widoki i sprawdzamy każdy z nich. To, co się nie udało, jest tu tak samo jak każdy inny wynik.",
     "chart": {
       "alt": "Wykres słupkowy trzech partii. Partia 1: odrzucony 1 z 28 widoków. Partia 2: 6 z 28. Partia 3, część 1 z 3: 9 z 21.",
-      "caption": "Jeden pasek to jeden widok. Pomarańczowy: odrzucony. Niebieskoszary: zaliczony albo zaliczony z ostrzeżeniem. Progi były takie same we wszystkich trzech partiach. To partie starego planu. Co go zastąpiło, mówi pierwsza karta poniżej.",
+      "caption": "Jeden pasek to jeden widok. Pomarańczowy: odrzucony. Niebieskoszary: zaliczony albo zaliczony z ostrzeżeniem. Progi były takie same we wszystkich trzech partiach. To partie starego planu. Co go zastąpiło, mówi pierwszy wpis poniżej.",
       "bars": [
         "Partia 1",
         "Partia 2",
@@ -472,7 +472,7 @@
     "open": "Otwarte pytania, które sprawdzisz bez kredytów"
   },
   "detail": {
-    "title": "Trzy sposoby, by wskazać, gdzie szczegół ma znaczenie",
+    "title": "Ty decydujesz, gdzie trafia szczegół",
     "intro": "Szczegół mierzy się jako powierzchnię na piksel obrazu (GSD). 2 mm na piksel wystarczą, by przeczytać litery wysokości około 2 cm; 10 cm na piksel to spokojne tło. Wybierasz kształt i kilka liczb; planer zamienia je na odległości kamer, liczbę widoków, liczbę splatów i kredyty, zanim cokolwiek zostanie opłacone.",
     "unit": "mm na piksel",
     "items": [

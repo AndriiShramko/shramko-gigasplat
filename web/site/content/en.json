@@ -386,7 +386,7 @@
     "intro": "One test scene: one photo and 10 frames made while walking forward in the World Labs web app. Around that path we add generated views and check every one of them. What went wrong is listed here like any other result.",
     "chart": {
       "alt": "Bar chart of the three batches. Batch 1: 1 of 28 views failed. Batch 2: 6 of 28. Batch 3, part 1 of 3: 9 of 21.",
-      "caption": "One stripe is one view. Orange: failed. Blue-grey: passed, or passed with a warning. The thresholds were the same for all three batches. These are the batches of the old plan. What replaced it is in the first card below.",
+      "caption": "One stripe is one view. Orange: failed. Blue-grey: passed, or passed with a warning. The thresholds were the same for all three batches. These are the batches of the old plan. What replaced it is in the first entry below.",
       "bars": [
         "Batch 1",
         "Batch 2",
@@ -473,7 +473,7 @@
     "open": "Open questions you can test without credits"
   },
   "detail": {
-    "title": "Three ways to say where detail matters",
+    "title": "You say where the detail goes",
     "intro": "Detail is measured as surface per image pixel (GSD). 2 mm per pixel is enough to read letters about 2 cm tall; 10 cm per pixel is a calm background. You pick a shape and a few numbers; the planner turns them into camera distances, view counts, splat counts and credits before anything is paid.",
     "unit": "mm per pixel",
     "items": [
