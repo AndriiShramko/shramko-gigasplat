@@ -15,6 +15,11 @@ generations were made and checked, but there is no finished world yet (docs/jour
 If the person wants a bigger World Labs world today, tell them honestly that Gigasplat cannot do it yet, and
 point them to the "Questions this answers" section of the README for what the design will do.
 
+## A2. Make a scene with the person
+
+If the person wants a splat scene of their own, follow [skills/splat-scene/SKILL.md](skills/splat-scene/SKILL.md): it teaches them first, checks their photo and path, plans the
+cameras, shows the price and asks for a yes. One scene has been made this way so far; parts of the scripts still carry its numbers. Say that before you start.
+
 ## B. Contribute without installing anything
 
 1. Open the issues labelled `level: 20$-chat` or `good first issue` and explain each in one plain sentence.
@@ -26,8 +31,8 @@ point them to the "Questions this answers" section of the README for what the de
 
 ## C. Developer setup
 
-Today `main` holds documents only. When Phase 1 is merged, the README "Quick start" section has the exact
-commands; the shape will be:
+`main` holds the offline prototype (Phase 1) and the scripts of the first real scene. [docs/quickstart.md](docs/quickstart.md) has the exact commands and what
+each one prints; in short:
 
 ```bash
 git clone https://github.com/AndriiShramko/shramko-gigasplat && cd shramko-gigasplat
