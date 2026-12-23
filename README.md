@@ -27,7 +27,7 @@ An agent that can run programs does the work with you. A plain chat can teach, p
 > trainers are described from their own documentation and not tested here yet. There is no finished large world. Nothing on this page is a working feature unless the
 > [table below](#what-exists-today) says so.
 > Read next: [how one scene was made, with pictures of all cameras](docs/how-one-scene-was-made.md) · [what we did and what we learnt](docs/journal.md) · [STATUS.md](STATUS.md) ·
-> [decisions](docs/decisions.md) · [architecture](docs/architecture.md) · [project page](https://gigasplat.flyreelstudio.eu) (EN, ES, PL, RU)
+> [decisions](docs/decisions.md) · [glossary](docs/glossary.md) · [architecture](docs/architecture.md) · [project page](https://gigasplat.flyreelstudio.eu) (EN, ES, PL, RU)
 
 **Build it with us.** The goal is 100 people who write code for this project. You do not have to be a
 programmer: if you pay for an AI coding agent, it can do the technical part with you. The numbers of a scene you made count too.

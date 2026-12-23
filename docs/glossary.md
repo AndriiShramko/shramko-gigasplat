@@ -16,9 +16,9 @@ Plain-language meanings of words used in the Shramko Gigasplat docs. Each entry 
 
 **Depth map** — An image in which each pixel stores how far away the surface at that pixel is, instead of a colour. *Used in:* [build spec](build-spec.md).
 
-**Detail field** — A map that gives the target GSD for every point on the scene's surface, so some places can be more detailed than others. *Used in:* [architecture §3](architecture.md), [build spec](build-spec.md).
+**Detail field** — A map that gives the target GSD for every point on the scene's surface, so some places can be more detailed than others. *Used in:* [architecture §4](architecture.md), [build spec](build-spec.md).
 
-**Focus point** — A spot where you want full detail. Detail is highest there and gradually drops to the outer detail level farther away. *Used in:* [architecture §3](architecture.md), [detail presets](detail-presets.md).
+**Focus point** — A spot where you want full detail. Detail is highest there and gradually drops to the outer detail level farther away. *Used in:* [architecture §4](architecture.md), [detail presets](detail-presets.md).
 
 **Gaussian splat** — One small, soft, see-through blob with a position, size, orientation, colour and opacity. Very many of them together make up a 3D scene. *Used in:* [architecture](architecture.md).
 
