@@ -224,7 +224,7 @@ def lay_over(A, B):
 def check(out, step, most=16, width=320):
     """Read the folder back and lay frames over their neighbours. Returns the middle share of points that fit and what the picture shows."""
     F = [f for f in io.frames_of(out)]
-    F = [F[g[0]] for g in io.groups(F)]
+    F = [F[g[0]] for g in io.groups(F, out)]
     S = {}
 
     def frame(i):

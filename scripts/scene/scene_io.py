@@ -5,6 +5,7 @@ as 16-bit PNG (a fixed step of scene units, 0 = not known) or `.npy` in scene un
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -56,11 +57,15 @@ def notes_of(scene):
     return read_json(f) if f.is_file() else {"frames": []}
 
 
-def groups(frames):
-    """Numbers of the frames that are one picture put in several times (the very same camera)."""
+def groups(frames, scene):
+    """Numbers of the frames that are one picture put in several times: the same camera and the same file. Two requests may ask for one camera."""
     out = {}
     for i, f in enumerate(frames):
         out.setdefault((np.round(f["M"], 6).tobytes(), round(f["fl_x"], 4)), []).append(i)
+    twins = {i for g in out.values() if len(g) > 1 for i in g}
+    out = {}
+    for i, f in enumerate(frames):
+        out.setdefault(hashlib.sha1((Path(scene) / f["file_path"]).read_bytes()).digest() if i in twins else i, []).append(i)
     return list(out.values())
 
 
