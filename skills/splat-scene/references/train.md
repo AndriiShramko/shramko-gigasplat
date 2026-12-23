@@ -19,8 +19,8 @@ At the top of `transforms.json`: `"camera_model": "OPENCV"`, `"ply_file_path": "
 
 **From Atlas views.** A camera with `"coordinateSystem": "rub"` has these axes already: rotation from the quaternion (order x, y, z, w), position into the last column, nothing to turn. Depth comes as an EXR in world units, measured along the
 viewing direction. Store `round(depth / 0.0025)` as 16-bit and tell the trainer the same number (it reaches 163 units). Write 0 for NaN, for infinity and where the confidence is low. Resize the picture to the grid of the depth, or give the camera of that grid.
-`python scripts/scene/atlas_to_scene.py --request r1.json --views views/request-1 --out scene` does all this ([with several requests](generated-views.md#7-the-frames-vote)), and `python scripts/scene/vote.py scene` adds the masks. `--walk-times 6` puts each frame
-of the walk in six times, so that it weighs more. **Look at the check before you train:** the script lays the depth of frames into their neighbours, prints how many points fit and draws `check.jpg`. The pictures must lie on each other. If you
+`python scripts/scene/atlas_to_scene.py --request r1.json --views views/request-1 --out scene` does all this ([with several requests](generated-views.md#7-the-frames-vote)), and `python scripts/scene/vote.py scene` adds the masks. It puts each frame
+of the walk in several times, so that the walk is a fifth of all looks ([why](#the-walk-is-a-fifth-of-the-looks)). **Look at the check before you train:** the script lays the depth of frames into their neighbours, prints how many points fit and draws `check.jpg`. The pictures must lie on each other. If you
 write a converter of your own, make the same check. Run on our one scene.
 
 **From real photos** the folder of COLMAP (`images/` and `sparse/0/`) is enough; no `transforms.json` needed.
@@ -49,6 +49,17 @@ For generated views with depth and masks these flags gave our best run: `--sh-de
 --use-ppisp 0`. Why each is there: [how one scene was made](../../../docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` and the last two are for generated views, whose cameras and exposure are exact; leave them out for real photos.
 
 Close other programs that use the graphics card. A full card does not stop, it gets many times slower. Do not delete splats while a scene trains; it lowered our scores.
+
+### The walk is a fifth of the looks
+
+The frames of the walk are the reference that everything else is built on, and the visitor sees most from there. Eleven of them drown among 900 generated views. We put each in again and again and finished the same scene twice:
+
+| The walk's share of all looks | On the walk | On kept-out views | Hangs in the air |
+|---|---|---|---|
+| 7 % | .178, 25.6 dB | .591 | 3.3 % |
+| 19 % | **.152, 26.6 dB** | .592 | 3.5 % |
+
+(LPIPS, lower is better.) The walk became sharper and the rest lost nothing. `atlas_to_scene.py` does it by itself; `--walk-times N` sets another number. We did not try a larger share.
 
 ## (b) Another trainer
 
@@ -108,8 +119,17 @@ NVIDIA cards only; on others the ladder goes by quality and time.
 | 2 million | 2.0 | 6 min | 0.8 GB | .248 | .684 |
 | 4 million | 3.1 | 8 min | 1.6 GB | .206 | .663 |
 
-The trainer stopped adding at 3.1 million: half-size pictures had no place for more. With full-size pictures it went on past 4 million.
-<!-- ladder-result -->
+The trainer stopped adding at 3.1 million: half-size pictures had no place for more. Then the same with full-size pictures, 926 of them, and 10,000 steps:
+
+| Allowed | Used | Time | Card memory | On the walk | On kept-out views |
+|---|---|---|---|---|---|
+| 4 million | 3.96 | 30 min (hot card) | 1.9 GB | .176 | .614 |
+| 8 million | 3.96 | stopped after 800 steps | | | |
+
+With twice the limit the count stood at the same 3.96 million: the trainer only moved idle splats and added none. So about 4 million is the answer for this scene, although the card had room for more. Better pictures would help it now, a higher
+number would not. With other penalties on faint splats the number may differ.
+
+**Save the second half hour.** Look into the training log after the first tenth of the steps. If the count stands still below the limit and the log says that none are added, stop: the result is the step before.
 
 For a first trial take 1 million.
 

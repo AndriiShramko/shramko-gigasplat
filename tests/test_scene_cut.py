@@ -78,7 +78,7 @@ def test_scraps_go_and_a_thin_pole_stays(world, capsys):
     said = capsys.readouterr().out
     before, after = (float(said.split(f"{w} the cut: ")[1].split("%")[0]) for w in ("before", "after"))
     assert before > 1.0 and after < 0.25 * before
-    assert "--init-ply" in said and "--means-lr 0 --means-lr-final 0 --noise-lr 0 --noise-lr-final 0 --refine-start-iter 999999 --num-iterations 1200" in said
+    assert "--init-ply" in said and "--means-lr 0 --means-lr-final 0 --noise-lr 0 --noise-lr-final 0 --refine-start-iter 999999 --floater-suppression strong --num-iterations 1200" in said
 
 
 def test_no_word_no_cut(world):

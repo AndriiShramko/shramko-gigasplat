@@ -235,7 +235,8 @@ def main(argv=None):
     if a.out and a.out.exists() and a.out.resolve() in (a.ply.resolve(), a.judge.resolve()):
         io.die("--out must not be the scene or the judge itself")
     t0 = time.time()
-    cams = choose(io.frames_of(a.scene), a.cameras, a.width)
+    frames = io.frames_of(a.scene)
+    cams = choose(frames, a.cameras, a.width)
     J, S = Splats(a.judge), Splats(a.ply, shapes=a.measure)
     print(f"{len(S)} splats, judge {len(J)}, {len(cams)} cameras", flush=True)
     if len(cams) < SAW:
@@ -275,9 +276,10 @@ def main(argv=None):
         print(f"REFUSED, nothing written: {refusal}. Look at both scenes from the same camera first; --force writes anyway")
         return 1
     write_cut(a.ply, a.out, ~gone)
+    steps = max(1200, 4 * len(frames))                         # about four looks at every picture; with one look new places stay dull
     print(f"{a.out} written, {int((~gone).sum())} splats. Now the repair with fixed positions; add the depth, mask and camera flags of your own training:")
     print(f"spirula train 3dgs --data {a.scene.as_posix()} --output-dir-prefix runs --output-dir-name repaired --init-ply {a.out.as_posix()} --means-lr 0 --means-lr-final 0 "
-          "--noise-lr 0 --noise-lr-final 0 --refine-start-iter 999999 --num-iterations 1200")
+          f"--noise-lr 0 --noise-lr-final 0 --refine-start-iter 999999 --floater-suppression strong --num-iterations {steps}")
     return 0
 
 

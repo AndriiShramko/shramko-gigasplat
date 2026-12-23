@@ -47,6 +47,19 @@ Prevent it first: depth, masks, and only views that agree. What is left can be c
 
 On our scene the share of a pixel's colour that hangs in the air fell from 3.3 % to 2.0 % by the cut, and the repair gave the sharpness back (LPIPS on the walk, lower is better: .230 after the cut, .205 after the repair).
 
+**How long to repair, at full picture size.** Our scene has 926 frames and 3.9 million splats:
+
+| | On the walk | On kept-out views | Hangs in the air |
+|---|---|---|---|
+| trained with suppression, before the cut | .176 | .614 | 3.6 % |
+| repaired 1,200 steps, about one look at each picture | .184 | .606 | 2.9 % |
+| repaired 4,000 steps, about four looks | .178 | .591 | 3.3 % |
+| the same, and the walk is [a fifth of the looks](train.md#the-walk-is-a-fifth-of-the-looks) | **.152** | **.592** | 3.5 % |
+
+- Give the repair about four looks at every picture. With one look it stays dull.
+- **Leave `--floater-suppression strong` on during the repair.** On another scene of the same place the repair without it brought the rubbish back: 4.4 % after 1,200 steps, against 3.4 % with it after 4,000.
+- A second cut after the repair finds nothing. What the measure still shows is mostly mist.
+
 The cut as a script, without a graphics card (numpy):
 
 ```text
@@ -57,7 +70,7 @@ It says how many splats go and refuses when more than 15 % would, or when the tw
 drawn colour that hangs in the air, before and after; it looks from the cameras of the scene, so compare its numbers only with each other.
 
 Run on our one scene, 3 million splats: 2.9 % of all and 0.7 % of the opaque ones went, in ten minutes on a busy laptop with 1.8 GB of memory. The numbers above come from our first version, which drew on the graphics card and took 3.4 % and 0.7 %.
-The repair has not been run after this script yet. The worst scraps also go by hand in the [SuperSplat editor](show.md).
+The repair has not been run after this script yet; it was run after our first version. The worst scraps also go by hand in the [SuperSplat editor](show.md).
 
 A quick way without a judge: `splat-transform in.ply --filter-floaters out.ply` ([docs](https://github.com/playcanvas/splat-transform)) removes splats that belong to nothing solid. It may also take leaves and thin branches, so keep the original. Not tested by us.
 

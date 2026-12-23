@@ -264,7 +264,8 @@ def main(argv=None):
     ap.add_argument("--walk", type=Path, metavar="DIR", help="the person's own frames, when the requests name them by asset number only")
     ap.add_argument("--first-is-walk", action="store_true", help="the views of the first request are the walk")
     ap.add_argument("--keep-out", type=int, default=20, metavar="K", help="keep every K-th view of each request out of the training (default 20; 0: none)")
-    ap.add_argument("--walk-times", type=int, default=1, metavar="N", help="put each frame of the walk in N times, so that it weighs more in the training")
+    ap.add_argument("--walk-times", type=int, default=0, metavar="N", help="put each frame of the walk in N times, so that it weighs more in the training "
+                    "(default 0: as often as it takes to make the walk a fifth of all looks)")
     ap.add_argument("--min-confidence", type=float, default=0.3, help="depth less sure than this is written as not known (0 to 1, default 0.3)")
     ap.add_argument("--depth-step", type=float, default=io.DEPTH_STEP, help="scene units per step of the 16-bit depth (default 0.0025, reaches 163 units)")
     ap.add_argument("--points", type=int, default=600_000, help="at most so many start points")
@@ -274,8 +275,8 @@ def main(argv=None):
         io.die(f"{len(a.request)} requests but {len(a.views)} folders of views; give one --views for each --request")
     if a.out.exists() and any(a.out.iterdir()):
         io.die(f"{a.out} is not empty; choose a new folder")
-    if a.walk_times < 1 or a.keep_out < 0 or a.depth_step <= 0 or a.stride < 1:
-        io.die("--walk-times and --stride start at 1, --keep-out at 0, --depth-step must be more than 0")
+    if a.walk_times < 0 or a.keep_out < 0 or a.depth_step <= 0 or a.stride < 1:
+        io.die("--stride starts at 1, --walk-times and --keep-out at 0, --depth-step must be more than 0")
     requests = [io.read_json(r) for r in a.request]
     with tempfile.TemporaryDirectory() as temp:
         views = [v for n, (r, d) in enumerate(zip(requests, a.views), 1) for v in views_of(n, r, d)]
@@ -298,8 +299,10 @@ def main(argv=None):
             held |= set(mine[a.keep_out // 2::a.keep_out])
     notes = [dict(file=d[0]["file_path"], name=v["name"], request=v["request"], walk=v["walk"], kept_out=i in held) for i, (v, d) in enumerate(zip(rows, done))]
     train = [d[0] for i, d in enumerate(done) if i not in held]
+    walk = sum(v["walk"] for v in rows)
+    times = a.walk_times or (max(1, -((walk - len(train)) // (4 * walk))) if walk else 1)
     for i, v in enumerate(rows):
-        for t in range(2, a.walk_times + 1) if v["walk"] else ():
+        for t in range(2, times + 1) if v["walk"] else ():
             e = dict(done[i][0])
             for key in ("file_path", "depth_file_path"):       # trainers want a name of its own for each entry
                 p = Path(e[key])
@@ -316,7 +319,8 @@ def main(argv=None):
     io.write_json(a.out / "kept_out.json", {"every": a.keep_out, "views": [notes[i] for i in sorted(held)]})
     io.write_json(a.out / "views.json", {"made_by": "atlas_to_scene.py", "depth_step": a.depth_step, "points": a.points, "frames": notes})
 
-    print(f"{len(own)} frames of the walk and {len(views)} views of {len(requests)} requests; {len(held)} kept out, {len(train)} entries to train on, {len(xyz)} start points")
+    print(f"{len(own)} frames of the walk and {len(views)} views of {len(requests)} requests; {len(held)} kept out, {len(train)} entries to train on"
+          f"{f' (each frame of the walk {times} times)' if times > 1 else ''}, {len(xyz)} start points")
     if own:
         print(f"the walk (context frames that are no view of these requests): {', '.join(o['name'] for o in own[:12])}{' ...' if len(own) > 12 else ''}")
     print(f"depth not known: {np.mean([d[3] for d in done]):.0%} of the pixels")

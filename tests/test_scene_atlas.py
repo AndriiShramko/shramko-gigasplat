@@ -43,7 +43,7 @@ def run(args, out, *more):
 
 def test_cameras_depth_and_what_is_not_known(world):
     tmp, args = world
-    code, F, notes = run(args, tmp / "scene", "--keep-out", "0")
+    code, F, notes = run(args, tmp / "scene", "--keep-out", "0", "--walk-times", "1")
     assert code == 0
     shots = WALK + FIRST + SECOND
     assert len(F) == len(notes) == len(shots), "the walk goes in once, views of a named request are not taken twice"
@@ -84,6 +84,15 @@ def test_kept_out_and_repeats(world):
     assert len(F) == len(names) == 3 * 3 + 14 - 3
     assert sum("repeat_of" in n for n in notes) == 6
     assert all((tmp / "scene" / f[k]).is_file() for f in F + other for k in ("file_path", "depth_file_path"))
+
+
+def test_the_walk_gets_a_fifth_of_the_looks_by_itself(world):
+    tmp, args = world
+    _, F, notes = run(args, tmp / "scene")
+    walk = [n for n in notes if n["walk"]]
+    own = [n for n in walk if "repeat_of" not in n]
+    assert len(walk) % len(own) == 0 and len(walk) >= 0.2 * len(F)
+    assert len(walk) == len(own) or len(walk) - len(own) < 0.2 * (len(F) - len(own)), "not one round more than needed"
 
 
 def test_the_check_sees_wrong_axes(world, monkeypatch, capsys):
