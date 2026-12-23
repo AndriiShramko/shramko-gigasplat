@@ -209,7 +209,7 @@
   },
   "story": {
     "title": "Jak powstała jedna scena, krok po kroku",
-    "intro": "Zaczęliśmy od jednego zdjęcia i jeszcze 10 klatek spaceru prosto przed siebie. Wokół tego spaceru umieściliśmy 656 wygenerowanych widoków, w dziewięciu zapytaniach. Każdy obrazek pokazuje, gdzie stały kamery jednego zapytania i dokąd patrzyły; wcześniejsze są szare. Lasu nie ma na obrazkach: powstał na darmowych kredytach i nie wolno go publikować.",
+    "intro": "Zaczęliśmy od jednego zdjęcia i jeszcze 10 klatek spaceru prosto przed siebie. Wokół tego spaceru umieściliśmy 915 wygenerowanych widoków, w dziesięciu zapytaniach. Każdy obrazek pokazuje, gdzie stały kamery jednego zapytania i dokąd patrzyły; wcześniejsze są szare. Lasu nie ma na obrazkach: powstał na darmowych kredytach i nie wolno go publikować.",
     "labels": {
       "views": "{n} widoków",
       "width": "szerokość {n}°",
@@ -277,13 +277,19 @@
       {
         "t": "Ostatnie luki",
         "why": "Mgiełka w próbnej scenie ukrywa przed planerem prawdziwe luki, więc najpierw ją usunęliśmy, a potem planowaliśmy. 59 z 80 kamer patrzy w dół.",
-        "got": "Wszystkie dziewięć razem: 656 widoków, 6920 kredytów według cennika.",
+        "got": "Pierwsze dziewięć razem: 656 widoków, 6920 kredytów według cennika.",
         "alt": "Widok z góry: brązowe kamery rozrzucone po całym polu."
+      },
+      {
+        "t": "Jedna długa trasa przez wszystko",
+        "why": "Drobne szczegóły z osobnych zapytań nie zgadzają się ze sobą. Dlatego poprosiliśmy o 259 widoków w jednym zapytaniu, w kolejności jednej trasy kamery.",
+        "got": "Obrazy są czyste, ale wiarygodnych jest tylko 59%. Zapytanie zgadza się samo ze sobą przez około 16 widoków z rzędu, a nie na całej długości. Lepsza kolejność idzie miejsce po miejscu: wszystkie spojrzenia na jedno miejsce z rzędu, bez wracania. Mała próba: wiarygodnych 13 z 13 widoków.",
+        "alt": "Widok z góry: zielone kamery nanizane na jedną długą linię przez całe pole."
       }
     ],
     "all": {
-      "alt": "Wszystkie 656 kamer widziane z góry, każde zapytanie ma swój kolor; spacer biegnie środkiem.",
-      "caption": "Wszystkie dziewięć zapytań widziane z góry. Jeden kolor to jedno zapytanie, spacer biegnie środkiem."
+      "alt": "Wszystkie 915 kamer widziane z góry, każde zapytanie ma swój kolor; spacer biegnie środkiem.",
+      "caption": "Wszystkie dziesięć zapytań widziane z góry. Jeden kolor to jedno zapytanie, spacer biegnie środkiem."
     },
     "judge": {
       "title": "Co trafiło do treningu i dlaczego",

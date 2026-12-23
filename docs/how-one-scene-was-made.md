@@ -26,6 +26,7 @@ request, 10 for each further one.
 | 9 | the last gaps | 80 | 85° | 46 | 840 |
 | 1 to 9 | | **656** | | **460** | **6,920** |
 | 10 | one long camera path through the whole field | 259 | 85° | 154 | 2,630 |
+| 11 | a small test of the better order: a ring of looks at one place | 13 | 85° | 13 | 170 |
 
 ## Step 0. The plan we dropped: many small requests
 
@@ -126,6 +127,8 @@ a wrong request is not. Since then every plan is looked at as a picture before i
 
 ## Step 10. One long path
 
+![Green cameras strung on one long line across the field](../web/site/public/img/scene/step-10.webp)
+
 **Why.** Between two separate requests small detail does not agree. So we asked for as many views as the credits allowed in one request, in the order of one camera path: first the places where the measure
 finds blur, then the shortest way through them, then views in between, so that neighbours are never more than 4 units and 32° apart. With them neighbours share 54 % of the picture instead of 26 %.
 
@@ -145,6 +148,10 @@ It is not only the distance between the cameras. With cameras 5 to 8 units apart
 
 **What follows.** One request agrees with itself over about 16 views in a row, not over its whole length. Our path ran in lanes along the walk and came back to the same ground many views later. The better order
 goes place by place: all looks at one piece of ground in a row, around it, and then never back.
+
+**A small test of that order (step 11).** 13 views in a ring around one spot on the path, 20° from one to the next, looking 10° down, 94 known frames as context, 170 credits. All 13 are trusted. To be fair to the older views we
+compare only those that stand within 8 units and look down in the same way: 29 of 34 are trusted, and 6 of 8 from the long path. So the order looks right, but 13 views prove little, and views that look level or
+down near the path are the easy ones. Most of the doubtful views of the long path look up into the sky or into the dark far trees.
 
 ## Training: what went in, and why
 

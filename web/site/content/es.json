@@ -209,7 +209,7 @@
   },
   "story": {
     "title": "Cómo se hizo una escena, paso a paso",
-    "intro": "Empezamos con una foto y 10 fotogramas más de un paseo en línea recta hacia delante. Alrededor de ese recorrido colocamos 656 vistas generadas, en nueve peticiones. Cada imagen muestra dónde estaban las cámaras de una petición y hacia dónde miraban; las anteriores aparecen en gris. El bosque no sale en las imágenes: se hizo con créditos gratuitos y no se puede publicar.",
+    "intro": "Empezamos con una foto y 10 fotogramas más de un paseo en línea recta hacia delante. Alrededor de ese recorrido colocamos 915 vistas generadas, en diez peticiones. Cada imagen muestra dónde estaban las cámaras de una petición y hacia dónde miraban; las anteriores aparecen en gris. El bosque no sale en las imágenes: se hizo con créditos gratuitos y no se puede publicar.",
     "labels": {
       "views": "{n} vistas",
       "width": "{n}° de ancho",
@@ -277,13 +277,19 @@
       {
         "t": "Los últimos huecos",
         "why": "La neblina en una escena de prueba esconde al planificador los huecos reales, así que primero limpiamos la neblina y después planificamos. 59 de las 80 cámaras miran hacia abajo.",
-        "got": "Las nueve juntas: 656 vistas, 6920 créditos según la tabla de tarifas.",
+        "got": "Las primeras nueve juntas: 656 vistas, 6920 créditos según la tabla de tarifas.",
         "alt": "Vista superior: cámaras marrones repartidas por todo el campo."
+      },
+      {
+        "t": "Un solo camino largo por todo",
+        "why": "El detalle fino no coincide entre peticiones separadas. Por eso pedimos 259 vistas en una sola petición, en el orden de un único recorrido de cámara.",
+        "got": "Imágenes limpias, pero solo el 59% es fiable. Una petición coincide consigo misma durante unas 16 vistas seguidas, no en toda su longitud. El mejor orden va lugar por lugar: todas las miradas a un sitio seguidas, sin volver. Una prueba pequeña: 13 de 13 vistas fiables.",
+        "alt": "Vista superior: cámaras verdes ensartadas en una larga línea que cruza el campo."
       }
     ],
     "all": {
-      "alt": "Las 656 cámaras vistas desde arriba, un color por petición; el paseo pasa por el centro.",
-      "caption": "Las nueve peticiones vistas desde arriba. Un color es una petición; el paseo pasa por el centro."
+      "alt": "Las 915 cámaras vistas desde arriba, un color por petición; el paseo pasa por el centro.",
+      "caption": "Las diez peticiones vistas desde arriba. Un color es una petición; el paseo pasa por el centro."
     },
     "judge": {
       "title": "Qué entró en el entrenamiento y por qué",
