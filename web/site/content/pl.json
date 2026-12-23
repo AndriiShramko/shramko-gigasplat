@@ -23,7 +23,7 @@
     "kicker": "Open source · MIT · Gaussian splatting",
     "title": "Szczegół tam, gdzie patrzą ludzie",
     "sub": "Shramko Gigasplat zamienia jeden obraz, kilka zdjęć albo istniejący skan 3D Gaussian splats w bardzo duży świat splatów i kładzie szczegół tam, gdzie widzowie naprawdę będą patrzeć: 50 milionów splatów jako pierwszy cel, później 200–500 milionów.",
-    "status": "22 grudnia 2026: planer, kontrole i praca w Blenderze już działają, pierwsza scena testowa jest w toku, a żaden gotowy świat nie został jeszcze opublikowany.",
+    "status": "23 grudnia 2026: planer, kontrole i praca w Blenderze działają. Pierwsza scena testowa jest teraz spójna we wszystkich kierunkach wzdłuż swojej trasy. Żaden gotowy świat nie został jeszcze opublikowany.",
     "cta": "Zamów świat",
     "repo": "Zobacz kod na GitHubie",
     "by": "Andrii Shramko, autor",
@@ -89,7 +89,7 @@
       },
       {
         "t": "Kamery i partie",
-        "d": "Kamery rozrastają się rundami na zewnątrz od znanych widoków, a plan widać w Blenderze. Każda partia niesie już przyjęte sąsiednie widoki i jest sprawdzana, zanim powstanie plan następnej."
+        "d": "Pierwsze zapytanie obejmuje całą trasę szerokimi widokami, więc niewidoczna część świata powstaje raz. Kolejne dodają szczegóły tam, gdzie widz nadal widziałby za mało. Plan widać w Blenderze, a każdy widok, który wraca, jest sprawdzany."
       },
       {
         "t": "Fragmenty i łączenie",
@@ -105,14 +105,14 @@
   "status": {
     "title": "Co istnieje dziś",
     "intro": "Uczciwa tabela, taka sama jak w repozytorium. „Sprawdzone offline” znaczy: na symulatorze API World Labs. „Prawdziwe generacje” to na razie jedna scena testowa.",
-    "caption": "Stan części, 22 grudnia 2026",
+    "caption": "Stan części, 23 grudnia 2026",
     "cols": [
       "Część",
       "Stan"
     ],
     "rows": [
       [
-        "Architektura, 35 datowanych decyzji, presety szczegółu, specyfikacja budowy",
+        "Architektura, 36 datowanych decyzji, presety szczegółu, specyfikacja budowy",
         "gotowe (dokumenty)"
       ],
       [
@@ -148,7 +148,7 @@
         "działało na prawdziwych danych"
       ],
       [
-        "Planer, który rozbudowuje kamery na zewnątrz od trasy spaceru: jedna scena, 77 widoków",
+        "Planer szerokich zapytań wzdłuż trasy spaceru: jedna scena, 192 widoki w czterech zapytaniach",
         "działało na prawdziwych generacjach"
       ],
       [
@@ -157,15 +157,15 @@
       ],
       [
         "Rekonstrukcja szkicowa z maskami dla poszczególnych klatek: 524 288 splatów",
-        "działało raz na prawdziwych generacjach"
+        "działało na prawdziwych generacjach"
       ],
       [
-        "Lokalny trening na wygenerowanych klatkach, jeszcze bez wyniku jakości *",
-        "w toku"
+        "Lokalny trening na wygenerowanych klatkach: jedna scena, 3,5 miliona splatów na laptopie *",
+        "działało na prawdziwych generacjach"
       ],
       [
-        "Przyczyna rosnącego odsetka odrzuceń, na danych, które już mamy",
-        "w toku"
+        "Przyczyna rosnącego odsetka odrzuceń: małe zapytania nie wiedzą o sobie nawzajem",
+        "znaleziona"
       ],
       [
         "Rekonstrukcja dokładna, prawdziwe fragmenty powyżej około 2 milionów splatów",
@@ -181,10 +181,10 @@
   },
   "learnt": {
     "title": "Co zrobiliśmy i czego się nauczyliśmy",
-    "intro": "Jedna scena testowa: jedno zdjęcie i 10 klatek zrobionych podczas spaceru do przodu w aplikacji webowej World Labs. Wokół tej trasy dokładamy widoki małymi partiami i sprawdzamy każdy, zanim zaplanujemy następną partię. To, co się nie udało, jest tu tak samo jak każdy inny wynik.",
+    "intro": "Jedna scena testowa: jedno zdjęcie i 10 klatek zrobionych podczas spaceru do przodu w aplikacji webowej World Labs. Wokół tej trasy dodajemy wygenerowane widoki i sprawdzamy każdy z nich. To, co się nie udało, jest tu tak samo jak każdy inny wynik.",
     "chart": {
       "alt": "Wykres słupkowy trzech partii. Partia 1: odrzucony 1 z 28 widoków. Partia 2: 6 z 28. Partia 3, część 1 z 3: 9 z 21.",
-      "caption": "Jeden pasek to jeden widok. Pomarańczowy: odrzucony. Niebieskoszary: zaliczony albo zaliczony z ostrzeżeniem. Progi były takie same we wszystkich trzech partiach. Pierwsze ustalenie o przyczynie jest na drugiej karcie poniżej.",
+      "caption": "Jeden pasek to jeden widok. Pomarańczowy: odrzucony. Niebieskoszary: zaliczony albo zaliczony z ostrzeżeniem. Progi były takie same we wszystkich trzech partiach. To partie starego planu. Co go zastąpiło, mówi pierwsza karta poniżej.",
       "bars": [
         "Partia 1",
         "Partia 2",
@@ -195,7 +195,7 @@
       "share": "{p} odrzuconych"
     },
     "table": {
-      "caption": "Partie na scenie testowej",
+      "caption": "Stary plan: małe partie",
       "cols": [
         "Partia",
         "Widoki",
@@ -218,6 +218,12 @@
     },
     "items": [
       {
+        "t": "Jedno duże, szerokie zapytanie zamiast wielu małych",
+        "problem": "134 widoki o szerokości 68 stopni, kupione w dziewięciu małych operacjach, dały scenę z czarnymi dziurami i mgłą. Dokładniejsze kontrole i ostrzejsze zasady nie pomogły.",
+        "tried": "Nowy plan: jedno zapytanie o 32 widoki o szerokości 110 stopni wokół całej trasy. Potem trzy kolejne, 160 widoków: między tymi punktami oraz tam, gdzie widz nadal widziałby rozmycie. Po każdym kroku trening na laptopie.",
+        "result": "Każde zapytanie samo wymyśla niewidoczną część świata, więc małe zapytania są ze sobą sprzeczne. Już pierwsze szerokie zapytanie dało jeden spójny świat. Przy wszystkich czterech z trasy nie widać pustych pikseli (wcześniej 5,8%; część różnicy wynika ze zmiany w treningu), a rozmyte lub nieujęte na żadnym widoku pozostaje 25% powierzchni (wcześniej 33%). Odsetek przyjętych widoków się nie poprawił, więc nie mierzy on jakości sceny. Powierzchnie blisko trasy są nadal miękkie."
+      },
+      {
         "t": "Zaplanować, pokazać, dopiero potem zapłacić",
         "problem": "Wygenerowany widok może sam wyglądać dobrze, a mimo to przeczyć sąsiadom: ściana stoi dwa razy, pojawia się obiekt, którego nie widzi żaden inny widok. Jeden zły widok psuje wszystko, co na nim zbudujemy.",
         "tried": "Kamery rozrastają się rundami na zewnątrz od trasy spaceru. Plan widać w Blenderze i żadna płatna partia nie wychodzi bez wyraźnej zgody opiekuna projektu. Każdy widok, który wraca, rzutujemy na sąsiednie i porównujemy: głębię, kolor, podwójne powierzchnie, nowe obiekty, kopie.",
@@ -225,10 +231,9 @@
       },
       {
         "t": "W każdej partii odpada więcej widoków",
-        "tag": "otwarte pytanie",
         "problem": "W pierwszej partii odpadł 1 z 28 widoków, w drugiej 6 z 28, w trzeciej 9 z 21.",
         "tried": "Podejrzewaliśmy zbyt ubogi kontekst i każdemu nowemu widokowi z trzeciej partii daliśmy dwie znane klatki, które powinny najlepiej widzieć jego cel. Potem porównaliśmy te same powierzchnie na wszystkich 88 klatkach.",
-        "result": "Dwie klatki nie wystarczyły: odpadło 9 z 21. Przyczyną nie jest dryf koloru ani głębi. Nowe widoki są sprzeczne z wcześniejszymi klatkami, których nie było w ich zapytaniu: nie zgadza się 25% takich par, a 7% z klatkami, które w nim były. Następny krok: partia, która widzi wszystkie klatki, z którymi będzie porównywana."
+        "result": "Dwie klatki nie wystarczyły: odpadło 9 z 21. Przyczyną nie jest dryf koloru ani głębi. Nowe widoki są sprzeczne z wcześniejszymi klatkami, których nie było w ich zapytaniu: nie zgadza się 25% takich par, a 7% z klatkami, które w nim były. Później małe partie zastąpił nowy plan: patrz pierwszy wpis."
       },
       {
         "t": "Maski działają, ale nikt za nas nie posprząta",
@@ -246,7 +251,7 @@
         "t": "Pierwszy lokalny trening nie nadawał się do użytku",
         "problem": "Chmura zwraca stałą ilość szczegółu. Żeby nią sterować, chcemy trenować splaty sami.",
         "tried": "gsplat ze strategią MCMC i 1 milionem splatów na wygenerowanych klatkach, na laptopowej karcie graficznej z 8 GB pamięci.",
-        "result": "31–59% splatów odleciało daleko od sceny. Pomógł trening w znormalizowanym świecie. Wyniku jakości jeszcze nie ma."
+        "result": "31–59% splatów odleciało daleko od sceny. Pomógł trening w znormalizowanym świecie. Tak wytrenowano scenę z pierwszego wpisu."
       },
       {
         "t": "Zdjęcie było obrócone o 37 stopni",
@@ -382,7 +387,7 @@
   "why": {
     "title": "Dlaczego tak",
     "intro": "Trzy sposoby na duży świat splatów. Fakty mają daty; to, czego nikt jeszcze nie zmierzył, ma dopisek „nieznane”.",
-    "caption": "Porównanie, sprawdzone 20 grudnia 2026; kolumna Gigasplat 22 grudnia 2026",
+    "caption": "Porównanie, sprawdzone 20 grudnia 2026; kolumna Gigasplat 23 grudnia 2026",
     "cols": [
       "",
       "Jedna generacja World Labs",
@@ -446,7 +451,7 @@
     "items": [
       {
         "q": "Czy mogę tego użyć dziś?",
-        "a": "Częściowo. Prototyp offline (pole szczegółu, darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działa na twoim komputerze bez klucza API: zobacz [szybki start](@quickstart). Na prawdziwych generacjach jest na razie jedna scena testowa: 77 widoków, z czego 48 przyjętych, 17 odrzuconych i 12 niesprawdzonych. Gotowego świata jeszcze nie ma."
+        "a": "Częściowo. Prototyp offline (pole szczegółu, darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działa na twoim komputerze bez klucza API: zobacz [szybki start](@quickstart). Na prawdziwych generacjach jest na razie jedna scena testowa: 192 szerokie widoki w czterech zapytaniach, wytrenowana na laptopie, spójna we wszystkich kierunkach wzdłuż trasy. Powierzchnie blisko trasy są nadal miękkie, a gotowy świat nie został jeszcze opublikowany."
       },
       {
         "q": "Czy to jest darmowe?",

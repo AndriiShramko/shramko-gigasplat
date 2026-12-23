@@ -23,7 +23,7 @@
     "kicker": "Código abierto · MIT · Gaussian splatting",
     "title": "Detalle donde la gente mira",
     "sub": "Shramko Gigasplat convierte una imagen, unas pocas fotos o un escaneo existente de 3D Gaussian splats en un mundo de splats muy grande, y pone el detalle donde de verdad mirará la gente: 50 millones de splats como primer objetivo, 200–500 millones más adelante.",
-    "status": "22 de diciembre de 2026: el planificador, los controles y el trabajo en Blender ya funcionan, la primera escena de prueba está en marcha y todavía no hay ningún mundo terminado publicado.",
+    "status": "23 de diciembre de 2026: el planificador, los controles y el trabajo en Blender ya funcionan. La primera escena de prueba ya es coherente en todas las direcciones a lo largo de su recorrido. Todavía no hay ningún mundo terminado publicado.",
     "cta": "Pedir un mundo",
     "repo": "Ver el código en GitHub",
     "by": "Andrii Shramko, autor",
@@ -89,7 +89,7 @@
       },
       {
         "t": "Cámaras y lotes",
-        "d": "Las cámaras crecen por rondas hacia fuera desde las vistas conocidas, y el plan se ve en Blender. Cada lote lleva vistas vecinas ya aceptadas y se comprueba antes de planificar el siguiente."
+        "d": "La primera petición cubre todo el recorrido con vistas amplias, así que la parte no vista del mundo se decide una sola vez. Las siguientes añaden detalle donde un visitante todavía vería poco. El plan se ve en Blender y cada vista que vuelve se comprueba."
       },
       {
         "t": "Fragmentos y unión",
@@ -105,14 +105,14 @@
   "status": {
     "title": "Qué existe hoy",
     "intro": "Una tabla honesta, igual que en el repositorio. «Probado sin conexión» significa con un simulador de la API de World Labs. «Generaciones reales» significa, por ahora, una sola escena de prueba.",
-    "caption": "Estado de las partes, 22 de diciembre de 2026",
+    "caption": "Estado de las partes, 23 de diciembre de 2026",
     "cols": [
       "Parte",
       "Estado"
     ],
     "rows": [
       [
-        "Arquitectura, 35 decisiones fechadas, presets de detalle, especificación de construcción",
+        "Arquitectura, 36 decisiones fechadas, presets de detalle, especificación de construcción",
         "hecho (documentos)"
       ],
       [
@@ -148,7 +148,7 @@
         "ejecutado con datos reales"
       ],
       [
-        "Planificador que extiende las cámaras hacia fuera desde el recorrido: una escena, 77 vistas",
+        "Planificador de peticiones amplias a lo largo de un recorrido: una escena, 192 vistas en cuatro peticiones",
         "ejecutado con generaciones reales"
       ],
       [
@@ -157,15 +157,15 @@
       ],
       [
         "Reconstrucción borrador con máscaras por fotograma: 524.288 splats",
-        "ejecutado una vez con generaciones reales"
+        "ejecutado con generaciones reales"
       ],
       [
-        "Entrenamiento local con fotogramas generados, todavía sin resultado de calidad *",
-        "en curso"
+        "Entrenamiento local con fotogramas generados: una escena de 3,5 millones de splats en un portátil *",
+        "ejecutado con generaciones reales"
       ],
       [
-        "Causa del aumento de fallos, con los datos que ya tenemos",
-        "en curso"
+        "Causa del aumento de fallos: peticiones pequeñas que no saben unas de otras",
+        "encontrada"
       ],
       [
         "Reconstrucción refinada, fragmentos reales más allá de unos 2 millones de splats",
@@ -181,10 +181,10 @@
   },
   "learnt": {
     "title": "Qué hicimos y qué aprendimos",
-    "intro": "Una escena de prueba: una foto y 10 fotogramas hechos al caminar hacia delante en la aplicación web de World Labs. Alrededor de ese recorrido añadimos vistas en lotes pequeños y comprobamos cada una antes de planificar el lote siguiente. Lo que salió mal también está aquí, como un resultado más.",
+    "intro": "Una escena de prueba: una foto y 10 fotogramas hechos al caminar hacia delante en la aplicación web de World Labs. Alrededor de ese recorrido añadimos vistas generadas y comprobamos cada una. Lo que salió mal también está aquí, como un resultado más.",
     "chart": {
       "alt": "Gráfico de barras de los tres lotes. Lote 1: falló 1 de 28 vistas. Lote 2: 6 de 28. Lote 3, parte 1 de 3: 9 de 21.",
-      "caption": "Cada franja es una vista. Naranja: falló. Gris azulado: pasó, o pasó con aviso. Los umbrales fueron los mismos en los tres lotes. El primer hallazgo sobre la causa está en la segunda tarjeta.",
+      "caption": "Cada franja es una vista. Naranja: falló. Gris azulado: pasó, o pasó con aviso. Los umbrales fueron los mismos en los tres lotes. Son los lotes del plan antiguo. Lo que lo sustituyó está en la primera tarjeta.",
       "bars": [
         "Lote 1",
         "Lote 2",
@@ -195,7 +195,7 @@
       "share": "falló el {p}"
     },
     "table": {
-      "caption": "Lotes de la escena de prueba",
+      "caption": "El plan antiguo: lotes pequeños",
       "cols": [
         "Lote",
         "Vistas",
@@ -218,6 +218,12 @@
     },
     "items": [
       {
+        "t": "Una petición grande y amplia en lugar de muchas pequeñas",
+        "problem": "134 vistas de 68 grados, compradas en nueve operaciones pequeñas, dieron una escena con huecos negros y niebla. Unos controles mejores y unas reglas más estrictas no ayudaron.",
+        "tried": "Un plan nuevo: una petición de 32 vistas de 110 grados alrededor de todo el recorrido. Después otras tres, 160 vistas: entre esos puntos y donde un visitante todavía vería borroso. Tras cada paso, entrenamiento en un portátil.",
+        "result": "Cada petición inventa por su cuenta la parte no vista del mundo, así que las peticiones pequeñas se contradicen. La primera petición amplia ya dio un solo mundo coherente. Con las cuatro no se ven píxeles vacíos desde el recorrido (antes el 5,8 %; una parte se debe a un cambio en el entrenamiento) y sigue borroso o sin cubrir el 25 % de las superficies (antes el 33 %). La proporción de vistas aceptadas no mejoró, así que no mide la calidad de una escena. Las superficies cercanas al recorrido siguen poco nítidas."
+      },
+      {
         "t": "Planificar, enseñar y solo entonces pagar",
         "problem": "Una vista generada puede verse bien sola y aun así contradecir a sus vecinas: una pared que aparece dos veces, un objeto que ninguna otra vista ve. Una vista mala estropea todo lo que se apoya en ella.",
         "tried": "Las cámaras crecen por rondas hacia fuera desde el recorrido. El plan se ve en Blender y ningún lote de pago sale sin un sí explícito del responsable del proyecto. Cada vista que llega se proyecta sobre sus vecinas y se compara: profundidad, color, superficies dobles, objetos nuevos, copias.",
@@ -225,10 +231,9 @@
       },
       {
         "t": "En cada lote fallan más vistas",
-        "tag": "pregunta abierta",
         "problem": "En el primer lote falló 1 de 28 vistas, en el segundo 6 de 28 y en el tercero 9 de 21.",
         "tried": "Sospechábamos de un contexto pobre y dimos a cada vista nueva del tercer lote los dos fotogramas conocidos que mejor debían ver su objetivo. Después comparamos las mismas superficies en los 88 fotogramas.",
-        "result": "Dos fotogramas no bastaron: fallaron 9 de 21. La causa no es una deriva del color ni de la profundidad. Las vistas nuevas contradicen fotogramas anteriores que no estaban en su petición: falla el 25 % de esos pares, frente al 7 % con los que sí estaban. Lo siguiente: un lote que vea todos los fotogramas con los que se va a comparar."
+        "result": "Dos fotogramas no bastaron: fallaron 9 de 21. La causa no es una deriva del color ni de la profundidad. Las vistas nuevas contradicen fotogramas anteriores que no estaban en su petición: falla el 25 % de esos pares, frente al 7 % con los que sí estaban. Más tarde un plan nuevo sustituyó a los lotes pequeños: véase la primera entrada."
       },
       {
         "t": "Las máscaras funcionan, pero nadie limpia por nosotros",
@@ -246,7 +251,7 @@
         "t": "El primer entrenamiento local no sirvió",
         "problem": "La nube devuelve una cantidad fija de detalle. Para controlarla queremos entrenar los splats nosotros mismos.",
         "tried": "gsplat con la estrategia MCMC y 1 millón de splats sobre fotogramas generados, en la GPU de un portátil con 8 GB de memoria.",
-        "result": "Entre el 31 y el 59 % de los splats salió volando lejos de la escena. Entrenar en un mundo normalizado lo arregló. Todavía no hay un resultado de calidad."
+        "result": "Entre el 31 y el 59 % de los splats salió volando lejos de la escena. Entrenar en un mundo normalizado lo arregló. Así se entrenó la escena de la primera entrada."
       },
       {
         "t": "La foto estaba girada 37 grados",
@@ -382,7 +387,7 @@
   "why": {
     "title": "Por qué así",
     "intro": "Tres formas de conseguir un gran mundo de splats. Los datos tienen fecha; lo que nadie ha medido aún dice «desconocido».",
-    "caption": "Comparación, comprobada el 20 de diciembre de 2026; columna de Gigasplat, el 22 de diciembre de 2026",
+    "caption": "Comparación, comprobada el 20 de diciembre de 2026; columna de Gigasplat, el 23 de diciembre de 2026",
     "cols": [
       "",
       "Una generación de World Labs",
@@ -446,7 +451,7 @@
     "items": [
       {
         "q": "¿Puedo usarlo hoy?",
-        "a": "En parte. El prototipo sin conexión (campo de detalle, estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) funciona en tu ordenador sin clave de API: mira la [guía de inicio rápido](@quickstart). Con generaciones reales hay, por ahora, una escena de prueba: 77 vistas, de las que 48 están aceptadas, 17 fallaron y 12 están sin comprobar. Todavía no hay ningún mundo terminado."
+        "a": "En parte. El prototipo sin conexión (campo de detalle, estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) funciona en tu ordenador sin clave de API: mira la [guía de inicio rápido](@quickstart). Con generaciones reales hay, por ahora, una escena de prueba: 192 vistas amplias en cuatro peticiones, entrenada en un portátil y coherente en todas las direcciones a lo largo del recorrido. Las superficies cercanas al recorrido siguen poco nítidas y todavía no hay ningún mundo terminado publicado."
       },
       {
         "q": "¿Es gratis?",

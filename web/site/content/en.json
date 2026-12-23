@@ -24,7 +24,7 @@
     "kicker": "Open source · MIT · Gaussian splatting",
     "title": "Detail where people look",
     "sub": "Shramko Gigasplat turns one image, a few photos or an existing 3D Gaussian splat scan into a very large splat world, and puts the detail where viewers will actually look: 50 million splats as the first target, 200–500 million later.",
-    "status": "22 December 2026: the planner, the checks and the Blender workflow run, the first test scene is in work, and no finished world is published yet.",
+    "status": "23 December 2026: the planner, the checks and the Blender workflow run. The first test scene now holds together in all directions along its path. No finished world is published yet.",
     "cta": "Request a world",
     "repo": "See the code on GitHub",
     "by": "Andrii Shramko, author",
@@ -90,7 +90,7 @@
       },
       {
         "t": "Cameras and batches",
-        "d": "Cameras grow outward from the known views in rounds, and the plan is shown in Blender. Each batch carries accepted neighbouring views and is checked before the next one is planned."
+        "d": "The first request covers the whole path with wide views, so the unseen world is decided once. Later requests add detail where a visitor would still see too little. The plan is shown in Blender, and every view that comes back is checked."
       },
       {
         "t": "Chunks and merge",
@@ -106,14 +106,14 @@
   "status": {
     "title": "What exists today",
     "intro": "An honest table, kept the same as the repository. “Tested offline” means on a mock of the World Labs API. “Real generations” means one test scene so far.",
-    "caption": "State of the parts, 22 December 2026",
+    "caption": "State of the parts, 23 December 2026",
     "cols": [
       "Part",
       "State"
     ],
     "rows": [
       [
-        "Architecture, 35 dated decisions, detail presets, build spec",
+        "Architecture, 36 dated decisions, detail presets, build spec",
         "built (documents)"
       ],
       [
@@ -149,7 +149,7 @@
         "run on real data"
       ],
       [
-        "Planner that grows cameras outward from a walked path: one scene, 77 views",
+        "Planner of wide requests along a walked path: one scene, 192 views in four requests",
         "run on real generations"
       ],
       [
@@ -158,15 +158,15 @@
       ],
       [
         "Draft reconstruction with per-frame masks: 524,288 splats",
-        "run once on real generations"
+        "run on real generations"
       ],
       [
-        "Local training on generated frames, no quality result yet *",
-        "in progress"
+        "Local training on generated frames: one scene of 3.5 million splats on a laptop *",
+        "run on real generations"
       ],
       [
-        "Cause of the rising failure rate, on data we already have",
-        "in progress"
+        "Cause of the rising failure rate: small requests that do not know of each other",
+        "found"
       ],
       [
         "Refined reconstruction, real chunks past about 2 million splats",
@@ -191,8 +191,8 @@
       "done",
       "done",
       "done",
-      "now",
-      "now",
+      "done",
+      "done",
       "next",
       "later"
     ],
@@ -200,10 +200,10 @@
   },
   "learnt": {
     "title": "What we did and what we learnt",
-    "intro": "One test scene: one photo and 10 frames made while walking forward in the World Labs web app. We add views around that path in small batches and check every view before we plan the next batch. What went wrong is listed here like any other result.",
+    "intro": "One test scene: one photo and 10 frames made while walking forward in the World Labs web app. Around that path we add generated views and check every one of them. What went wrong is listed here like any other result.",
     "chart": {
       "alt": "Bar chart of the three batches. Batch 1: 1 of 28 views failed. Batch 2: 6 of 28. Batch 3, part 1 of 3: 9 of 21.",
-      "caption": "One stripe is one view. Orange: failed. Blue-grey: passed, or passed with a warning. The thresholds were the same for all three batches. The first finding about the cause is in the second card below.",
+      "caption": "One stripe is one view. Orange: failed. Blue-grey: passed, or passed with a warning. The thresholds were the same for all three batches. These are the batches of the old plan. What replaced it is in the first card below.",
       "bars": [
         "Batch 1",
         "Batch 2",
@@ -214,7 +214,7 @@
       "share": "{p} failed"
     },
     "table": {
-      "caption": "Batches on the test scene",
+      "caption": "The old plan: small batches",
       "cols": [
         "Batch",
         "Views",
@@ -237,6 +237,12 @@
     },
     "items": [
       {
+        "t": "One large wide request instead of many small ones",
+        "problem": "134 views, 68 degrees wide, bought in nine small operations, gave a scene with black gaps and fog. Better checks and stricter rules did not help.",
+        "tried": "A new plan: one request of 32 views, 110 degrees wide, around the whole path. Then three more, 160 views: between those places, and where a visitor would still see a blur. Local training on a laptop after each step.",
+        "result": "Every request invents the unseen part of the world on its own, so small requests contradict each other. The first wide request alone gave one closed world. With all four, no empty pixels are seen from the path (5.8% before; a part of that comes from a change in the training) and 25% of the surfaces are still blurred or unseen (33% before). The share of accepted views did not improve, so it does not measure a scene. Surfaces close to the path are still soft."
+      },
+      {
         "t": "Plan, show, then pay",
         "problem": "A generated view can look good alone and still contradict its neighbours: a wall that stands twice, an object no other view sees. One bad view spoils everything built on it.",
         "tried": "Cameras grow outward from the walked path in rounds. The plan is shown in Blender, and no paid batch goes out without an explicit yes from the maintainer. Every view that comes back is projected into its neighbours and compared: depth, colour, doubled surfaces, new objects, copies.",
@@ -244,10 +250,9 @@
       },
       {
         "t": "More views fail in every batch",
-        "tag": "open question",
         "problem": "1 of 28 views failed in the first batch, 6 of 28 in the second, 9 of 21 in the third.",
         "tried": "We suspected poor context and gave every new view of the third batch the two known frames that should see its target best. Then we compared the same surfaces in all 88 frames.",
-        "result": "Two frames were not enough: 9 of 21 failed. Colour and depth drift are not the cause. New views contradict earlier frames that were missing from their request: 25% of such pairs fail, against 7% for frames that were in it. Next: a batch that sees all the frames it will be compared with."
+        "result": "Two frames were not enough: 9 of 21 failed. Colour and depth drift are not the cause. New views contradict earlier frames that were missing from their request: 25% of such pairs fail, against 7% for frames that were in it. Later a new plan replaced the small batches: see the first entry."
       },
       {
         "t": "Masks work, but nothing cleans up for us",
@@ -265,7 +270,7 @@
         "t": "The first local training was unusable",
         "problem": "The cloud run returns a fixed amount of detail. To control it, we want to train the splats ourselves.",
         "tried": "gsplat with the MCMC strategy and 1 million splats on generated frames, on a laptop GPU with 8 GB of memory.",
-        "result": "31–59% of the splats flew far away from the scene. Training in a normalised world fixed that. There is no quality result yet."
+        "result": "31–59% of the splats flew far away from the scene. Training in a normalised world fixed that. The scene of the first entry was trained this way."
       },
       {
         "t": "The photo was turned by 37 degrees",
@@ -401,7 +406,7 @@
   "why": {
     "title": "Why this way",
     "intro": "Three ways to get a big splat world. Facts are dated; what nobody has measured yet says “unknown”.",
-    "caption": "Comparison, checked 20 December 2026; Gigasplat column 22 December 2026",
+    "caption": "Comparison, checked 20 December 2026; Gigasplat column 23 December 2026",
     "cols": [
       "",
       "One World Labs generation",
@@ -465,7 +470,7 @@
     "items": [
       {
         "q": "Can I use it today?",
-        "a": "In part. The offline prototype (detail field, free estimate, camera planner, mock run, merge, export) works on your own computer without an API key: see the [quick start](@quickstart). On real generations there is one test scene so far: 77 views, of which 48 are accepted, 17 failed and 12 are unchecked. There is no finished world yet."
+        "a": "In part. The offline prototype (detail field, free estimate, camera planner, mock run, merge, export) works on your own computer without an API key: see the [quick start](@quickstart). On real generations there is one test scene so far: 192 wide views in four requests, trained on a laptop, closed in all directions along its path. Surfaces close to the path are still soft, and no finished world is published yet."
       },
       {
         "q": "Is it free?",
