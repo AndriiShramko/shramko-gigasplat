@@ -52,6 +52,11 @@ still blurred. And one refined run takes 512 frames, while we have 667.
 **What follows.** The next cameras stand close to the path and look down. The rules of this scene are now a skill that an AI agent can follow with a person:
 [skills/splat-scene](../skills/splat-scene/SKILL.md) (D42).
 
+**Later the same day: small detail travels only through the context.** The worst frames look down at petals on the water. We matched the pattern of small windows between frames
+that see the same place: 39 % the same inside one request, 31 % between a new view and a generated view in its context, 19 % without the context, 70 % with frames of the walk in the context. Our last
+three requests had room for only 32 to 48 context frames, and only 16 to 33 % of the close neighbours we already had were among them. From now on: 32 to 48 new views, 80 to 96 context frames. Details in
+[how one scene was made](how-one-scene-was-made.md#why-the-petals-on-the-water-turned-to-porridge).
+
 <!-- refined-result -->
 
 

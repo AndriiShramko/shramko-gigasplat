@@ -171,6 +171,31 @@ its views on the wide field. That is the first thing the next plan will repair.
 
 <!-- refined-result -->
 
+## Why the petals on the water turned to porridge
+
+The worst frames of the local scene all look down at the water near the path. The water there is covered with small white petals, and in the scene they
+are a grey smear. We first compared colours at the same surface and found little difference between frames of one request and frames of different requests (31 % and 37 % of the points
+disagree). That comparison was too blunt: two pictures of white petals on dark water disagree wherever a petal moves by its own width.
+
+So we compared the pattern. Frame B is drawn into frame A over A's depth map, and small windows of the fine detail are matched over shifts of up to 10 pixels:
+
+| Pair of frames | Windows with the same pattern |
+|---|---|
+| a new view and a frame of the walk that was in its context | 70 % |
+| two views of one request | 39 % |
+| a new view and an earlier generated view in its context | 31 % |
+| a new view and an earlier view that was not in its context | 19 % |
+
+Between two different requests, closer than 5 units, the pattern agrees hardly better than between two unrelated windows. Every request scatters its own petals, and the training
+averages them.
+
+**Our mistake.** For the later requests we asked for 80 or 96 views with 32 or 48 frames of context, because the two together may not pass 128. The first two
+of them went where nothing had been bought yet, so there was no neighbour to give. For the last three there was: of the close neighbours we already had, only 33, 21 and 16 % went into the
+context.
+
+**The rule.** Detail is asked for in requests of 32 to 48 views with 80 to 96 frames of context. A further request costs only its fixed part. One piece of ground near the path belongs to
+one request, and its closest frame goes into the context of all later ones.
+
 ## What comes next
 
 Four to five times as many cameras, split into chunks of about 512 frames. Each chunk is trained on its own, first locally, and then

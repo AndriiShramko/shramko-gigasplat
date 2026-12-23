@@ -66,6 +66,10 @@ Look at every frame with the person. A frame they do not like is redone now; eve
 - The cameras of one place stand on a circle and look through its middle, so their pictures cross. Do not turn a camera on the spot.
 - Neighbours share about half of the picture, never less than a tenth. Six to twelve units between neighbours worked for us on a 48-unit path.
 - Context: the walk always, then the trusted views nearest to what the new views look at. Context and new views together at most 128 per request.
+- **Small detail travels only through the context.** We compared the pattern of leaves and petals between frames that see the same place. It was the same in 39 % of the windows inside
+  one request, in 31 % between a new view and a bought view in its context, and in 19 % when that view was not in the context. So ask for detail in requests of 32 to 48 new views with 80
+  to 96 context frames, not 96 with 32. A further request costs only its fixed part. Every new view should have a known neighbour in the context, close by and looking the same way.
+- One piece of ground near the path belongs to one request. The frame that shows it largest goes into the context of all later ones.
 - Level and down are safe. Steeply up only where there is a surface. **Sky has no depth: "no depth" does not mean "never seen".**
 - Give the ground right at the path more looks than anything else. We gave it the fewest, and it shows.
 - By type of scene:
@@ -107,6 +111,7 @@ path and beside it**. Then look at pictures from places where no camera stood. A
 | a hole or a smear | nobody looked there | one more request by measurement |
 | good on the path, bad beside it | cameras in a narrow band | rows to the sides |
 | soft ground at your feet | few looks at the ground near the path | cameras close to the path that look down |
+| petals, leaves or gravel turned to porridge | several requests drew the same ground, each its own way | one request per piece of ground, its closest frame in the context of the others |
 
 ## 9. The refined reconstruction
 
