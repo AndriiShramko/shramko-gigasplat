@@ -26,6 +26,29 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 ---
 
+## 24 December 2026
+
+### The cleaning took half of a real tree, and every score said that all was well
+
+**Problem.** We cut splats that hang in the air with a cleaner scene of the same place as the judge. Then we looked at the result from the side: half of the trunk of a real tree was gone, with a smear in its place and a stripe on the sky.
+
+**What we tried.**
+
+1. **Where did it come from?** The judge shows a low stump where our frames show the whole tree. For the judge the air above the stump is free, so the trunk was rubbish.
+2. **Why did no number warn us?** The scores on the walk and on the kept-out views went up. One trunk is a small part of a few pictures. And the share of rubbish is measured with the same judge, so the lost trunk looked like a success.
+3. **A second witness.** The depth of the frames is now asked about every splat that the judge would cut. When more of it speaks for a surface there than looks through it (a near frame counts more than a far one), the splat stays and is not
+   counted as rubbish.
+
+**Result.**
+
+- With the rule 1.5 % of the splats went, and the trunk stayed whole.
+- The share of colour that hangs before the judge's surface fell from 1.4 to 0.2 %, seen from the walk from 1.1 to 0.2 %. The older numbers in this journal also count real things that the judge lacks, so do not compare them with these.
+- The rule is in [`cut_floaters.py`](../scripts/scene/cut_floaters.py), on by default. A test puts a post into a made-up room that every frame shows and the judge lacks: without the rule two thirds of its splats go, with it none, and the
+  scraps in the air go both times.
+
+**What follows.** A judge that is right about the air can be wrong about things, so the frames may always object. Where they have no depth the judge still decides alone. So after every cut we draw the scene before and after from the same places, on the walk and beside it, and look for
+things that became thinner or vanished. How: [check and clean](../skills/splat-scene/references/check-and-clean.md#rubbish-in-the-air).
+
 ## 23 December 2026
 
 ### Rubbish in the air cut by half in small trials, two mistakes of ours found, and one prompt instead of a manual
@@ -42,7 +65,7 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 **Result.**
 
-- Suppression in the training, then the cut, then 1,200 steps with frozen positions: rubbish 3.3 → 2.5 % at half the picture size (our full-size scene before had 4.9 %; the full-size result is in the entry above), and the pictures of the walk are sharper after the repair than before the cut (LPIPS 0.205 against 0.230). Each of the
+- Suppression in the training, then the cut, then 1,200 steps with frozen positions: rubbish 3.3 → 2.5 % at half the picture size (our full-size scene before had 4.9 %; the full-size result is behind the link below), and the pictures of the walk are sharper after the repair than before the cut (LPIPS 0.205 against 0.230). Each of the
   three alone is not enough. Stronger depth made the scene worse. Table and commands: [how one scene was made](how-one-scene-was-made.md#rubbish-in-the-air-and-how-it-went-away).
 - **First mistake: a depth of 0 is not the sky.** It means that the service does not know. We had thrown away good surfaces because of it.
 - **Second mistake: the limit of 128 frames.** It does not count all new views. The service works in steps of 32 views and holds 127 frames at once, so about 94 frames of context fit with any number of new views. A

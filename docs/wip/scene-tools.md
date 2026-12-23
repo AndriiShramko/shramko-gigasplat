@@ -12,6 +12,9 @@ Shared code: `scripts/scene/scene_io.py`.
 - [x] 3 `cut_floaters.py`: a clean scene as the judge, numpy only. Tests `tests/test_scene_cut.py`. Real scene, 240 cameras: 2.9 % of the splats
   and 0.7 % of the opaque ones went (stored cut h1c: 3.4 % and 0.7 %); 62 % of the stored cut found, 73 % of ours are in it; 607 s with two
   workers on a computer at full load, 1.75 GB. With 60 cameras only 0.8 %: three cameras must see through a splat.
+- [x] 3b 24 December 2026: the judge does not decide alone any more. The depth and masks of the scene folder are asked about every splat it would cut
+  (`with_depth`, `frame_depth`, `tally`); `--judge-alone` is the old way, `--depth-step` names another unit, a depth of another unit is refused.
+  Test room: the judge alone takes 2,668 of the 4,000 splats of a post that every frame shows, with the frames none; the 300 scraps go both times.
 - [x] 4 The three reference files, after merging `web-2212` (4fc4dda).
 - [x] 5 `work/` deleted, guide test green.
 
@@ -20,7 +23,7 @@ Shared code: `scripts/scene/scene_io.py`.
 - The repair with Spirula after this cut: the graphics card was busy. The printed flags are those of the repair that was run on h1c.
 - The eight-request vote ran before twins were told apart by file (585 of 587 frames had a voice of their own); not repeated after the fix.
 - A real folder of `worldlabs operations download`: names are read from the package and tested with made-up files.
-- Colour in the air by `--measure`: 6.2 % before, 4.4 % after. The older GPU measure looked from other places (3.3 % and 2.0 %).
+- Colour in the air by `--measure`: 6.2 % before, 4.4 % after, with the judge alone. The older GPU measure looked from other places (3.3 % and 2.0 %).
 
 ## Choices
 

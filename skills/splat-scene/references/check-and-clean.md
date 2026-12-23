@@ -41,9 +41,20 @@ pictures. Of our 512 chosen frames 38 stood inside something. The votes had trus
 
 Prevent it first: depth, masks, and only views that agree. What is left can be cut:
 
-1. **A judge.** Make a cleaner scene from the same frames, for example a draft or refined run, or a training with stronger penalties. It may be softer; it only has to know where the air is free.
-2. **The cut.** From many cameras, compare the depth of the two scenes. A splat of the good scene that hangs where the judge sees through to something farther away is removed.
+1. **A judge.** Make a cleaner scene from the same frames, for example a draft or refined run, or a training with stronger penalties. It may be softer; it has to know where the air is free.
+2. **The cut.** From many cameras, compare the depth of the two scenes. A splat of the good scene that hangs where the judge sees through to something farther away is removed, unless the frames show something there.
 3. **The repair.** The cut leaves small gaps. Train a short time more on the same frames with all positions fixed, so that colours and sizes adapt and nothing new flies up.
+
+**The frames have the last word.** A judge can lack things. Ours showed a low stump where the frames show a whole tree, so the first cut took half of the trunk away, and the repair painted a smear there and a stripe on the sky.
+Now the depth of the frames is asked about every splat that the judge would cut. If more of it speaks for a surface at that place than looks through it, the splat stays and does not count as rubbish. A near frame counts more than a far one,
+and a pixel without depth, or masked out, says nothing.
+
+**After every cut, look.** Draw the scene before and after from the same places: on the walk, one step beside it and a few steps beside it. Look for things that became thinner or vanished. The scores do not show it: ours went up,
+on the walk and on the kept-out views, while half of the trunk was gone. Where the frames have no depth, the judge still decides alone: look there first.
+
+With this rule 1.5 % of the splats of our scene went, the trunk stayed whole, and the share of the colour that hangs before the judge's surface fell from 1.4 % to 0.2 % (seen from the walk alone: from 1.1 % to 0.2 %).
+
+The numbers from here to the script are older. There the judge decided alone, so real things that it lacks were counted as rubbish too. Compare them only with each other.
 
 On our scene the share of a pixel's colour that hangs in the air fell from 3.3 % to 2.0 % by the cut, and the repair gave the sharpness back (LPIPS on the walk, lower is better: .230 after the cut, .205 after the repair).
 
@@ -58,7 +69,7 @@ On our scene the share of a pixel's colour that hangs in the air fell from 3.3 %
 
 - Give the repair about four looks at every picture. With one look it stays dull.
 - **Leave `--floater-suppression strong` on during the repair.** On another scene of the same place the repair without it brought the rubbish back: 4.4 % after 1,200 steps, against 3.4 % with it after 4,000.
-- A second cut after the repair finds nothing. What the measure still shows is mostly mist.
+- A second cut after the repair finds nothing. What the measure still showed was mist and, as we know now, real things that the judge lacks.
 
 The cut as a script, without a graphics card (numpy):
 
@@ -66,10 +77,12 @@ The cut as a script, without a graphics card (numpy):
 python scripts/scene/cut_floaters.py good.ply --judge clean.ply --scene scene --out cut.ply
 ```
 
-It says how many splats go and refuses when more than 15 % would, or when the two scenes do not lie in the same place. What the judge has no word on stays. At the end it prints the Spirula command for the repair. `--measure` adds the share of the
-drawn colour that hangs in the air, before and after; it looks from the cameras of the scene, so compare its numbers only with each other.
+It takes the depth and the masks of the frames from the scene folder, and says how many splats go and how many stay because the frames show them and the judge does not. What the judge has no word on stays too. When the folder has no depth,
+it says so, and the judge decides alone; then look twice. `--judge-alone` does the same on purpose. It refuses when more than 15 % of the splats would go, when the two scenes do not lie in the same place, or when the depth of the frames
+has another unit than the scene. At the end it prints the Spirula command for the repair. `--measure` adds the share of the drawn colour that hangs in the air, before and after, without what the frames confirm; it looks from the cameras of
+the scene, so compare its numbers only with each other.
 
-Run on our one scene, 3 million splats: 2.9 % of all and 0.7 % of the opaque ones went, in ten minutes on a busy laptop with 1.8 GB of memory. The numbers above come from our first version, which drew on the graphics card and took 3.4 % and 0.7 %.
+Run on our one scene, 3 million splats, with the judge alone: 2.9 % of all and 0.7 % of the opaque ones went, in ten minutes on a busy laptop with 1.8 GB of memory. The numbers above come from our own version, which draws on the graphics card; with the judge alone it took 3.4 % and 0.7 %.
 The repair has not been run after this script yet; it was run after our first version. The worst scraps also go by hand in the [SuperSplat editor](show.md).
 
 A quick way without a judge: `splat-transform in.ply --filter-floaters out.ply` ([docs](https://github.com/playcanvas/splat-transform)) removes splats that belong to nothing solid. It may also take leaves and thin branches, so keep the original. Not tested by us.

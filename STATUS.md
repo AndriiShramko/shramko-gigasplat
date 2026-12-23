@@ -34,7 +34,8 @@ Then the field of cameras became seven times wider (D37 to D39). These requests 
 - **One refined reconstruction** of this scene: 512 frames in one request, 2,000,000 splats back. What it taught us about our cameras:
   [docs/how-one-scene-was-made.md](docs/how-one-scene-was-made.md#the-refined-run-what-came-back).
 - **Chunks joined, on the laptop only:** no visible seam. With a wide overlap as good as one piece, with a small one worse, never better: they make room, not detail.
-- **Rubbish in the air** down by a third at full picture size, from 4.9 to 3.5 %, with no loss of sharpness, by three moves that work together (suppression, cut by a cleaner scene, repair with frozen positions):
+- **Rubbish in the air** down by a third at full picture size, from 4.9 to 3.5 % by the count of that day, by three moves that work together (suppression, cut by a cleaner scene, repair with frozen positions); the first cuts also took
+  half of a real trunk, which no score showed, so now a splat that the frames confirm is never cut:
   [docs/how-one-scene-was-made.md](docs/how-one-scene-was-made.md#rubbish-in-the-air-and-how-it-went-away). The scripts are in `scripts/scene/`.
 - **How people start:** one prompt for their own AI agent, the same on the site, in [README.md](README.md) and [AGENT_SETUP.md](AGENT_SETUP.md). The agent reads the skill and leads the person. `tests/test_skill_guide.py` keeps the text the
   same everywhere and the links alive.

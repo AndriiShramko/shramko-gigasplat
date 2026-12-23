@@ -43,7 +43,7 @@ with a confidence of .95 and more, and 12 to 31 % of the points with a low one. 
 
 A splat right before a camera can repair that one picture: a little green where the leaves do not match. Seen from there it looks right. From the side it is a scrap in the air. It comes from views that contradict
 each other, from places that few cameras cross, and from training without depth. Less of it appears with depth, masks and a small penalty for half-transparent splats.
-What is left can be cut out afterwards with a second, cleaner scene as the judge: [check-and-clean.md](check-and-clean.md#rubbish-in-the-air).
+What is left can be cut out afterwards with a second, cleaner scene as the judge, as long as the frames have the last word: [check-and-clean.md](check-and-clean.md#rubbish-in-the-air).
 
 ## Why more splats stop helping
 

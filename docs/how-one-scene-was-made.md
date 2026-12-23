@@ -275,6 +275,7 @@ the frames contradict each other in only 2 to 3 % of the pixels.
 
 **Step two: a judge.** We needed a number for rubbish. A second reconstruction of the same frames with clean air tells where nothing should be: the share of a pixel's colour that comes from
 nearer than 0.8 of the clean surface is rubbish. Any clean reconstruction of the same cameras will do, a mesh from the depth maps too, as long as you do not expect leaves from it.
+But it must not decide alone, as we learnt later (below).
 
 **Step three: three moves that work only together.**
 
@@ -309,6 +310,13 @@ So at full size the rubbish fell by a third, not by half as the small trials had
 
 The last row changes only how often the eleven frames of the walk are shown in the repair: 18 times in a round instead of 6. The walk became much sharper and the kept-out views did not move. Remember that the trainer sees
 the frames of the walk, so their number says how well the scene keeps them, not how well it guesses.
+
+**What the cut took that it should not have.** Then we looked at a cleaned scene from the side, and half of the trunk of a real tree was gone. The judge had a hole in its knowledge: it shows a low stump where our frames
+show the whole tree. So the cut took the trunk for rubbish, and the repair painted a smear there and a stripe on the sky. No number had warned us. The scores on the walk and on the kept-out views even went up: one trunk is a small
+part of a few pictures. And the measure of rubbish asks the same judge, so it counted the lost trunk as a success. Since then the frames have the last word: a splat is never cut, and never counted as rubbish, when the depth of more frames
+speaks for a surface at its place than looks through it, near frames counting more. With this rule 1.5 % of the splats went and the trunk stayed whole. The share of colour before the judge's surface fell from 1.4 to 0.2 %, seen from the walk
+from 1.1 to 0.2 %. These two pairs do not belong in the tables above, where things that the judge lacks still count as rubbish. And after every cut we now draw the scene before and after from the same places, also beside the walk, and look for
+things that became thinner.
 
 **What did not help.** More weight on depth (1.5 instead of 0.2 to 0.6): 1.7 dB worse and as much rubbish. A second cut after the repair: it finds nothing. A soft cut that only fades the
 splats: it leaves more behind than a hard one.
