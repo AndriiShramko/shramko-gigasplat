@@ -98,3 +98,22 @@ def test_no_paid_run_without_a_written_limit(tmp_path, monkeypatch):
         tw.room(1, spent=0)
     tw.LIMIT.write_text('{"views_and_drafts": 100}', encoding="utf-8")
     assert tw.room(40, spent=50) == 10
+
+
+def test_near_context_takes_the_frame_that_stands_near_what_the_views_look_at(monkeypatch, tmp_path):
+    """Two frames show the same wall, one from 3 away and one from 20: the near one goes into the context, the photo always does."""
+    import types
+
+    def frame(back, x=0.0):
+        z = np.full((45, 80), 2.0 + back, np.float32)
+        return types.SimpleNamespace(depth=z, valid=np.ones_like(z, bool), R=np.eye(3), p=np.array([x, 0.0, back]),
+                                     k=dict(fx=40.0, fy=40.0, cx=40.0, cy=22.5, width=80, height=45))
+
+    F = [frame(1.0, x=500.0), frame(18.0), frame(1.0), frame(18.0, x=0.5)]
+    monkeypatch.setattr(tw, "draft_tools", lambda: types.SimpleNamespace(load=lambda rows, d, name: F))
+    U, _, Vt = np.linalg.svd(tw.LEVEL)
+    M = np.eye(4)
+    M[:3, :3] = U @ Vt                                          # the same look along -z, in the planner frame
+    views = [dict(id="a", c2w=M.tolist(), fov_h_deg=85.0)]
+    assert tw.near_context(["photo", "far", "near", "far2"], 2, views, tmp_path) == ["photo", "near"]
+    assert tw.near_context(["photo", "far"], 2, views, tmp_path) == ["photo", "far"]

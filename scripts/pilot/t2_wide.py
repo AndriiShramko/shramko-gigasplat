@@ -212,6 +212,47 @@ def best_context(rows, room, d):
     return rows[:n] + [rows[n + i] for i in k]
 
 
+def near_context(rows, room, views, d, per=300, reach=25.0):
+    """The photo and the ``room - 1`` other rows that show best what the ``views`` will look at. A point counts when a new view has it in
+    its picture, by how near that view stands; a row shows it by how near IT stands. Generated frames agree within 3 % of their
+    pixels when their cameras stand 3 apart and disagree in a quarter of them from 25 apart: a far frame is a poor witness."""
+    if len(rows) <= room:
+        return rows
+    F, rng, X = draft_tools().load(rows, d, "context"), np.random.default_rng(0), []
+    for f in F:
+        v, u = np.nonzero(f.valid & np.isfinite(f.depth))
+        k = rng.choice(len(v), min(per, len(v)), replace=False)
+        z, u, v = f.depth[v[k], u[k]], u[k], v[k]
+        X.append(np.stack(((u + .5 - f.k["cx"]) / f.k["fx"] * z, -(v + .5 - f.k["cy"]) / f.k["fy"] * z, -z), -1) @ f.R.T + f.p)
+    X = np.concatenate(X)
+    want = np.zeros(len(X))
+    U, _, Vt = np.linalg.svd(LEVEL)
+    A = (U @ Vt).T
+    for v in views:
+        M = np.asarray(v["c2w"])
+        q = (X - A @ M[:3, 3]) @ (A @ M[:3, :3])
+        e, tx = np.maximum(-q[:, 2], 1e-6), math.tan(math.radians(v["fov_h_deg"] / 2))
+        ins = (q[:, 2] < -0.3) & (np.abs(q[:, 0]) < tx * e) & (np.abs(q[:, 1]) < tx * e * H / W) & (e < reach)
+        want += ins / np.maximum(e, 2.0)
+    show = []
+    for f in F:
+        q = (X - f.p) @ f.R
+        z = np.maximum(-q[:, 2], 1e-6)
+        a, b = f.k["fx"] * q[:, 0] / z + f.k["cx"], -f.k["fy"] * q[:, 1] / z + f.k["cy"]
+        h, w = f.depth.shape
+        ins = (q[:, 2] < -0.05) & (a >= 0) & (a < w) & (b >= 0) & (b < h)
+        s = f.depth[np.clip(b, 0, h - 1).astype(int), np.clip(a, 0, w - 1).astype(int)]
+        show.append(np.where(ins & np.isfinite(s) & (np.abs(s - z) < 0.1 * z), 1.0 / np.maximum(z, 2.0), 0.0))
+    show, pick = np.array(show), [0]
+    best = show[0].copy()
+    while len(pick) < room:
+        gain = (np.maximum(show - best, 0) * want).sum(1)
+        gain[pick] = -1
+        pick.append(int(gain.argmax()))
+        best = np.maximum(best, show[pick[-1]])
+    return [rows[i] for i in sorted(pick)]
+
+
 def build(d, a):
     P, X = walk_points()
     ctx = context(a.context)
@@ -222,7 +263,7 @@ def build(d, a):
         views = between(P, X, a.stations, a.fov)
     else:
         views = rings(P, X, a.stations, a.fov)
-    ctx = best_context(ctx, TOGETHER - len(views), d)
+    ctx = (near_context(ctx, TOGETHER - len(views), views, d) if a.near else best_context(ctx, TOGETHER - len(views), d))
     f, _ = p1.walk_fields()
     entry = [{"imageAsset": p1.asset(r["image"]), "camera": r["camera"],
               "depth": {"confidenceAsset": p1.asset(r["confidence"]), "depthAsset": p1.asset(r["depth"])}} for r in ctx]
@@ -327,6 +368,7 @@ def main(argv=None):
     ap.add_argument("--context", nargs="*", default=[])
     ap.add_argument("--layout", choices=["rings", "between"], default="rings")
     ap.add_argument("--views", type=pathlib.Path)
+    ap.add_argument("--near", action="store_true", help="context frames that stand near what the new views look at")
     ap.add_argument("--paid-send", action="store_true")
     ap.add_argument("--retry-failed", action="store_true")
     a = ap.parse_args(argv)
