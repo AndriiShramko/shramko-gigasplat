@@ -158,6 +158,13 @@ def test_lane_cost_sums_succeeded_operations(lane):
     (pilot / "t2_p1" / "draft" / "journal.jsonl").write_text(
         jline("t2-p1-draft", "k2", "failed", None, 500.0, "posedImages2Splats") + "\n", encoding="utf-8")
     assert m.lane_cost()[0] == 320
+    (pilot / "t2_draft9" / "rehearse").mkdir(parents=True)                      # a draft folder directly under work/pilot counts too
+    (pilot / "t2_draft9" / "request.json").write_text('{"refine": false}', encoding="utf-8")
+    line = jline("t2-scene-t2_draft9", "k3", "succeeded", None, 500.0, "posedImages2Splats") + "\n"
+    for f in ("journal.jsonl", "rehearse/w/journal.jsonl"):                      # its rehearsal does not
+        (pilot / "t2_draft9" / f).parent.mkdir(exist_ok=True)
+        (pilot / "t2_draft9" / f).write_text(line, encoding="utf-8")
+    assert m.lane_cost()[0] == 820
 
 
 @inputs

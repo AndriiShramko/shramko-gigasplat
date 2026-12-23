@@ -188,12 +188,21 @@ def context(folders):
 TOGETHER = 128                             # context + targets that Atlas holds in view at once (docs/build-spec.md, long-rollout)
 
 
+def draft_tools():
+    """t2_draft.py of this folder by its path: scripts/proto holds another file of that name."""
+    import importlib.util
+
+    s = importlib.util.spec_from_file_location("pilot_t2_draft", pathlib.Path(__file__).with_name("t2_draft.py"))
+    m = importlib.util.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m
+
+
 def best_context(rows, room, d):
     """The walk's frames and, of the others, those that together show the most of the scene, ``room`` rows in all, order kept."""
     if len(rows) <= room:
         return rows
-    import t2_draft
-
+    t2_draft = draft_tools()
     S = t2_draft.seen(t2_draft.load(rows, d, "context"))
     n = len(p1.his_manifest())
     k = t2_draft.choose(S[n:], room - n)
