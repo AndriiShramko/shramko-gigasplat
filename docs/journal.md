@@ -52,9 +52,14 @@ the number did not show it.
 - **Our mistake: 45 of the 96 views of the third request looked steeply up, many of them into empty sky.** Frames have no depth in the sky, and the planner took "no depth" for "never seen", so it
   kept ordering sky. We saw it on the contact sheet of the returned views, held the fourth request back before it was sent, and planned it again.
 
-- **Part of the fog beside the path was not missing views.** It was splats hanging in air that the frames see as empty: 13 % of the splats of a short trial. Now the frames vote on
-  every splat too. When the near frames see through it, it becomes transparent, and the trainer sets it to work somewhere else. Trees and
-  arches appeared behind the fog, from the same images.
+- **Part of the fog beside the path was not missing views, and cleaning it during training does harm.** Some of it was splats hanging in air that the frames
+  see as empty: 13 % of the splats of a short trial. Removing them after the training made trees and arches visible behind the fog, but the
+  score on the kept-out frames fell from 18.4 to 17.3 dB. We then built the same cleaning into our trainer. That was a mistake: every pass wiped 21 to
+  48 % of the visible splats, the score went down instead of up, and the full run had to be stopped. The numbers of the short trial already
+  showed the fall, and we did not act on them.
+- **Our own training script was the slowest part of the loop.** It needed two hours for the scene of the entry below and would have needed three for this
+  one. [Spirula Studio](https://github.com/harry7557558/spirula-studio), an open-source trainer with a command line, reads the same images, masks and start points and took 14
+  minutes for the whole scene on the same laptop (3.5 million splats, 10,000 steps, full image size). Look for a finished tool and time it for one minute before running your own for hours.
 - **Our forecast was wrong.** The measure on the old scene promised that 19 % would stay blurred after the fourth request. A short trial scene showed 41 %, and still 39 % after
   the cleaning. So the fog explains only a small part of the miss. The trial was trained for a few minutes at half size, and we do not know yet how much of the rest is that.
 - **Plan on a cleaned scene.** Before the cleaning 42 of 80 planned cameras looked up, after it 15. The fifth and last request (80 views) was planned after the cleaning.

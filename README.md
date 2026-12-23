@@ -87,7 +87,7 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | Planner of large wide requests along a walked path | **run on real generations**: one scene, 192 views in four requests |
 | Checks of every generated view against its neighbours | **run on real generations**, calibrated with planted defects |
 | Draft reconstruction with per-frame masks | **run on real generations**: 524,288 splats |
-| Local training (gsplat) on generated frames * | **run on real generations**: one scene on an 8 GB laptop GPU |
+| Local training (Spirula Studio) on generated frames * | **run on real generations**: one scene on an 8 GB laptop GPU |
 | Cause of the rising failure rate | **found**: small requests do not know of each other; one wide request comes first now ([journal](docs/journal.md)) |
 | Refined reconstruction, real chunks past about 2 million splats | next, never run on real data |
 | Web page with clicks on a splat viewer | later |
@@ -211,4 +211,4 @@ models, VR, partnerships, licensing or funding. Get in touch:
 - MIT © 2026 Andrii Shramko ([LICENSE](LICENSE)). Third-party notes and trademarks: [NOTICE](NOTICE).
   To cite: [CITATION.cff](CITATION.cff). Changes: [CHANGELOG.md](CHANGELOG.md).
 - Designed around the work of others: the World Labs Atlas API and its public docs and skills, Blender,
-  PlayCanvas `splat-transform`, Spark, Niantic SPZ, gsplat and the open 3DGS research community.
+  PlayCanvas `splat-transform`, Spark, Niantic SPZ, gsplat, [Spirula Studio](https://github.com/harry7557558/spirula-studio) and the open 3DGS research community.
