@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""Cut out the splats that hang in the air, with a cleaner scene of the same place as the judge.
+
+  python scripts/scene/cut_floaters.py SCENE.ply --judge CLEAN.ply --scene scene/ --out cut.ply [--measure]
+
+SCENE.ply  the sharp scene with scraps in the air.
+CLEAN.ply  the judge: another scene from the same cameras that may be softer but knows where the air is free, for example a draft or refined run
+           of `posedImages2Splats` (.spz works too) or a training with stronger penalties. Both must lie in the same coordinates.
+scene/     the folder with transforms.json; its cameras are the places to look from.
+
+From each camera the judge is drawn small, in layers of depth, by a plain numpy program: each splat with its true size, shape and opacity. That tells
+how far the judge's surface is on every pixel. A splat of SCENE nearer than 0.8 of that distance hangs in free air: a vote against it. A splat beside
+the surface: a vote for it. A vote counts 1 / distance^2. A splat goes when the votes against it weigh more and at least three cameras saw through
+it. Where the judge shows nothing solid, or matter at several distances (sky, holes, thin twigs before something), it has no word, and the splat stays.
+
+--measure  also draws SCENE itself and prints which share of the drawn colour hangs before the judge's surface, before and after the cut.
+           Without --out it only measures.
+Refuses to write when more than 15 % of the splats would go, or when the two scenes do not fit together (--force writes anyway).
+Afterwards train a short time with fixed positions, so that colours and sizes close the small gaps; the command is printed at the end.
+No graphics card is used. Needs numpy. Exit code 0: done; 1: refused; 2: wrong input.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[2])]
+import scene_io as io  # noqa: E402
+from gigasplat.geometry.normals import quat_wxyz_to_matrix  # noqa: E402
+from gigasplat.geometry.ply import read_header  # noqa: E402
+
+NEARER, SAME, SAW = 0.8, 0.12, 3                               # free air: nearer than this share; beside a surface; so many cameras at least
+ONE = 0.75                                                     # one surface: most of the light ends within so narrow a range of distances
+LAYERS, SMALL, BLOCK = 128, 0.8, 200_000                       # layers of depth; half axis in pixels; evaluations at a time
+
+
+class Splats:
+    """What is needed to draw: centres, the three half axes, opacity."""
+
+    def __init__(self, path, shapes=True):
+        path = Path(path)
+        if not path.is_file():
+            io.die(f"{path} does not exist")
+        try:
+            if path.suffix.lower() == ".spz":
+                from gigasplat.geometry.spz import read_spz
+                s = read_spz(path)
+                self.pos, scale, quat, op = s.pos, s.log_scale, s.quat, s.logit_opacity
+            else:
+                h = read_header(path)
+                r = np.memmap(path, dtype=h.dtype, mode="r", offset=h.offset, shape=(h.count,))
+                col = lambda *names: np.stack([np.asarray(r[n], np.float32) for n in names], 1)  # noqa: E731
+                self.pos, op = col("x", "y", "z"), np.asarray(r["opacity"], np.float32)
+                scale, quat = (col("scale_0", "scale_1", "scale_2"), col("rot_0", "rot_1", "rot_2", "rot_3")) if shapes else (None, None)
+        except (ValueError, ImportError) as e:
+            io.die(e if str(path.name) in str(e) else f"{path.name}: {e}")
+        self.alpha = 1 / (1 + np.exp(-np.clip(op, -30, 30)))
+        if shapes:
+            self.axes = np.empty((len(self.pos), 3, 3), np.float32)
+            for a in range(0, len(self.pos), 500_000):
+                b = slice(a, a + 500_000)
+                self.axes[b] = quat_wxyz_to_matrix(quat[b]) * np.exp(scale[b].astype(np.float64))[:, None, :]
+
+            self.size = np.sqrt((self.axes ** 2).sum((1, 2)))
+
+    def __len__(self):
+        return len(self.pos)
+
+    def take(self, keep):
+        s = Splats.__new__(Splats)
+        s.pos, s.axes, s.alpha, s.size = self.pos[keep], self.axes[keep], self.alpha[keep], self.size[keep]
+        return s
+
+
+def edges(near, far):
+    return np.geomspace(max(near, far * 2e-3), far * 1.0001, LAYERS + 1)
+
+
+def layers(S, cam, edge=None):
+    """Optical depth of the splats summed up from the camera outwards: (pixels x layers, the edges of the layers)."""
+    w, h, k, M = cam
+    k = k.astype(np.float32)
+    R = M[:3, :3].astype(np.float32)
+    q = (S.pos - M[:3, 3].astype(np.float32)) @ R
+    d = -q[:, 2]
+    reach = 3 * S.size                                         # no splat reaches farther than this
+    j = np.flatnonzero((d > 0.35 * reach) & (np.abs(q[:, 0]) - reach < d * max(k[2], w - k[2]) / k[0]) & (np.abs(q[:, 1]) - reach < d * max(k[3], h - k[3]) / k[1]))
+    tau = np.zeros(w * h * LAYERS, np.float32)
+    if not len(j):
+        return tau.reshape(w * h, LAYERS), edges(1e-3, 1.0) if edge is None else edge
+    q, d, al = q[j], d[j], S.alpha[j]
+    A = S.axes[j].transpose(0, 2, 1) @ R                       # half axes in the camera, one per row
+    x, y = q[:, 0] / d, q[:, 1] / d
+    U = k[0] * (A[..., 0] + x[:, None] * A[..., 2]) / d[:, None]
+    V = -k[1] * (A[..., 1] + y[:, None] * A[..., 2]) / d[:, None]
+    a, b, c = (U * U).sum(1), (U * V).sum(1), (V * V).sum(1)
+    u, v = k[0] * x + k[2], -k[1] * y + k[3]
+    if edge is None:
+        edge = edges(float(d.min()), float(d.max()))
+    layer = np.clip(np.searchsorted(edge, d) - 1, 0, LAYERS - 1).astype(np.int32)
+    big = np.sqrt((a + c) / 2 + np.sqrt((a - c) ** 2 / 4 + b * b))                     # the longer half axis in pixels
+
+    def put(px, py, lay, t):
+        np.add.at(tau, (py * w + px) * LAYERS + lay, -np.log1p(-np.minimum(t, 0.999)))
+
+    # smaller than a pixel: what it covers is shared among the four pixels around its centre
+    s = np.flatnonzero((big < SMALL) & (u > -0.5) & (u < w + 0.5) & (v > -0.5) & (v < h + 0.5))
+    cover = al[s] * 2 * np.pi * np.sqrt(np.maximum(a[s] * c[s] - b[s] ** 2, 0))
+    u0, v0 = np.floor(u[s] - 0.5).astype(np.int32), np.floor(v[s] - 0.5).astype(np.int32)
+    fu, fv = u[s] - 0.5 - u0, v[s] - 0.5 - v0
+    for ox, oy, part in ((0, 0, (1 - fu) * (1 - fv)), (1, 0, fu * (1 - fv)), (0, 1, (1 - fu) * fv), (1, 1, fu * fv)):
+        px, py = u0 + ox, v0 + oy
+        ok = (px >= 0) & (px < w) & (py >= 0) & (py < h)
+        put(px[ok], py[ok], layer[s][ok], np.minimum(cover * part, al[s])[ok])
+    # the others: the bell curve, widened by the pixel, at the middle of every pixel it reaches; very large ones at every fourth pixel
+    for low, high, step in ((SMALL, 6.0, 1), (6.0, np.inf, 4)):
+        n = np.flatnonzero((big >= low) & (big < high))
+        a1, b1, c1, u1, v1 = (z[n] / step ** p for z, p in ((a, 2), (b, 2), (c, 2), (u, 1), (v, 1)))
+        a1, c1 = a1 + 0.25, c1 + 0.25
+        det = a1 * c1 - b1 * b1
+        al1 = al[n] * np.sqrt(np.maximum((a1 - 0.25) * (c1 - 0.25) - b1 * b1, 0) / det)
+        size, lay = np.ceil(2 * np.sqrt(np.maximum(a1, c1))).astype(int), layer[n]
+        W, H = -(-w // step), -(-h // step)
+        for r in np.unique(size):
+            g = np.arange(-r, r + 1, dtype=np.int32)
+            oy, ox = (o.ravel() for o in np.meshgrid(g, g, indexing="ij"))
+            all_ = np.flatnonzero((size == r) & (al1 > 0.01))
+            for i in range(0, len(all_), max(1, BLOCK // len(ox))):
+                m = all_[i:i + max(1, BLOCK // len(ox))]
+                px, py = np.floor(u1[m]).astype(np.int32)[:, None] + ox, np.floor(v1[m]).astype(np.int32)[:, None] + oy
+                dx, dy = px + np.float32(0.5) - u1[m, None], py + np.float32(0.5) - v1[m, None]
+                e = (c1[m, None] * dx * dx - 2 * b1[m, None] * dx * dy + a1[m, None] * dy * dy) / det[m, None]
+                y1, x1 = np.nonzero((px >= 0) & (px < W) & (py >= 0) & (py < H) & (e < 6))
+                t, px, py, lx = al1[m][y1] * np.exp(-0.5 * e[y1, x1]), px[y1, x1], py[y1, x1], lay[m][y1]
+                if step == 1:
+                    put(px, py, lx, t)
+                    continue
+                for ky in range(step):
+                    for kx in range(step):
+                        qx, qy = px * step + kx, py * step + ky
+                        ok = (qx < w) & (qy < h)
+                        put(qx[ok], qy[ok], lx[ok], t[ok])
+    return np.cumsum(tau.reshape(w * h, LAYERS), 1), edge
+
+
+def surface(S, cam):
+    """Distance of the judge's surface on every pixel; 0 where it has no word: nothing solid there, or matter at several distances."""
+    w, h = cam[:2]
+    T, edge = layers(S, cam)
+    middle = np.sqrt(edge[1:] * edge[:-1])
+    at = lambda left: middle[(T >= -np.log(left)).argmax(1)]  # noqa: E731  how far one sees until this share of the light is left
+    one = (T[:, -1] >= -np.log(0.1)) & (at(0.8) > ONE * at(0.3))
+    return np.where(one, at(0.5), 0).astype(np.float32).reshape(h, w)
+
+
+def choose(frames, most, width):
+    """Up to ``most`` different cameras, spread over places and directions, each with its small picture size."""
+    M = np.array([f["M"] for f in frames])
+    _, i = np.unique(np.round(M, 6), axis=0, return_index=True)
+    i = np.sort(i)
+    X = np.concatenate([M[i, :3, 3] / max(float(M[i, :3, 3].std(0).max()), 1e-9), M[i, :3, 2]], 1)
+    if len(i) > most:
+        got, far = [0], ((X - X[0]) ** 2).sum(1)
+        while len(got) < most:
+            got.append(int(far.argmax()))
+            far = np.minimum(far, ((X - X[got[-1]]) ** 2).sum(1))
+        i = i[np.sort(got)]
+    return [(*io.small(frames[n], width), frames[n]["M"]) for n in i]
+
+
+def vote(X, cam, wall, close):
+    """What one camera says about the centres: (numbers of the splats with a word, against or for, weight of the word)."""
+    w, h, k, M = cam
+    u, v, d = io.project(X, k.astype(np.float32), M)
+    j = np.flatnonzero((d > 1e-4) & (u >= 1) & (u < w - 1) & (v >= 1) & (v < h - 1))
+    at, d = v[j].astype(np.int64) * w + u[j].astype(np.int64), d[j]
+    near, far = io.around(wall)
+    gap = io.around((wall <= 0).astype(np.float32))[1] > 0     # beside a pixel without a word nothing is called free air
+    near, far = near.ravel()[at], far.ravel()[at]
+    against = ~gap.ravel()[at] & (d < NEARER * near)
+    said = against | ((d > near * (1 - SAME)) & (d < far * (1 + SAME)))
+    word = 1 / np.maximum(((X[j[said]] - M[:3, 3].astype(np.float32)) ** 2).sum(1), close)
+    return j[said], against[said], word
+
+
+def in_front(S, cam, wall):
+    """Share of the drawn colour of S that comes from before the judge's surface, over the pixels where the judge shows one."""
+    clear = wall.ravel() > 0
+    if clear.mean() < 0.02:
+        return None
+    T, edge = layers(S, cam)
+    n = np.searchsorted(edge, NEARER * wall.ravel()[clear], side="right") - 2          # the last layer that ends before the limit
+    before = np.where(n >= 0, T[clear][np.arange(len(n)), np.maximum(n, 0)], 0)
+    return float((1 - np.exp(-before)).mean())
+
+
+def write_cut(src, dst, keep):
+    """The same file without the splats that go: every property stays as it was."""
+    h = read_header(src)
+    with open(src, "rb") as f:
+        head = f.read(h.offset)
+    head, n = re.subn(rb"element vertex +\d+", b"element vertex %d" % int(keep.sum()), head)
+    assert n == 1
+    r = np.memmap(src, dtype=h.dtype, mode="r", offset=h.offset, shape=(h.count,))
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with open(dst, "wb") as f:
+        f.write(head)
+        for a in range(0, h.count, 500_000):
+            f.write(r[a:a + 500_000][keep[a:a + 500_000]].tobytes())
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("ply", type=Path, metavar="SCENE.ply")
+    ap.add_argument("--judge", type=Path, required=True, metavar="CLEAN.ply")
+    ap.add_argument("--scene", type=Path, required=True, help="folder with transforms.json")
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--measure", action="store_true", help="print the share of the drawn colour that hangs in the air")
+    ap.add_argument("--cameras", type=int, default=240, help="look from at most so many of the cameras, spread out (default 240); fewer are faster and find less")
+    ap.add_argument("--width", type=int, default=320, help="the judge is drawn this wide (default 320)")
+    ap.add_argument("--most", type=float, default=0.15, help="refuse when a larger share of the splats would go (default 0.15)")
+    ap.add_argument("--force", action="store_true", help="write in spite of a refusal")
+    ap.add_argument("--workers", type=int, default=3, help="cameras drawn at the same time; each needs about 300 MB for a scene of two million splats")
+    a = ap.parse_args(argv)
+    if not (a.out or a.measure):
+        io.die("nothing to do: give --out FILE.ply, or --measure, or both")
+    if a.ply.suffix.lower() != ".ply":
+        io.die(f"{a.ply}: the scene to cut must be a .ply")
+    if a.out and a.out.exists() and a.out.resolve() in (a.ply.resolve(), a.judge.resolve()):
+        io.die("--out must not be the scene or the judge itself")
+    t0 = time.time()
+    cams = choose(io.frames_of(a.scene), a.cameras, a.width)
+    J, S = Splats(a.judge), Splats(a.ply, shapes=a.measure)
+    print(f"{len(S)} splats, judge {len(J)}, {len(cams)} cameras", flush=True)
+    if len(cams) < SAW:
+        io.die(f"only {len(cams)} different cameras; a splat goes only when at least {SAW} see through it")
+    with ThreadPoolExecutor(a.workers) as pool:
+        views = list(pool.map(lambda c: surface(J, c), cams))
+        solid = np.mean([(z > 0).mean() for z in views])
+        if solid == 0:
+            io.die("the judge shows no surface from these cameras; do both scenes and transforms.json lie in the same coordinates?")
+        close = (0.1 * float(np.median(np.concatenate([z[z > 0] for z in views])))) ** 2
+        print(f"the judge shows one clear surface on {solid:.0%} of the pixels ({time.time() - t0:.0f} s)", flush=True)
+        del J
+        no, yes, saw = np.zeros(len(S), np.float32), np.zeros(len(S), np.float32), np.zeros(len(S), np.int32)
+        for a0 in range(0, len(cams), 2 * a.workers):
+            part = range(a0, min(a0 + 2 * a.workers, len(cams)))
+            for j, against, word in pool.map(lambda i: vote(S.pos, cams[i], views[i], close), part):
+                no[j] += word * against
+                yes[j] += word * ~against
+                saw[j] += against
+        gone = (no > yes) & (saw >= SAW)
+        opaque = S.alpha > 0.5
+        silent = (no + yes) == 0
+        fits = float((yes > no)[opaque & ~silent].mean()) if (opaque & ~silent).any() else 0.0
+        print(f"{gone.mean():.1%} of the splats hang in free air ({gone.sum()}), {gone[opaque].mean() if opaque.any() else 0:.1%} of the opaque ones; the judge has no word on "
+              f"{silent.mean():.1%} and confirms {fits:.0%} of the opaque ones it can judge ({time.time() - t0:.0f} s)", flush=True)
+        if a.measure:
+            some = np.unique(np.linspace(0, len(cams) - 1, min(40, len(cams))).astype(int))
+            for name, T in (("before the cut", S), ("after the cut", S.take(~gone))) if a.out else (("in the scene", S),):
+                got = [x for x in pool.map(lambda i: in_front(T, cams[i], views[i]), some) if x is not None]
+                print(f"colour that hangs before the judge's surface, {name}: {np.mean(got):.1%} ({len(got)} cameras, {time.time() - t0:.0f} s)" if got else
+                      "the judge shows no clear surface from these cameras, so nothing can be measured", flush=True)
+    if not a.out:
+        return 0
+    refusal = f"{gone.mean():.0%} of the splats would go, more than {a.most:.0%}" if gone.mean() > a.most else \
+        f"the judge confirms only {fits:.0%} of the opaque splats; the two scenes do not lie in the same place" if fits < 0.5 else ""
+    if refusal and not a.force:
+        print(f"REFUSED, nothing written: {refusal}. Look at both scenes from the same camera first; --force writes anyway")
+        return 1
+    write_cut(a.ply, a.out, ~gone)
+    print(f"{a.out} written, {int((~gone).sum())} splats. Now the repair with fixed positions; add the depth, mask and camera flags of your own training:")
+    print(f"spirula train 3dgs --data {a.scene.as_posix()} --output-dir-prefix runs --output-dir-name repaired --init-ply {a.out.as_posix()} --means-lr 0 --means-lr-final 0 "
+          "--noise-lr 0 --noise-lr-final 0 --refine-start-iter 999999 --num-iterations 1200")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- Two splat scenes side by side, one camera for both. Part of Shramko Gigasplat, MIT.
+     Put this file next to the two scenes (.ply, .spz, .sog, .splat), run `python -m http.server 8000` in that folder and open
+       http://localhost:8000/compare.html?left=before.ply&right=after.ply&names=before,after
+     Drag: look around. W A S D: walk, Q E: down and up, Shift: faster. C: copy the address of this very view.
+     Upside down? Add &flip=1. Fetches three.js (MIT) and Spark (MIT) from the internet; your scenes stay on your computer. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two scenes, one camera</title>
+<style>
+  body { margin: 0; display: flex; gap: 2px; height: 100vh; background: #222; font: 15px/1.4 system-ui, sans-serif; overflow: hidden; touch-action: none }
+  figure { margin: 0; flex: 1; position: relative; min-width: 0 }
+  canvas { display: block; width: 100%; height: 100% }
+  figcaption { position: absolute; top: 12px; left: 12px; padding: 4px 10px; color: #fff; background: #000a; border-radius: 4px }
+</style>
+<body>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+  "@sparkjsdev/spark": "https://sparkjs.dev/releases/spark/2.4.0/spark.module.js"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
+
+const ask = new URLSearchParams(location.search);
+const names = (ask.get("names") || "left,right").split(",");
+const view = (ask.get("cam") || "0,0,0,0,0").split(",").map(Number);           // x, y, z, turn to the left, look up (degrees)
+const camera = new THREE.PerspectiveCamera(Number(ask.get("fov")) || 60, 1, 0.01, 2000);
+camera.rotation.order = "YXZ";
+
+const sides = ["left", "right"].map((side, i) => {
+  const figure = document.body.appendChild(document.createElement("figure"));
+  const label = document.createElement("figcaption");
+  const renderer = new THREE.WebGLRenderer({ antialias: false });
+  figure.append(renderer.domElement, label);
+  const scene = new THREE.Scene();
+  scene.add(new SparkRenderer({ renderer }));
+  const url = ask.get(side);
+  label.textContent = url ? `${names[i]}: loading` : `add ?${side}=file.ply to the address`;
+  if (url) {
+    const mesh = new SplatMesh({ url });
+    if (ask.get("flip") === "1") mesh.rotation.x = Math.PI;
+    scene.add(mesh);
+    mesh.initialized.then(() => { label.textContent = names[i]; }, (e) => { label.textContent = `${url} did not load: ${e.message || e}`; });
+  }
+  return { figure, renderer, scene };
+});
+
+const keys = new Set();
+addEventListener("keydown", async (e) => {
+  keys.add(e.code);
+  if (e.code !== "KeyC" || e.ctrlKey || e.metaKey) return;
+  ask.set("cam", view.map((v) => v.toFixed(3)).join(","));
+  history.replaceState(null, "", "?" + ask);
+  await navigator.clipboard?.writeText(location.href).catch(() => {});
+});
+addEventListener("keyup", (e) => keys.delete(e.code));
+addEventListener("blur", () => keys.clear());
+addEventListener("pointermove", (e) => {
+  if (!e.buttons) return;
+  view[3] += e.movementX * 0.15;
+  view[4] = Math.max(-89, Math.min(89, view[4] + e.movementY * 0.15));
+});
+
+let last = performance.now();
+sides[0].renderer.setAnimationLoop((now) => {
+  const step = Math.min(0.1, (now - last) / 1000) * (keys.has("ShiftLeft") ? 12 : 3);
+  last = now;
+  const go = (plus, minus) => (keys.has(plus) ? step : 0) - (keys.has(minus) ? step : 0);
+  const turn = THREE.MathUtils.degToRad(view[3]), ahead = go("KeyW", "KeyS"), aside = go("KeyD", "KeyA");
+  view[0] += aside * Math.cos(turn) - ahead * Math.sin(turn);
+  view[1] += go("KeyE", "KeyQ");
+  view[2] += -aside * Math.sin(turn) - ahead * Math.cos(turn);
+  camera.position.set(view[0], view[1], view[2]);
+  camera.rotation.set(THREE.MathUtils.degToRad(view[4]), turn, 0);
+  for (const { figure, renderer, scene } of sides) {
+    const w = figure.clientWidth, h = figure.clientHeight, size = renderer.getSize(new THREE.Vector2());
+    if (size.x !== w || size.y !== h) renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+  }
+});
+</script>

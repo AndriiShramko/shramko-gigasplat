@@ -33,7 +33,12 @@ Then the field of cameras became seven times wider (D37 to D39). These requests 
   [skills/splat-scene/SKILL.md](skills/splat-scene/SKILL.md) (D42).
 - **One refined reconstruction** of this scene: 512 frames in one request, 2,000,000 splats back. What it taught us about our cameras:
   [docs/how-one-scene-was-made.md](docs/how-one-scene-was-made.md#the-refined-run-what-came-back).
-- **Two chunks joined, on the laptop only:** no visible seam, and no gain from the same frames either.
+- **Chunks joined, on the laptop only:** no visible seam. With a wide overlap as good as one piece, with a small one worse, never better: they make room, not detail.
+- **Rubbish in the air** halved by three moves that work together (suppression, cut by a cleaner scene, repair with frozen positions):
+  [docs/how-one-scene-was-made.md](docs/how-one-scene-was-made.md#rubbish-in-the-air-and-how-it-went-away). The scripts for it are being cleaned for `main` in lane `scene-tools`.
+- **How people start:** one prompt for their own AI agent, the same on the site, in [README.md](README.md) and [AGENT_SETUP.md](AGENT_SETUP.md). The agent reads the skill and leads the person. `tests/test_skill_guide.py` keeps the text the
+  same everywhere and the links alive.
+- **How many splats** is measured with `scripts/qa/splat_ladder.py`, not named.
 - **Not done.** World Labs chunks past about 2 million splats, any measured 50-million-splat scene, any
   published world.
 
@@ -58,6 +63,7 @@ training; all of them passed when run again. Expected failures are listed in [kn
 | `view-planning-v2`, `view-planning-v2b`, `view-planning-budget` | Design notes and prototypes of earlier planners | merged, ideas used in `growth-planner` |
 | `live-e1` | Experiment E1 on the Egypt image, prepared with an estimate | merged, not run |
 | local training | Spirula Studio on generated frames (D41) | in use, no public branch |
+| `scene-tools` | From downloaded views to a training folder, votes and masks, the cut of floaters | in work |
 
 ## Next
 

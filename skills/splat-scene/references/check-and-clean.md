@@ -1,0 +1,64 @@
+# Is the scene good, and what to do when it is not
+
+## Look and measure
+
+**Look first, from where no camera stood.** Step aside from the path, turn around, look at the ground at your feet, look from half the height. A scene is always good at its own cameras. Show the person these pictures, also the bad ones.
+
+Then three numbers together:
+
+1. the pictures the scene was trained on;
+2. the pictures kept out of the training: they tell whether the scene is right or only remembers its pictures;
+3. **haze:** how much of what is drawn stands clearly in front of the known depth.
+
+One number alone misleads. A better score in dB once hid a veil of splats before the camera. And a good number with an ugly picture is a bad scene.
+
+For a scene to walk in, count one thing more: which share of the surfaces a visitor sees blurred or not at all, on the path and at some steps beside it. A scene of ours was good on the path and useless beside it; the score on the path did not show it.
+
+## From symptom to cure
+
+| You see | Usual cause | What to do |
+|---|---|---|
+| fog before the camera | splats in free air, no depth used | depth maps on, a small penalty for half-transparent splats, masks |
+| double trunks, double edges | views of different requests disagree; with real photos: wrong cameras, or something moved | vote and mask; better context in the next request; check the cameras |
+| a hole or a smear | nobody looked there | more pictures of exactly that place |
+| good on the path, bad beside it | cameras in a narrow band | rows to the sides |
+| soft ground at your feet | few looks at the ground near the path | cameras close to the path that look down |
+| petals, leaves or gravel turned to porridge | several requests drew the same ground, each its own way | one request per piece of ground, its closest frame in the context of the others |
+| large shapes right before one camera | the camera stands inside something | leave that view out; look for others with `scripts/qa/cameras_inside.py` |
+| scraps hanging in the air | see below | see below |
+| black and white dots all over | tiny splats drawn at full strength | draw with anti-aliasing |
+| everything upside down | the file and the viewer use different axes | [show.md](show.md#upside-down) |
+| training suddenly many times slower | the card is full | fewer splats, smaller pictures, close other programs |
+
+Cure one thing at a time and compare "before" and "after" from the same camera. Try free cures first: masks, depth, settings. Only then more views.
+
+## Cameras inside things
+
+`python scripts/qa/cameras_inside.py DATASET` (needs numpy) names the cameras where four or more other frames see a surface within one unit. It reads `transforms.json` with depth as `.npy` files, 0 where unknown; save such a copy next to your 16-bit
+pictures. Of our 512 chosen frames 38 stood inside something. The votes had trusted 23 of these 38, and the check finds 21 of them. So look at the pictures too, before a request and before a reconstruction.
+
+## Rubbish in the air
+
+Prevent it first: depth, masks, and only views that agree. What is left can be cut:
+
+1. **A judge.** Make a cleaner scene from the same frames, for example a draft or refined run, or a training with stronger penalties. It may be softer; it only has to know where the air is free.
+2. **The cut.** From many cameras, compare the depth of the two scenes. A splat of the good scene that hangs where the judge sees through to something farther away is removed.
+3. **The repair.** The cut leaves small gaps. Train a short time more on the same frames with all positions fixed, so that colours and sizes adapt and nothing new flies up.
+
+On our scene the share of a pixel's colour that hangs in the air fell from 3.3 % to 2.0 % by the cut, and the repair gave the sharpness back (LPIPS on the walk, lower is better: .230 after the cut, .205 after the repair).
+
+The cut as a script, without a graphics card (numpy):
+
+```text
+python scripts/scene/cut_floaters.py good.ply --judge clean.ply --scene scene --out cut.ply
+```
+
+It says how many splats go and refuses when more than 15 % would, or when the two scenes do not lie in the same place. What the judge has no word on stays. At the end it prints the Spirula command for the repair. `--measure` adds the share of the
+drawn colour that hangs in the air, before and after; it looks from the cameras of the scene, so compare its numbers only with each other.
+
+Run on our one scene, 3 million splats: 2.9 % of all and 0.7 % of the opaque ones went, in ten minutes on a busy laptop with 1.8 GB of memory. The numbers above come from our first version, which drew on the graphics card and took 3.4 % and 0.7 %.
+The repair has not been run after this script yet. The worst scraps also go by hand in the [SuperSplat editor](show.md).
+
+A quick way without a judge: `splat-transform in.ply --filter-floaters out.ply` ([docs](https://github.com/playcanvas/splat-transform)) removes splats that belong to nothing solid. It may also take leaves and thin branches, so keep the original. Not tested by us.
+
+For the training itself Spirula has `--floater-suppression strong`. With it and with depth our trial scene had 3.3 % before any cut; our earlier full-size scene without it had 4.9 %. Use it from the start; it does not replace the cut.

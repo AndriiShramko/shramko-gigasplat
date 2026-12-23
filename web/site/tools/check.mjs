@@ -9,7 +9,7 @@ const LIVE = args.includes('--live');
 const BASE = (args.find((a) => !a.startsWith('--')) || 'http://127.0.0.1:8791').replace(/\/$/, '');
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const LANGS = ['en', 'es', 'pl', 'ru'];
-const WIDTHS = [375, 768, 1000, 1001, 1100, 1200, 1440]; // 1001: the first width that shows the navigation
+const WIDTHS = [375, 768, 1000, 1120, 1121, 1200, 1261, 1440]; // 1121: the first width that shows the navigation, 1261: the first with its full size
 const results = [];
 const ok = (name, cond, info = '') => { results.push({ name, pass: !!cond, info }); if (!cond) console.log(`FAIL ${name} ${info}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,6 +22,7 @@ async function open(path, width, opts = {}) {
     const p = await browser.newPage();
     await p.setViewport({ width, height: width < 500 ? 812 : 900, isMobile: width < 500, hasTouch: width < 500 });
     if (opts.reduce) await p.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    if (opts.before) await opts.before(p);
     await p.setRequestInterception(true);
     p.on('request', (r) => {
         if (r.url().endsWith('/api/e')) return r.respond({ status: 204 });
@@ -42,11 +43,12 @@ for (const lang of LANGS) for (const page of ['', 'privacy/']) for (const w of W
     const p = await open(`/${lang}/${page}`, w);
     const r = await p.evaluate(() => ({
         lang: document.documentElement.lang, noindex: !!document.querySelector('meta[name=robots][content*=noindex]'),
+        head: Math.round(document.querySelector('.top').getBoundingClientRect().height), headEnd: Math.max(...[...document.querySelectorAll('.top a')].map((e) => e.getBoundingClientRect().right)),
         wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         cut: [...document.querySelectorAll('button,a.btn,.btn')].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 2).map((e) => e.textContent.trim().slice(0, 30)),
         out: [...document.querySelectorAll('h1,h2,h3,p,li,button,a.btn,table')].filter((e) => { const q = e.getBoundingClientRect(); const sc = e.closest('.table-wrap,.scroll-x'); return q.width && e.offsetParent && !sc && (q.right > innerWidth + 1 || q.left < -1); }).slice(0, 3).map((e) => e.textContent.trim().slice(0, 30)),
     }));
-    const bad = [...(r.lang !== lang ? [`lang=${r.lang}`] : []), ...(r.noindex ? ['noindex'] : []), ...(r.wide > 0 ? [`wider by ${r.wide}px`] : []), ...r.cut.map((x) => `cut: ${x}`), ...r.out.map((x) => `outside: ${x}`)];
+    const bad = [...(r.lang !== lang ? [`lang=${r.lang}`] : []), ...(r.noindex ? ['noindex'] : []), ...(r.head > 66 ? [`header ${r.head}px high`] : []), ...(r.headEnd > w ? ['header wider than the screen'] : []), ...(r.wide > 0 ? [`wider by ${r.wide}px`] : []), ...r.cut.map((x) => `cut: ${x}`), ...r.out.map((x) => `outside: ${x}`)];
     ok(`layout /${lang}/${page} @${w}`, bad.length === 0, bad.join(' | '));
     await p.close();
 }
@@ -63,8 +65,8 @@ const posts = [];
 p.on('request', (r) => { if (r.method() === 'POST') posts.push({ url: r.url(), body: r.postData() }); });
 await sleep(500);
 
-// copy the agent prompt
-await tap(p, '#copy-prompt');
+// copy the prompt for contributors
+await tap(p, '[data-copy="agent-prompt"]');
 const prompt = await p.evaluate(() => navigator.clipboard.readText());
 ok('agent prompt copied', prompt.includes('shramko-gigasplat') && prompt.includes('/issues/12'), String(prompt.length));
 
@@ -143,6 +145,37 @@ const small = await p.$$eval('a, button, summary, input[type=checkbox], input[ty
 }).map((e) => (e.className || e.tagName) + ':' + Math.round(e.getBoundingClientRect().height)));
 ok('control targets at least 44 px high (inline text links excepted)', small.length === 0, small.slice(0, 8).join(' '));
 await p.close();
+
+// ---------- the prompt on the first screen, every language ----------
+const SKILL = 'https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/SKILL.md';
+const HERO = '.hero [data-copy="guide-prompt"]';
+const LOST = 'nothing was copied';
+// "allowed": the normal way; "refused": the page may not use the clipboard; "blocked": the old way of copying is off too
+for (const lang of LANGS) for (const mode of ['allowed', 'refused', 'blocked']) {
+    const q = await open(`/${lang}/`, 375, { before: async (pg) => { if (mode !== 'allowed') await pg.evaluateOnNewDocument((both) => { Clipboard.prototype.writeText = () => Promise.reject(new DOMException('refused', 'NotAllowedError')); if (both) document.execCommand = () => false; }, mode === 'blocked'); } });
+    await q.bringToFront();
+    if (mode === 'allowed') {
+        const box = await q.$eval(HERO, (b) => { const r = b.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width, screen: innerHeight }; });
+        ok(`${lang}: copy button on the first screen of a phone, at least 280 px wide`, box.bottom < box.screen && box.width >= 280, JSON.stringify(box));
+        await q.evaluate((t) => navigator.clipboard.writeText(t), LOST);
+    }
+    const want = await q.$eval('#guide-prompt', (e) => e.textContent);
+    ok(`${lang}: prompt names the skill once`, want.split(SKILL).length === 2 && want.split('\n').length === 4, want.slice(0, 80));
+    const before = await q.$eval(HERO, (b) => b.textContent);
+    await q.focus(HERO); // by keyboard
+    await q.keyboard.press('Enter'); await sleep(250);
+    const got = await q.evaluate(async (sel) => ({ clip: await navigator.clipboard.readText(), button: document.querySelector(sel).textContent, line: document.querySelector('.hero .copy-status').textContent, bad: document.querySelector('.hero .copy-status').classList.contains('bad'), marked: getSelection().toString(), focus: document.activeElement?.dataset.copy || document.activeElement?.id, texts: JSON.parse(document.getElementById('gs-data').textContent).copy }), HERO);
+    if (mode === 'blocked') {
+        ok(`${lang}: copying impossible: the prompt is selected and the line says what to press`, got.marked.trim() === want.trim() && got.line === got.texts.fail && got.bad && got.button === before && got.focus === 'guide-prompt', JSON.stringify(got).slice(0, 300));
+    } else {
+        ok(`${lang}: Enter copies the prompt (${mode})`, got.clip.replace(/\r/g, '') === want, got.clip.slice(0, 80));
+        ok(`${lang}: the page says it is copied (${mode})`, got.button === got.texts.done && got.line === got.texts.next && !got.bad && got.focus === 'guide-prompt', JSON.stringify(got).slice(0, 300));
+        await q.evaluate((t) => navigator.clipboard.writeText?.(t).catch(() => {}), LOST);
+        await sleep(3000);
+        ok(`${lang}: the button gets its words back (${mode})`, await q.$eval(HERO, (b) => b.textContent) === before);
+    }
+    await q.close();
+}
 
 // ---------- error plaque: a foreign error stays silent, an error of our own script shows the plaque ----------
 {

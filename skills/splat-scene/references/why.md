@@ -1,0 +1,58 @@
+# Why it is done this way
+
+For the guide. Take one reason at a time, when the person meets it. The pictures from everyday life are suggestions; use one that fits the person. Numbers come from our one scene, a forest
+path of 656 generated views, unless a line says otherwise.
+
+## Why many views that overlap
+
+A splat trainer guesses where a blob of colour stands and corrects the guess until all pictures look right. One picture cannot tell a small thing nearby from a large thing far away. Two pictures of the same
+spot from two places can. *Like closing one eye and then the other: the finger jumps, the far wall does not.*
+
+- Neighbouring pictures should share about half, never less than a tenth
+  ([World Labs' guide](https://docs.atlas.worldlabs.ai/splat-best-practices) names the same numbers).
+- What no camera saw stays a hole or a smear. Training does not invent it.
+
+## Why the camera must move, not only turn
+
+A camera that turns on the spot sees along lines that all start in one point. Any depth fits those pictures. So the cameras of one place stand on a small circle and look through its middle to
+the other side: they see all around, and every neighbour looks from another point. Atlas refuses a request for depth when all cameras share one centre
+([its guide](https://docs.atlas.worldlabs.ai/atlas-generate)).
+
+## Why one request agrees with itself
+
+The model decides what stands behind the tree while it answers a request, once for all views in it. The next request decides again. It knows only the frames that you send along, the *context*.
+*Like asking two painters for the same garden: one painter finishes one garden, two painters need to see each other's pictures.*
+
+We compared the pattern of leaves and petals between frames that see the same place. It was the same in 39 % of the windows inside one request, in 31 % between a new view and an older view in its context, and in 19 %
+when the older view was not in the context. Small detail travels in no other way.
+
+## Why doubtful views are masked and not used as they are
+
+Two frames that show one trunk in two places give two half-transparent trunks. So every surface point of a view is looked at by all other frames, and they vote. Where they contradict it, the pixels are painted
+black in a mask and the trainer skips them. The rest of the picture still helps: with all views and masks our scene came out better than with the trusted views alone. A doubtful view is never sent as context, because the
+next request would copy its mistake.
+
+## Why depth, and what a zero means
+
+A picture says what colour a line of sight has, not how far away. Depth says where the surface is, so the trainer does not hang the colour somewhere on the way.
+
+In a returned depth map, **0 (or NaN) means "the service does not know", not "sky"**. The confidence map says how far to trust the rest. In our frames other views contradicted 3 to 4 % of the points
+with a confidence of .95 and more, and 12 to 31 % of the points with a low one. Give the sure points to the trainer and leave the others out.
+
+## Why rubbish hangs in the air, and how it goes away
+
+A splat right before a camera can repair that one picture: a little green where the leaves do not match. Seen from there it looks right. From the side it is a scrap in the air. It comes from views that contradict
+each other, from places that few cameras cross, and from training without depth. Less of it appears with depth, masks and a small penalty for half-transparent splats.
+What is left can be cut out afterwards with a second, cleaner scene as the judge: [check-and-clean.md](check-and-clean.md#rubbish-in-the-air).
+
+## Why more splats stop helping
+
+Splats are like pixels of a print: they can show the detail that the pictures hold, not more. When twice as many bring almost nothing, the pictures are the limit. Then closer, sharper or better agreeing views
+help, and nothing else. How to find that point without guessing: [train.md](train.md#how-many-splats).
+
+For the same reason, cutting the same frames into pieces brings no new detail. Pieces that overlap a lot came out equal to training in one go, pieces with a small overlap worse. Pieces are for scenes
+that do not fit into the card.
+
+## What stays hard
+
+Large sky, leaves and grass, bare walls, thin wires, windows, mirrors, water, and everything that moved while it was filmed. Say it before the person chooses the picture, not after.

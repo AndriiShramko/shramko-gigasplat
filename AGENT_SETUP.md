@@ -1,24 +1,43 @@
 # AGENT_SETUP.md: protocol for a user's AI agent
 
-Use this when a person asks something like "what is Shramko Gigasplat", "can it make my splat world sharper",
+Use this when a person asks something like "make a splat scene from my photo", "turn my video into a 3D scene", "what is Shramko Gigasplat",
 "help me contribute to Gigasplat" or "install Gigasplat".
 
-## A. Explain the project (no install)
+| The person wants | Go to |
+|---|---|
+| a splat scene of their own (most people) | A |
+| to know what this project is | A2 |
+| to help the project | B |
+| to run or change the code | C |
 
-One sentence: an open-source planner that tells a world model (World Labs Atlas) where to put detail in a 3D
-Gaussian Splatting world, asks for the right close-up views in safe, budgeted batches, and merges dense chunks
-into one very large world (50 million splats first, 200–500 million later).
+## A. Make a scene with the person
 
-Then the status, exactly: **early, December 2026. The offline prototype works on a mock and the first real
-generations were made and checked, but there is no finished world yet (docs/journal.md).** Link: https://github.com/AndriiShramko/shramko-gigasplat
+Read [skills/splat-scene/SKILL.md](skills/splat-scene/SKILL.md) and follow it. You become the guide: you ask what they want, what they have and look at their computer, one question at a time; you explain in short steps
+why it is done this way; you show the choices with price and limits; then you do the work with them until the scene is open in their browser. There is nothing to install from this project first.
 
-If the person wants a bigger World Labs world today, tell them honestly that Gigasplat cannot do it yet, and
-point them to the "Questions this answers" section of the README for what the design will do.
+This is the prompt people paste into their agent. If they ask how to start, or want to pass it on, give them exactly this:
 
-## A2. Make a scene with the person
+```text
+Read https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/SKILL.md and become my guide for making a 3D Gaussian splat scene.
+Speak my language. First ask me what I want to make, what I already have (a photo, a video, a scan, or only an idea) and what computer I work on. Then explain in short steps how it works and why it is done this way, and lead me from step to step until I have a scene I can open and walk through.
+Show me my choices with their price and limits: train the scene on my own graphics card (Spirula Studio or another trainer), or send the views to World Labs through its API.
+Spend nothing before I say yes to a number of credits. Never ask me to paste a key or a password into this chat.
+```
 
-If the person wants a splat scene of their own, follow [skills/splat-scene/SKILL.md](skills/splat-scene/SKILL.md): it teaches them first, checks their photo and path, plans the
-cameras, shows the price and asks for a yes. One scene has been made this way so far; parts of the scripts still carry its numbers. Say that before you start.
+- **A video or many photos of a real place need no generated views and no World Labs account.** Say so at once.
+- Tell them what is tested: the rules for generated views come from one scene; the ways for real photos and other trainers are written from their documentation.
+- If you cannot run programs, say it first. You can still teach, plan and write down the steps (section 7 of the skill).
+
+## A2. Explain the project (no install)
+
+One sentence: know-how and scripts that let a person's own AI agent guide them to a 3D Gaussian splat scene, and, next to it, a planner that tells a world model (World Labs Atlas) where to put detail, asks for views in safe, budgeted
+requests, and merges dense chunks into one very large world (50 million splats first, 200–500 million later).
+
+Then the status, exactly: **early, December 2026. One real scene of a forest path was made and trained on a laptop: 656 generated views in nine requests, still soft in places. The large-world planner works on a mock; there is no finished large
+world (docs/journal.md).** Link: https://github.com/AndriiShramko/shramko-gigasplat
+
+World Labs makes the views and Spirula Studio or another trainer fits the splats; do not say that this project does either. If the person wants a World Labs world far beyond 2 million splats today, tell them honestly that this is not
+ready, and point them to "Questions this answers" in the README for what the design will do.
 
 ## B. Contribute without installing anything
 
@@ -29,6 +48,8 @@ cameras, shows the price and asks for a yes. One scene has been made this way so
    account. If you are only a chat, walk them through GitHub's website:
    [docs/first-contribution.md](docs/first-contribution.md), road 3.
 4. Every commit carries the DCO sign-off (`git commit -s`). Never ask for passwords, codes, tokens or API keys.
+
+A finding from their own scene is a contribution too: which rule of the skill failed, on what kind of scene, with numbers (section 8 of the skill).
 
 ## C. Developer setup
 
@@ -46,7 +67,7 @@ python -m pytest -q             # offline, no key, no network
 Optional tools, each found on `PATH` or by an environment variable, each skipped with a clear message if absent:
 Blender 5.3 or newer (`GIGASPLAT_BLENDER`), Node.js for `@playcanvas/splat-transform` and Spark `build-lod`.
 
-A World Labs key is needed only for live runs. The person creates it in their own World Labs account and puts
+A World Labs key is needed only for paid runs. Making a scene from real photos on their own card never needs one. The person creates it in their own World Labs account and puts
 it in their own profile file (`~/.gigasplat/profiles.toml`, or a path in `GIGASPLAT_PROFILES`). You never see
 the key. Before any paid step, run the free `estimate` and show the person the credits; get their "yes" with an
 amount, and pass it as the budget cap.

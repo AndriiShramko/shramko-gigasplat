@@ -1,0 +1,119 @@
+# From views to a scene: three ways, one set of views
+
+Facts about other programs were read on their own pages on 23 December 2026. Things change: open the linked page before you promise anything.
+
+## What a set of views looks like
+
+One folder serves all ways:
+
+```text
+scene/
+  transforms.json     cameras, one entry per picture (the format of Nerfstudio)
+  images/000.jpg
+  depths/000.png      16-bit; 0 = not known
+  masks/000.png       white = use, black = ignore; for all pictures or for none
+  points3d.ply        some coloured start points, for example every 50th sure depth point
+```
+
+At the top of `transforms.json`: `"camera_model": "OPENCV"`, `"ply_file_path": "points3d.ply"` and the list `frames`. Each entry: `file_path`, `depth_file_path`, `mask_path`, `fl_x`, `fl_y`, `cx`, `cy`, `w`, `h` and `transform_matrix`, the 4 x 4 camera-to-world matrix with the axes right, up, back.
+
+**From Atlas views.** A camera with `"coordinateSystem": "rub"` has these axes already: rotation from the quaternion (order x, y, z, w), position into the last column, nothing to turn. Depth comes as an EXR in world units, measured along the
+viewing direction. Store `round(depth / 0.0025)` as 16-bit and tell the trainer the same number (it reaches 163 units). Write 0 for NaN, for infinity and where the confidence is low. Resize the picture to the grid of the depth, or give the camera of that grid.
+`python scripts/scene/atlas_to_scene.py --request r1.json --views views/request-1 --out scene` does all this ([with several requests](generated-views.md#7-the-frames-vote)), and `python scripts/scene/vote.py scene` adds the masks. `--walk-times 6` puts each frame
+of the walk in six times, so that it weighs more. **Look at the check before you train:** the script lays the depth of frames into their neighbours, prints how many points fit and draws `check.jpg`. The pictures must lie on each other. If you
+write a converter of your own, make the same check. Run on our one scene.
+
+**From real photos** the folder of COLMAP (`images/` and `sparse/0/`) is enough; no `transforms.json` needed.
+
+| Takes | Spirula Studio | gsplat | Nerfstudio | Brush | LichtFeld Studio | Postshot | World Labs API |
+|---|---|---|---|---|---|---|---|
+| `transforms.json` | yes | example trainer: no, COLMAP | yes | yes | COLMAP named | COLMAP and others | no: a JSON request per frame |
+| depth maps | yes | own option, from COLMAP points | only methods with a depth loss | not named | not checked | not named | required for every frame |
+| masks | yes | yes, if the data has them | yes | yes, folder `masks` | not checked | own masking | yes, for all frames or none |
+
+"Not named" and "not checked" mean: we did not find it on the page we read. Ask the program, do not guess.
+
+## (a) Own card, Spirula Studio: the way we tested
+
+[Spirula Studio](https://github.com/harry7557558/spirula-studio): GPL-3.0, one program without Python, Windows, Linux, macOS on Apple Silicon, cards of NVIDIA, AMD, Intel and Apple through Vulkan (docs). We ran version 2026.12.15 on Windows with an 8 GB
+NVIDIA laptop card: 635 pictures of 1280 x 720, 4 million splats, 10,000 steps, 16 minutes. Costs nothing but electricity.
+
+A trial first (half size, a few minutes), then the full run. The scene comes out as `runs/trial/trial.ply`:
+
+```text
+spirula train 3dgs --data scene --output-dir-prefix runs --output-dir-name trial --train-resolution-divisor 2 --cap-max 1000000 --num-iterations 3000
+```
+
+For generated views with depth and masks these flags gave our best run: `--sh-degree 1 --cap-max 4000000 --num-iterations 10000 --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --depth-distortion-reg 0.1
+--distortion-reg-warmup 4000 --refine-stop-num-iter 3000 --min-opacity 0.03 --opacity-reg 0.03 --alpha-reg-weight 0.05 --alpha-reg-warmup 4000 --background-transparency-suppression noise --calib-correction off --use-bilateral-grid 0
+--use-ppisp 0`. Why each is there: [how one scene was made](../../../docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` and the last two are for generated views, whose cameras and exposure are exact; leave them out for real photos.
+
+Close other programs that use the graphics card. A full card does not stop, it gets many times slower. Do not delete splats while a scene trains; it lowered our scores.
+
+## (b) Another trainer
+
+| Program | Licence and price | Runs on | Good to know |
+|---|---|---|---|
+| [Brush](https://github.com/ArthurBrussee/brush) | Apache-2.0, free | Windows, macOS, Linux, Android; NVIDIA, AMD, Intel; also in Chrome and Edge ([demo](https://arthurbrussee.github.io/brush-demo)) | easiest to try without installing; last release September 2025 |
+| [gsplat](https://github.com/nerfstudio-project/gsplat) | Apache-2.0, free | Python with CUDA, so NVIDIA; Linux, Windows | a library for people who program; its example trainer reads COLMAP folders |
+| [Nerfstudio](https://github.com/nerfstudio-project/nerfstudio) | Apache-2.0, free | Python, NVIDIA; Linux recommended, [Windows less tested](https://docs.nerf.studio/quickstart/installation.html) | many methods, more to install |
+| [LichtFeld Studio](https://github.com/MrNeRF/LichtFeld-Studio) | GPL-3.0; source free, ready Windows program through paid access | NVIDIA, GTX 16 or RTX 20 series and newer | also an editor for splats |
+| [Postshot](https://www.jawset.com/) | closed; the free plan is non-commercial and does not export PLY or SPZ | Windows, NVIDIA RTX 2060 or better | a window for everything; read plans and prices on its site |
+
+None of these was tested by us with our views. Choose one when the person knows it already, or when Spirula does not run on their computer.
+
+## (c) World Labs API: `posedImages2Splats`
+
+[Their guide](https://docs.atlas.worldlabs.ai/posed-images-to-splats) (docs) and one run of ours:
+
+- **Takes** 2 to 512 frames, each with picture, camera and depth, all on one grid (1280x720, 720x1280, 960x720 or 528x704). Masks for all frames or for none. A draft (`"refine": false`) takes 2 to 32.
+- **Gives** an SPZ file in the frame of your cameras. Our refined run came back with 2,000,000 splats. It takes up to about 30 minutes, a draft about 30 seconds (docs).
+- **Costs** on 22 December 2026: draft 500, refined 5,000 credits (1,000 = $1). Failed runs are free (docs). The person reads today's price in their account.
+- **Rights.** Free credits: personal, non-commercial use only, and the service may train on the content. Paid access: the result is theirs ([terms](https://docs.atlas.worldlabs.ai/terms-of-service) 2.3, 2.6; [our summary](../../../docs/warnings.md)).
+
+Choose it when there is no usable card, or for a refined version of a scene that is already good at home. Before you pay:
+
+1. Look for cameras inside things (`scripts/qa/cameras_inside.py`) and leave them out.
+2. Choose the frames: the walk, all trusted views except the kept-out ones, then the best of the rest with masks.
+3. **Think in splats per volume.** The run has one budget for all that the frames show. Ours spent 26 % on the 8 units around the path and 57 % on what lies beyond 15. Leave the far field out, or give it a run of its own.
+4. The run keeps what the frames agree on. It does not repair views that contradict each other.
+
+Draw the result with anti-aliasing (`rasterize_mode="antialiased"` in gsplat) when the SPZ header has the flag `0x40`. Otherwise it is strewn with black and white dots.
+
+## How many splats
+
+Nobody names a number. [`scripts/qa/splat_ladder.py`](../../../scripts/qa/splat_ladder.py) trains with 1, 2, 4, 8 million and so on, scores each step on pictures the scene never saw, and stops when
+
+- twice as many splats make no score better by 3 %: the step before is enough;
+- the trainer did not use what it was allowed;
+- the next step would not fit into the card while quality still grows: then train in pieces.
+
+It needs a training command, a command that prints the scores as one line of JSON, and Python; nothing else. With Spirula Studio, which writes the scores of kept-out pictures into `metrics.json`:
+
+```text
+python scripts/qa/splat_ladder.py --out runs/ladder --start 1000000 --max 16000000 --higher psnr
+    --train "spirula train 3dgs --data scene --output-dir-prefix runs/ladder --output-dir-name {name} --cap-max {cap} --eval-mode interval --eval-interval 20 --eval-lpips 0"
+    --file "runs/ladder/{name}/{name}.ply"
+    --score "python -c \"import json; print(json.dumps(json.load(open('runs/ladder/{name}/metrics.json'))))\""
+```
+
+We score with a script of our own; this command follows Spirula's help and was tried with a stand-in trainer. Write it as one line; paths with forward slashes, on Windows too. Look into the first `metrics.json` for the exact name of the score you give to `--higher`. PSNR forgives blur, so look at pictures of the last two steps as well. The memory is read from
+NVIDIA cards only; on others the ladder goes by quality and time.
+
+**Climb at the picture size of the real training.** The answer holds only for the size and the number of steps you climbed with. Ours, with half-size pictures and 3,000 steps on an 8 GB laptop card (LPIPS, lower is better):
+
+| Allowed | Used | Time | Card memory | On the walk | On kept-out views |
+|---|---|---|---|---|---|
+| 1 million | 1.0 | 4 min | 0.5 GB | .296 | .716 |
+| 2 million | 2.0 | 6 min | 0.8 GB | .248 | .684 |
+| 4 million | 3.1 | 8 min | 1.6 GB | .206 | .663 |
+
+The trainer stopped adding at 3.1 million: half-size pictures had no place for more. With full-size pictures it went on past 4 million.
+<!-- ladder-result -->
+
+For a first trial take 1 million.
+
+## Pieces, when the card is full
+
+`spirula partition split scene` cuts a set into parts, `spirula train ... --partition FILE --partition-part K` trains one, `spirula partition merge FILE` joins them (docs). In our own trial two pieces joined without a visible seam. With a large overlap
+the result equalled training in one go, with a small overlap it was worse. Pieces bring no detail by themselves; they only make room for more frames and splats.
