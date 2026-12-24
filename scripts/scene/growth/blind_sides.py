@@ -7,6 +7,8 @@ SCENE is the folder of atlas_to_scene.py and vote.py, scene.ply the splats train
 round the walk, wherever one can really get from it (walls and trunks stop them), and look all round. Every surface near them gets the smallest angle
 between the visitor's look and the look of a known picture that really shows this surface. Under 15 degrees the picture is right; over 30 that side
 was never shown, and the splats smear there. All lengths come from the scene itself: scene_scale.py.
+A trained scene also holds haze: a veil over water, blobs in the air. A picture that looks through such a place from that side answers for it, nothing is
+there. A plan that waits for a picture of the haze sends camera after camera to one place.
 Writes blind.jpg (map from above: green shown, red blind), blind.json (the shares and the scale), and blind.npz and air.npz for plan_growth.py.
 Needs an NVIDIA card with torch and gsplat.
 """
@@ -29,8 +31,9 @@ LOOKS = 1_500_000                                              # at most so many
 FONT = ImageFont.load_default(22)
 
 
-def shown(X, F, D, tol):
-    """For every picture that shows some of the points X: its place, which points it really shows, and how far it stands from them."""
+def shown(X, F, D, tol, through=False):
+    """For every picture that shows some of the points X: its place, which points it really shows, and how far it stands from them. ``through``: a picture
+    that sees nothing at a point and looks on behind it counts too; only something nearer hides the point."""
     M = torch.tensor(np.array([f["M"] for f in F]), dtype=torch.float32, device="cuda")
     k = torch.tensor(np.array([f["k"] for f in F]), dtype=torch.float32, device="cuda")
     D = torch.tensor(D, device="cuda")
@@ -41,7 +44,8 @@ def shown(X, F, D, tol):
         u, v = k[i, 0] * q[:, 0] / z + k[i, 2], -k[i, 1] * q[:, 1] / z + k[i, 3]
         j = ((z > 0) & (u >= 0) & (u < w) & (v >= 0) & (v < h)).nonzero()[:, 0]
         t = D[i, v[j].long(), u[j].long()]
-        j = j[(t > 0) & ((t - z[j]).abs() < 0.08 * z[j] + tol)]
+        near, far = t < 0.92 * z[j] - tol, t > 1.08 * z[j] + tol
+        j = j[(t <= 0) | ~near] if through else j[(t > 0) & ~near & ~far]
         if len(j):
             yield i, M[i, :3, 3], j, q[j].norm(dim=1)
 
@@ -52,9 +56,9 @@ def angle(at, X, look):
 
 
 def nearest_look(X, look, dist, F, D, s):
-    """Smallest angle between ``look`` at the points and the look of a picture that shows them, not from more than twice as far; 180 = nobody shows them."""
+    """Smallest angle between ``look`` at the points and the look of a picture that shows them or looks through them, not from more than twice as far; 180 = nobody does."""
     best = torch.full((len(X),), 180.0, device="cuda")
-    for _, at, j, e in shown(X, F, D, s["tol"]):
+    for _, at, j, e in shown(X, F, D, s["tol"], through=True):
         j = j[e < 2 * dist[j].clamp(min=s["close"])]
         best[j] = torch.minimum(best[j], angle(at, X[j], look[j]))
     return best

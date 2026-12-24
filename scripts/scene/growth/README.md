@@ -22,7 +22,8 @@ python scripts/scene/growth/pick_context.py scene --model scene.ply --plan growt
 
 1. `scene_scale.py` prints which way is up and `reach`, how far a visitor may leave the walk. It needs no graphics card. If `reach` is not what you
    want, give your own to `blind_sides.py` with `--reach`.
-2. `blind_sides.py` draws `blind.jpg`, a map from above: green is shown, red is blind. Look at it first.
+2. `blind_sides.py` draws `blind.jpg`, a map from above: green is shown, red is blind. Look at it first. A place that a picture looks through from that side is
+   answered too, nothing is there: a trained scene holds haze, and nobody should buy pictures of it.
 3. `plan_growth.py` draws `growth.jpg`, the same map with the cameras, one colour and number (R1, R2, ...) for each request, and writes `request-N-cameras.json`: the
    list for `targetCameras` of `atlasGenerate`. `--views 64` plans less, `--width 960 --height 720` another picture size.
 4. `pick_context.py` names the known pictures that go along with request N (`request-N-context.json`): always the walk, then those that show the same
@@ -36,12 +37,14 @@ How to send a request, what it costs and why to ask before each one: [generated-
 new folder and the old plan and model. A group whose neighbours were voted down has nothing to hold on to: start again at step 2 with the new folder.
 After the last group train the scene again and measure it with step 2.
 
+**If the next group stands where the last one stood, stop.** Then the plan asks for something the pictures cannot show. Do not send it, find out why first.
+
 ## What was tested
 
 `python -m pytest tests/test_growth_kinds.py` draws a room, one object and a street by code, each also turned, moved and 25 times larger, and runs these
 commands on them. Up is found within 1 degree, both sizes give the same places, no camera stands at a surface or behind a wall, and every request holds
 on to what is known. In the drawn room the first request alone brings the near surfaces that are over 30 degrees blind from 88 to about 34 % on the walk
-and from 82 to about 25 % next to it. Without an NVIDIA card these tests are skipped, and only the scale, the choice of known pictures and the camera
+and from 82 to about 25 % next to it. A veil that only the trained scene has does not make more sides blind. Without an NVIDIA card these tests are skipped, and only the scale, the choice of known pictures and the camera
 format are tested.
 
 On one real scene, a forest path with 794 known pictures and 2 million splats near the walk, all commands ran. `blind_sides.py` took three minutes on a

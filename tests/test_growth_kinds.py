@@ -254,3 +254,17 @@ def test_one_request_later(card, tmp_path):
     names = w.pick("growth", 2, 11)
     lost = {n["file"] for n in w.notes if not n["trusted"]}
     assert len(names) == 11 == len(set(names)) and names[:3] == [n["file"] for n in w.notes[:3]] and not lost & set(names) and len(lost) == 2
+
+
+def test_haze_asks_for_nothing(card, tmp_path):
+    """A veil over the ground that only the trained scene has: every picture looks through it, so from the walk nothing is blind because of it."""
+    w = Drawn("thing", tmp_path / "thing")
+    clean = w.blind("clean")
+    parts = world("thing")[0] + [wall((-6, -6, .6), (12, 0, 0), (0, 12, 0), 240)]
+    x, R, s = (np.concatenate([p[i] for p in parts]) for i in range(3))
+    R[np.linalg.det(R) < 0] *= -1
+    w.ply, none = w.folder / "hazy.ply", np.zeros((len(x), 3))
+    write_ply(w.ply, Splats(x, np.log(s), matrix_to_quat_wxyz(R), np.full(len(x), 6.0), none, none[:, :0]))
+    hazy = w.blind("hazy")
+    print("over 30 degrees near the walk, without and with the veil:", clean["rows"][0]["over_30"], hazy["rows"][0]["over_30"])
+    assert hazy["rows"][0]["over_30"] < clean["rows"][0]["over_30"] + 0.05
