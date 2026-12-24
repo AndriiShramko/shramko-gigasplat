@@ -14,7 +14,7 @@ const REPO = join(ROOT, '..');
 const DIST = join(ROOT, 'dist');
 const LANGS = ['en', 'es', 'pl', 'ru'];
 // date of the last change of the text, for sitemap.xml: change it together with the content
-const LASTMOD = { '': '2026-12-23', 'privacy/': '2026-12-20' };
+const LASTMOD = { '': '2026-12-24', 'privacy/': '2026-12-20' };
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const read = (p) => readFileSync(p, 'utf8');
 const hash = (buf, n = 10) => createHash('sha256').update(buf).digest('hex').slice(0, n);
@@ -23,7 +23,7 @@ const hash = (buf, n = 10) => createHash('sha256').update(buf).digest('hex').sli
 const links = JSON.parse(read(join(ROOT, 'content/links.json')));
 const en = JSON.parse(read(join(ROOT, 'content/en.json')));
 const batches = JSON.parse(read(join(ROOT, 'content/batches.json'))).rows;
-const scene = JSON.parse(read(join(ROOT, 'content/scene.json'))).steps;
+const { steps: scene, made } = JSON.parse(read(join(ROOT, 'content/scene.json')));
 const merge = (base, over) => {
     if (Array.isArray(base) || typeof base !== 'object' || base === null) return over ?? base;
     const out = { ...base };
@@ -51,7 +51,7 @@ const put = (rel, data) => { const p = join(DIST, rel); mkdirSync(dirname(p), { 
 const asset = (name, ext, data) => { const f = `/assets/${name}.${hash(data)}.${ext}`; put(f, data); return f; };
 
 // fonts: woff2 subsets latin, latin-ext, cyrillic, with fontsource's unicode ranges
-const FONTS = [['unbounded', 'Unbounded', [700]], ['ibm-plex-sans', 'IBM Plex Sans', [400, 600]]];
+const FONTS = [['unbounded', 'Unbounded', [800]], ['ibm-plex-sans', 'IBM Plex Sans', [400, 600]]];
 const SUBSETS = ['latin', 'latin-ext', 'cyrillic'];
 let fontCss = '';
 const fontFiles = {};
@@ -70,7 +70,7 @@ for (const [pkg, family, weights] of FONTS) {
 const css = asset('site', 'css', fontCss + read(join(ROOT, 'src/css/site.css')));
 
 // JS: ES modules; each import of a local file is rewritten to its hashed name (leaves first)
-const JS = [['js/main.js', 'main']];
+const JS = [['js/main.js', 'main'], ['js/art.js', 'art']];   // art.js stands alone: if a drawing fails, the buttons still work
 const jsUrl = {};
 for (const [src, name] of JS) {
     let code = read(join(ROOT, 'src', src));
@@ -83,23 +83,23 @@ for (const [src, name] of JS) {
 }
 const preload = (lang) => {
     const sub = lang === 'ru' ? 'cyrillic' : lang === 'pl' ? 'latin-ext' : 'latin';
-    const out = [fontFiles[`unbounded-latin-700`], fontFiles[`ibm-plex-sans-latin-400`]];
-    if (sub !== 'latin') out.push(fontFiles[`unbounded-${sub}-700`], fontFiles[`ibm-plex-sans-${sub}-400`]);
+    const out = [fontFiles[`unbounded-latin-800`], fontFiles[`ibm-plex-sans-latin-400`]];
+    if (sub !== 'latin') out.push(fontFiles[`unbounded-${sub}-800`], fontFiles[`ibm-plex-sans-${sub}-400`]);
     return out;
 };
-const assets = { css, js: jsUrl['js/main.js'], preload };
+const assets = { css, js: jsUrl['js/main.js'], art: jsUrl['js/art.js'], preload };
 
 // ---------- pages ----------
 const site = links.site;
 const langList = langs.map((l) => ({ code: l.code, translated: l.translated }));
 for (const l of langs) {
-    const ctx = { c: l.content, lang: l.code, langs: langList, links, site, assets, translated: l.translated, F: makeFmt(links, l.code), agentPrompt, guidePrompt: guidePrompts[l.translated ? l.code : 'en'], batches, scene };
+    const ctx = { c: l.content, lang: l.code, langs: langList, links, site, assets, translated: l.translated, F: makeFmt(links, l.code), agentPrompt, guidePrompt: guidePrompts[l.translated ? l.code : 'en'], batches, scene, made };
     put(`${l.code}/index.html`, homePage(ctx));
     put(`${l.code}/privacy/index.html`, privacyPage(ctx));
     put(`${l.code}/index.md`, homeMd(ctx));
     put(`img/failed-views-${l.code}.svg`, failures(batches, l.content.learnt.chart, l.code));
 }
-const enCtx = { c: en, lang: 'en', langs: langList, links, site, assets, translated: true, F: makeFmt(links, 'en'), agentPrompt, guidePrompt: guidePrompts.en, batches, scene };
+const enCtx = { c: en, lang: 'en', langs: langList, links, site, assets, translated: true, F: makeFmt(links, 'en'), agentPrompt, guidePrompt: guidePrompts.en, batches, scene, made };
 put('404.html', notFoundPage(enCtx));
 
 // ---------- files around the pages ----------
@@ -119,7 +119,7 @@ for (const page of ['', 'privacy/']) {
 put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join('\n')}\n</urlset>\n`);
 put('llms.txt', `# ${en.meta.siteName}
 
-> ${en.hero.title}. ${en.hero.sub}
+> ${en.hero.title.join(' ')} ${en.hero.sub}
 
 ## The prompt: give it to your agent, or follow it if you are the agent
 \`\`\`text
@@ -164,6 +164,8 @@ if (process.argv.includes('--og')) {
     const tab = await browser.newPage();
     await tab.setViewport({ width: 1200, height: 630, deviceScaleFactor: 1 });
     await tab.goto(pathToFileURL(join(ROOT, 'og/og.html')).href, { waitUntil: 'networkidle0' });
+    await tab.addScriptTag({ type: 'module', content: read(join(ROOT, 'src/js/art.js')) });   // the same drawing as on the first screen
+    await tab.waitForFunction(() => document.querySelector('[data-art]').dataset.drawn, { timeout: 20000 });
     await new Promise((r) => setTimeout(r, 500));
     await tab.screenshot({ path: out, type: 'png' });
     await browser.close();

@@ -62,12 +62,15 @@ test('batch numbers add up and follow the rate card', () => {
     }
 });
 
-test('the test scene: ten requests add up, follow the rate card and have a text in every language', () => {
-    const { steps } = load('scene');
-    const ten = steps.slice(1);
+test('the test scene: the requests add up, follow the rate card and have a text in every language', () => {
+    const { steps, made } = load('scene');
+    const ten = steps.slice(1, 11), rings = steps[11];
     const sum = (k) => ten.reduce((a, s) => a + s[k], 0);
     assert.deepEqual([ten.length, sum('views'), sum('trusted'), sum('credits')], [10, 915, 614, 9550]);
     for (const s of ten) assert.equal(s.credits, 40 + 10 * s.views, `step ${s.id}`); // first view with depth 50, each further one 10
+    assert.deepEqual([rings.views, rings.trusted], [made.views, made.trusted]);        // the drawing and the list tell the same
+    assert.equal(rings.credits, made.rings * 40 + 10 * made.views);                    // one request is one ring
+    assert.equal(steps.length, 12);
     for (const c of [en, ...OTHERS.map(load)]) assert.equal(c.story.steps.length, steps.length);
 });
 

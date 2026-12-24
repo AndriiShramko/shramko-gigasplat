@@ -99,6 +99,8 @@ document.querySelectorAll('[data-copy]').forEach((btn) => {
             return;
         }
         // last resort: the text is selected, the person copies it by hand
+        const fold = text.closest('details');
+        if (fold) fold.open = true;
         text.focus({ preventScroll: true });
         text.scrollIntoView({ block: 'nearest' });
         const r = document.createRange();

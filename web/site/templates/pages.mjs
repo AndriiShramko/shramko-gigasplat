@@ -54,8 +54,8 @@ ${alt}
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 ${preload}
-${page === 'home' ? '<link rel="preload" href="/img/scene/all-start.webp" as="image" fetchpriority="high">\n' : ''}<link rel="stylesheet" href="${assets.css}">
-<script type="module" src="${assets.js}"></script>
+<link rel="stylesheet" href="${assets.css}">
+<script type="module" src="${assets.js}"></script>${page === 'home' ? `\n<script type="module" src="${assets.art}"></script>` : ''}
 </head>`;
 }
 
@@ -181,6 +181,21 @@ function stepFacts(ctx, i) {
     return ['views', 'width', 'trusted', 'credits'].filter((k) => s[k] !== undefined).map((k) => say(k, s[k]));
 }
 
+/** A picture drawn by src/js/art.js; the labels are text, so they are translated, read aloud and found. */
+const art = (name, alt, labels, attrs = '') => `<figure class="art art-${name}" data-art="${name}"${attrs}><canvas role="img" aria-label="${esc(alt)}"></canvas>${labels}</figure>`;
+const teachArt = (A) => art('teach', A.alt, `<ul class="art-tools">${A.tools.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="art-agent"><span>${esc(A.agent)}</span> <span>+ ${esc(A.skill)}</span></p><figcaption>${esc(A.you)}</figcaption><noscript><img src="/og.png" width="1200" height="630" alt=""></noscript>`);
+
+/** Text with the numbers of the finished scene, from content/scene.json. */
+function madeText(ctx, s) {
+    const m = ctx.made, say = (n, o) => n.toLocaleString(ctx.lang === 'en' ? 'en-US' : ctx.lang, o);
+    const v = { rings: m.rings, views: say(m.views), trusted: say(m.trusted), share: Math.floor(100 * m.trusted / m.views), million: say(m.splats / 1e6, { maximumFractionDigits: 1 }), dot: m.dot };
+    return s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
+}
+function sceneArt(ctx) {
+    const M = ctx.c.story.made, x = (s) => esc(madeText(ctx, s)), m = ctx.made;
+    return art('scene', madeText(ctx, M.alt), `<ol class="made"><li><b>1</b> ${x(M.photo)}</li><li><b>11</b> ${x(M.walk)}</li><li><b>${x('{views}')}</b> ${x(M.views)}<span>${x(M.gold)}</span></li><li><b class="gold">${x(M.splats)}</b> ${x(M.trained)}<span>${x(M.dot)}</span></li></ol><figcaption>${x(M.note)}</figcaption>`, ` data-splats="${m.splats}" data-dot="${m.dot}"`);
+}
+
 /** The ways to connect the know-how for good: buttons that open a program filled in, and lines to copy. All from the address of our MCP server and the name of the repository. */
 export function connectWays({ site, links }) {
     const url = `${site}/mcp`, repo = links.repo.replace('https://github.com/', '');
@@ -242,39 +257,77 @@ export function homePage(ctx) {
   <div class="hero-grid">
     <div class="hero-text">
       <p class="kicker">${esc(H.kicker)}</p>
-      <h1 id="hero-title">${headline(H.title)}</h1>
+      <h1 id="hero-title"><span>${headline(H.title[0])}</span> ${headline(H.title[1])}</h1>
       <p class="hero-sub">${esc(H.sub)}</p>
     </div>
     <div class="hero-prompt copy-zone" id="prompt">
-      <div class="prompt-bar"><h2 id="prompt-title">${esc(H.promptTitle)}</h2>${copyButton(ctx, 'guide-prompt', 'hero', c.copy.button, 'btn-big')}</div>
+      <h2 class="sr-only" id="prompt-title">${esc(H.promptTitle)}</h2>
+      <p class="hero-act">${copyButton(ctx, 'guide-prompt', 'hero', c.copy.button, 'btn-big')} <a class="text-link" href="#connect">${esc(H.connect)} →</a></p>
       ${copyStatus}
-      <pre class="prompt" id="guide-prompt" tabindex="0" aria-labelledby="prompt-title">${esc(guidePrompt)}</pre>
+      <details class="fold peek"><summary>${esc(H.peek)}</summary><pre class="prompt" id="guide-prompt" tabindex="0" aria-labelledby="prompt-title">${esc(guidePrompt)}</pre></details>
       <p class="agents">${F.fmt(H.agents)}</p>
     </div>
-    ${figure('/img/scene/all-start.webp', 1280, 800, H.pictureAlt, esc(H.pictureCaption), true)}
-    <div class="hero-more">
-      <p class="status"><span class="status-dot" aria-hidden="true"></span>${esc(H.status)}</p>
-      <p class="hero-links">${a(links.repo, esc(H.repo) + ' →', ' class="text-link" data-track="repo_click" data-where="hero"')} <a class="text-link" href="#request" data-track="cta_click" data-where="hero">${esc(H.cta)} →</a></p>
-      <a class="byline" href="#people"><picture><source type="image/webp" srcset="/img/andrii-shramko-160.webp 1x, /img/andrii-shramko-320.webp 2x"><img src="/img/andrii-shramko-160.jpg" width="48" height="48" alt="${esc(H.photoAlt)}"></picture><span>${esc(H.by)}</span></a>
-      <p class="proof">${F.fmt(H.proof)}</p>
-    </div>
+    ${teachArt(H.art)}
+  </div>
+  <div class="hero-more">
+    <p class="status"><span class="status-dot" aria-hidden="true"></span>${esc(H.status)}</p>
+    <p class="hero-links">${a(links.repo, esc(H.repo) + ' →', ' class="text-link" data-track="repo_click" data-where="hero"')} <a class="text-link" href="#request" data-track="cta_click" data-where="hero">${esc(H.cta)} →</a></p>
+    <a class="byline" href="#people"><picture><source type="image/webp" srcset="/img/andrii-shramko-160.webp 1x, /img/andrii-shramko-320.webp 2x"><img src="/img/andrii-shramko-160.jpg" width="48" height="48" alt="${esc(H.photoAlt)}"></picture><span>${esc(H.by)}</span></a>
+    <p class="proof">${F.fmt(H.proof)}</p>
   </div>
 </section>
-${connectSection(ctx)}
 
 <section class="how band" id="how" aria-labelledby="how-title">
   <h2 id="how-title">${esc(W.title)}</h2>
-  <ol class="steps steps-3">${W.steps.map((s, i) => `<li><span class="step-n">${i + 1}</span><strong>${esc(s.t)}</strong><span>${esc(s.d)}</span></li>`).join('')}</ol>
-  <h3>${esc(W.thenTitle)}</h3>
-  <ol class="then">${W.then.map((s) => `<li><strong>${esc(s.t)}</strong><span>${esc(s.d)}</span></li>`).join('')}</ol>
-  <p>${a(links.sceneSkill, esc(W.link) + ' →', ' class="text-link" data-track="repo_click" data-where="how"')}</p>
+  <ol class="big-steps">${W.steps.map((s, i) => `<li><span class="step-n">${i + 1}</span><strong>${esc(s.t)}</strong><span>${esc(s.d)}</span></li>`).join('')}</ol>
+  <div class="how-then">
+    <div><h3>${esc(W.thenTitle)}</h3>
+    <ol class="then">${W.then.map((s) => `<li><strong>${esc(s.t)}</strong><span>${esc(s.d)}</span></li>`).join('')}</ol>
+    <p>${a(links.sceneSkill, esc(W.link) + ' →', ' class="text-link" data-track="repo_click" data-where="how"')}</p></div>
+    ${figure('/img/scene/all-start.webp', 1280, 800, W.planAlt, esc(W.planCaption))}
+  </div>
 </section>
 
-<section class="different" id="different" aria-labelledby="different-title">
+<section class="story" id="story" aria-labelledby="story-title">
+  <div class="section-head"><h2 id="story-title">${esc(S.title)}</h2><p>${esc(S.lead)}</p></div>
+  ${sceneArt(ctx)}
+  <div class="art-row">
+    ${art('woods', S.forest.alt, `<span class="you">${esc(S.forest.you)}</span>`)}
+    <div><h3 class="say">${esc(S.forest.title)}</h3><p class="say">${esc(S.forest.room)}</p><p class="say gold">${esc(S.forest.wood)}</p><p>${esc(S.forest.text)}</p></div>
+  </div>
+  ${art('apart', S.worlds.alt, `<div class="one"><p class="say gold">${esc(S.worlds.one)}</p><p>${esc(madeText(ctx, S.worlds.oneText))}</p></div><div class="many"><p class="say cold">${esc(S.worlds.many)}</p><p>${esc(S.worlds.manyText)}</p></div>`)}
+  <h3 class="story-h">${esc(S.stepsTitle)}</h3>
+  <p class="story-intro">${esc(S.intro)}</p>
+  <ul class="fold-list story-steps">
+    ${S.steps.map((s, i) => `<li><details class="fold" id="step-${i}"><summary><h4><span class="step-n">${i}</span> ${esc(s.t)}</h4><span class="facts">${stepFacts(ctx, i).map((x) => `<span>${esc(x)}</span>`).join(' ')}</span></summary>
+      <div class="step-body"><a class="shot" href="/img/scene/step-${i}.webp" target="_blank" rel="noopener" aria-label="${esc(S.labels.zoom)}: ${i}"><img src="/img/scene/step-${i}.webp" width="960" height="600" alt="${esc(s.alt)}" loading="lazy" decoding="async"></a>
+      <dl><dt>${esc(S.labels.why)}</dt><dd>${esc(s.why)}</dd><dt>${esc(S.labels.got)}</dt><dd class="res">${esc(s.got)}</dd></dl></div></details></li>`).join('\n    ')}
+  </ul>
+  <h3 class="story-h">${esc(S.judge.title)}</h3>
+  <ul class="fold-list">
+    ${S.judge.items.map((x) => `<li><details class="fold"><summary><h4>${esc(x.t)}</h4></summary><p>${esc(x.d)}</p></details></li>`).join('\n    ')}
+    <li><details class="fold"><summary><h4>${esc(S.table.caption)}</h4></summary>${table(S.table.caption, S.table.cols, S.table.rows, 't-batches')}<p class="small">${esc(S.tableNote)}</p></details></li>
+    <li><details class="fold"><summary><h4>${esc(S.pick.title)}</h4></summary>${S.pick.body.map((p) => `<p>${esc(p)}</p>`).join('')}</details></li>
+    <li><details class="fold"><summary><h4>${esc(S.all.caption)}</h4></summary><a class="shot" href="/img/scene/all-top.webp" target="_blank" rel="noopener" aria-label="${esc(S.labels.zoom)}"><img src="/img/scene/all-top.webp" width="1280" height="800" alt="${esc(S.all.alt)}" loading="lazy" decoding="async"></a></details></li>
+  </ul>
+  <div class="story-two">
+    <div id="your-scene"><h3>${esc(S.rules.title)}</h3><ol class="next">${S.rules.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>
+    <div class="door story-skill copy-zone" id="skill">
+      <h3>${esc(S.skill.title)}</h3><p>${esc(S.skill.text)}</p>
+      <p class="row-btns">${copyButton(ctx, 'guide-prompt', 'story', c.copy.button)} ${a(links.sceneSkill, esc(S.skill.link), ' class="btn" data-track="repo_click" data-where="skill"')}</p>
+      ${copyStatus}
+      <p class="small">${esc(S.skill.note)}</p>
+      <p>${a(links.sceneStory, esc(S.more) + ' →', ' data-track="repo_click" data-where="story"')}</p>
+    </div>
+  </div>
+</section>
+<section class="different band" id="different" aria-labelledby="different-title">
   <div class="section-head"><h2 id="different-title">${esc(X.title)}</h2><p>${esc(X.intro)}</p></div>
   ${stackTable(X.caption, X.cols, X.rows)}
   <p class="small">${F.fmt(X.note)}</p>
 </section>
+
+${connectSection(ctx)}
 
 <section class="ways band" id="ways" aria-labelledby="ways-title">
   <div class="section-head"><h2 id="ways-title">${esc(Y.title)}</h2><p>${esc(Y.intro)}</p></div>
@@ -292,45 +345,18 @@ ${connectSection(ctx)}
   </div>
 </section>
 
-<section class="story" id="story" aria-labelledby="story-title">
-  <div class="section-head"><h2 id="story-title">${esc(S.title)}</h2><p>${esc(S.intro)}</p></div>
-  <ol class="story-steps" start="0">
-    ${S.steps.map((s, i) => `<li class="scard" id="step-${i}"><a class="shot" href="/img/scene/step-${i}.webp" target="_blank" rel="noopener" aria-label="${esc(S.labels.zoom)}: ${i}"><img src="/img/scene/step-${i}.webp" width="960" height="600" alt="${esc(s.alt)}" loading="lazy" decoding="async"></a>
-      <h3><span class="step-n">${i}</span> ${esc(s.t)}</h3>
-      <p class="facts">${stepFacts(ctx, i).map((x) => `<span>${esc(x)}</span>`).join(' ')}</p>
-      <dl><dt>${esc(S.labels.why)}</dt><dd>${esc(s.why)}</dd><dt>${esc(S.labels.got)}</dt><dd class="res">${esc(s.got)}</dd></dl></li>`).join('\n    ')}
-  </ol>
-  <figure class="diagram story-all"><a class="shot" href="/img/scene/all-top.webp" target="_blank" rel="noopener" aria-label="${esc(S.labels.zoom)}"><img src="/img/scene/all-top.webp" width="1280" height="800" alt="${esc(S.all.alt)}" loading="lazy" decoding="async"></a><figcaption>${esc(S.all.caption)}</figcaption></figure>
-  <h3 class="story-h">${esc(S.judge.title)}</h3>
-  <ul class="learn-grid">
-    ${S.judge.items.map((x) => `<li class="lcard"><h4>${esc(x.t)}</h4><p>${esc(x.d)}</p></li>`).join('\n    ')}
-  </ul>
-  <div class="story-table">${table(S.table.caption, S.table.cols, S.table.rows, 't-batches')}<p class="small">${esc(S.tableNote)}</p></div>
-  <div class="story-two">
-    <div><h3>${esc(S.pick.title)}</h3>${S.pick.body.map((p) => `<p>${esc(p)}</p>`).join('')}</div>
-    <div id="your-scene"><h3>${esc(S.rules.title)}</h3><ol class="next">${S.rules.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>
-  </div>
-  <div class="door story-skill copy-zone" id="skill">
-    <h3>${esc(S.skill.title)}</h3><p>${esc(S.skill.text)}</p>
-    <p class="row-btns">${copyButton(ctx, 'guide-prompt', 'story', c.copy.button)} ${a(links.sceneSkill, esc(S.skill.link), ' class="btn" data-track="repo_click" data-where="skill"')}</p>
-    ${copyStatus}
-    <p class="small">${esc(S.skill.note)}</p>
-  </div>
-  <p>${a(links.sceneStory, esc(S.more) + ' →', ' data-track="repo_click" data-where="story"')}</p>
-</section>
-
 <section class="learnt" id="learnt" aria-labelledby="learnt-title">
   <div class="section-head"><h2 id="learnt-title">${esc(L.title)}</h2><p>${esc(L.intro)}</p></div>
-  <div class="learnt-top">
-    ${figure(`/img/failed-views-${lang}.svg`, 600, 420, L.chart.alt, esc(L.chart.caption))}
-    <div>
-      ${table(L.table.caption, L.table.cols, batchRows(ctx), 't-batches')}
-      <p class="small">${esc(L.tableNote)}</p>
-      <p class="small">${esc(L.rights)}</p>
-    </div>
-  </div>
   <ul class="fold-list">
     ${L.items.map((it) => `<li><details class="fold"><summary><h3>${esc(it.t)}</h3></summary>${it.tag ? `<p><span class="st st-now">${esc(it.tag)}</span></p>` : ''}<dl><dt>${esc(L.labels.problem)}</dt><dd>${esc(it.problem)}</dd><dt>${esc(L.labels.tried)}</dt><dd>${esc(it.tried)}</dd><dt>${esc(L.labels.result)}</dt><dd class="res">${esc(it.result)}</dd></dl></details></li>`).join('\n    ')}
+    <li><details class="fold"><summary><h3>${esc(L.table.caption)}</h3></summary><div class="learnt-top">
+        ${figure(`/img/failed-views-${lang}.svg`, 600, 420, L.chart.alt, esc(L.chart.caption))}
+        <div>
+          ${table(L.table.caption, L.table.cols, batchRows(ctx), 't-batches')}
+          <p class="small">${esc(L.tableNote)}</p>
+          <p class="small">${esc(L.rights)}</p>
+        </div>
+      </div></details></li>
   </ul>
   <p class="row-btns">${a(links.journal, esc(L.journal), ' class="btn" data-track="repo_click" data-where="journal"')} ${a(links.journalOpen, esc(L.open), ' class="btn" data-track="repo_click" data-where="journal-open"')}</p>
 </section>
@@ -365,7 +391,7 @@ ${connectSection(ctx)}
 
 <section class="status-sec band" id="status" aria-labelledby="status-title">
   <div class="section-head"><h2 id="status-title">${esc(c.status.title)}</h2><p>${esc(c.status.intro)}</p></div>
-  <div class="table-wrap" tabindex="0" role="region" aria-label="${esc(c.status.caption)}"><table class="t-status"><caption>${esc(c.status.caption)}</caption><thead><tr>${c.status.cols.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${c.status.rows.map(([p, s], i) => `<tr><th scope="row">${esc(p)}</th><td><span class="st st-${c.status.kinds[i]}">${esc(s)}</span></td></tr>`).join('')}</tbody></table></div>
+  <details class="fold"><summary><h3>${esc(c.status.caption)}</h3></summary><div class="table-wrap" tabindex="0" role="region" aria-label="${esc(c.status.caption)}"><table class="t-status"><caption class="sr-only">${esc(c.status.caption)}</caption><thead><tr>${c.status.cols.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${c.status.rows.map(([p, s], i) => `<tr><th scope="row">${esc(p)}</th><td><span class="st st-${c.status.kinds[i]}">${esc(s)}</span></td></tr>`).join('')}</tbody></table></div></details>
   <p class="small">${esc(c.status.note)}</p>
   <p>${a(links.statusFile, esc(c.status.link) + ' →', ' data-track="repo_click" data-where="status"')}</p>
 </section>
@@ -486,8 +512,7 @@ export function homeMd(ctx) {
     const { c, F, links, lang, site, agentPrompt, guidePrompt } = ctx;
     const tbl = (cols, rows) => [`| ${cols.map((x) => x || ' ').join(' | ')} |`, `|${cols.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ').replace(/\u00ad/g, '')} |`)].join('\n');
     const H = c.hero, W = c.how, X = c.different, Y = c.ways, D = c.detail, T = c.tools, S = c.story, L = c.learnt, B = c.build;
-    const out = [`# ${c.meta.siteName}: ${H.title}`, '', H.sub, '', `## ${H.promptTitle}`, '', '```text', guidePrompt, '```', '', F.md(H.agents), '', `Status: ${H.status}`, '', `Code (MIT): ${links.repo} · ${H.cta}: ${site}/${lang}/#request`, '', F.md(H.proof), ''];
-    out.push(`![${H.pictureAlt}](${site}/img/scene/all-start.webp)`, '', H.pictureCaption, '');
+    const out = [`# ${H.title.join(' ')}`, '', H.sub, '', `## ${H.promptTitle}`, '', '```text', guidePrompt, '```', '', F.md(H.agents), '', `Status: ${H.status}`, '', `Code (MIT): ${links.repo} · ${H.cta}: ${site}/${lang}/#request`, '', F.md(H.proof), ''];
     const N = c.connect, w = connectWays(ctx);
     out.push(`## ${N.title}`, '', N.intro, '', `- **${N.claude.t}:** ${w.claude}`, `- **VS Code:** ${w.vscode}`, `- **Cursor:** ${w.cursor}`, '');
     for (const id of ['code', 'codex', 'skills', 'address']) out.push(`**${N[id].t}.** ${N[id].d}`, '', '```text', w[id], '```', '');
@@ -496,13 +521,15 @@ export function homeMd(ctx) {
     W.steps.forEach((s, i) => out.push(`${i + 1}. **${s.t}.** ${s.d}`));
     out.push('', `### ${W.thenTitle}`, '');
     W.then.forEach((s, i) => out.push(`${i + 1}. **${s.t}.** ${s.d}`));
-    out.push('', `${W.link}: ${links.sceneSkill}`, '');
+    out.push('', `${W.link}: ${links.sceneSkill}`, '', `![${W.planAlt}](${site}/img/scene/all-start.webp)`, '', W.planCaption, '');
     out.push(`## ${X.title}`, '', X.intro, '', tbl(X.cols, X.rows), '', F.md(X.note), '');
     out.push(`## ${Y.title}`, '', Y.intro, '');
     Y.items.forEach((w, i) => out.push(`### ${i + 1}. ${w.t}`, '', w.d, '', `- **${Y.labels.need}:** ${w.need}`, `- **${Y.labels.tested}:** ${w.tested}`, `- ${F.md(w.links)}`, ''));
     out.push(Y.note, '');
     out.push(`## ${c.risks.title}`, '', ...c.risks.items.map((r) => `- ${F.md(r)}`), '', `- ${links.warnings}`, `- ${links.security}`, '');
-    out.push(`## ${S.title}`, '', S.intro, '');
+    const M = S.made, say = (x) => madeText(ctx, x);
+    out.push(`## ${S.title}`, '', S.lead, '', `- 1 ${M.photo}`, `- 11 ${M.walk}`, `- ${say('{views}')} ${say(M.views)}; ${say(M.gold)}`, `- ${say(M.splats)}, ${M.trained}`, '', `### ${S.forest.title}`, '', S.forest.room, S.forest.wood, '', S.forest.text, '');
+    out.push(`**${S.worlds.one}.** ${say(S.worlds.oneText)}`, '', `**${S.worlds.many}.** ${S.worlds.manyText}`, '', `### ${S.stepsTitle}`, '', S.intro, '');
     S.steps.forEach((s, i) => out.push(`### ${i}. ${s.t}`, '', `![${s.alt}](${site}/img/scene/step-${i}.webp)`, '', stepFacts(ctx, i).join(' · '), '', `- **${S.labels.why}:** ${s.why}`, `- **${S.labels.got}:** ${s.got}`, ''));
     out.push(`![${S.all.alt}](${site}/img/scene/all-top.webp)`, '', S.all.caption, '', `### ${S.judge.title}`, '', ...S.judge.items.map((x) => `- **${x.t}.** ${x.d}`), '');
     out.push(`${S.table.caption}:`, '', tbl(S.table.cols, S.table.rows), '', S.tableNote, '', `### ${S.pick.title}`, '', ...S.pick.body.flatMap((p) => [p, '']));

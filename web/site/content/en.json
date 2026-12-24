@@ -9,7 +9,7 @@
     "skip": "Skip to the content",
     "menu": "Sections",
     "untranslated": "This page is not translated yet, so you see the English text.",
-    "ogAlt": "Shramko Gigasplat: make a 3D splat scene with your own AI agent. Behind the text, the camera plan of the test scene."
+    "ogAlt": "Not another app. Teach your agent. A drawing made of dots: one sentence goes into your agent, and a forest of gold and blue trees grows out of it."
   },
   "nav": {
     "prompt": "Get the prompt",
@@ -27,19 +27,33 @@
     "home": "Home"
   },
   "hero": {
-    "kicker": "Open source · MIT · Gaussian splatting",
-    "title": "Make a 3D splat scene by talking to your own AI agent",
-    "sub": "There is no app. We give your agent the know-how, and it guides you: from a photo, a video, a scan or only an idea to a scene you can walk around in.",
+    "kicker": "Shramko Gigasplat · 3D splat scenes · open source",
+    "title": [
+      "Not another app.",
+      "Teach your agent."
+    ],
+    "sub": "Make a 3D splat scene by talking to your own AI agent. Paste one prompt: the agent takes in our know-how and guides you, from a photo, a video, a scan or only an idea to a scene you can walk around in.",
     "promptTitle": "Copy this and paste it into your agent",
     "agents": "For **Claude Code, Codex, Cursor, Gemini CLI** and any other agent that can read a link. Best is one that can run programs on your computer: a plain chat can explain and plan, but it cannot build the scene.",
-    "status": "23 December 2026: one test scene has been made this way. No finished world is published yet.",
+    "status": "24 December 2026: one test scene has been made this way. No finished world is published yet.",
     "cta": "Or request a world from us",
     "repo": "See the code on GitHub",
     "by": "Andrii Shramko, author",
     "photoAlt": "Andrii Shramko",
-    "pictureAlt": "Camera plan of the test scene on a dark background: hundreds of small coloured camera marks along a walk, to both sides of it and above it.",
-    "pictureCaption": "A real plan. Every mark is a camera: 656 views around one walk. Your agent shows you such a picture before anything is paid.",
-    "proof": "From the author of the scan “Poland”: 106 million splats, the largest scene in [the Spark 2.0 post](@spark2) on the World Labs blog."
+    "proof": "From the author of the scan “Poland”: 106 million splats, the largest scene in [the Spark 2.0 post](@spark2) on the World Labs blog.",
+    "peek": "Read the prompt first",
+    "connect": "Connect it for good",
+    "art": {
+      "alt": "A drawing made of dots. The words of a person run as a light blue line into a golden core, the agent. Three bundles of golden threads leave it, through World Labs, our checks and Spirula Studio, and open to an arc of ground with a forest of gold and blue trees.",
+      "tools": [
+        "World Labs",
+        "our checks",
+        "Spirula Studio"
+      ],
+      "agent": "your agent",
+      "skill": "our open skill",
+      "you": "You: “Here is my photo. I want to walk this path.”"
+    }
   },
   "connect": {
     "title": "Connect it for good, in a few clicks",
@@ -136,7 +150,9 @@
         "d": "You open the scene, walk through it and say what should be better."
       }
     ],
-    "link": "Read what your agent reads: the skill on GitHub"
+    "link": "Read what your agent reads: the skill on GitHub",
+    "planAlt": "Camera plan of the test scene on a dark background: hundreds of small coloured camera marks along a walk, to both sides of it and above it.",
+    "planCaption": "A real plan. Every mark is a camera: 656 views around one walk. Your agent shows you such a picture before anything is paid."
   },
   "different": {
     "title": "What is different here",
@@ -239,7 +255,7 @@
       "**Free credits are not for business.** What you make with free World Labs credits is for personal, non-commercial use only, and their terms forbid getting around usage quotas.",
       "**World Labs is a paid service of another company.** You use your own account and key; there is no shared key. Never paste a key into a chat.",
       "**Generated views are invented.** A model draws what no photo shows: never use it as measurement, survey or evidence.",
-      "**The scene gets softer away from the path.** In our test scene 32% of the view is blurred or unseen at 24 units aside; the path is about 48 units long.",
+      "**The scene gets softer away from the path.** It is good where cameras stood: in our test scene up to about 10 units aside, on a path 48 units long. Further out the trees are only a backdrop.",
       "**Not every price is public.** World Labs shows the price per generated view in the signed-in developer settings. What a world of 50 million splats costs is unknown until one is measured.",
       "**We are independent.** Shramko Gigasplat is not affiliated with or endorsed by World Labs."
     ],
@@ -247,8 +263,8 @@
     "security": "Report a security problem (SECURITY.md)"
   },
   "story": {
-    "title": "How one scene was made, step by step",
-    "intro": "We started with one photo and 10 more frames of a walk straight ahead. Around that walk we placed 915 generated views, in ten requests. Each picture shows where the cameras of one request stood and where they looked; earlier ones are grey. The forest is not in the pictures: it was made on free credits and may not be published.",
+    "title": "How one scene was made",
+    "intro": "We started with one photo and 10 more frames of a walk straight ahead. Around that walk we placed 915 generated views, in ten requests. Each picture shows where the cameras of one request stood and where they looked; earlier ones are grey. The forest is not in the pictures: it was made on free credits and may not be published. The first ten requests made one scene. In step 11 we began again from the same eleven photos, in a better order.",
     "labels": {
       "views": "{n} views",
       "width": "{n}° wide",
@@ -324,11 +340,17 @@
         "why": "Small detail does not agree between separate requests. So we asked for 259 views in one request, in the order of one camera path.",
         "got": "Clean pictures, but only 59% trusted. A request agrees with itself for about 16 views in a row, not over its whole length. The better order goes place by place: all looks at one spot in a row, and never back. A small test of it: 13 of 13 views trusted.",
         "alt": "Top view: green cameras strung on one long line that crosses the field."
+      },
+      {
+        "t": "A new world, ring by ring",
+        "why": "One step beside the path the trunks crumbled. Each request had drawn its own version of what it had not been shown. So we began again from the eleven photos: 32 looks around one place in one request, the next place a small step further, and each request is shown the rings before it.",
+        "got": "792 of 800 views trusted. Of what a ring shares with earlier ones, 2 to 11% was drawn anew; before it was 16 to 25%. Neighbouring pixels that lie on one surface, two units beside the path: 66% before, 77% now.",
+        "alt": "Top view: 25 rings of cameras, 12 along the walk and 13 on both sides of it; the colour goes from violet to yellow in the order of the requests."
       }
     ],
     "all": {
       "alt": "All 915 cameras seen from above, one colour per request; the walk runs through the middle.",
-      "caption": "All ten requests, seen from above. One colour is one request, the walk runs through the middle."
+      "caption": "The first ten requests, seen from above. One colour is one request, the walk runs through the middle."
     },
     "judge": {
       "title": "What went into the training, and why",
@@ -392,7 +414,7 @@
         ]
       ]
     },
-    "tableNote": "The first row was trained by our own script, the other two in Spirula Studio, so the first step compares two whole recipes, not one change. The path is about 48 units long.",
+    "tableNote": "The first row was trained by our own script, the other two in Spirula Studio, so the first step compares two whole recipes, not one change. The path is about 48 units long. The table is about the first world. This measure did not see that trunks beside the path were made of crumbs. Since then we also count neighbouring pixels that lie on one surface, on the path and 2 and 4 units beside it: 76, 66 and 54% in the first world, 84, 77 and 72% in the second.",
     "pick": {
       "title": "512 frames in, one scene out",
       "body": [
@@ -407,14 +429,14 @@
       "items": [
         "Walk the path yourself first, in the World Labs web app or with a camera in Blender: one photo, then about 10 frames straight ahead. Everything else is built around them.",
         "Choose a place that gives the model something to hold on to: textured, bounded, with visible ground. Large skies, leaves, bare walls, thin wires and windows are hard.",
-        "Start with one wide request around the whole path. Detail comes later.",
+        "Grow the world outwards from your photos: 32 looks around one place in one request, then the next place a small step further, with the earlier rings in the request.",
         "Move the camera between shots instead of turning it on the spot. Neighbours should share about half of the picture.",
         "Look level and down. Steeply up only where there is something to see.",
-        "Ask for detail in smaller requests of 32 to 48 views with as many known frames as fit, close by and looking the same way. Petals, leaves and gravel only carry over from frames that are in the request; everything else is invented again.",
+        "The service draws anew whatever the request does not show it. So send along the known frames that show best what the new views will look at: from about as far away, looking about the same way.",
         "Look at the plan and its price before you pay. Rehearse the request for free.",
         "Before you pay for a reconstruction, check that no camera stands inside something your other frames show.",
         "Do not build on a doubtful view: mask what others contradict and keep the view out of the next request.",
-        "Judge the scene from where a visitor may stand, not only from your own frames."
+        "Judge the scene from where a visitor may stand, on the path and a few steps beside it, not only from your own frames."
       ]
     },
     "skill": {
@@ -423,14 +445,42 @@
       "note": "The skill is new, and its scripts still carry traces of this one scene. Tell us where it fails.",
       "link": "Read the skill on GitHub"
     },
-    "more": "The whole story with all numbers on GitHub (in English)"
+    "more": "The whole story with all numbers on GitHub (in English)",
+    "lead": "One photo, ten more frames of a walk straight ahead, and a world grown around them, ring by ring.",
+    "made": {
+      "alt": "From one photo grow 11 frames of a walk, from them {rings} rings of 32 camera views each, almost all of them gold, and from the rings a forest of dots.",
+      "photo": "photo",
+      "walk": "frames of a walk",
+      "views": "views from {rings} places",
+      "gold": "gold: {trusted} agree with the others",
+      "splats": "{million} million splats",
+      "trained": "trained on a laptop",
+      "dot": "1 dot = {dot} splats",
+      "note": "The rings stand where our cameras stood. The trees are drawn by a small program: the forest itself was made on free credits and may not be published."
+    },
+    "forest": {
+      "title": "Why a forest?",
+      "room": "In a room, walls end the view.",
+      "wood": "In a forest, every gap shows more forest.",
+      "text": "That is why we test here. In a room a few dozen views see everything. Among trees every step opens new gaps, and what no camera has seen stays empty or gets invented. So the cameras stand in rings: 32 looks around one place, and the next place a small step further.",
+      "alt": "The same visitor from above, in a room and in a forest. In the room the light ends at the walls. In the forest it runs between the trunks in all directions, and every trunk throws a shadow.",
+      "you": "you"
+    },
+    "worlds": {
+      "one": "one forest",
+      "oneText": "One world, grown from the walk. Every ring of cameras is shown the rings before it: {share}% of the views agree.",
+      "many": "ten forests",
+      "manyText": "Our mistake before that: ten wide requests, and each invented what it had not been shown. Only two thirds of the views agreed, and the training averaged ten versions of one trunk into crumbs.",
+      "alt": "Above a line stands one clear golden tree. Below it, like a reflection in water, lie ten pale trees on top of each other, all of them different."
+    },
+    "stepsTitle": "Every request, step by step"
   },
   "learnt": {
     "title": "What we did and what we learnt",
     "intro": "One test scene: one photo and 10 frames made while walking forward in the World Labs web app. Around that path we add generated views and check every one of them. What went wrong is listed here like any other result.",
     "chart": {
       "alt": "Bar chart of the three batches. Batch 1: 1 of 28 views failed. Batch 2: 6 of 28. Batch 3, part 1 of 3: 9 of 21.",
-      "caption": "One stripe is one view. Orange: failed. Blue-grey: passed, or passed with a warning. The thresholds were the same for all three batches. These are the batches of the old plan. What replaced it is in the first entry below.",
+      "caption": "One stripe is one view. Orange: failed. Blue-grey: passed, or passed with a warning. The thresholds were the same for all three batches. These are the batches of the old plan. What replaced it is in the entries below.",
       "bars": [
         "Batch 1",
         "Batch 2",
@@ -464,6 +514,18 @@
     },
     "items": [
       {
+        "t": "Half a trunk was crumbs: a world grown ring by ring",
+        "problem": "One step beside the path the scene fell apart. Half of a trunk was sharp, the other half crumbled, with a straight border between them: the edge of a photo of the walk. More views, more splats and cleaning had not changed it.",
+        "tried": "We compared drawings, not only depth. Then a new world from the eleven photos alone: 32 looks around one place per request, the next place 4 units further, the rings before it sent along, each ring judged before the next was bought.",
+        "result": "Of what separate requests shared, 16 to 25% had been drawn differently, and the training averaged the versions. The service draws a surface anew in 2% of cases when a photo of the walk that shows it goes along, and in 16% when we knew it but had not sent it. In the new world 792 of 800 views are trusted, before 627 of 928. Pixels on one surface, on the path, 2 and 4 units aside: 76, 66, 54% → 84, 77, 72%. The training took 8.1 million splats and 75 minutes on a laptop. What did not help: hints drawn from our own scene (their smear was copied), masks alone, stronger penalties. Far trees still differ from ring to ring."
+      },
+      {
+        "t": "A stripe in the sky: one sky for all rings",
+        "problem": "Above the upper edge of the photos the sky was a grey smear with a visible border. In a tall window it was the first thing one saw.",
+        "tried": "Cutting splats by their place left scraps of mist. More training on pictures with one sky made the mushroom caps speckled. Then we measured for every splat how much of what it paints is sky, removed those that paint mostly sky, put one sky of 0.5 million splats far behind the scene and adjusted only the strength, colour and size of the rest for 13 minutes.",
+        "result": "Every request had drawn its own stars, and the training averaged them. Now the stars reach the top edge at all eleven places, and the border is gone. The price: the sky has one tone along the whole path, although it changes a little in the photos. The dark water at the feet of the first photos has the same trouble and is not cured yet."
+      },
+      {
         "t": "A field of cameras seven times wider",
         "problem": "The scene looked closed only from the path. At 8 units aside 43% of the view was blurred or unseen, at 24 units 80%. We had measured from the path only, so we did not see it.",
         "tried": "Five requests, 464 views in all: three widths to each side, two storeys above, then details chosen by measuring from the side lanes. Cameras stand only where the depth of the frames shows free air.",
@@ -485,7 +547,7 @@
         "t": "More views fail in every batch",
         "problem": "1 of 28 views failed in the first batch, 6 of 28 in the second, 9 of 21 in the third.",
         "tried": "We suspected poor context and gave every new view of the third batch the two known frames that should see its target best. Then we compared the same surfaces in all 88 frames.",
-        "result": "Two frames were not enough: 9 of 21 failed. Colour and depth drift are not the cause. New views contradict earlier frames that were missing from their request: 25% of such pairs fail, against 7% for frames that were in it. Later a new plan replaced the small batches: see the first entry."
+        "result": "Two frames were not enough: 9 of 21 failed. Colour and depth drift are not the cause. New views contradict earlier frames that were missing from their request: 25% of such pairs fail, against 7% for frames that were in it. Later a new plan replaced the small batches: see the entry about wide requests."
       },
       {
         "t": "Masks work, but nothing cleans up for us",
@@ -573,7 +635,7 @@
       },
       {
         "t": "Cameras and batches",
-        "d": "The first request covers the whole path with wide views, so the unseen world is decided once. Later requests add detail where a visitor would still see too little. The plan is shown in Blender, and every view that comes back is checked."
+        "d": "A request is one ring: 32 looks around one place. The next ring stands a small step further and is shown the ones before it, so the world is drawn once. The plan is shown in Blender, and every view that comes back is checked before the next request."
       },
       {
         "t": "Chunks and merge",
@@ -632,7 +694,7 @@
         "run on real data"
       ],
       [
-        "Planner of wide requests along a walked path: one scene, 656 views in nine requests",
+        "Planner of requests along a walked path: one scene twice, 928 views in eleven wide requests, then 800 views in 25 rings",
         "run on real generations"
       ],
       [
@@ -644,7 +706,7 @@
         "run on real generations"
       ],
       [
-        "Local training on generated frames: one scene of 4 million splats on a laptop *",
+        "Local training on generated frames: one scene of 8.1 million splats on a laptop *",
         "run on real generations"
       ],
       [
@@ -808,7 +870,7 @@
     "items": [
       {
         "q": "Can I use it today?",
-        "a": "Yes, with your own agent, if you accept that it is new. There is one test scene so far: 656 generated views in nine requests, trained on a laptop, closed in all directions along its path. It gets softer away from the path. The offline tools (free estimate, camera planner, mock run, merge, export) also work without an agent and without an API key: see the [quick start](@quickstart). No finished world is published yet."
+        "a": "Yes, with your own agent, if you accept that it is new. There is one test scene so far: 800 generated views in 25 requests, trained on a laptop, closed in all directions along its path. It gets softer away from the path. The offline tools (free estimate, camera planner, mock run, merge, export) also work without an agent and without an API key: see the [quick start](@quickstart). No finished world is published yet."
       },
       {
         "q": "Which agent do I need?",

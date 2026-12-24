@@ -11,7 +11,7 @@ const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application
 mkdirSync(out, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
 const problems = [];
-const SECTIONS = ['how', 'different', 'ways', 'risks', 'story', 'detail', 'status'];
+const SECTIONS = ['how', 'connect', 'different', 'ways', 'risks', 'story', 'learnt', 'detail', 'status'];
 for (const lang of langs) {
     for (const [w, h, tag] of [[1440, 900, 'desktop'], [375, 812, 'mobile']]) {
         for (const path of ['', 'privacy/']) {
@@ -25,6 +25,9 @@ for (const lang of langs) {
             await tab.goto(`${base}/${lang}/${path}`, { waitUntil: 'networkidle0' });
             await tab.evaluate(() => document.querySelectorAll('img[loading=lazy]').forEach((i) => { i.loading = 'eager'; }));
             await tab.evaluate(async () => { await Promise.all([...document.images].map((i) => (i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; })))); await document.fonts.ready; });
+            await tab.waitForFunction(() => { const f = document.querySelector('.hero [data-art]'); return !f || f.dataset.drawn; }, { timeout: 15000 });
+            // the drawings start when they are scrolled to: visit each, then go back up
+            await tab.evaluate(async () => { for (const f of document.querySelectorAll('[data-art]')) { f.scrollIntoView({ block: 'center', behavior: 'instant' }); while (!f.dataset.drawn) await new Promise((r) => setTimeout(r, 50)); } scrollTo({ top: 0, behavior: 'instant' }); });
             const sw = await tab.evaluate(() => document.documentElement.scrollWidth);
             if (sw > w) problems.push(`${lang}/${path} ${w}: horizontal scroll ${sw}`);
             if (errs.length) problems.push(`${lang}/${path} ${w}: ${errs.join(' | ')}`);

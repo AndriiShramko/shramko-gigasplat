@@ -8,7 +8,7 @@
     "skip": "Saltar al contenido",
     "menu": "Secciones",
     "untranslated": "Esta página aún no está traducida, por eso ves el texto en inglés.",
-    "ogAlt": "Shramko Gigasplat: crea una escena 3D de splats con tu agente de IA. Detrás del texto, el plan de cámaras de la escena de prueba."
+    "ogAlt": "No es otra app. Enseña a tu agente. Un dibujo hecho de puntos: una frase entra en tu agente y de él crece un bosque de árboles dorados y azules."
   },
   "nav": {
     "prompt": "Ver el prompt",
@@ -26,19 +26,33 @@
     "home": "Inicio"
   },
   "hero": {
-    "kicker": "Código abierto · MIT · Gaussian splatting",
-    "title": "Crea una escena 3D de splats hablando con tu propio agente de IA",
-    "sub": "Aquí no hay ninguna aplicación. Le damos a tu agente lo que sabemos y él te guía: de una foto, un vídeo, un escaneo o solo una idea a una escena por la que puedes caminar.",
+    "kicker": "Shramko Gigasplat · escenas 3D de splats · código abierto",
+    "title": [
+      "No es otra app.",
+      "Enseña a tu agente."
+    ],
+    "sub": "Crea una escena 3D de splats hablando con tu propio agente de IA. Pega un prompt: el agente recibe lo que sabemos y te guía, desde una foto, un vídeo, un escaneo o solo una idea hasta una escena por la que puedes caminar.",
     "promptTitle": "Cópialo y pégalo en tu agente",
     "agents": "Para **Claude Code, Codex, Cursor, Gemini CLI** y cualquier otro agente que sepa abrir un enlace. Mejor si puede ejecutar programas en tu ordenador: un chat normal explica y planifica, pero no puede construir la escena.",
-    "status": "23 de diciembre de 2026: así se ha hecho una escena de prueba. Todavía no hay ningún mundo terminado publicado.",
+    "status": "24 de diciembre de 2026: así se ha hecho una escena de prueba. Todavía no hay ningún mundo terminado publicado.",
     "cta": "O pídenos un mundo",
     "repo": "Ver el código en GitHub",
     "by": "Andrii Shramko, autor",
     "photoAlt": "Andrii Shramko",
-    "pictureAlt": "Plan de cámaras de la escena de prueba sobre fondo oscuro: cientos de pequeñas marcas de cámara de colores a lo largo de un paseo, a ambos lados y por encima.",
-    "pictureCaption": "Un plan real. Cada marca es una cámara: 656 vistas alrededor de un paseo. Tu agente te enseña una imagen así antes de pagar nada.",
-    "proof": "Del autor del escaneo «Poland»: 106 millones de splats, la escena más grande del [artículo sobre Spark 2.0](@spark2) en el blog de World Labs."
+    "proof": "Del autor del escaneo «Poland»: 106 millones de splats, la escena más grande del [artículo sobre Spark 2.0](@spark2) en el blog de World Labs.",
+    "peek": "Leer antes el prompt",
+    "connect": "Conectarlo de forma permanente",
+    "art": {
+      "alt": "Un dibujo hecho de puntos. Las palabras de una persona entran como una línea celeste en un núcleo dorado, el agente. De él salen tres haces de hilos dorados, a través de World Labs, nuestras comprobaciones y Spirula Studio, y se abren en un arco de tierra con un bosque de árboles dorados y azules.",
+      "tools": [
+        "World Labs",
+        "nuestros controles",
+        "Spirula Studio"
+      ],
+      "agent": "tu agente",
+      "skill": "nuestra skill abierta",
+      "you": "Tú: «Aquí está mi foto. Quiero recorrer este camino.»"
+    }
   },
   "connect": {
     "title": "Conéctalo para siempre, en unos clics",
@@ -135,7 +149,9 @@
         "d": "Abres la escena, la recorres y dices qué debería mejorar."
       }
     ],
-    "link": "Lee lo mismo que lee tu agente: la skill en GitHub"
+    "link": "Lee lo mismo que lee tu agente: la skill en GitHub",
+    "planAlt": "Plan de cámaras de la escena de prueba sobre fondo oscuro: cientos de pequeñas marcas de cámara de colores a lo largo de un paseo, a ambos lados y por encima.",
+    "planCaption": "Un plan real. Cada marca es una cámara: 656 vistas alrededor de un paseo. Tu agente te enseña una imagen así antes de pagar nada."
   },
   "different": {
     "title": "Qué cambia aquí",
@@ -238,7 +254,7 @@
       "**Los créditos gratuitos no son para negocios.** Lo que hagas con créditos gratuitos de World Labs es solo para uso personal y no comercial, y sus condiciones prohíben eludir las cuotas de uso.",
       "**World Labs es un servicio de pago de otra empresa.** Usas tu propia cuenta y tu propia clave; no hay clave compartida. Nunca pegues una clave en un chat.",
       "**Las vistas generadas son inventadas.** Un modelo dibuja lo que ninguna foto enseña: no sirve como medición, topografía ni prueba.",
-      "**Lejos del recorrido la escena pierde nitidez.** En nuestra escena de prueba, a 24 unidades hacia un lado, el 32% de lo que se ve está borroso o sin ver; el recorrido mide unas 48 unidades.",
+      "**La escena se vuelve más borrosa lejos del camino.** Es buena donde hubo cámaras: en nuestra escena de prueba hasta unas 10 unidades al lado, con un camino de 48 unidades. Más allá los árboles son solo un fondo.",
       "**No todos los precios son públicos.** World Labs muestra el precio por vista generada en los ajustes de desarrollador, con la sesión iniciada. Lo que cuesta un mundo de 50 millones de splats se desconoce hasta que se mida uno.",
       "**Somos independientes.** Shramko Gigasplat no está afiliado a World Labs ni respaldado por ella."
     ],
@@ -246,8 +262,8 @@
     "security": "Informar de un problema de seguridad (SECURITY.md)"
   },
   "story": {
-    "title": "Cómo se hizo una escena, paso a paso",
-    "intro": "Empezamos con una foto y 10 fotogramas más de un paseo en línea recta hacia delante. Alrededor de ese recorrido colocamos 915 vistas generadas, en diez peticiones. Cada imagen muestra dónde estaban las cámaras de una petición y hacia dónde miraban; las anteriores aparecen en gris. El bosque no sale en las imágenes: se hizo con créditos gratuitos y no se puede publicar.",
+    "title": "Cómo se hizo una escena",
+    "intro": "Empezamos con una foto y 10 fotogramas más de un paseo en línea recta hacia delante. Alrededor de ese recorrido colocamos 915 vistas generadas, en diez peticiones. Cada imagen muestra dónde estaban las cámaras de una petición y hacia dónde miraban; las anteriores aparecen en gris. El bosque no sale en las imágenes: se hizo con créditos gratuitos y no se puede publicar. Las diez primeras peticiones dieron una escena. En el paso 11 empezamos de nuevo desde las mismas once fotos, en un orden mejor.",
     "labels": {
       "views": "{n} vistas",
       "width": "{n}° de ancho",
@@ -323,11 +339,17 @@
         "why": "El detalle fino no coincide entre peticiones separadas. Por eso pedimos 259 vistas en una sola petición, en el orden de un único recorrido de cámara.",
         "got": "Imágenes limpias, pero solo el 59% es fiable. Una petición coincide consigo misma durante unas 16 vistas seguidas, no en toda su longitud. El mejor orden va lugar por lugar: todas las miradas a un sitio seguidas, sin volver. Una prueba pequeña: 13 de 13 vistas fiables.",
         "alt": "Vista superior: cámaras verdes ensartadas en una larga línea que cruza el campo."
+      },
+      {
+        "t": "Un mundo nuevo, anillo a anillo",
+        "why": "A un paso del camino los troncos se desmigajaban. Cada petición dibujaba a su manera lo que no se le había mostrado. Por eso empezamos de nuevo desde las once fotos: una petición son 32 miradas alrededor de un lugar, el siguiente lugar está un pequeño paso más allá, y cada petición ve los anillos anteriores.",
+        "got": "Fiables: 792 de 800 vistas. De lo que un anillo comparte con los anteriores, entre el 2 y el 11% se dibujó de nuevo; antes, entre el 16 y el 25%. Píxeles vecinos que están en una misma superficie, a dos unidades del camino: antes 66%, ahora 77%.",
+        "alt": "Vista desde arriba: 25 anillos de cámaras, 12 a lo largo del paseo y 13 a ambos lados; el color va del violeta al amarillo en el orden de las peticiones."
       }
     ],
     "all": {
       "alt": "Las 915 cámaras vistas desde arriba, un color por petición; el paseo pasa por el centro.",
-      "caption": "Las diez peticiones vistas desde arriba. Un color es una petición; el paseo pasa por el centro."
+      "caption": "Las diez primeras peticiones, vistas desde arriba. Un color es una petición; el paseo pasa por el centro."
     },
     "judge": {
       "title": "Qué entró en el entrenamiento y por qué",
@@ -391,7 +413,7 @@
         ]
       ]
     },
-    "tableNote": "La primera fila la entrenó nuestro propio código, las otras dos Spirula Studio, así que el primer paso compara dos recetas completas, no un solo cambio. El camino mide unas 48 unidades.",
+    "tableNote": "La primera fila la entrenó nuestro propio código, las otras dos Spirula Studio, así que el primer paso compara dos recetas completas, no un solo cambio. El camino mide unas 48 unidades. La tabla es del primer mundo. Esta medida no veía que los troncos al lado del camino estaban hechos de migas. Ahora contamos también los píxeles vecinos que están en una misma superficie, en el camino y a 2 y 4 unidades: 76, 66 y 54% en el primer mundo, 84, 77 y 72% en el segundo.",
     "pick": {
       "title": "Entran 512 fotogramas, sale una escena",
       "body": [
@@ -406,14 +428,14 @@
       "items": [
         "Recorre primero el camino tú, en la aplicación web de World Labs o con una cámara en Blender: una foto y después unos 10 fotogramas en línea recta hacia delante. Todo lo demás se construye alrededor de ellos.",
         "Elige un lugar que dé al modelo algo a lo que agarrarse: con textura, con límites, con el suelo visible. Los cielos grandes, las hojas, las paredes lisas, los cables finos y las ventanas son difíciles.",
-        "Empieza con una petición ancha alrededor de todo el camino. El detalle viene después.",
+        "Haz crecer el mundo desde tus fotos hacia fuera: 32 miradas alrededor de un lugar en una petición, después el siguiente lugar un pequeño paso más allá, con los anillos anteriores en la petición.",
         "Mueve la cámara entre tomas en lugar de girarla en el mismo sitio. Las tomas vecinas deben compartir más o menos la mitad de la imagen.",
         "Mira recto y hacia abajo. Muy hacia arriba solo donde haya algo que ver.",
-        "Pide el detalle en peticiones más pequeñas, de 32 a 48 vistas, con todos los fotogramas conocidos que quepan, cercanos y con la misma dirección. Los pétalos, las hojas y la grava solo se heredan de los fotogramas incluidos en la petición; lo demás se inventa de nuevo.",
+        "Lo que la petición no muestra, el servicio lo dibuja de nuevo. Por eso adjunta los fotogramas conocidos que mejor enseñan lo que mirarán las vistas nuevas: desde una distancia parecida y desde un lado parecido.",
         "Mira el plan y su precio antes de pagar. Ensaya la petición gratis.",
         "Antes de pagar una reconstrucción, comprueba que ninguna cámara esté dentro de algo que muestran los demás fotogramas.",
         "No construyas sobre una vista dudosa: tapa con máscara lo que otras contradicen y deja la vista fuera de la siguiente petición.",
-        "Juzga la escena desde donde puede estar un visitante, no solo desde tus propios fotogramas."
+        "Juzga la escena desde donde puede estar el visitante: en el camino y a unos pasos de él, no solo desde tus propios fotogramas."
       ]
     },
     "skill": {
@@ -422,14 +444,42 @@
       "note": "La skill es nueva y sus scripts todavía conservan rastros de esta única escena. Dinos dónde falla.",
       "link": "Leer la skill en GitHub"
     },
-    "more": "Toda la historia con todos los números en GitHub (en inglés)"
+    "more": "Toda la historia con todos los números en GitHub (en inglés)",
+    "lead": "Una foto, diez fotogramas más de un paseo en línea recta y un mundo que creció a su alrededor, anillo a anillo.",
+    "made": {
+      "alt": "De una foto crecen 11 fotogramas de un paseo, de ellos {rings} anillos de 32 vistas cada uno, casi todas doradas, y de los anillos un bosque de puntos.",
+      "photo": "foto",
+      "walk": "fotogramas de un paseo",
+      "views": "vistas desde {rings} lugares",
+      "gold": "en oro: {trusted} coinciden con las demás",
+      "splats": "{million} millones de splats",
+      "trained": "entrenada en un portátil",
+      "dot": "1 punto = {dot} splats",
+      "note": "Los anillos están donde estaban nuestras cámaras. Los árboles los dibuja un pequeño programa: el bosque se hizo con créditos gratuitos y no se puede publicar."
+    },
+    "forest": {
+      "title": "¿Por qué un bosque?",
+      "room": "En una habitación, las paredes cortan la vista.",
+      "wood": "En un bosque, cada hueco muestra más bosque.",
+      "text": "Por eso hacemos aquí las pruebas. En una habitación, unas decenas de vistas lo ven todo. Entre árboles, cada paso abre huecos nuevos, y lo que ninguna cámara ha visto queda vacío o se inventa. Por eso las cámaras forman anillos: 32 miradas alrededor de un lugar, y el siguiente lugar a un paso corto.",
+      "alt": "El mismo visitante visto desde arriba, en una habitación y en un bosque. En la habitación la luz termina en las paredes. En el bosque corre entre los troncos en todas direcciones, y cada tronco proyecta una sombra.",
+      "you": "tú"
+    },
+    "worlds": {
+      "one": "un bosque",
+      "oneText": "Un solo mundo, crecido desde el paseo. A cada anillo de cámaras se le muestran los anteriores: el {share}% de las vistas coincide.",
+      "many": "diez bosques",
+      "manyText": "Nuestro error anterior: diez peticiones amplias, y cada una inventaba lo que no se le había mostrado. Solo coincidieron dos tercios de las vistas, y el entrenamiento promedió diez versiones de un mismo tronco hasta hacerlo migas.",
+      "alt": "Sobre una línea se alza un árbol dorado y nítido. Debajo, como un reflejo en el agua, hay diez árboles pálidos superpuestos, todos distintos."
+    },
+    "stepsTitle": "Todas las peticiones, paso a paso"
   },
   "learnt": {
     "title": "Qué hicimos y qué aprendimos",
     "intro": "Una escena de prueba: una foto y 10 fotogramas hechos al caminar hacia delante en la aplicación web de World Labs. Alrededor de ese recorrido añadimos vistas generadas y comprobamos cada una. Lo que salió mal también está aquí, como un resultado más.",
     "chart": {
       "alt": "Gráfico de barras de los tres lotes. Lote 1: falló 1 de 28 vistas. Lote 2: 6 de 28. Lote 3, parte 1 de 3: 9 de 21.",
-      "caption": "Cada franja es una vista. Naranja: falló. Gris azulado: pasó, o pasó con aviso. Los umbrales fueron los mismos en los tres lotes. Son los lotes del plan antiguo. Lo que lo sustituyó está en la primera entrada de abajo.",
+      "caption": "Cada franja es una vista. Naranja: falló. Gris azulado: pasó, o pasó con aviso. Los umbrales fueron los mismos en los tres lotes. Son los lotes del plan antiguo. Lo que lo sustituyó está en las entradas de abajo.",
       "bars": [
         "Lote 1",
         "Lote 2",
@@ -463,6 +513,18 @@
     },
     "items": [
       {
+        "t": "Medio tronco hecho migas: un mundo crecido por anillos",
+        "problem": "A un paso del camino la escena se deshacía. La mitad de un tronco estaba nítida, la otra mitad desmigajada, con una frontera recta entre las dos: el borde de una foto del paseo. Más vistas, más splats y la limpieza no habían cambiado nada.",
+        "tried": "Comparamos los dibujos, no solo la profundidad. Después, un mundo nuevo solo a partir de las once fotos: una petición son 32 miradas alrededor de un lugar, el siguiente 4 unidades más allá, con los anillos anteriores adjuntos, y cada anillo comprobado antes de comprar el siguiente.",
+        "result": "De lo que compartían las peticiones separadas, entre el 16 y el 25% estaba dibujado de otra manera, y el entrenamiento promediaba esas versiones. Si va adjunta una foto del paseo que muestra la superficie, el servicio la dibuja de nuevo en el 2% de los casos; si la conocíamos pero no la enviamos, en el 16%. En el mundo nuevo son fiables 792 de 800 vistas, antes 627 de 928. Píxeles en una misma superficie en el camino, a 2 y a 4 unidades: 76, 66, 54% → 84, 77, 72%. El entrenamiento usó 8,1 millones de splats y 75 minutos en un portátil. No ayudaron: pistas dibujadas con nuestra propia escena (se copia su borrosidad), solo máscaras, penalizaciones más fuertes. Los árboles lejanos aún cambian de un anillo a otro."
+      },
+      {
+        "t": "Una franja en el cielo: un solo cielo para todos los anillos",
+        "problem": "Por encima del borde superior de las fotos el cielo era una mancha gris con un límite visible. En una ventana alta era lo primero que se veía.",
+        "tried": "Recortar los splats por su posición dejaba jirones de niebla. Seguir entrenando con fotogramas de un solo cielo llenó de motas los sombreros de las setas. Entonces medimos en cada splat qué parte de lo que pinta es cielo, quitamos los que pintan sobre todo cielo, pusimos muy detrás de la escena un solo cielo de 0,5 millones de splats y durante 13 minutos ajustamos en los demás solo la fuerza, el color y el tamaño.",
+        "result": "Cada petición había dibujado sus propias estrellas, y el entrenamiento las promediaba. Ahora las estrellas llegan al borde superior en los once lugares y el límite ha desaparecido. El precio: el cielo tiene un solo tono en todo el camino, aunque en las fotos cambia un poco. El agua oscura a los pies de las primeras fotos tiene el mismo problema y aún no está curada."
+      },
+      {
         "t": "Un campo de cámaras siete veces más ancho",
         "problem": "La escena parecía cerrada solo desde el camino. A 8 unidades hacia un lado, el 43% de la vista estaba borroso o sin ver; a 24 unidades, el 80%. Solo habíamos medido desde el camino y no lo vimos.",
         "tried": "Cinco peticiones, 464 vistas en total: tres anchuras a cada lado, dos niveles por encima y después detalles elegidos midiendo desde los carriles laterales. Las cámaras solo están donde la profundidad de las imágenes muestra aire libre.",
@@ -484,7 +546,7 @@
         "t": "En cada lote fallan más vistas",
         "problem": "En el primer lote falló 1 de 28 vistas, en el segundo 6 de 28 y en el tercero 9 de 21.",
         "tried": "Sospechábamos de un contexto pobre y dimos a cada vista nueva del tercer lote los dos fotogramas conocidos que mejor debían ver su objetivo. Después comparamos las mismas superficies en los 88 fotogramas.",
-        "result": "Dos fotogramas no bastaron: fallaron 9 de 21. La causa no es una deriva del color ni de la profundidad. Las vistas nuevas contradicen fotogramas anteriores que no estaban en su petición: falla el 25 % de esos pares, frente al 7 % con los que sí estaban. Más tarde un plan nuevo sustituyó a los lotes pequeños: véase la primera entrada."
+        "result": "Dos fotogramas no bastaron: fallaron 9 de 21. La causa no es una deriva del color ni de la profundidad. Las vistas nuevas contradicen fotogramas anteriores que no estaban en su petición: falla el 25 % de esos pares, frente al 7 % con los que sí estaban. Más tarde un plan nuevo sustituyó a los lotes pequeños: véase la entrada sobre las peticiones amplias."
       },
       {
         "t": "Las máscaras funcionan, pero nadie limpia por nosotros",
@@ -572,7 +634,7 @@
       },
       {
         "t": "Cámaras y lotes",
-        "d": "La primera petición cubre todo el recorrido con vistas amplias, así que la parte no vista del mundo se decide una sola vez. Las siguientes añaden detalle donde un visitante todavía vería poco. El plan se ve en Blender y cada vista que vuelve se comprueba."
+        "d": "Una petición es un anillo: 32 miradas alrededor de un lugar. El siguiente anillo está un pequeño paso más allá y ve los anteriores, así el mundo se dibuja una sola vez. El plan se ve en Blender, y cada vista que vuelve se comprueba antes de la petición siguiente."
       },
       {
         "t": "Fragmentos y unión",
@@ -631,7 +693,7 @@
         "ejecutado con datos reales"
       ],
       [
-        "Planificador de peticiones amplias a lo largo de un recorrido: una escena, 656 vistas en nueve peticiones",
+        "Planificador de peticiones a lo largo de un camino recorrido: una escena dos veces, 928 vistas en once peticiones amplias y después 800 vistas en 25 anillos",
         "ejecutado con generaciones reales"
       ],
       [
@@ -643,7 +705,7 @@
         "ejecutado con generaciones reales"
       ],
       [
-        "Entrenamiento local con fotogramas generados: una escena de 4 millones de splats en un portátil *",
+        "Entrenamiento local con fotogramas generados: una escena de 8,1 millones de splats en un portátil *",
         "ejecutado con generaciones reales"
       ],
       [
@@ -788,7 +850,7 @@
     "items": [
       {
         "q": "¿Puedo usarlo hoy?",
-        "a": "Sí, con tu propio agente, si aceptas que es nuevo. Por ahora hay una escena de prueba: 656 vistas generadas en nueve peticiones, entrenada en un portátil y coherente en todas las direcciones a lo largo del recorrido. Lejos del recorrido pierde nitidez. Las herramientas sin conexión (estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) también funcionan sin agente y sin clave de API: mira la [guía de inicio rápido](@quickstart). Todavía no hay ningún mundo terminado publicado."
+        "a": "Sí, con tu propio agente, si aceptas que es nuevo. Por ahora hay una escena de prueba: 800 vistas generadas en 25 peticiones, entrenada en un portátil y coherente en todas las direcciones a lo largo del recorrido. Lejos del recorrido pierde nitidez. Las herramientas sin conexión (estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) también funcionan sin agente y sin clave de API: mira la [guía de inicio rápido](@quickstart). Todavía no hay ningún mundo terminado publicado."
       },
       {
         "q": "¿Qué agente necesito?",
