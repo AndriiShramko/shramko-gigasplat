@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.AndriiShramko/shramko-gigasplat",
+  "title": "Shramko Gigasplat",
+  "description": "Know-how for AI agents: grow a 3D Gaussian splat scene from one photo, view by view.",
+  "websiteUrl": "https://gigasplat.flyreelstudio.eu",
+  "repository": {
+    "url": "https://github.com/AndriiShramko/shramko-gigasplat",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://gigasplat.flyreelstudio.eu/mcp"
+    }
+  ]
+}

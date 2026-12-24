@@ -5,6 +5,19 @@ then the stage you continue. Update this file in the same commit as your step.
 
 ## Now
 
+24 December 2026. **The scene was made a second time, ring by ring (D43), and this is the way to do it now.** 32 looks around one place in one request, from the photos of the walk outwards, each request shown the rings before it:
+
+| | First world (D36 to D39) | Second world (D43) |
+|---|---|---|
+| Requests, views | 11, 928 | 25, 800 |
+| Trusted by the votes | 627 | 792 |
+| Drawn anew of what was shared with earlier views | 16 to 25 % in the last wide requests | 2 to 11 % |
+| Pixels on one surface: path / 2 / 4 units aside | 76 / 66 / 54 % | 84 / 77 / 72 % |
+| Splats, credits by the rate card | 4.0 million, 9,720 | 8.1 million, 9,000 |
+
+The story and the reasons: [docs/how-one-scene-was-made.md](docs/how-one-scene-was-made.md#a-second-world-grown-ring-by-ring). How an agent does it: [generated-views.md](skills/splat-scene/references/generated-views.md).
+Two more rings were withheld by the content filter of the service (720 credits); the cause and the cure are in the story. What follows below is the first world.
+
 23 December 2026. The offline prototype (Phase 1) is in `main`. The real scene "test 2" (one photo plus 10 frames made while walking
 forward in the World Labs web app) now holds together along the whole path in all directions. The first plan, eleven small requests
 of narrow views, gave a broken scene and was dropped. The new plan (D36) starts with one large request of wide views:
@@ -71,12 +84,14 @@ training; all of them passed when run again. Expected failures are listed in [kn
 In this order:
 
 - [x] 1. A closed scene of "test 2" along the whole path (D36).
-- [ ] 2. Sharper surfaces close to the path: the ground within 3 units of it has the fewest good looks. Then four to five times as many cameras, in chunks of
-      about 512 frames, trained one by one and merged.
+- [x] 2. Whole surfaces beside the path: the world is grown ring by ring from the photos (D43).
+- [ ] 2b. Far things that agree between rings: trees at the horizon still change their depth from ring to ring.
+- [ ] 2c. One sky behind a scene as a script of the package; how it is done stands in [check-and-clean.md](skills/splat-scene/references/check-and-clean.md#one-sky).
+- [ ] 2d. The ring plan on a second scene of another kind (a room, one object, an open field).
 - [x] 3. Refined reconstruction of "test 2" from the best 512 frames.
 - [x] 4. Merge of the finished lanes into `main`, with the whole default test suite.
 - [ ] 5. Put the rate card into the price data that `gigasplat estimate` reads (D14).
-- [ ] 6. The wide-request planner as a command of the package instead of a script.
+- [ ] 6. The ring planner as a command of the package. Today an agent builds a ring by the table in the guide.
 - [ ] 7. First real chunk with `regionOfInterest`: splat count against the estimate, calibrates `k` (E2).
 - [ ] 8. Restyle test: a scan rendered from planned cameras, depth only against depth plus colour (E3).
 

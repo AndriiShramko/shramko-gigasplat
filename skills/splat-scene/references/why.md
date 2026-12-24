@@ -1,7 +1,7 @@
 # Why it is done this way
 
 For the guide. Take one reason at a time, when the person meets it. The pictures from everyday life are suggestions; use one that fits the person. Numbers come from our one scene, a forest
-path of up to 928 generated views, unless a line says otherwise.
+path walked in 11 frames and grown twice (928 views, then 800), unless a line says otherwise.
 
 ## Why many views that overlap
 
@@ -25,6 +25,14 @@ The model decides what stands behind the tree while it answers a request, once f
 
 We compared the pattern of leaves and petals between frames that see the same place. It was the same in 39 % of the windows inside one request, in 31 % between a new view and an older view in its context, and in 19 %
 when the older view was not in the context. Small detail travels in no other way.
+
+## Why the world grows in small steps from the photos
+
+What the service is shown, it draws again. What it is not shown, it invents, even when you know the place from an earlier request: 16 % of such surfaces came back as another drawing, and only 2 % of those shown in a frame of the
+walk (camera at a like distance and direction). *Like telling a story in turns: whoever did not hear the last chapter makes up a new one.*
+
+Our first scene jumped over the whole path and far to the sides. On the path it looked good. One step aside half of a trunk was crumbs, because two or three drawings of that trunk were averaged. More views, more splats and cleaning did not
+help; new views, asked ring by ring from the photos outwards, did. The votes are no guard against this: bark drawn anew has the same place and a like colour. So look from two steps aside, early.
 
 ## Why doubtful views are masked and not used as they are
 

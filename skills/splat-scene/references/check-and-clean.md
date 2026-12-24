@@ -14,12 +14,18 @@ One number alone misleads. A better score in dB once hid a veil of splats before
 
 For a scene to walk in, count one thing more: which share of the surfaces a visitor sees blurred or not at all, on the path and at some steps beside it. A scene of ours was good on the path and useless beside it; the score on the path did not show it.
 
+A useful measure for "crumbled": draw the depth from each camera, 0, 2 and 4 units aside, and count the pixels whose neighbours lie on one surface with them. Solid trunks and ground give a high share, crumbs a low one. Compare two scenes only
+from the same places and at the same picture size.
+
 ## From symptom to cure
 
 | You see | Usual cause | What to do |
 |---|---|---|
 | fog before the camera | splats in free air, no depth used | depth maps on, a small penalty for half-transparent splats, masks |
 | double trunks, double edges | views of different requests disagree; with real photos: wrong cameras, or something moved | vote and mask; better context in the next request; check the cameras |
+| half of a trunk sharp, the other half crumbled, with a straight edge between | the edge is the border of a picture of the walk: inside it the person's frames decide, outside several generated drawings of the same trunk are averaged | new views, asked ring by ring with the earlier ones in the context: [generated-views.md](generated-views.md); no cleaning repairs it |
+| good on the path, crumbling one step aside, although many cameras stand there | the same: the requests drew different things | the same |
+| a grey band in the sky with an edge, or mist before the stars | every request drew its own stars, the training averaged them | one sky behind the scene: [below](#one-sky) |
 | a hole or a smear | nobody looked there | more pictures of exactly that place |
 | good on the path, bad beside it | cameras in a narrow band | rows to the sides |
 | soft ground at your feet | few looks at the ground near the path | cameras close to the path that look down |
@@ -36,6 +42,20 @@ Cure one thing at a time and compare "before" and "after" from the same camera. 
 
 `python scripts/qa/cameras_inside.py DATASET` (needs numpy) names the cameras where four or more other frames see a surface within one unit. It reads `transforms.json` with depth as `.npy` files, 0 where unknown; save such a copy next to your 16-bit
 pictures. Of our 512 chosen frames 38 stood inside something. The votes had trusted 23 of these 38, and the check finds 21 of them. So look at the pictures too, before a request and before a reconstruction.
+
+## One sky
+
+Look ten degrees above and below the edge of the photos before you show a scene: a browser window is often taller than a photo, and the scores do not see that part. With a generated night sky the small stars differ from request to request, so they are averaged
+to grey, and the depth the service gives for sky is not to be trusted. What worked for us, in this order:
+
+1. **Mark the sky in every frame from the picture,** with a segmentation network. Take back what is clearly darker than the sky around it (twigs), and marks that the other frames contradict.
+2. **Make one picture of the sky,** longitude by latitude: the tone is the mean of all requests, the stars of each direction come from one request only, the person's own photos first. Near the horizon keep only the tone.
+3. **Fit it as splats on a sphere far behind the scene,** about half a million, no view-dependent colour. Keep the radius inside the far limit of the viewer (ours is 2,000 units, the viewer draws to 3,000).
+4. **Weigh the paint, not the place:** draw every frame once with `picture x sky mark` as the loss; the gradient by the colour of a splat is the paint it puts on sky. Remove splats that paint more than half on sky.
+5. **Adapt the rest gently:** only opacity, colour and size, positions fixed, no new splats, against the frames with the one sky put in, with a small price for cover before the sky. 13 minutes for 8 million splats on a laptop.
+
+Going on with the normal training on such frames made our scene worse: caps of mushrooms became speckled. White dots in a night sky are stars, not noise: compare with the photo before you clean them away.
+These scripts are not in the repository yet; the steps are written so that you can build them with gsplat.
 
 ## Rubbish in the air
 

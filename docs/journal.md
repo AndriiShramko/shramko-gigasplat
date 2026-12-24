@@ -12,6 +12,9 @@ what we tried, the result with numbers, and what follows from it. Attempts that 
   sending. The first finding: new views contradict earlier frames that were not in their request.
 - We then changed the plan: one large request of wide views around the whole path, then requests that add detail. 192 views in four
   requests gave a closed scene in all directions along the path, trained on a laptop. Five more requests (464 views) made the field of cameras seven times wider.
+- A single request of 259 views taught us the order: one request agrees with itself over about 16 views in a row, so detail is asked for place by place.
+- The scene is trained on a laptop from 926 frames and more. The number of splats is measured, not named: this scene takes about 4 million.
+- Beside the path that scene was made of crumbs. So we began again from the eleven photos, ring by ring: 32 views of one place per request, the next place a small step further. 792 of 800 views agree with each other, and trunks beside the path are whole.
 - The whole story with pictures of the cameras, request by request: [how-one-scene-was-made.md](how-one-scene-was-made.md).
 - One refined reconstruction from 512 frames is done. There is no real chunked scene and no 50-million-splat world yet.
 
@@ -27,6 +30,50 @@ generated world. Code, numbers, method and our own diagrams are here.
 ---
 
 ## 24 December 2026
+
+### Half a trunk was crumbs: we threw away 928 views and grew the world again, ring by ring
+
+**Problem.** One step beside the path the scene fell apart. Half of a trunk was sharp, the other half crumbled, with a straight border between them. More views, more splats and cleaning had not changed it.
+
+**What we tried.**
+
+1. **Where does the border come from?** It is the edge of a photo of the walk. Inside it the person's frames decide; outside, generated views of several requests.
+2. **Do the requests draw the same thing?** We compared drawings instead of depth. Between two requests a third of the common surface is drawn differently, inside one request a tenth. The votes had not seen it: bark drawn anew has the same
+   place and a like colour.
+3. **Free repairs first:** masks that leave one drawing per place, near frames repeated, other penalties in the trainer. Repeating the near frames helped most (surfaces in one piece on the walk 75 → 81 %), masks brought one point. The trunk stayed broken.
+4. **Renders of our own scene as hints** for new views: the new views copied the smear. A dead end.
+5. **A new world from the eleven photos alone:** 32 looks around one place in one request, the next place 4 units further with the rings before in its context, each ring judged before the next.
+
+**Result.**
+
+- 25 rings, 800 views, 9,000 credits by the rate card. The votes trust 792 of them, 99 %, against 627 of 928. Of what a ring shares with earlier ones, 2 to 11 % was drawn anew (without the water); the later requests of the first world, measured the same way, 16 to 25 %.
+- The scene: 790 frames, 30,000 steps, 75 minutes on the laptop, 8.1 million splats with the sky, 8 million allowed for the rest. Neighbouring pixels on one surface, the sky left out: 84 % on the walk, 77 % two units aside, 72 % four units aside; before 76, 66 and 54. Seen from the same places, trunks, roots and stone arches beside the walk are whole now.
+- The count of all 928 old views says when the service draws a thing anew: 2 % when a picture of the walk that shows it went along, 16 % when we knew the surface and had not sent it (same side, same distance). Coming one and a half times nearer: 24 %
+  instead of 5 %.
+- What we tried again on the new world and did not keep: repeated near frames, a stronger penalty on faint splats, a higher weight for structure (SSIM). None beat the plain settings. Depth only within 15 units helped (surfaces in one piece on the walk 56 → 60 % in a
+  short trial).
+- Two rings were made and held back by the content filter (720 credits by the rate card). A confidence map of an earlier ring was closed each time. We send none of generated views any more, and all later rings came whole.
+
+**What follows.** A request must be shown whatever its cameras will see, from about as far and about the same way; what it is not shown it invents. So the world grows from the person's photos in small steps, and a scene is judged one step beside the path, not on it. The rules in the guide were changed for this: [generated-views.md](../skills/splat-scene/references/generated-views.md).
+
+### A stripe in the sky: every request draws its own stars
+
+**Problem.** Above the upper edge of the photos the sky was a blurred band with a visible border. A photo is 42° high, a tall browser window shows 62°, so the person saw it at once. Our scores did not: they look through the cameras of the set.
+
+**Why.** The Milky Way stands at the same place in all rings, the small stars do not. The training averaged them to grey, and because the service gives the sky a false near depth in many frames, that grey hung as mist in the air.
+
+**What we tried.**
+
+1. Mark the sky in every frame from the picture (a segmentation network; the depth cannot do it), and cut the splats that lie in the marks of enough frames: scraps of mist stayed before the stars.
+2. **Weigh the paint instead of the place:** draw each frame once and count, for every splat, how much of what it paints falls on sky and how much on things. A cut at 30 % sky removed the mist and also the lianas between the rocks.
+3. Go on training on frames that all have the same sky: worse. The mushroom caps became speckled and the mist came back.
+4. Correct the marks first: what is clearly darker than the sky around it is a twig; where the splats of a frame's "sky" paint things in the other frames, the mark of this frame is wrong. Then remove only what paints more than half on sky, put **one sky** behind
+   the scene and let only strength, colour and size of the other splats adapt. Nothing moves and nothing is born, and cover before the sky costs a little.
+
+**Result.** The one sky takes its tone from all rings and the stars of each direction from a single request, first of all from the person's own photos: 0.5 million splats on a sphere far behind the scene. The share of sky covered by mist went from 66 to 17 %, the lianas and caps
+are whole, the border is gone at all eleven places. It took 13 minutes on the laptop. The price is one tone of sky along the whole walk; in the photos it goes from dark blue to grey.
+
+**Not cured.** The dark water at the feet of the first photos is blurred for the same reason: reflections differ from request to request.
 
 ### The cleaning took half of a real tree, and every score said that all was well
 
@@ -52,6 +99,32 @@ generated world. Code, numbers, method and our own diagrams are here.
 things that became thinner or vanished. How: [check and clean](../skills/splat-scene/references/check-and-clean.md#rubbish-in-the-air).
 
 ## 23 December 2026
+
+### 259 views on one camera path, the right number of splats by measure, and a third less rubbish at full size
+
+**Problem.** The small trials of the entry below had to prove themselves: with full pictures, with more views, and with a number of splats that nobody guesses.
+
+**What we tried.**
+
+1. **One request of 259 views** in the order of one camera path, 2,630 credits by the rate card, and after it a ring of 13 views around one spot, 170 credits.
+2. **The ladder of splats at full picture size:** 4 million allowed, then 8 million, 926 frames, 10,000 steps.
+3. **The cleaning at full size:** suppression in the training, cut, repair, with 1,200 and with 4,000 steps, with suppression in the repair and without.
+4. **The walk shown more often** during the repair: a fifth of all looks instead of a fourteenth.
+
+**Result.**
+
+- **The long path was not the cure we hoped for.** The votes trust 154 of 259 views, 59 %, about as many as in the requests before. The reason: one request agrees with itself over about 16 views in a row. Neighbours in the list
+  deny 0.3 % of each other's points, views 17 or more places apart 4 to 5 %, as much as views of separate requests. The path came back to the same ground too late.
+- **The ring came back whole:** 13 of 13 trusted. Older views of the same kind, near the path and looking down, reach 29 of 34. So the order looks right, and 13 views do not prove it.
+- **About 4 million splats are the answer for this scene.** With 8 million allowed the count stood at the same 3.96 million, and the trainer added none. The guide had said that with full pictures it "went on past 4 million". That was wrong: they
+  went on up to the limit of 4 and would not have gone further.
+- **Rubbish 4.9 → 3.5 %**, a third less, not half as in the small trials. The walk is sharper than in the best scene before (LPIPS 0.152 against 0.162), the kept-out views are equal (0.592 and 0.590).
+- 1,200 steps of repair are too short for 926 frames, 4,000 are enough. Without suppression in the repair the rubbish comes back.
+- A fifth of all looks for the walk: LPIPS 0.178 → 0.152 there, nothing lost elsewhere.
+- **More views did not mend the places beside the path.** The last scene of this world, at full size, reads LPIPS 0.145 on the walk and 0.604 on the kept-out views. One step aside its trunks are still crumbs. The entry of 24 December says why.
+
+**What follows.** Ask for detail place by place: whatever looks at one piece of ground stands within about 16 views in a row, and the path never comes back. The scripts do two more things by themselves now:
+[`atlas_to_scene.py`](../scripts/scene/atlas_to_scene.py) gives the walk its fifth, and [`cut_floaters.py`](../scripts/scene/cut_floaters.py) prints a repair that is long enough. More splats will not help this scene any more, better pictures will.
 
 ### Rubbish in the air cut by half in small trials, two mistakes of ours found, and one prompt instead of a manual
 

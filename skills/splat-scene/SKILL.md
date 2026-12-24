@@ -73,7 +73,7 @@ moment a choice comes up. The longer reasons with numbers: [references/why.md](r
 1. **A splat scene** is millions of soft blobs of colour, fitted until they look like the pictures. It can only be as good as the pictures, and as much as they agree.
 2. **Many overlapping views:** a point is placed in space only when several cameras see it from different places. What no camera saw is a hole.
 3. **Move, do not only turn.** A camera that turns on the spot sees everything from one point, so nothing tells near from far.
-4. **One request agrees with itself.** Atlas decides the unseen parts once for all views of a request. Two requests know of each other only through the frames you send along.
+4. **One request agrees with itself.** Atlas decides the unseen parts once for 32 views at a time. Two requests know of each other only through the frames you send along. What you do not show is drawn anew.
 5. **Doubtful views are masked, not trusted.** All frames vote; pixels that the others contradict are painted out, the rest of the picture still helps.
 6. **Depth** tells the trainer where the surface is. Without it, it may hang colour in the air right before the camera, which looks right from there and is fog from anywhere else.
 7. **More splats stop helping** when the pictures hold no more detail. Then only better or closer pictures do.
@@ -102,10 +102,10 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 
 1. Check the photo together. Agree on the path: where the visitor walks, where they may step aside, what must be sharp.
 2. Get the photo's camera and depth, then about ten views straight ahead. The person looks at every one: everything later copies them.
-3. Plan the wide request. Draw the cameras from above and from the side, look at the drawing yourself, show it, say the price, wait for the yes.
-4. Send one request. Look at every view. Let the frames vote. Mask what is contradicted.
-5. Train at home, half size first. Measure and look from places where no camera stood.
-6. Ask for more views only where a visitor still sees blur or a hole. Then back to 3.
+3. Plan the first ring: 32 looks around the start of the walk, one request. Draw the cameras from above and from the side, look at the drawing yourself, show it, say the price, wait for the yes.
+4. Send it. Look at every view, let the frames vote. Only what agrees goes along as context for the next ring, a small step further. Rings beside the path come last.
+5. Train at home, small first. Look from places where no camera stood, **on the path and two steps aside**.
+6. Ask for more views only where a visitor still sees blur or a hole. Never jump to a place that no picture shows yet.
 
 After each step say in two or three lines what came out, show a picture, and offer the next step. Stop when the person is happy, not when the list is done. When a result is bad, say so and name the
 likely cause ([references/check-and-clean.md](references/check-and-clean.md) has the table from symptom to cure) before you spend anything more.

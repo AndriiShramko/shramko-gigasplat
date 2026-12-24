@@ -160,10 +160,23 @@ def test_the_camera_snippet_is_right():
         d = [m - a for m, a in zip(middle, p)]
         assert all(abs(a - 2 * b) < 1e-9 for a, b in zip(d, f)), "a camera does not look through the middle"
         seen.add(tuple(round(v, 6) for v in p))
-    assert len(seen) == 6, "two cameras share one centre"
-    k = s["targets"][0]["intrinsics"]
+    assert len(seen) == 8, "two cameras share one centre"
+    k = s["camera"](0, 0, 0, 0, fov=110)["intrinsics"]
     assert abs(math.degrees(2 * math.atan(k["width"] / 2 / k["fx"])) - 110) < 1e-9
-    assert s["credits"] == 50 + 10 * (len(s["targets"]) - 1)
+    assert s["credits"] == sum(50 + 10 * (len(r) - 1) for r in s["requests"])
+
+
+def test_a_ring_is_one_step_and_sees_all_round():
+    ring = snippet()["ring"](3, 1.6, -7)
+    assert len(ring) == 32, "the service draws 32 views in one step"
+    assert len({tuple(round(v, 6) for v in c["extrinsics"]["position"]) for c in ring}) == 32, "two cameras share one centre"
+    looks = [forward(c["extrinsics"]["quaternion"]) for c in ring]
+    turns = sorted(math.degrees(math.atan2(f[0], -f[2])) % 360 for f in looks if abs(f[1]) < 0.4)
+    gaps = [b - a for a, b in zip(turns, turns[1:] + [turns[0] + 360])]
+    assert len(turns) == 24 and max(gaps) < 15.1, "a gap in the circle"
+    assert sum(f[1] < -0.6 for f in looks) == 4 and sum(f[1] > 0.6 for f in looks) == 4
+    right = [c for c in ring if c["extrinsics"]["position"][0] > 3 + 1.8]      # 2.5 aside, less the small circle of 0.6
+    assert len(right) == 8 and all(c["extrinsics"]["position"][2] < -7 for c in right), "the right stand is not ahead (-Z)"
 
 
 def test_the_comparison_page_names_its_libraries():

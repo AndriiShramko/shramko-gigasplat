@@ -1,7 +1,7 @@
 # How one scene was made, request by request
 
 One photo of a forest path and 10 more frames of a walk straight ahead in the World Labs web app. This is what we built around
-that walk between 21 and 23 December 2026: which cameras we placed, why there, what came back, and what we would do differently.
+that walk between 21 and 24 December 2026: which cameras we placed, why there, what came back, and what we would do differently.
 
 The pictures show **where the cameras of a request stood and where they looked**. A small pyramid is one generated view, the orange
 line is the walk. The forest itself is not in the pictures: it was made on free credits, and by the World Labs terms (2.3(a)) such
@@ -26,8 +26,9 @@ request, 10 for each further one.
 | 9 | the last gaps | 80 | 85° | 46 | 840 |
 | 1 to 9 | | **656** | | **460** | **6,920** |
 | 10 | one long camera path through the whole field | 259 | 85° | 154 | 2,630 |
-| 11 | a small test of the better order: a ring of looks at one place | 13 | 85° | 13 | 170 |
-| 1 to 11 | | **928** | | **627** | **9,720** |
+| 10b | a small test of the better order: a ring of looks at one place | 13 | 85° | 13 | 170 |
+| 1 to 10b | the first world | **928** | | **627** | **9,720** |
+| 11 | [a second world](#a-second-world-grown-ring-by-ring) from the same photos, 25 rings | **800** | 85° | **792** | **9,000** |
 
 ## Step 0. The plan we dropped: many small requests
 
@@ -150,7 +151,7 @@ It is not only the distance between the cameras. With cameras 5 to 8 units apart
 **What follows.** One request agrees with itself over about 16 views in a row, not over its whole length. Our path ran in lanes along the walk and came back to the same ground many views later. The better order
 goes place by place: all looks at one piece of ground in a row, around it, and then never back.
 
-**A small test of that order (step 11).** 13 views in a ring around one spot on the path, 20° from one to the next, looking 10° down, 94 known frames as context, 170 credits. All 13 are trusted. To be fair to the older views we
+**A small test of that order (step 10b).** 13 views in a ring around one spot on the path, 20° from one to the next, looking 10° down, 94 known frames as context, 170 credits. All 13 are trusted. To be fair to the older views we
 compare only those that stand within 8 units and look down in the same way: 29 of 34 are trusted, and 6 of 8 from the long path. So the order looks right, but 13 views prove little, and views that look level or
 down near the path are the easy ones. Most of the doubtful views of the long path look up into the sky or into the dark far trees.
 
@@ -173,7 +174,8 @@ down near the path are the easy ones. Most of the doubtful views of the long pat
 | steps 1 to 9, Spirula Studio | 27.2 | 18.8 | 19.9 % | 21 / 31 / 36 / 48 % |
 | the same with the two penalties | 26.4 | 18.8 | 11.8 % | **11 / 22 / 21 / 32 %** |
 
-The first row and the second differ in views and in trainer, so they compare two whole recipes, not one change.
+The first row and the second differ in views and in trainer, so they compare two whole recipes, not one change. The penalty on faint splats in the last row turned out to thin the surfaces as well; today's settings are in
+[train.md](../skills/splat-scene/references/train.md).
 
 The flags of the last row: `--sh-degree 1 --cap-max 4000000 --num-iterations 10000 --depth-supervision-weight 0.2
 --depth-unit-scale-factor 0.0025 --depth-distortion-reg 0.1 --distortion-reg-warmup 4000 --refine-stop-num-iter 3000 --min-opacity 0.03
@@ -346,16 +348,75 @@ the frames that look in from outside.
 
 So chunks are the answer to a graphics card that runs out of memory, not a way to more detail. New detail comes only from new frames that agree with the old ones.
 
+## A second world, grown ring by ring
+
+![Rings of cameras along the walk and beside it, violet for the first requests, yellow for the last](../web/site/public/img/scene/step-11.webp)
+
+On the evening of 23 December the scene was looked at from one step beside the path. Half of a trunk was sharp and the other half crumbled, and the border between them was straight: the edge of a photo of the walk. Beside the walk nearly
+everything was made of crumbs. More frames and more splats had not changed that.
+
+**Why.** Inside the picture of the walk its eleven frames decide, because they count many times. Outside only generated views speak, and they came from eleven requests. We compared the drawings, not only the depth: of the surface that a later
+request shares with earlier ones, 16 to 25 % was drawn differently, inside one request 5 to 10 %. The votes had let this pass. They ask for the same place in a like colour, and bark drawn anew is bark again. The training averaged two or three
+drawings of one trunk, and an average of drawings is crumbs.
+
+**When does the service draw a thing anew?** Counted over all 928 views, where the camera stands about as far from the thing as before and looks at it from nearly the same side (within 5°):
+
+| The surface was | Drawn anew |
+|---|---|
+| in a picture of the walk that went along | 2 % |
+| in another picture that went along | 5 % |
+| asked for earlier in the same request | 4 % |
+| **known to us, but not shown to the service** | **16 %** |
+
+It grows when the camera comes much nearer (24 % instead of 5 % at one and a half times nearer) and with the angle. So the cameras had not stood in wrong places as such. They looked at things that the request did not show.
+
+**One wrong turn.** We sent renders of our own scene along, as hints for the shape. The new views copied their smear. With seven sharp generated views instead, the same request gave one crisp trunk from all sides.
+
+**The new way.** We left all 928 views aside and began again from the eleven photos:
+
+- **One request is one place:** 32 looks all around, up, down and level. The service draws 32 views in one step, together.
+- **The next place is a step of 4 units further,** and its request carries pictures of the walk and of the rings before.
+- **Each ring is judged before the next is asked for:** how much of what was known is drawn anew.
+- **Rings beside the walk come last,** first 5 units to the right and to the left, then 9.5 to 10.5, where the air is free.
+
+| | First world | Second world |
+|---|---|---|
+| Requests, views | 11, 928 | 25, 800 |
+| Trusted by the votes | 627 (68 %) | 792 (99 %) |
+| Of what a request shares with earlier views, drawn anew (without the water) | 16 to 25 %, the last three requests of the wide field | 2 to 11 % |
+| Credits by the rate card | 9,720 | 9,000 |
+
+Two more rings were made, charged by the rate card (720 credits) and held back by the content filter of the service. Each time a grey confidence map of an earlier ring, sent along in the context, was closed too. Confidence maps are optional. Since we
+stopped sending those of generated views, every ring came whole.
+
+**What still differs** are far things: trees at the horizon and floating rocks. Their depth changes from ring to ring, so depth is trusted only within 15 units ([`near_depth.py`](../scripts/scene/near_depth.py)). Beyond that the pictures from
+several places decide.
+
+**The result.** Both scenes trained on the same laptop, seen from the same places:
+
+| | First world | Second world |
+|---|---|---|
+| Kept-out views of the own set, LPIPS (lower is better) | .590 | .358 |
+| Frames of the walk, LPIPS | .162 | .154 |
+| Neighbouring pixels that lie on one surface, the sky left out: on the walk / 2 / 4 units aside | 76 / 66 / 54 % | 84 / 77 / 72 % |
+| Splats used | 4.0 million | 8.1 million |
+
+The kept-out views are not the same pictures in both columns, because the worlds differ beside the walk. The last-but-one row and our eyes are the fair comparison.
+
+**What is still weak.** No ring stood farther than 10.5 units from the walk, so 16 units aside the scene is a backdrop and in places worse than the first one. Eight units to the left of three places the camera stands inside a trunk. One step aside at the very end of the walk some trees are still made of crumbs, and looking back from there is weak: only one ring looked. The dark water at the feet of the first photos is blurred, because reflections differ from request to request.
+
+**The sky was a story of its own.** Above the edge of the photos it was a grey band with a border, since every request had drawn its own stars. Now one sky stands behind the scene: [how](../skills/splat-scene/references/check-and-clean.md#one-sky), and [what did not work](journal.md#a-stripe-in-the-sky-every-request-draws-its-own-stars).
+
 ## The rules we took from it
 
 1. Walk the path yourself first: one photo, then about 10 frames straight ahead. Everything else is built around them.
 2. Choose a place the model can hold on to: textured, bounded, with visible ground. Large skies, leaves, bare walls, thin wires and windows are hard.
-3. One wide request around the whole path first. Detail later, as one camera path in one request, place by place: whatever looks at one piece of ground stands within about 16 views in a row.
+3. Grow the world outwards from the photos: 32 looks around one place in one request, then the next place a small step further, with the earlier rings in the context. Never ask for a place that the request does not show.
 4. Move the camera between shots, do not turn it on the spot. Neighbours share about half of the picture, never less than a tenth.
 5. Look level and down. Steeply up only where there is something to see.
 6. Look at the plan as a picture, know its price, rehearse the request for free. Then pay.
-7. Do not build on a doubtful view: mask what others contradict, keep the view out of the next context.
-8. Judge the scene from where a visitor may stand, with three numbers and with your own eyes.
+7. Do not build on a doubtful view: mask what others contradict, keep the view out of the next context. Never send renders of your own scene as context.
+8. Judge the scene from where a visitor may stand, on the path **and a few steps beside it**, with numbers and with your own eyes.
 
 An AI agent can teach you all this and do it with you: [skills/splat-scene/SKILL.md](../skills/splat-scene/SKILL.md). The days in detail,
 failures included: [journal.md](journal.md).

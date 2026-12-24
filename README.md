@@ -37,9 +37,10 @@ The prompt works once, in one chat. Connect the know-how instead, and your agent
 The plugin and `npx skills` copy the skill [splat-scene](skills/splat-scene/SKILL.md) to your computer; the plugin brings the [recipes](skills/recipes) along. The MCP server hands out the files of the skill, read-only. It gets the name of the
 file your agent asks for, the name and version of your program and, like any web server, your IP address; it keeps daily totals by kind of program and a technical access log for a few weeks at most. It asks for no pictures, keys or chats. Its code: [web/api/mcp_skills.py](web/api/mcp_skills.py). Checked on 23 December 2026 with Claude Code and Codex; the buttons follow the documentation of those programs.
 
-> **Status, 23 December 2026: early, with the first closed scene.**
-> The guide's rules for generated views come from one real scene, a path of 11 frames through a swamp forest. It holds together in all directions along the path and, softer, up to 24 units aside: 928 wide views from the World Labs API in
-> eleven requests, trained into splats on a laptop. An earlier plan of small batches with narrow views gave a broken scene; the journal says why. 11 % of the surfaces are still blurred on the path, 32 % at 24 units aside. Other kinds of scenes, real photos and other
+> **Status, 24 December 2026: early, with one closed scene, made twice.**
+> The guide's rules for generated views come from one real scene, a path of 11 frames through a swamp forest. The first version, 928 wide views in eleven requests, held together
+> in all directions, but one step beside the path the trunks were made of crumbs: each request had drawn its own version of what it had not been shown. The second version grows from the photos ring by ring: 800 views in 25 requests, 792 of them trusted, trained into
+> 8.1 million splats on a laptop. Neighbouring pixels that lie on one surface, on the path and 2 and 4 units aside: 76, 66 and 54 % before, 84, 77 and 72 % now. Far trees still differ from ring to ring. Other kinds of scenes, real photos and other
 > trainers are described from their own documentation and not tested here yet. There is no finished large world. Nothing on this page is a working feature unless the
 > [table below](#what-exists-today) says so.
 > Read next: [how one scene was made, with pictures of all cameras](docs/how-one-scene-was-made.md) · [what we did and what we learnt](docs/journal.md) · [STATUS.md](STATUS.md) ·
@@ -125,11 +126,11 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | 360 tests and 58 negative controls, all offline; mock run of the Egypt "boat inscription" scene: 913,438 splats in 15 tiles, 82 s | **measured** (mock, not World Labs output) |
 | Blender sidebar panel and a bridge for agents ([docs/studio.md](docs/studio.md)) | **built**, tested in background Blender |
 | Import of a World Labs web walk into Blender (frames, depth, cameras, splats; free reads) | **run on real data**: walks of 65 and 11 frames |
-| Planner of large wide requests along a walked path | **run on real generations**: one scene, 928 views in eleven requests |
+| Planner of large wide requests along a walked path | **run on real generations**: one scene twice, 928 views in eleven wide requests, then 800 views in 25 rings |
 | Checks of every generated view against its neighbours | **run on real generations**, calibrated with planted defects |
 | Draft reconstruction with per-frame masks | **run on real generations**: 524,288 splats |
 | Local training (Spirula Studio) on generated frames * | **run on real generations**: one scene on an 8 GB laptop GPU |
-| Cause of the rising failure rate | **found**: small requests do not know of each other; one wide request comes first now ([journal](docs/journal.md)) |
+| Cause of the rising failure rate | **found**: requests do not know of each other; each one is now a ring of 32 views that is shown the rings before it ([journal](docs/journal.md)) |
 | How many splats a scene needs: a ladder that trains with more and more and measures ([splat_ladder.py](scripts/qa/splat_ladder.py)) | **built**, used on our scene |
 | Cutting rubbish out of the air with a second scene as the judge * | **run on real generations**: one scene |
 | Refined reconstruction | one run: 512 frames, 2,000,000 splats |

@@ -44,11 +44,24 @@ A trial first (half size, a few minutes), then the full run. The scene comes out
 spirula train 3dgs --data scene --output-dir-prefix runs --output-dir-name trial --train-resolution-divisor 2 --cap-max 1000000 --num-iterations 3000
 ```
 
-For generated views with depth and masks these flags gave our best run: `--sh-degree 1 --cap-max 4000000 --num-iterations 10000 --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --depth-distortion-reg 0.1
---distortion-reg-warmup 4000 --refine-stop-num-iter 3000 --min-opacity 0.03 --opacity-reg 0.03 --alpha-reg-weight 0.05 --alpha-reg-warmup 4000 --background-transparency-suppression noise --floater-suppression strong --calib-correction off
---use-bilateral-grid 0 --use-ppisp 0`. Why each is there: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` and the last two are for generated views, whose cameras and exposure are exact; leave them out for real photos.
+For generated views with depth and masks these flags gave our best run: `--sh-degree 1 --cap-max 8000000 --num-iterations 24000 --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --depth-distortion-reg 0.1
+--distortion-reg-warmup 8000 --refine-stop-num-iter 6000 --min-opacity 0.05 --opacity-reg 0.001 --noise-lr 16 --noise-lr-final 0.16 --alpha-reg-weight 0.05 --alpha-reg-warmup 8000 --background-transparency-suppression noise
+--floater-suppression strong --calib-correction off --use-bilateral-grid 0 --use-ppisp 0`. With another number of steps keep the shares: the two warm-ups a third of it, the last a quarter. Why each is there: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` and the last two are for generated views, whose cameras and exposure are exact; leave them out for real photos.
+
+**A penalty on faint splats is no cure for haze.** We had set `--opacity-reg` to 0.03, three times the default, against rubbish in the air. It thins every surface until many half-transparent splats stand where one solid one should. With 0.001
+and the noise settings above surfaces came out more solid in both short trials. We tried the default (0.01) again on better views: the worst of five.
 
 Close other programs that use the graphics card. A full card does not stop, it gets many times slower. Do not delete splats while a scene trains; it lowered our scores.
+
+### Depth only near by
+
+The service keeps the look of far things from request to request, but not their distance. If the trainer is told all of it, a far tree stands in several places. So give it depth near the visitor only and let the pictures decide about
+the rest. In a short trial with four rings the share of neighbouring pixels on one surface rose from 56 to 60 % on the walk, and from 49 to 52 % two units aside, with the depth cut at 15 units.
+
+`python scripts/scene/near_depth.py scene` does it: without `--within N` it cuts at the middle depth of the walk's frames and prints the number. The full depth is kept in `depths_full/`; `--undo` brings it back. Do it after the votes, they need all
+depth. Real photos do not need this.
+
+Tried on the same views and not worth the trouble: each near frame several times, a higher weight for structure (SSIM), masks that leave far things to one frame (one point at most).
 
 ### The walk is a fifth of the looks
 
@@ -127,10 +140,11 @@ The trainer stopped adding at 3.1 million: half-size pictures had no place for m
 | 4 million | 3.96 | 30 min (hot card) | 1.9 GB | .176 | .614 |
 | 8 million | 3.96 | stopped after 800 steps | | | |
 
-With twice the limit the count stood at the same 3.96 million: the trainer only moved idle splats and added none. So about 4 million is the answer for this scene, although the card had room for more. Better pictures would help it now, a higher
-number would not. With other penalties on faint splats the number may differ.
+With twice the limit the count stood at the same 3.96 million: the trainer only moved idle splats and added none. So about 4 million was the answer for that set of views, although the card had room for more. Better pictures would help it, a
+higher number would not. And so it was: 800 views of the second world, which agree with each other, took 8.1 million with 8 million allowed.
 
-**Save the second half hour.** Look into the training log after the first tenth of the steps. If the count stands still below the limit and the log says that none are added, stop: the result is the step before.
+**Read the log before you stop a run.** Spirula first moves idle splats (the log calls them dead and relocated) and adds new ones only when few idle ones are left. In a long run of ours nothing was added for the first 6,700 of 12,000 steps, then
+the count rose by half. So a count that stands still means something only after the idle ones are used up.
 
 For a first trial take 1 million.
 
