@@ -47,6 +47,14 @@ A picture says what colour a line of sight has, not how far away. Depth says whe
 In a returned depth map, **0 (or NaN) means "the service does not know", not "sky"**. The confidence map says how far to trust the rest. In our frames other views contradicted 3 to 4 % of the points
 with a confidence of .95 and more, and 12 to 31 % of the points with a low one. Give the sure points to the trainer and leave the others out.
 
+## Why one side of a tree can be good and the other mush
+
+A picture shows the side of a thing that faces the camera. Cameras that stand on the path and look outwards all show the same half of a tree, however many there are. The next group of cameras stands further on and shows the tree from
+its own side. Between the two halves lies a strip that nobody looked at, and each group ends its drawing there in its own way. The trainer has to believe both, so it averages them.
+
+More pictures of the same half do not help. A few steps round the tree do, facing it, each step small enough that the service still recognises what it drew before: up to 15°. When the round joins the two known halves in one request, both
+are shown to it and it draws one tree. How to plan that: [generated-views.md](generated-views.md#then-go-round-every-thing).
+
 ## Why rubbish hangs in the air, and how it goes away
 
 A splat right before a camera can repair that one picture: a little green where the leaves do not match. Seen from there it looks right. From the side it is a scrap in the air. It comes from views that contradict
