@@ -263,7 +263,7 @@
   },
   "story": {
     "title": "Jak powstała jedna scena",
-    "intro": "Zaczęliśmy od jednego zdjęcia i jeszcze 10 klatek spaceru prosto przed siebie. Wokół tego spaceru umieściliśmy 915 wygenerowanych widoków, w dziesięciu zapytaniach. Każdy obrazek pokazuje, gdzie stały kamery jednego zapytania i dokąd patrzyły; wcześniejsze są szare. Lasu nie ma na obrazkach: powstał na darmowych kredytach i nie wolno go publikować. Pierwsze dziesięć zapytań dało jedną scenę. W kroku 11 zaczęliśmy od nowa od tych samych jedenastu zdjęć, w lepszej kolejności.",
+    "intro": "Zaczęliśmy od jednego zdjęcia i jeszcze 10 klatek spaceru prosto przed siebie. Wokół tego spaceru umieściliśmy 915 wygenerowanych widoków, w dziesięciu zapytaniach. Każdy obrazek pokazuje, gdzie stały kamery jednego zapytania i dokąd patrzyły; wcześniejsze są szare. Lasu nie ma na obrazkach: powstał na darmowych kredytach i nie wolno go publikować. Pierwsze dziesięć zapytań dało jedną scenę. W kroku 11 zaczęliśmy od nowa od tych samych jedenastu zdjęć, w lepszej kolejności. W kroku 12 obeszliśmy rzeczy stojące przy ścieżce.",
     "labels": {
       "views": "{n} widoków",
       "width": "szerokość {n}°",
@@ -345,6 +345,12 @@
         "why": "Krok obok ścieżki pnie się rozsypywały. Każde zapytanie rysowało po swojemu to, czego mu nie pokazano. Dlatego zaczęliśmy od nowa od jedenastu zdjęć: jedno zapytanie to 32 spojrzenia wokół jednego miejsca, następne miejsce jest mały krok dalej, a każde zapytanie widzi wcześniejsze pierścienie.",
         "got": "Wiarygodnych jest 792 z 800 widoków. Z tego, co pierścień dzieli z wcześniejszymi, na nowo narysowano od 2 do 11%, wcześniej od 16 do 25%. Sąsiednie piksele leżące na jednej powierzchni, dwie jednostki obok ścieżki: było 66%, jest 77%.",
         "alt": "Widok z góry: 25 pierścieni kamer, 12 wzdłuż spaceru i 13 po obu stronach; kolor od fioletu do żółci pokazuje kolejność zapytań."
+      },
+      {
+        "t": "Dookoła każdej rzeczy",
+        "why": "Drzewo dwa kroki od ścieżki było ostre z lewej i rozmazane z prawej. Pierścienie patrzą na zewnątrz, więc nikt go nie obszedł: między dwiema kamerami była luka około 130 stopni. Teraz plan pełznie od tego, co znane, dookoła każdej rzeczy przy ścieżce, przodem do niej, krokami najwyżej po 15 stopni, aż spotka znane widoki po drugiej stronie.",
+        "got": "Wiarygodne nowe widoki: 793 z 800. Z tego, co dzielą ze znanymi, na nowo narysowano od 1 do 7%. Obok ścieżki 36% kierunków, z których można spojrzeć na rzecz, nie miało kamery w pobliżu; teraz 20%.",
+        "alt": "Widok z góry: 25 pierścieni na szaro, nowe kamery w kolorze stoją między nimi i patrzą na drzewa, fioletowe z pierwszych zapytań, żółte z ostatnich."
       }
     ],
     "all": {
@@ -455,7 +461,7 @@
       "splats": "{million} mln splatów",
       "trained": "trening na laptopie",
       "dot": "1 kropka = {dot} splatów",
-      "note": "Pierścienie stoją tam, gdzie stały nasze kamery. Drzewa rysuje mały program: sam las powstał na darmowych kredytach i nie wolno go publikować."
+      "note": "Pierścienie stoją tam, gdzie stały nasze kamery. Drzewa rysuje mały program: sam las powstał na darmowych kredytach i nie wolno go publikować. Widoków dookoła rzeczy, z kroku 12, na tym rysunku nie ma."
     },
     "forest": {
       "title": "Dlaczego las?",
@@ -693,7 +699,7 @@
         "działało na prawdziwych danych"
       ],
       [
-        "Planer zapytań wzdłuż przebytej ścieżki: jedna scena dwa razy, 928 widoków w jedenastu szerokich zapytaniach, potem 800 widoków w 25 pierścieniach",
+        "Planer zapytań wzdłuż przebytej ścieżki: jedna scena dwa razy, 928 widoków w jedenastu szerokich zapytaniach, 800 widoków w 25 pierścieniach, potem widoki dookoła rzeczy: 800, w grupach: 25",
         "działało na prawdziwych generacjach"
       ],
       [
@@ -705,7 +711,7 @@
         "działało na prawdziwych generacjach"
       ],
       [
-        "Lokalny trening na wygenerowanych klatkach: jedna scena z 8,1 mln splatów na laptopie *",
+        "Lokalny trening na wygenerowanych klatkach: jedna scena z 7,9 mln splatów na laptopie *",
         "działało na prawdziwych generacjach"
       ],
       [
@@ -850,7 +856,7 @@
     "items": [
       {
         "q": "Czy mogę tego użyć dziś?",
-        "a": "Tak, z własnym agentem, jeśli godzisz się na to, że to nowość. Na razie jest jedna scena testowa: wygenerowanych widoków 800, zapytań 25, wytrenowana na laptopie, spójna we wszystkich kierunkach wzdłuż trasy. Im dalej od trasy, tym bardziej miękko. Narzędzia offline (darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działają też bez agenta i bez klucza API: zobacz [szybki start](@quickstart). Gotowy świat nie został jeszcze opublikowany."
+        "a": "Tak, z własnym agentem, jeśli godzisz się na to, że to nowość. Na razie jest jedna scena testowa: wygenerowanych widoków 1600, zapytań 50, wytrenowana na laptopie, spójna we wszystkich kierunkach wzdłuż trasy. Im dalej od trasy, tym bardziej miękko. Narzędzia offline (darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działają też bez agenta i bez klucza API: zobacz [szybki start](@quickstart). Gotowy świat nie został jeszcze opublikowany."
       },
       {
         "q": "Jakiego agenta potrzebuję?",

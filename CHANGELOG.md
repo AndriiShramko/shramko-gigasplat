@@ -4,6 +4,12 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### Growth round every thing, for any scene (2026-12-24)
+
+- `scripts/scene/growth/`: `scene_scale.py`, `blind_sides.py`, `plan_growth.py`, `pick_context.py`, `check_gain.py`. They measure from which sides the things of a scene were never shown, plan the next requests in small steps from what is known, choose the pictures that go along by angle, and compare after each request what the plan promised with what came. No length and no kind of scene is written in them; tested on a drawn room, an object and a street, each also turned and 25 times larger.
+- The skill `splat-scene` teaches the same: rings along the path first, then round the things, both known sides in one request; judge the form, not the brightness.
+- The story of the scene has the step: 25 requests, 793 of 800 views accepted.
+
 ### Phase 0: research and design (2026-12-20)
 
 - Architecture v0.1: detail field in mm per pixel, detail pyramid, money safety, chunks and merge, formats.

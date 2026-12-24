@@ -25,6 +25,10 @@ Branch `growth-any-scene`. Files: `scripts/scene/growth/**`, `tests/test_growth_
 
 ## Changed on purpose
 
+- Floors (24 December): places below and above the eye, looks at -42, -28 and +38 degrees too, four starts for every request, a side view of the plan. More sides are asked for, so the shares are smaller.
+- Only looks from at most twice the distance of the visitor count in the plan, as they always did in `blind_sides.py`. `test_one_request_later` found it: 36.9 points promised, 12.0 came; now 12.1 and 12.5. The table above was made
+  with the old counting and one floor, both numbers of a row are too high in the same way.
+
 - The outermost row of places lies exactly at `reach`; rounding decided whether it counted (street: 1158 places, turned 1107). Now it always counts (754
   and 754 in the shorter street). The table above was made before this change.
 - `plan_growth.py` reads only the folder of `blind_sides.py`, so scale, places and known sides always belong together.

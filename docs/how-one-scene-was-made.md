@@ -29,6 +29,7 @@ request, 10 for each further one.
 | 10b | a small test of the better order: a ring of looks at one place | 13 | 85° | 13 | 170 |
 | 1 to 10b | the first world | **928** | | **627** | **9,720** |
 | 11 | [a second world](#a-second-world-grown-ring-by-ring) from the same photos, 25 rings | **800** | 85° | **792** | **9,000** |
+| 12 | [round every thing](#then-round-every-thing), 25 requests facing the things | **800** | 85° | **793** | **9,000** |
 
 ## Step 0. The plan we dropped: many small requests
 
@@ -407,16 +408,71 @@ The kept-out views are not the same pictures in both columns, because the worlds
 
 **The sky was a story of its own.** Above the edge of the photos it was a grey band with a border, since every request had drawn its own stars. Now one sky stands behind the scene: [how](../skills/splat-scene/references/check-and-clean.md#one-sky), and [what did not work](journal.md#a-stripe-in-the-sky-every-request-draws-its-own-stars).
 
+## Then round every thing
+
+![The rings in grey, the growth round the things in colour, violet for the first requests, yellow for the last](../web/site/public/img/scene/step-12.webp)
+
+On the morning of 24 December one tree was looked at closely, two steps from the path. Its left half was sharp, its right half was mush.
+
+**Why.** Every ring stands at one place and looks outwards. Rings along a path show the front of a tree many times. Its side is seen only from far behind or far ahead, in another request, which draws it in another way. Going round this tree there
+was a gap of about 130° between one camera and the next. Our measure had called the place covered, because it counted cameras and not the angle between them. That was our mistake.
+
+**A small test first.** Nine views on an arc round the tree, facing it, in steps of at most 15°, for 130 credits. The arc starts at a frame we had and ends at another, and both went along in the request. All nine were accepted. Two of them were
+kept out of the training: with the other seven the scene shows them at 19.7 dB instead of 18.3, and the smear on that side is gone.
+
+**The way a slime mould fills a maze.** So the whole scene goes on like this:
+
+- **Measure the sides.** For every piece of surface near the walk: from which directions may a visitor look at it, and is there a camera within 15° of that direction? Before the growth there was none for 20 % of the directions seen from the path itself, for 36 % from up to 4 units beside it, and for 57 to 64 % from farther out.
+- **Creep from the known.** A new view is allowed only when at least half of what it shows is already known from within 15°. So the plan crawls out of the walk and round the things, and no side is drawn from a jump.
+- **Let the ends meet.** Round a thing, the views that come from its left and from its right end up in one request, with the known frames of both sides in its context.
+- **Ask in groups.** 32 views near each other are one request, because the service draws them together. Two requests at far ends of the scene can run at the same time, they do not see each other anyway.
+- **Judge, then go on.** After every request: how much of the known was drawn anew, and a look at all the pictures.
+
+**Where the plan went wrong.** The seventeenth plan put its cameras almost exactly where the sixteenth had stood. We stopped before sending it. The plan had believed the trained scene, and a trained scene holds haze: a thin veil above the water, blobs
+in the air. No picture can ever show the side of something that is not there, so the plan kept asking. Of the sides it had asked for, 44 % were places that the known pictures look straight through. Now a picture that looks through a place counts as
+an answer: nothing is there. The frames bought until then are good and stay in the scene, but some of them stand where they were not needed most.
+
+**What came of it.** 25 requests of 32 views each, 800 views, 9,000 credits by the rate card. 793 were accepted. Of what a new view shares with earlier ones it drew 1 to 7 % anew; the rings had 2 to 11 %. 2 more requests failed inside the service within a minute (code 13); asked again with another seed, or left to the next plan, the place was drawn without trouble.
+
+The first requests came from one plan. After about fifteen of them the plan was out of date: some of its places had been shown on the way. Since then the plan is made again before every single request. That takes 40 seconds and no credit.
+
+| | The rings alone | Rings and growth |
+|---|---|---|
+| Directions with no camera within 15°: on the path / up to 4 units beside it / 4 to 7 / 7 to 10 | 20 / 36 / 57 / 64 % | 14 / 20 / 25 / 34 % |
+| Neighbouring pixels that lie on one surface, the sky left out: on the walk / 2 / 4 units aside | 84 / 77 / 72 % | 87 / 79 / 76 % |
+| Frames of the walk, LPIPS (lower is better) | .154 | .149 |
+| The same kept-out views of the rings, LPIPS | .357 | .361 |
+| 50 kept-out views of the growth, which neither scene was trained on, dB / LPIPS | 20.1 / .418 | **22.1 / .333** |
+| Splats | 8.1 million | 7.9 million |
+
+Trained on the same laptop: 4 h 36 min for the splats and half an hour for the sky. The laptop was hot, 80 to 89 °C, and its card worked at a fraction of its speed; how much a cool one would need we did not measure.
+
+**What is still weak.** The gain is clear beside the path and small on it. One tree at 28 units is still mush when you stand right in front of it. Near 34 units a leaf hangs in front of the visitor and blurs half of the view. The water under the first photos is dark and unclear. And everything that can be seen only from above or from below, see further down.
+
+**Brightness is not form.** Two requests seldom agree on how light a place is, 5 to 20 % is normal. We first tried to correct that, then trained nine requests with the trainer's own correction and without it: 22.49 against 22.47 dB on kept-out views. The brightness does not matter; edges, forks and roots standing where they stood does.
+
+**One floor only.** After the last request we looked at all cameras from the side, and they form one thin layer: 92 % of the 1,603 stand within 0.3 units of the height of the eye, none more than 1.3 above it. The rings looked up and down by tilting the camera, and
+the growth inherited their height. The path climbs, so at its end there are six units of roots below the cameras and not one camera among them. A tilted camera does not see over a root, or under a branch; it has to go there. Measured on the new scene: at the height of the eye 25 % of what a visitor sees has no camera within 15°, 2.6 units higher it is 52 %, 2.6 units lower 62 %. So the planner now has floors: places one step apart from
+the ground to the crowns, wherever the way is free, looking level, down on things and up under them, by the same rule of holding on to the known. No request has been made with it yet.
+
+**It costs more than we thought.** The first plan with floors promised to answer 63 % of the missing sides with 12 requests. A test that photographs the planned views in a drawn room and counts again said that a third of the promise came. The planner had counted looks
+from far away, which our own measure does not accept: a picture from more than twice the distance of the visitor shows a thing too coarsely. With the same rule in both, promise and result agree (12.1 and 12.5 points in that room), and 12 requests answer 4 to 23 % of
+the sides on all floors together. One request in the forest is worth about one and a half points, so where to spend it matters.
+
+**It is not about a forest.** All lengths in the plan are shares of the reach of the scene, the distance to the near things in the first photos. We tested the planner on three drawn scenes: a room, one thing on a table and a street, each also turned
+and 25 times larger. The plan stayed the same, and five requests answered 35 % of the missing sides on all floors of the room, 68 % round the thing and 15 % in the street, which is long. The tools: [scripts/scene/growth](../scripts/scene/growth/README.md).
+
 ## The rules we took from it
 
 1. Walk the path yourself first: one photo, then about 10 frames straight ahead. Everything else is built around them.
 2. Choose a place the model can hold on to: textured, bounded, with visible ground. Large skies, leaves, bare walls, thin wires and windows are hard.
 3. Grow the world outwards from the photos: 32 looks around one place in one request, then the next place a small step further, with the earlier rings in the context. Never ask for a place that the request does not show.
-4. Move the camera between shots, do not turn it on the spot. Neighbours share about half of the picture, never less than a tenth.
-5. Look level and down. Steeply up only where there is something to see.
-6. Look at the plan as a picture, know its price, rehearse the request for free. Then pay.
-7. Do not build on a doubtful view: mask what others contradict, keep the view out of the next context. Never send renders of your own scene as context.
-8. Judge the scene from where a visitor may stand, on the path **and a few steps beside it**, with numbers and with your own eyes.
+4. Then go round every thing near the path, facing it, in steps of at most 15°, until both known sides meet in one request.
+5. Move the camera between shots, do not turn it on the spot. Neighbours share about half of the picture, never less than a tenth.
+6. Look level and down. Steeply up only where there is something to see.
+7. Look at the plan as a picture, know its price, rehearse the request for free. Then pay.
+8. Do not build on a doubtful view: mask what others contradict, keep the view out of the next context. Never send renders of your own scene as context.
+9. Judge the scene from where a visitor may stand, on the path **and a few steps beside it**, with numbers and with your own eyes.
 
 An AI agent can teach you all this and do it with you: [skills/splat-scene/SKILL.md](../skills/splat-scene/SKILL.md). The days in detail,
 failures included: [journal.md](journal.md).

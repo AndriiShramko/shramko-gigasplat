@@ -264,7 +264,7 @@
   },
   "story": {
     "title": "How one scene was made",
-    "intro": "We started with one photo and 10 more frames of a walk straight ahead. Around that walk we placed 915 generated views, in ten requests. Each picture shows where the cameras of one request stood and where they looked; earlier ones are grey. The forest is not in the pictures: it was made on free credits and may not be published. The first ten requests made one scene. In step 11 we began again from the same eleven photos, in a better order.",
+    "intro": "We started with one photo and 10 more frames of a walk straight ahead. Around that walk we placed 915 generated views, in ten requests. Each picture shows where the cameras of one request stood and where they looked; earlier ones are grey. The forest is not in the pictures: it was made on free credits and may not be published. The first ten requests made one scene. In step 11 we began again from the same eleven photos, in a better order. In step 12 we went round the things beside the path.",
     "labels": {
       "views": "{n} views",
       "width": "{n}° wide",
@@ -346,6 +346,12 @@
         "why": "One step beside the path the trunks crumbled. Each request had drawn its own version of what it had not been shown. So we began again from the eleven photos: 32 looks around one place in one request, the next place a small step further, and each request is shown the rings before it.",
         "got": "792 of 800 views trusted. Of what a ring shares with earlier ones, 2 to 11% was drawn anew; before it was 16 to 25%. Neighbouring pixels that lie on one surface, two units beside the path: 66% before, 77% now.",
         "alt": "Top view: 25 rings of cameras, 12 along the walk and 13 on both sides of it; the colour goes from violet to yellow in the order of the requests."
+      },
+      {
+        "t": "Round every thing",
+        "why": "A tree two steps from the path was sharp on its left and mush on its right. Rings look outwards, so nobody had gone round it: between two cameras there was a gap of about 130 degrees. Now the plan creeps from the known round every thing near the path, facing it, in steps of at most 15 degrees, until it meets known views on the other side.",
+        "got": "793 of 800 new views trusted. Of what they share with the known ones, 1 to 7% was drawn anew. Beside the path, 36% of the directions from which one can look at a thing had no camera near; now it is 20%.",
+        "alt": "Top view: the 25 rings in grey, the new cameras in colour stand between them and look at the trees, violet for the first requests, yellow for the last."
       }
     ],
     "all": {
@@ -456,7 +462,7 @@
       "splats": "{million} million splats",
       "trained": "trained on a laptop",
       "dot": "1 dot = {dot} splats",
-      "note": "The rings stand where our cameras stood. The trees are drawn by a small program: the forest itself was made on free credits and may not be published."
+      "note": "The rings stand where our cameras stood. The trees are drawn by a small program: the forest itself was made on free credits and may not be published. The views round the things, step 12, are not in this drawing."
     },
     "forest": {
       "title": "Why a forest?",
@@ -694,7 +700,7 @@
         "run on real data"
       ],
       [
-        "Planner of requests along a walked path: one scene twice, 928 views in eleven wide requests, then 800 views in 25 rings",
+        "Planner of requests along a walked path: one scene twice, 928 views in eleven wide requests, 800 views in 25 rings, then 800 views round the things in 25 groups",
         "run on real generations"
       ],
       [
@@ -706,7 +712,7 @@
         "run on real generations"
       ],
       [
-        "Local training on generated frames: one scene of 8.1 million splats on a laptop *",
+        "Local training on generated frames: one scene of 7.9 million splats on a laptop *",
         "run on real generations"
       ],
       [
@@ -870,7 +876,7 @@
     "items": [
       {
         "q": "Can I use it today?",
-        "a": "Yes, with your own agent, if you accept that it is new. There is one test scene so far: 800 generated views in 25 requests, trained on a laptop, closed in all directions along its path. It gets softer away from the path. The offline tools (free estimate, camera planner, mock run, merge, export) also work without an agent and without an API key: see the [quick start](@quickstart). No finished world is published yet."
+        "a": "Yes, with your own agent, if you accept that it is new. There is one test scene so far: 1,600 generated views in 50 requests, trained on a laptop, closed in all directions along its path. It gets softer away from the path. The offline tools (free estimate, camera planner, mock run, merge, export) also work without an agent and without an API key: see the [quick start](@quickstart). No finished world is published yet."
       },
       {
         "q": "Which agent do I need?",

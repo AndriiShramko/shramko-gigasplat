@@ -15,6 +15,7 @@ what we tried, the result with numbers, and what follows from it. Attempts that 
 - A single request of 259 views taught us the order: one request agrees with itself over about 16 views in a row, so detail is asked for place by place.
 - The scene is trained on a laptop from 926 frames and more. The number of splats is measured, not named: this scene takes about 4 million.
 - Beside the path that scene was made of crumbs. So we began again from the eleven photos, ring by ring: 32 views of one place per request, the next place a small step further. 792 of 800 views agree with each other, and trunks beside the path are whole.
+- Rings look outwards, so many things had a side that nobody had shown. 25 more requests went round them, facing them, in small steps from what was known: 793 of 800 views accepted. The planner measures the missing sides and works for any scene.
 - The whole story with pictures of the cameras, request by request: [how-one-scene-was-made.md](how-one-scene-was-made.md).
 - One refined reconstruction from 512 frames is done. There is no real chunked scene and no 50-million-splat world yet.
 
@@ -53,6 +54,14 @@ short training twice, with the arc and without it, scored on two views of the ar
 - A place counts as seen only when the next camera looks at it from a direction within 15°. The tools measure this now for every piece of surface, and the plan sends cameras to where it is missing.
 - New views grow out of what is known in small steps. Round a thing the two ends have to meet, so both go into the request.
 - Lengths in the plan are shares of the size of the scene, not metres of this forest. The planner is tested on a drawn room, a single thing on a table and a street, each also turned and 25 times larger: the plan has to stay the same.
+
+**The whole scene, the same day.** 25 requests of 32 views, 793 of 800 accepted, 1 to 7 % of the shared surface drawn anew. Directions with no camera within 15° went from 20 to 14 % on the path and from 36 to 20 % up to 4 units beside it. The numbers of the trained scene: [how-one-scene-was-made.md](how-one-scene-was-made.md#then-round-every-thing).
+
+- A plan gets old. After about fifteen requests it asked for places that others had shown on the way; now it is made again before every request.
+- Two requests at far ends of the scene run side by side, and the marks for the sky are made while the service draws. The trainer must not share the graphics card with them: the check of 32 views took minutes instead of 20 seconds.
+- **The plan believed the haze.** The seventeenth plan put its cameras where the sixteenth had stood; we stopped it before it was sent. The planner asked the trained scene which surfaces there are, and a trained scene holds a veil over the water and blobs in the air. 44 % of the sides it asked for were places that the known pictures look straight through. Now such a look counts as an answer, a test draws a veil over the ground to keep it so, and two plans in a row are compared before the second is paid for. `check_gain.py` compares the promise of a plan with the result: 2 points and more for each of the next four requests, 1 to 2 for the last ones, so we stopped there.
+- **Cutting that haze out of the trained scene did not help.** We removed the splats that at least four pictures look through and almost none shows. The strictest rule took 0.5 % of all splats: the frames of the walk fell from 25.2 to 25.0 dB, 64 new views the scene had never seen stayed at 20.3 dB. Looser rules cost more and gained nothing. Such splats also carry shine and soft edges. The haze has to go by training with the new views, not by cutting.
+- The brightness of requests differs by 5 to 20 %. We wrote a correction and threw it away; the trainer's own changed nothing either (22.49 against 22.47 dB). What counts is the form, checked by putting one place of a new view beside the same place in known ones.
 
 ### Half a trunk was crumbs: we threw away 928 views and grew the world again, ring by ring
 

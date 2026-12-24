@@ -53,7 +53,8 @@ def plan(folder, views=384, per=32, fov=85.0, width=1280, height=720):
         return None
     rng = np.random.default_rng(0)
     k = np.concatenate([rng.choice(len(w), asked, replace=False, p=w / w.sum()), rng.choice(len(w), min(POINTS, len(w)), replace=False)])      # what is asked for, and all there is to see
-    X, look, ang = (torch.tensor(b[x][k], dtype=torch.float32, device="cuda") for x in ("X", "look", "ang"))
+    X, look, ang, dist = (torch.tensor(b[x][k], dtype=torch.float32, device="cuda") for x in ("X", "look", "ang", "dist"))
+    seen_from = 2 * dist.clamp(min=float(s["close"]))          # a picture from more than twice as far shows a thing too coarsely for this visitor: blind_sides.py counts the same way
     at, C = torch.tensor(air["at"], device="cuda"), torch.tensor(air["C"], device="cuda")
     R = faces(A)[0]
     dirs = [(yaw, pitch) for yaw in range(0, 360, 30) for pitch in ((-14, 10, -42, 38) if (yaw // 30) % 2 else (-4, 20, -28))]
@@ -63,7 +64,7 @@ def plan(folder, views=384, per=32, fov=85.0, width=1280, height=720):
     for i in range(len(at)):
         away = (X - at[i]).norm(dim=1)
         a = answer(angle(at[i], X, look))
-        a[(toward(C[i], R, at[i], X) < away * 0.92 - s["tol"]) | (away < s["clear"])] = 0      # something stands in the way
+        a[(toward(C[i], R, at[i], X) < away * 0.92 - s["tol"]) | (away < s["clear"]) | (away > seen_from)] = 0      # something stands in the way, or too far
         j = (a > 0.1).nonzero()[:, 0]
         q = torch.einsum("dji,nj->dni", T, X[j] - at[i])
         z = -q[..., 2]

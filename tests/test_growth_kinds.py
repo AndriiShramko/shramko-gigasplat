@@ -237,7 +237,7 @@ def planned(kind, views, folder, **how):
 
 
 # mended: a tenth or so under what was measured. A street has far more sides than a room; 64 pictures there keep the test short.
-@pytest.mark.parametrize("kind, views, mended", [("room", 160, .6), ("thing", 160, .52), ("street", 64, .18)])
+@pytest.mark.parametrize("kind, views, mended", [("room", 160, .33), ("thing", 160, .55), ("street", 64, .09)])
 def test_kind(card, tmp_path, kind, views, mended):
     (blind, g, reach), (blind2, g2, reach2) = planned(kind, views, tmp_path / "as_is"), planned(kind, views, tmp_path / "turned", Q=TURN, size=SIZE, move=MOVE)
     assert g["curve"][-1] > mended, "too few of the blind sides are mended"
@@ -258,7 +258,8 @@ def test_one_request_later(card, tmp_path):
     assert check_gain.main([str(w.folder), str(w.folder / "growth")]) == 0, "the request showed what the plan promised"
     after = w.blind("growth_2")
     print("over 30 degrees, before and after:", [(round(a["over_30"], 3), round(b["over_30"], 3)) for a, b in zip(before["rows"], after["rows"])])
-    assert all(b["over_30"] < 0.8 * a["over_30"] for a, b in zip(before["rows"], after["rows"]))
+    change = [b["over_30"] / a["over_30"] for a, b in zip(before["rows"], after["rows"])]
+    assert max(change[:3]) < 0.5 and change[3] < 0.9, "one request must mend the sides near the walk; the farthest band waits for the next ones"
     names = w.pick("growth", 2, 11)
     lost = {n["file"] for n in w.notes if not n["trusted"]}
     assert len(names) == 11 == len(set(names)) and names[:3] == [n["file"] for n in w.notes[:3]] and not lost & set(names) and len(lost) == 2

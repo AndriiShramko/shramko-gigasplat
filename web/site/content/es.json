@@ -263,7 +263,7 @@
   },
   "story": {
     "title": "Cómo se hizo una escena",
-    "intro": "Empezamos con una foto y 10 fotogramas más de un paseo en línea recta hacia delante. Alrededor de ese recorrido colocamos 915 vistas generadas, en diez peticiones. Cada imagen muestra dónde estaban las cámaras de una petición y hacia dónde miraban; las anteriores aparecen en gris. El bosque no sale en las imágenes: se hizo con créditos gratuitos y no se puede publicar. Las diez primeras peticiones dieron una escena. En el paso 11 empezamos de nuevo desde las mismas once fotos, en un orden mejor.",
+    "intro": "Empezamos con una foto y 10 fotogramas más de un paseo en línea recta hacia delante. Alrededor de ese recorrido colocamos 915 vistas generadas, en diez peticiones. Cada imagen muestra dónde estaban las cámaras de una petición y hacia dónde miraban; las anteriores aparecen en gris. El bosque no sale en las imágenes: se hizo con créditos gratuitos y no se puede publicar. Las diez primeras peticiones dieron una escena. En el paso 11 empezamos de nuevo desde las mismas once fotos, en un orden mejor. En el paso 12 rodeamos los objetos que están junto al camino.",
     "labels": {
       "views": "{n} vistas",
       "width": "{n}° de ancho",
@@ -345,6 +345,12 @@
         "why": "A un paso del camino los troncos se desmigajaban. Cada petición dibujaba a su manera lo que no se le había mostrado. Por eso empezamos de nuevo desde las once fotos: una petición son 32 miradas alrededor de un lugar, el siguiente lugar está un pequeño paso más allá, y cada petición ve los anillos anteriores.",
         "got": "Fiables: 792 de 800 vistas. De lo que un anillo comparte con los anteriores, entre el 2 y el 11% se dibujó de nuevo; antes, entre el 16 y el 25%. Píxeles vecinos que están en una misma superficie, a dos unidades del camino: antes 66%, ahora 77%.",
         "alt": "Vista desde arriba: 25 anillos de cámaras, 12 a lo largo del paseo y 13 a ambos lados; el color va del violeta al amarillo en el orden de las peticiones."
+      },
+      {
+        "t": "Rodear cada objeto",
+        "why": "Un árbol a dos pasos del camino era nítido por la izquierda y papilla por la derecha. Los anillos miran hacia fuera, así que nadie lo había rodeado: entre dos cámaras quedaba un hueco de unos 130 grados. Ahora el plan avanza desde lo conocido alrededor de cada objeto cercano al camino, mirándolo de frente, en pasos de 15 grados como máximo, hasta encontrarse con vistas conocidas al otro lado.",
+        "got": "Fiables: 793 de 800 vistas nuevas. De lo que comparten con las conocidas, entre el 1 y el 7% se dibujó de nuevo. Al lado del camino, el 36% de las direcciones desde las que se puede mirar un objeto no tenía ninguna cámara cerca; ahora es el 20%.",
+        "alt": "Vista desde arriba: los 25 anillos en gris; las cámaras nuevas, en color, están entre ellos y miran a los árboles, violeta las primeras peticiones, amarillo las últimas."
       }
     ],
     "all": {
@@ -455,7 +461,7 @@
       "splats": "{million} millones de splats",
       "trained": "entrenada en un portátil",
       "dot": "1 punto = {dot} splats",
-      "note": "Los anillos están donde estaban nuestras cámaras. Los árboles los dibuja un pequeño programa: el bosque se hizo con créditos gratuitos y no se puede publicar."
+      "note": "Los anillos están donde estaban nuestras cámaras. Los árboles los dibuja un pequeño programa: el bosque se hizo con créditos gratuitos y no se puede publicar. Las vistas alrededor de los objetos, el paso 12, no están en este dibujo."
     },
     "forest": {
       "title": "¿Por qué un bosque?",
@@ -693,7 +699,7 @@
         "ejecutado con datos reales"
       ],
       [
-        "Planificador de peticiones a lo largo de un camino recorrido: una escena dos veces, 928 vistas en once peticiones amplias y después 800 vistas en 25 anillos",
+        "Planificador de peticiones a lo largo de un camino recorrido: una escena dos veces, 928 vistas en once peticiones amplias 800 vistas en 25 anillos y después 800 vistas alrededor de los objetos en 25 grupos",
         "ejecutado con generaciones reales"
       ],
       [
@@ -705,7 +711,7 @@
         "ejecutado con generaciones reales"
       ],
       [
-        "Entrenamiento local con fotogramas generados: una escena de 8,1 millones de splats en un portátil *",
+        "Entrenamiento local con fotogramas generados: una escena de 7,9 millones de splats en un portátil *",
         "ejecutado con generaciones reales"
       ],
       [
@@ -850,7 +856,7 @@
     "items": [
       {
         "q": "¿Puedo usarlo hoy?",
-        "a": "Sí, con tu propio agente, si aceptas que es nuevo. Por ahora hay una escena de prueba: 800 vistas generadas en 25 peticiones, entrenada en un portátil y coherente en todas las direcciones a lo largo del recorrido. Lejos del recorrido pierde nitidez. Las herramientas sin conexión (estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) también funcionan sin agente y sin clave de API: mira la [guía de inicio rápido](@quickstart). Todavía no hay ningún mundo terminado publicado."
+        "a": "Sí, con tu propio agente, si aceptas que es nuevo. Por ahora hay una escena de prueba: 1600 vistas generadas en 50 peticiones, entrenada en un portátil y coherente en todas las direcciones a lo largo del recorrido. Lejos del recorrido pierde nitidez. Las herramientas sin conexión (estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) también funcionan sin agente y sin clave de API: mira la [guía de inicio rápido](@quickstart). Todavía no hay ningún mundo terminado publicado."
       },
       {
         "q": "¿Qué agente necesito?",

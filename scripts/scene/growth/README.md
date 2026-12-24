@@ -45,8 +45,8 @@ After the last group train the scene again and measure it with step 2.
 
 `python -m pytest tests/test_growth_kinds.py` draws a room, one object and a street by code, each also turned, moved and 25 times larger, and runs these
 commands on them. Up is found within 1 degree, both sizes give the same places, no camera stands at a surface or behind a wall, and every request holds
-on to what is known. In the drawn room the first request alone brings the near surfaces that are over 30 degrees blind from 88 to about 34 % on the walk
-and from 82 to about 25 % next to it. A veil that only the trained scene has does not make more sides blind. Without an NVIDIA card these tests are skipped, and only the scale, the choice of known pictures and the camera
+on to what is known. In the drawn room the first request alone brings the near surfaces that are over 30 degrees blind from 85 to about 33 % on the walk
+and from 79 to about 24 % next to it, and what the plan promised is what comes (12.1 and 12.5 points). A veil that only the trained scene has does not make more sides blind. Without an NVIDIA card these tests are skipped, and only the scale, the choice of known pictures and the camera
 format are tested.
 
 On one real scene, a forest path with 794 known pictures and 2 million splats near the walk, all commands ran. `blind_sides.py` took three minutes on a
