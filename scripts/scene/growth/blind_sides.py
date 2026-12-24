@@ -3,10 +3,11 @@
 
   python scripts/scene/growth/blind_sides.py SCENE --model scene.ply --out growth [--reach R]
 
-SCENE is the folder of atlas_to_scene.py and vote.py, scene.ply the splats trained from it, in the same coordinates. Visitors stand on a level grid
-round the walk, wherever one can really get from it (walls and trunks stop them), and look all round. Every surface near them gets the smallest angle
-between the visitor's look and the look of a known picture that really shows this surface. Under 15 degrees the picture is right; over 30 that side
-was never shown, and the splats smear there. All lengths come from the scene itself: scene_scale.py.
+SCENE is the folder of atlas_to_scene.py and vote.py, scene.ply the splats trained from it, in the same coordinates. Visitors stand round the walk
+wherever one can really get from it (walls and trunks stop them), at the height of the eye and on levels below and above it, and look all round. From
+one height the top of a table, the underside of a shelf and the ground behind a root stay hidden; --flat measures the height of the eye only. Every
+surface near them gets the smallest angle between the visitor's look and the look of a known picture that really shows this surface. Under 15 degrees
+the picture is right; over 30 that side was never shown, and the splats smear there. All lengths come from the scene itself: scene_scale.py.
 A trained scene also holds haze: a veil over water, blobs in the air. A picture that looks through such a place from that side answers for it, nothing is
 there. A plan that waits for a picture of the haze sends camera after camera to one place.
 Writes blind.jpg (map from above: green shown, red blind), blind.json (the shares and the scale), and blind.npz and air.npz for plan_growth.py.
@@ -27,6 +28,7 @@ from scene_scale import frames, measure
 from splat_depth import depth, load, torch
 
 N = 48                                                         # pixels of a cube face
+LEVELS = (-5, -4, -3, -2, -1, 1, 2, 3, 4, 5)                    # steps of the grid below and above the eye; floor, ceiling and crowns end them by themselves
 LOOKS = 1_500_000                                              # at most so many looks are judged
 FONT = ImageFont.load_default(22)
 
@@ -105,11 +107,13 @@ def toward(d, R, p, q, which=None):
     return (d[f, v, u] if which is None else d[which, f, v, u]) * x.norm(dim=1) / z             # depth of the face -> distance along the ray
 
 
-def places(m, s, R):
-    """The places of the level grid round the walk that a visitor can reach: (n, 3) in the world, how far aside of the walk, cubes, size of the grid."""
+def places(m, s, R, levels=LEVELS):
+    """The places round the walk that a visitor can reach: (n, 3) in the world, how far aside of the walk, cubes, size of the grid, level of each.
+    The height of the eye has the full grid, every other level every second place of it, shifted from level to level."""
     P, st = s["path"], s["step"]
     lo, hi = P[:, :2].min(0) - s["reach"], P[:, :2].max(0) + s["reach"]
-    g = np.stack(np.meshgrid(np.arange(lo[0], hi[0] + st, st), np.arange(lo[1], hi[1] + st, st), indexing="ij"), -1).reshape(-1, 2)
+    ij = np.stack(np.meshgrid(*(np.arange(int(np.ceil((hi[a] + st - lo[a]) / st))) for a in (0, 1)), indexing="ij"), -1).reshape(-1, 2)
+    g = lo + ij * st
     a, b = (P[:-1], P[1:]) if len(P) > 1 else (P, P)           # the nearest point of the walk gives the height of the eye and the distance aside
     ab = (b - a)[:, :2]
     t = np.clip(((g[:, None] - a[None, :, :2]) * ab).sum(2) / np.maximum((ab ** 2).sum(1), 1e-12), 0, 1)
@@ -118,9 +122,13 @@ def places(m, s, R):
     i = d.argmin(1)
     aside, z = d[np.arange(len(g)), i], c[np.arange(len(g)), i, 2]
     keep = aside <= s["reach"] * 1.001                         # the outermost row lies exactly there; rounding must not decide about it
-    G = np.concatenate([P, np.concatenate([g[keep], z[keep][:, None]], 1)])
-    aside = np.concatenate([np.zeros(len(P)), aside[keep]])
-    X = torch.tensor(G @ s["A"].T, dtype=torch.float32, device="cuda")
+    rows = [np.concatenate([P, np.zeros((len(P), 2))], 1)]
+    for l in (0, *levels):
+        k = keep & ((ij[:, 0] % 2 == l % 2) & (ij[:, 1] % 2 == l // 2 % 2) if l else True)
+        rows.append(np.stack([g[k, 0], g[k, 1], z[k] + l * st, aside[k], np.full(k.sum(), l)], 1))
+    G = np.concatenate(rows)
+    aside, level = G[:, 3], G[:, 4].astype(int)
+    X, eye = torch.tensor(G[:, :3] @ s["A"].T, dtype=torch.float32, device="cuda"), torch.tensor(level == 0, device="cuda")
     todo = torch.ones(len(G), dtype=torch.bool, device="cuda")
     todo[:len(P)] = False
     front, got = list(range(len(P))), {}
@@ -132,17 +140,22 @@ def places(m, s, R):
         go = (near >= s["clear"]) | (torch.tensor(now, device="cuda") < len(P))                 # else it stands in a thing: no place, no way through
         for i in go.nonzero()[:, 0].tolist():
             got[now[i]] = C[i].cpu()
-        w, x = ((torch.cdist(X[now], X) < 1.6 * st) & todo & go[:, None]).nonzero(as_tuple=True)
+        near = torch.where(eye[now][:, None] & eye, 1.6 * st, 2.3 * st)                       # neighbours on the full grid, and across levels
+        w, x = ((torch.cdist(X[now], X) < near) & todo & go[:, None]).nonzero(as_tuple=True)
         if len(x):
             free = toward(C, R, X[now], X[x], w) > (X[x] - X[now][w]).norm(dim=1) + 0.5 * s["clear"]
             new = x[free].unique()
             todo[new] = False
             front += new.tolist()
     n = sorted(x for x in got if x >= len(P)) or sorted(got)
-    return X[n], aside[n], torch.stack([got[x] for x in n]), len(G) - len(P)
+    return X[n], aside[n], torch.stack([got[x] for x in n]), len(G) - len(P), level[n]
 
 
-def run(scene, model, out, reach=None):
+def shares(ang):
+    return dict(over_15=float((ang > 15).mean()), over_30=float((ang > 30).mean()), over_45=float((ang > 45).mean()), never=float((ang > 179).mean()))
+
+
+def run(scene, model, out, reach=None, levels=LEVELS):
     t, out = time.time(), Path(out)
     F, D = frames(scene)
     s = measure(F, D, reach)
@@ -151,7 +164,7 @@ def run(scene, model, out, reach=None):
     m = thin(load(model), P @ A.T, s["reach"] + 2 * s["far"])
     R, ray, slant = faces(A)
     print(f"{len(m['means'])} splats near the walk, {time.time() - t:.0f} s", flush=True)
-    at, aside, C, grid = places(m, s, R)
+    at, aside, C, grid, level = places(m, s, R, levels)
     dist = C.cuda() * slant                                    # (place, face, h, w)
     n = ((dist < s["far"]) & ((ray @ torch.tensor(A[:, 2], dtype=torch.float32, device="cuda")).abs() < 0.8)).nonzero()      # not straight up or down
     if not len(n):
@@ -163,18 +176,24 @@ def run(scene, model, out, reach=None):
     X = at[n[:, 0]] + look * e[:, None]
     print(f"{len(at)} of {grid} places can be reached; {len(X)} looks at surfaces; {time.time() - t:.0f} s", flush=True)
     ang = nearest_look(X, look, e, F, D, s)
-    X, look, e, ang, side = X.cpu().numpy(), look.cpu().numpy(), e.cpu().numpy(), ang.cpu().numpy(), aside[n[:, 0].cpu().numpy()].astype(np.float32)
+    X, look, e, ang, n = (x.cpu().numpy() for x in (X, look, e, ang, n[:, 0]))
+    side, lev = aside[n].astype(np.float32), level[n]
     out.mkdir(parents=True, exist_ok=True)
-    np.savez(out / "blind.npz", X=X, look=look, dist=e, ang=ang, aside=side)
-    np.savez(out / "air.npz", at=at.cpu().numpy(), aside=aside, C=C.numpy())
-    rows = []
+    np.savez(out / "blind.npz", X=X, look=look, dist=e, ang=ang, aside=side, level=lev)
+    np.savez(out / "air.npz", at=at.cpu().numpy(), aside=aside, C=C.numpy(), level=level)
+    rows, high = [], []
     print("near surfaces seen from a side nobody has shown:  over 15 / 30 / 45 degrees / never seen")
     for lo, hi in ((0, .15), (.15, .4), (.4, .7), (.7, 1.01)):
-        g = ang[(side >= lo * s["reach"]) & (side < hi * s["reach"])]
+        g = ang[(side >= lo * s["reach"]) & (side < hi * s["reach"]) & (lev == 0)]
         if len(g):
-            rows.append(dict(aside=[lo * s["reach"], hi * s["reach"]], over_15=float((g > 15).mean()), over_30=float((g > 30).mean()), over_45=float((g > 45).mean()), never=float((g > 179).mean())))
-            print(f"  {lo * s['reach']:.2g}-{hi * s['reach']:.2g} aside: " + " / ".join(f"{100 * x:.0f} %" for x in list(rows[-1].values())[1:]))
-    rep = dict(places=len(at), looks=len(X), rows=rows, scale={k: v.tolist() if isinstance(v, np.ndarray) else v for k, v in s.items()})
+            rows.append(dict(aside=[lo * s["reach"], hi * s["reach"]], **shares(g)))
+            print(f"  {lo * s['reach']:.2g}-{hi * s['reach']:.2g} aside: " + " / ".join(f"{100 * x:.0f} %" for x in shares(g).values()))
+    if levels:
+        print("the same by height of the visitor against the eye:")
+        for l in sorted(set(lev.tolist())):
+            high.append(dict(level=l, above=l * s["step"], places=int((level == l).sum()), **shares(ang[lev == l])))
+            print(f"  {l * s['step']:+.2g} ({high[-1]['places']} places): " + " / ".join(f"{100 * x:.0f} %" for x in shares(ang[lev == l]).values()))
+    rep = dict(places=len(at), looks=len(X), rows=rows, levels=high, scale={k: v.tolist() if isinstance(v, np.ndarray) else v for k, v in s.items()})
     (out / "blind.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
     chart(out / "blind.jpg", s, X @ A, ang)
     print(f"done {time.time() - t:.0f} s; look at {out / 'blind.jpg'}; next: python scripts/scene/growth/plan_growth.py {out}")
@@ -213,8 +232,9 @@ def main(argv=None):
     ap.add_argument("--model", type=Path, required=True, help="the trained splats of this scene, .ply")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--reach", type=float, help="how far a visitor may leave the walk, in scene units (default: measured, see scene_scale.py)")
+    ap.add_argument("--flat", action="store_true", help="visitors at the height of the eye only")
     a = ap.parse_args(argv)
-    run(a.scene, a.model, a.out, a.reach)
+    run(a.scene, a.model, a.out, a.reach, () if a.flat else LEVELS)
     return 0
 
 

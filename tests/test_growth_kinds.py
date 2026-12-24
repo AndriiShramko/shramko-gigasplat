@@ -88,7 +88,7 @@ def test_the_camera_of_a_request(tmp_path):
         assert abs(np.dot(a["extrinsics"]["quaternion"], b["extrinsics"]["quaternion"])) == pytest.approx(1, abs=1e-9)
         assert a["extrinsics"]["position"] == b["extrinsics"]["position"] and a["extrinsics"]["coordinateSystem"] == "rub" and a["intrinsics"] == pytest.approx(b["intrinsics"])
     for yaw in range(0, 360, 30):
-        for pitch in (-14, -4, 10, 20):
+        for pitch in (-42, -28, -14, -4, 10, 20, 38):
             M = np.eye(4)
             M[:3, :3] = TURN @ scene_scale.turn(yaw, pitch)
             assert np.allclose(back(json.loads(json.dumps(scene_scale.request_camera(M, 85, 1280, 720))), "it")[0], M, atol=1e-9)
@@ -226,6 +226,10 @@ def planned(kind, views, folder, **how):
     at = np.concatenate([w.drawn(np.load(w.folder / "growth/air.npz")["at"]), cameras])
     if kind == "room":
         assert np.abs(at[:, 0]).max() < 2.5 and np.abs(at[:, 1]).max() < 2.0, "somebody stands behind a wall"
+    assert at[:, 2].min() > 0 and (kind != "room" or at[:, 2].max() < 2.7), "somebody stands under the floor or over the ceiling"
+    heights = np.array(cameras)[:, 2]
+    assert np.mean(np.abs(heights - np.median(at[:, 2])) > 0.1 * s["reach"] / w.size) > 0.15, "the plan keeps to one height"
+    assert len(blind["levels"]) >= 4 and (w.folder / "growth/growth_side.jpg").exists()
     if kind == "street":
         assert np.abs(at[:, 0]).max() < 6.0, "somebody stands in a house"
     assert w.pick("growth", 1, 90) == [n["file"] for n in w.notes], "the walk always goes along"
@@ -239,7 +243,8 @@ def test_kind(card, tmp_path, kind, views, mended):
     assert g["curve"][-1] > mended, "too few of the blind sides are mended"
     assert reach == pytest.approx(reach2, rel=0.02) and blind["places"] == pytest.approx(blind2["places"], rel=0.1), "size changes the places"
     assert blind["rows"][0]["over_30"] == pytest.approx(blind2["rows"][0]["over_30"], abs=0.05), "size changes what is blind"
-    assert g["curve"][31] == pytest.approx(g2["curve"][31], abs=0.06), "size changes the plan"
+    n = min(96, views) - 1                                     # from three photos one or two first steps are open and chance picks between them: compare when more is known
+    assert g["curve"][n] == pytest.approx(g2["curve"][n], abs=0.06), "size changes the plan"
 
 
 def test_one_request_later(card, tmp_path):
