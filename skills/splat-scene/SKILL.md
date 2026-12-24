@@ -103,7 +103,7 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 1. Check the photo together. Agree on the path: where the visitor walks, where they may step aside, what must be sharp.
 2. Get the photo's camera and depth, then about ten views straight ahead. The person looks at every one: everything later copies them.
 3. Plan the first ring: 32 looks around the start of the walk, one request. Draw the cameras from above and from the side, look at the drawing yourself, show it, say the price, wait for the yes.
-4. Send it. Look at every view, let the frames vote. Only what agrees goes along as context for the next ring, a small step further. Rings beside the path come last.
+4. Send it. Look at every view, let the frames vote. Only what agrees goes along as context for the next ring, a small step further. Rings beside the path come last. Then go round the things: a side that no picture shows from within 15° is a side the trainer invents.
 5. Train at home, small first. Look from places where no camera stood, **on the path and two steps aside**.
 6. Ask for more views only where a visitor still sees blur or a hole. Never jump to a place that no picture shows yet.
 

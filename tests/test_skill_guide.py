@@ -167,7 +167,7 @@ def test_the_camera_snippet_is_right():
 
 
 def test_a_ring_is_one_step_and_sees_all_round():
-    ring = snippet()["ring"](3, 1.6, -7)
+    ring = snippet()["ring"](3, 1.6, -7, reach=10)
     assert len(ring) == 32, "the service draws 32 views in one step"
     assert len({tuple(round(v, 6) for v in c["extrinsics"]["position"]) for c in ring}) == 32, "two cameras share one centre"
     looks = [forward(c["extrinsics"]["quaternion"]) for c in ring]
@@ -177,6 +177,24 @@ def test_a_ring_is_one_step_and_sees_all_round():
     assert sum(f[1] < -0.6 for f in looks) == 4 and sum(f[1] > 0.6 for f in looks) == 4
     right = [c for c in ring if c["extrinsics"]["position"][0] > 3 + 1.8]      # 2.5 aside, less the small circle of 0.6
     assert len(right) == 8 and all(c["extrinsics"]["position"][2] < -7 for c in right), "the right stand is not ahead (-Z)"
+
+
+def test_a_ring_grows_with_the_scene():
+    s = snippet()
+    small, large = s["ring"](0, 0, 0, reach=2), s["ring"](0, 0, 0, reach=50)
+    for a, b in zip(small, large):
+        assert all(abs(25 * p - q) < 1e-9 for p, q in zip(a["extrinsics"]["position"], b["extrinsics"]["position"])), "a length that does not follow the reach"
+        assert a["extrinsics"]["quaternion"] == b["extrinsics"]["quaternion"]
+
+
+def test_an_arc_faces_the_thing_and_joins_both_known_looks():
+    s, far, turns = snippet(), 4.0, []
+    for c in s["arc"](3, 1.6, -7, far, 20, 150):
+        p, f = c["extrinsics"]["position"], forward(c["extrinsics"]["quaternion"])
+        assert all(abs(m - a - far * b) < 1e-9 for m, a, b in zip((3, 1.6, -7), p, f)), "a camera does not face the thing"
+        turns.append(math.degrees(math.atan2(f[0], -f[2])))
+    chain = [20, *turns, 150]
+    assert all(0 < b - a <= 15 for a, b in zip(chain, chain[1:])), "a step over 15 degrees"
 
 
 def test_the_comparison_page_names_its_libraries():
