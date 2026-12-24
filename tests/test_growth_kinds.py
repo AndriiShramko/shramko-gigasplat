@@ -247,7 +247,10 @@ def test_one_request_later(card, tmp_path):
     w = Drawn("room", tmp_path / "room")
     before = w.blind("growth")
     g = w.plan("growth", 64)
+    import check_gain
+    assert check_gain.main([str(w.folder), str(w.folder / "growth")]) == 3, "nothing new was shown: stop"
     w.add([v["c2w_world"] for v in g["groups"][0]["views"]], 1280, 720, 85, 1, not_trusted=(3, 4))
+    assert check_gain.main([str(w.folder), str(w.folder / "growth")]) == 0, "the request showed what the plan promised"
     after = w.blind("growth_2")
     print("over 30 degrees, before and after:", [(round(a["over_30"], 3), round(b["over_30"], 3)) for a, b in zip(before["rows"], after["rows"])])
     assert all(b["over_30"] < 0.8 * a["over_30"] for a, b in zip(before["rows"], after["rows"]))

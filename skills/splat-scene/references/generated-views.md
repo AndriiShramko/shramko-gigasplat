@@ -99,7 +99,7 @@ over each other there. One tree of ours stood in 83 pictures, all of the same ha
 - **Judge the form, not the brightness.** Put a place of a new view beside the same place in known pictures: edges, forks and roots must stand where they stood. One new picture alone deceives. Lighter or darker by 5 to 20% is normal between requests, and no reason to drop a view.
 - Add what was accepted to the known, and plan again after a few requests.
 - **Ask only for what the pictures leave open.** A trained scene holds haze: a veil over water, blobs in the air. When known pictures look straight through a place, nothing is there. Our first plan took such haze for unseen surface and sent camera after camera to it.
-- **When a new group stands where the last one stood, stop** before you send it, and find out what the plan is still waiting for.
+- **When a new group stands where the last one stood, stop** before you send it, and find out what the plan is still waiting for. `scripts/scene/growth/check_gain.py` compares after each request what the plan promised with what the accepted views show.
 
 Tested on that tree: nine views along an arc, 13° apart, both known sides in the context, 130 credits by the rate card. All nine were accepted. On two of them that were kept out of a short training the scene with the arc scored 19.7 dB, the same training without it 18.3.
 

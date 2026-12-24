@@ -33,7 +33,8 @@ python scripts/scene/growth/pick_context.py scene --model scene.ply --plan growt
 
 How to send a request, what it costs and why to ask before each one: [generated-views.md](../../../skills/splat-scene/references/generated-views.md).
 
-**Then one request at a time.** Make the scene folder again with the new request, let the frames vote, and run only step 4 for the next group, with the
+**Then one request at a time.** Make the scene folder again with the new request, let the frames vote, and ask whether the request showed what it was sent for:
+`python scripts/scene/growth/check_gain.py scene growth --groups 1`. Less than half of the promise means stop. Else run only step 4 for the next group, with the
 new folder and the old plan and model. A group whose neighbours were voted down has nothing to hold on to: start again at step 2 with the new folder.
 After the last group train the scene again and measure it with step 2.
 
