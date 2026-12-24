@@ -31,6 +31,29 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 ## 24 December 2026
 
+### One side of a tree was good, the other mush: nobody had counted the angle
+
+**Problem.** In the second world a tree two steps from the path had a sharp left half and a smeared right half. Our measures had called the place covered: enough cameras saw it.
+
+**What we found.** They all saw the same half. Going round the tree, there was a gap of about 130° between one camera and the next. Every ring looks outwards from its own centre, so rings along a path show the front of a thing again and
+again, and its side only from far behind or far ahead, where another request draws it in another way. Coverage counted cameras, not the angle between them. That was our mistake, and it hides in any scene: a sofa in a room, a car in a street.
+
+**What we tried.** Nine views on an arc round that tree, facing it, in steps of at most 15°. The arc starts at a frame we had and ends at another one, and both went along in the request. Price: 130 credits. All nine were accepted. Then the same
+short training twice, with the arc and without it, scored on two views of the arc that neither training had seen:
+
+| | Without the arc | With the arc |
+|---|---|---|
+| PSNR, higher is better | 18.33 dB | 19.73 dB |
+| LPIPS, lower is better | .345 | .269 |
+| SSIM, higher is better | .457 | .562 |
+| The frames of the walk, PSNR | 29.60 dB | 29.52 dB |
+
+**What follows.**
+
+- A place counts as seen only when the next camera looks at it from a direction within 15°. The tools measure this now for every piece of surface, and the plan sends cameras to where it is missing.
+- New views grow out of what is known in small steps. Round a thing the two ends have to meet, so both go into the request.
+- Lengths in the plan are shares of the size of the scene, not metres of this forest. The planner is tested on a drawn room, a single thing on a table and a street, each also turned and 25 times larger: the plan has to stay the same.
+
 ### Half a trunk was crumbs: we threw away 928 views and grew the world again, ring by ring
 
 **Problem.** One step beside the path the scene fell apart. Half of a trunk was sharp, the other half crumbled, with a straight border between them. More views, more splats and cleaning had not changed it.
