@@ -147,7 +147,7 @@ def chart(folder, s, groups):
             f = -turn(v["yaw"], 0)[:, 2]
             dr.line([x, y, x + 12 * f[0], y - 12 * f[1]], fill=colour, width=2)
         c = np.mean([v["pos"] for v in g["views"]], 0)
-        dr.text(((c[0] - lo[0]) * k, (hi[1] - c[1]) * k), str(i + 1), fill=(255, 255, 255), font=FONT)
+        dr.text(((c[0] - lo[0]) * k, (hi[1] - c[1]) * k), f"R{i + 1}", fill=colour, font=FONT, stroke_width=2, stroke_fill=(0, 0, 0))
     im.save(folder / "growth.jpg", quality=90)
 
 

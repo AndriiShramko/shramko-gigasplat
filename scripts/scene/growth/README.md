@@ -23,7 +23,7 @@ python scripts/scene/growth/pick_context.py scene --model scene.ply --plan growt
 1. `scene_scale.py` prints which way is up and `reach`, how far a visitor may leave the walk. It needs no graphics card. If `reach` is not what you
    want, give your own to `blind_sides.py` with `--reach`.
 2. `blind_sides.py` draws `blind.jpg`, a map from above: green is shown, red is blind. Look at it first.
-3. `plan_growth.py` draws `growth.jpg`, the same map with the cameras, one colour and number for each request, and writes `request-N-cameras.json`: the
+3. `plan_growth.py` draws `growth.jpg`, the same map with the cameras, one colour and number (R1, R2, ...) for each request, and writes `request-N-cameras.json`: the
    list for `targetCameras` of `atlasGenerate`. `--views 64` plans less, `--width 960 --height 720` another picture size.
 4. `pick_context.py` names the known pictures that go along with request N (`request-N-context.json`): always the walk, then those that show the same
    surfaces from the nearest angle, 90 in all. `views.json` tells which picture came from which request. It also
