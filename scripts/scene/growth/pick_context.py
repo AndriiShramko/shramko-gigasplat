@@ -8,8 +8,8 @@ one by one, each where it adds most over all new views. The walk always goes alo
 alone is not enough: for an arc round a trunk it leaves the pictures of the arc's own end at home.
 SCENE may be newer than the plan: after each request make the folder again with the new views, let the frames vote, and pick for the next group.
 Prints the names (file_path in the scene folder; views.json tells the request and the name of each) and writes them to request-N-context.json beside
-the plan. Prints for every new view how far the nearest known look at its surfaces is. The first views of a request should be within 15 degrees; the later
-ones hold on to them, for the service draws them together. When no view is within 15 degrees, the request jumps into the unknown: do not send it.
+the plan. Prints for every new view how far the nearest known look at its surfaces is. Some views of a request must be within 15 degrees; the others hold
+on to them, for the service draws them together. When none is, the request jumps into the unknown: do not send it.
 Needs an NVIDIA card with torch and gsplat.
 """
 from __future__ import annotations

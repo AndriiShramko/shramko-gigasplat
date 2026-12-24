@@ -26,9 +26,9 @@ python scripts/scene/growth/pick_context.py scene --model scene.ply --plan growt
 3. `plan_growth.py` draws `growth.jpg`, the same map with the cameras, one colour and number for each request, and writes `request-N-cameras.json`: the
    list for `targetCameras` of `atlasGenerate`. `--views 64` plans less, `--width 960 --height 720` another picture size.
 4. `pick_context.py` names the known pictures that go along with request N (`request-N-context.json`): always the walk, then those that show the same
-   surfaces from the nearest angle, 90 in all. `views.json` tells which picture came from which request. It also prints how
-   far the nearest known look is from each new view. The first ones should be within 15 degrees; the later ones hold on to them, because the views of a
-   request are drawn together. When no view is within 15 degrees, the request jumps into the unknown: do not send it.
+   surfaces from the nearest angle, 90 in all. `views.json` tells which picture came from which request. It also
+   prints how far the nearest known look is from each new view. Some views must be within 15 degrees; the others hold on to them, because the views of a
+   request are drawn together. When none is, the request jumps into the unknown: do not send it.
 
 How to send a request, what it costs and why to ask before each one: [generated-views.md](../../../skills/splat-scene/references/generated-views.md).
 
@@ -38,3 +38,14 @@ After the last group train the scene again and measure it with step 2.
 
 ## What was tested
 
+`python -m pytest tests/test_growth_kinds.py` draws a room, one object and a street by code, each also turned, moved and 25 times larger, and runs these
+commands on them. Up is found within 1 degree, both sizes give the same places, no camera stands at a surface or behind a wall, and every request holds
+on to what is known. In the drawn room the first request alone brings the near surfaces that are over 30 degrees blind from 88 to about 34 % on the walk
+and from 82 to about 25 % next to it. Without an NVIDIA card these tests are skipped, and only the scale, the choice of known pictures and the camera
+format are tested.
+
+On one real scene, a forest path with 794 known pictures and 2 million splats near the walk, all commands ran. `blind_sides.py` took three minutes on a
+hot laptop card (RTX 3070, 8 GB), the others seconds. The drawn street needed under 2 GB of its memory.
+
+Not tested: a real room, a real object or a real street; requests planned by these public scripts and really sent; depth in `.npy` from another tool;
+walks of more than about ten pictures.

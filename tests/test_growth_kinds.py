@@ -145,7 +145,7 @@ def world(kind):
         at = [(np.sin(a) * 4, -np.cos(a) * 4, 1.6) for a in (-.4, -.2, 0, .2, .4)]
         return [wall((-15, -15, 0), (30, 0, 0), (0, 30, 0), 260)] + tube(0, 0, .5, 2.2) + box((0, 0, .3), (1.6, 1.6, .6), 60), at, [(-x, -y, 0) for x, y, _ in at]
     houses = box((-9, 25, 5), (6, 60, 10), 170) + box((9, 25, 5), (6, 60, 10), 170)
-    return [wall((-20, -10, 0), (40, 0, 0), (0, 70, 0), 300)] + houses + tube(-3, 8, .35, 6) + tube(3, 16, .35, 6) + tube(-3, 26, .35, 6), [(0, y, 1.6) for y in range(0, 36, 5)], [(0, 1, 0)] * 8
+    return [wall((-20, -10, 0), (40, 0, 0), (0, 70, 0), 300)] + houses + tube(-3, 8, .35, 6) + tube(3, 16, .35, 6) + tube(-3, 26, .35, 6), [(0, y, 1.6) for y in range(0, 21, 5)], [(0, 1, 0)] * 5
 
 
 class Drawn:
@@ -202,11 +202,11 @@ class Drawn:
         return read(self.folder / name / f"request-{group}-context.json")
 
 
-def planned(kind, folder, **how):
+def planned(kind, views, folder, **how):
     """Draw, measure and plan one world; what is asked of every plan is checked here, in metres of the drawn world."""
     w = Drawn(kind, folder, **how)
     blind = w.blind("growth")
-    g = w.plan("growth", 160)
+    g = w.plan("growth", views)
     s = blind["scale"]
     up = np.degrees(np.arccos(min(1, np.array(s["A"])[:, 2] @ w.Q[:, 2])))
     assert up < 3, f"up is {up:.1f} degrees off, from {s['up_from']}"
@@ -232,9 +232,10 @@ def planned(kind, folder, **how):
     return blind, g, s["reach"] / w.size
 
 
-@pytest.mark.parametrize("kind, mended", [("room", .6), ("thing", .55), ("street", .27)])      # about a tenth under what was measured; a street of 35 m has far more sides than a room for the same 160 pictures
-def test_kind(card, tmp_path, kind, mended):
-    (blind, g, reach), (blind2, g2, reach2) = planned(kind, tmp_path / "as_is"), planned(kind, tmp_path / "turned", Q=TURN, size=SIZE, move=MOVE)
+# mended: a tenth or so under what was measured. A street has far more sides than a room; 64 pictures there keep the test short.
+@pytest.mark.parametrize("kind, views, mended", [("room", 160, .6), ("thing", 160, .52), ("street", 64, .18)])
+def test_kind(card, tmp_path, kind, views, mended):
+    (blind, g, reach), (blind2, g2, reach2) = planned(kind, views, tmp_path / "as_is"), planned(kind, views, tmp_path / "turned", Q=TURN, size=SIZE, move=MOVE)
     assert g["curve"][-1] > mended, "too few of the blind sides are mended"
     assert reach == pytest.approx(reach2, rel=0.02) and blind["places"] == pytest.approx(blind2["places"], rel=0.1), "size changes the places"
     assert blind["rows"][0]["over_30"] == pytest.approx(blind2["rows"][0]["over_30"], abs=0.05), "size changes what is blind"

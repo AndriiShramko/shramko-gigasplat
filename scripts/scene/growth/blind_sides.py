@@ -113,7 +113,7 @@ def places(m, s, R):
     d = np.linalg.norm(c[..., :2] - g[:, None], axis=2)
     i = d.argmin(1)
     aside, z = d[np.arange(len(g)), i], c[np.arange(len(g)), i, 2]
-    keep = aside <= s["reach"]
+    keep = aside <= s["reach"] * 1.001                         # the outermost row lies exactly there; rounding must not decide about it
     G = np.concatenate([P, np.concatenate([g[keep], z[keep][:, None]], 1)])
     aside = np.concatenate([np.zeros(len(P)), aside[keep]])
     X = torch.tensor(G @ s["A"].T, dtype=torch.float32, device="cuda")
