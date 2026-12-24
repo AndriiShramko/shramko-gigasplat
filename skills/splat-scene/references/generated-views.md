@@ -96,7 +96,8 @@ over each other there. One tree of ours stood in 83 pictures, all of the same ha
 - **Go round a thing facing it,** in steps of at most 15°.
 - **Close the loop.** When the arc joins two known sides, pictures of both sides go into the context of that one request.
 - **One piece of growth is one request** of 16 to 32 views side by side, so the service decides once what the hidden side looks like.
-- Judge it, add what was accepted to the known, and plan again after a few requests.
+- **Judge the form, not the brightness.** Put a place of a new view beside the same place in known pictures: edges, forks and roots must stand where they stood. One new picture alone deceives. Lighter or darker by 5 to 20% is normal between requests, and no reason to drop a view.
+- Add what was accepted to the known, and plan again after a few requests.
 
 Tested on that tree: nine views along an arc, 13° apart, both known sides in the context, 130 credits by the rate card. All nine were accepted. On two of them that were kept out of a short training the scene with the arc scored 19.7 dB, the same training without it 18.3.
 

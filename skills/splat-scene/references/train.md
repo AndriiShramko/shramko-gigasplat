@@ -46,7 +46,10 @@ spirula train 3dgs --data scene --output-dir-prefix runs --output-dir-name trial
 
 For generated views with depth and masks these flags gave our best run: `--sh-degree 1 --cap-max 8000000 --num-iterations 24000 --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --depth-distortion-reg 0.1
 --distortion-reg-warmup 8000 --refine-stop-num-iter 6000 --min-opacity 0.05 --opacity-reg 0.001 --noise-lr 16 --noise-lr-final 0.16 --alpha-reg-weight 0.05 --alpha-reg-warmup 8000 --background-transparency-suppression noise
---floater-suppression strong --calib-correction off --use-bilateral-grid 0 --use-ppisp 0`. With another number of steps keep the shares: the two warm-ups a third of it, the last a quarter. Why each is there: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` and the last two are for generated views, whose cameras and exposure are exact; leave them out for real photos.
+--floater-suppression strong --calib-correction off --use-bilateral-grid 0 --use-ppisp 0`. With another number of steps keep the shares: the two warm-ups a third of it, the last a quarter. Why each is there: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` is for generated views, whose cameras are exact; leave it and the last two out for real photos.
+
+Pictures of different requests differ in brightness, 5 to 20% on the same surface. Do not correct that yourself and do not drop a view for it. We trained 289 views of nine requests with and without the
+trainer's own per-photo correction (`--use-bilateral-grid 1`): 22.49 against 22.47 dB on kept-out views. What a view must get right is the form.
 
 **A penalty on faint splats is no cure for haze.** We had set `--opacity-reg` to 0.03, three times the default, against rubbish in the air. It thins every surface until many half-transparent splats stand where one solid one should. With 0.001
 and the noise settings above surfaces came out more solid in both short trials. We tried the default (0.01) again on better views: the worst of five.
