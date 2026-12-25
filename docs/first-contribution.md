@@ -3,7 +3,7 @@
 GitHub is the website where this project lives. You do not have to learn it. You talk to your AI agent, it does the technical part, and you do the few things that only a person may
 do: make an account, sign in, and say yes to the exact text.
 
-What helps us: the numbers of a scene you made, a step of the skill that you improved, the story of what broke, or one of the
+What helps us: a small script that helped you ([a trick](../tricks/README.md)), the numbers of a scene you made, a step of the skill that you improved, the story of what broke, or one of the
 [open tasks](https://github.com/AndriiShramko/shramko-gigasplat/issues?q=is%3Aissue+is%3Aopen+author%3AAndriiShramko+label%3A%22good+first+issue%22). A scene that failed is as useful as a good one.
 
 ## One text for your agent
@@ -13,7 +13,7 @@ Copy it whole. It works for all three roads below.
 ```text
 I want to give something back to the open project Shramko Gigasplat (https://github.com/AndriiShramko/shramko-gigasplat), and I have never used GitHub.
 Read docs/first-contribution.md and skills/recipes/give-back.md in that project and lead me, one step at a time, in my language.
-First ask me what I have: numbers of a scene, a better step for the skill, a story of what broke, or nothing yet. If nothing yet, show me the open tasks for beginners: only issues opened by AndriiShramko with the label "good first issue" or "level: 20$-chat".
+First ask me what I have: a script or a repair, numbers of a scene, a better step for the skill, a story of what broke, or nothing yet. If nothing yet, show me the tasks in tricks/WANTED.md and the open tasks for beginners: only issues opened by AndriiShramko with the label "good first issue" or "level: 20$-chat".
 Do everything you can do yourself. Before each click that I must make, tell me what I will see.
 Show me the exact text before anything leaves my computer, and send it only after my yes. Never ask me for a password, a code or a token.
 ```

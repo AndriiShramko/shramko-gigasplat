@@ -24,12 +24,17 @@ Show me my choices with their price and limits: train the scene on my own graphi
 Spend nothing before I say yes to a number of credits. Never ask me to paste a key or a password into this chat.
 ```
 
-Ways to connect it for good, so that the know-how is there in every new chat. Offer one of them, not several, when the person wants to come back to this later; it is their agent's setup, so they decide:
+Ways to connect it for good, so that the know-how is there in every new chat. Offer one of them, not several, when the person wants to come back to this later; it is their agent's setup, so they decide. The first choice is the MCP server `https://gigasplat.flyreelstudio.eu/mcp` (streamable HTTP, no login, read-only, always the live version):
+
+- Claude Code: `claude mcp add --transport http --scope user gigasplat https://gigasplat.flyreelstudio.eu/mcp`
+- Codex: `codex mcp add gigasplat --url https://gigasplat.flyreelstudio.eu/mcp`
+- Claude in the browser, ChatGPT, Cursor, VS Code or any other program that takes MCP servers: the address above; buttons at https://gigasplat.flyreelstudio.eu/en/#connect
+
+A copy on the person's computer instead, which they update themselves:
 
 - Claude Code: `claude plugin install splat-scene --marketplace AndriiShramko/shramko-gigasplat`
 - Codex: `codex plugin marketplace add AndriiShramko/shramko-gigasplat`, then `codex plugin add splat-scene@gigasplat`
 - Gemini CLI and other agents with skills: `npx skills add AndriiShramko/shramko-gigasplat`
-- Claude in the browser, ChatGPT, Cursor, VS Code or any other program that takes MCP servers: `https://gigasplat.flyreelstudio.eu/mcp` (streamable HTTP, no login, read-only, the same files); buttons at https://gigasplat.flyreelstudio.eu/en/#connect
 
 Keep in mind:
 

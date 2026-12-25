@@ -473,6 +473,7 @@ def test_rules_on_the_rest_of_a_plan_partly_sent(w):
 
 
 # --------------------------------------------------------------------------------------------- the commands themselves
+@pytest.mark.skipif(sys.platform != "win32", reason="starts the Python of the pilot computer")
 def test_real_subprocess_and_the_planners_exit_3(tmp_path, monkeypatch):
     """The stand-in planner under the real memguard: its exit 3 and the guard's own 3 are told apart."""
     monkeypatch.setattr(pn, "PILOT", tmp_path / "pilot")

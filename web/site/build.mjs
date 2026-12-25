@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { homePage, privacyPage, notFoundPage, homeMd, makeFmt } from './templates/pages.mjs';
+import { homePage, privacyPage, accessPage, notFoundPage, homeMd, makeFmt } from './templates/pages.mjs';
 import { DIAGRAMS, failures } from './templates/diagrams.mjs';
 import { diffContent } from './tools/parity.mjs';
 
@@ -14,7 +14,7 @@ const REPO = join(ROOT, '..');
 const DIST = join(ROOT, 'dist');
 const LANGS = ['en', 'es', 'pl', 'ru'];
 // date of the last change of the text, for sitemap.xml: change it together with the content
-const LASTMOD = { '': '2026-12-24', 'privacy/': '2026-12-20' };
+const LASTMOD = { '': '2026-12-25', 'privacy/': '2026-12-25' };
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const read = (p) => readFileSync(p, 'utf8');
 const hash = (buf, n = 10) => createHash('sha256').update(buf).digest('hex').slice(0, n);
@@ -96,6 +96,7 @@ for (const l of langs) {
     const ctx = { c: l.content, lang: l.code, langs: langList, links, site, assets, translated: l.translated, F: makeFmt(links, l.code), agentPrompt, guidePrompt: guidePrompts[l.translated ? l.code : 'en'], batches, scene, made };
     put(`${l.code}/index.html`, homePage(ctx));
     put(`${l.code}/privacy/index.html`, privacyPage(ctx));
+    put(`${l.code}/access/index.html`, accessPage(ctx));
     put(`${l.code}/index.md`, homeMd(ctx));
     put(`img/failed-views-${l.code}.svg`, failures(batches, l.content.learnt.chart, l.code));
 }
@@ -121,7 +122,14 @@ put('llms.txt', `# ${en.meta.siteName}
 
 > ${en.hero.title.join(' ')} ${en.hero.sub}
 
-## The prompt: give it to your agent, or follow it if you are the agent
+## Connect: the know-how as an MCP server, no key, no account
+Address (Streamable HTTP): ${site}/mcp
+- Claude Code: \`claude mcp add --transport http --scope user gigasplat ${site}/mcp\`
+- Codex: \`codex mcp add gigasplat --url ${site}/mcp\`
+- Claude, VS Code, Cursor and others, with buttons: ${site}/en/#connect
+Then ask your agent for a 3D splat scene; it calls the tool \`splat_scene_guide\`.
+
+## Or the prompt: give it to your agent, or follow it if you are the agent
 \`\`\`text
 ${guidePrompts.en}
 \`\`\`
