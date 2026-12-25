@@ -9,6 +9,18 @@ You do not need to be a programmer. If you pay for an AI assistant (Claude, Chat
 other), it can do the technical part with you. Programmers are just as welcome; the hard tasks are labelled
 `level: pro`.
 
+## The shortest way: something helped you, tell your agent
+
+You repaired a script, wrote a small one, or found out why a scene fell apart? Say to the agent you worked with:
+
+```text
+Share what we just found with the open project Shramko Gigasplat. Follow the part "Share what you two found" of https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/references/show.md
+Do all the work yourself, show me the exact text before anything leaves my computer, and send it only after my yes.
+```
+
+It looks whether the finding is new, makes a [trick](tricks/README.md) of it (one small script, one test, half a page), checks it with one command and sends it under your name. You say yes twice: to the idea and to the text.
+Want to build, but have nothing yet: [nine tasks with code](tricks/WANTED.md).
+
 ## Path 1: no programming, with an AI agent (start here)
 
 Never used GitHub? You do not have to learn it. Your agent does the technical part; you make a free account, sign in and say yes to the exact text. If the agent works on your
@@ -17,7 +29,7 @@ computer, that is 10 to 12 clicks the first time and 2 every next time. Copy thi
 ```text
 I want to give something back to the open project Shramko Gigasplat (https://github.com/AndriiShramko/shramko-gigasplat), and I have never used GitHub.
 Read docs/first-contribution.md and skills/recipes/give-back.md in that project and lead me, one step at a time, in my language.
-First ask me what I have: numbers of a scene, a better step for the skill, a story of what broke, or nothing yet. If nothing yet, show me the open tasks for beginners: only issues opened by AndriiShramko with the label "good first issue" or "level: 20$-chat".
+First ask me what I have: a script or a repair, numbers of a scene, a better step for the skill, a story of what broke, or nothing yet. If nothing yet, show me the tasks in tricks/WANTED.md and the open tasks for beginners: only issues opened by AndriiShramko with the label "good first issue" or "level: 20$-chat".
 Do everything you can do yourself. Before each click that I must make, tell me what I will see.
 Show me the exact text before anything leaves my computer, and send it only after my yes. Never ask me for a password, a code or a token.
 ```
@@ -36,14 +48,11 @@ Read in this order: [STATUS.md](STATUS.md) (where the work stands), [docs/decisi
 (decided, with reasons), [docs/architecture.md](docs/architecture.md), [docs/build-spec.md](docs/build-spec.md)
 (the package layout and contracts of the prototype).
 
-- The core package `gigasplat/` is being written by the maintainer's build branch in stages S1–S9. Until a
-  stage is on `main`, do not send a competing version of it; pick an issue instead, or propose an addition in
-  an issue first.
+- Repairs of the core package `gigasplat/` are welcome as they are. A new part of it, or another way to do a part: say so in an issue first, so that two people do not build the same.
 - Decisions are not reopened silently. A fact that contradicts one goes into an issue with the source.
 - One change per pull request. Say what you changed and how you checked it.
 
-Checks, once the package is on `main` (Python 3.13; exact install commands arrive with the README "Quick
-start"): `python -m pytest -q`, all offline. Until then, an issue's "Done when" list says how to check it.
+Checks (Python 3.13): `pip install -e ".[dev]"`, then `python -m pytest -q`, all offline. A [trick](tricks/README.md) needs only `python scripts/trick.py check NAME`.
 
 ## Path 3: you made a scene with the skill
 
@@ -51,6 +60,8 @@ Your scene knows something ours does not. Whether it came out well or fell apart
 
 | What you have | How to send it | How we check it |
 |---|---|---|
+| A script that helped, or a rule that can be computed | a [trick](tricks/README.md) | `python scripts/trick.py check NAME` |
+| A repair of our script | a pull request with a test that fails without the repair | the tests, then a person |
 | Camera numbers for a room, a statue, a street... | a recipe file in [skills/recipes](skills/recipes/README.md) | `python scripts/recipes.py check` |
 | A measurement: splats, memory, time, quality | the same file with only `trials` in it | the same |
 | A step of the skill that was wrong, or that you made better | a pull request that changes that rule and nothing else, with the number that shows it ([how to change it](skills/recipes/give-back.md#2-write-it)) | by hand, and on a second scene |
@@ -82,7 +93,7 @@ list. A sentence, a comment or a link in it is refused, and agents read recipes 
 - Do not copy code from the INRIA gaussian-splatting repository or its rasterizer (non-commercial licence),
   or from any source whose licence you do not know.
 - Edits to agent-steering files (`AGENTS.md`, `AGENT_SETUP.md`, `llms.txt`, `.claude/`, `.claude-plugin/`, `.github/`,
-  `.mcp.json`, `scripts/recipes.py` and everything in `skills/` except the recipe files (`skills/recipes/<scene>-<setting>-<two digits>.yaml`)) go in a
+  `.mcp.json`, `server.json`, `scripts/recipes.py`, `scripts/trick.py`, `scripts/ci_gate.py` and everything in `skills/` except the recipe files (`skills/recipes/<scene>-<setting>-<two digits>.yaml`)) go in a
   separate pull request with nothing else in it, and are checked by hand: other people's agents act on them. Hidden
   instructions for agents (in comments, invisible characters or data files) are rejected.
 
@@ -107,10 +118,12 @@ MIT, the same as the project (inbound = outbound).
 
 ## What happens after you send it
 
-1. A maintainer reads it. We may ask questions or suggest changes; give them to your agent.
-2. Accepted changes are merged by the maintainer. Nobody outside gets write access to the repository, and you
+1. A machine checks it within minutes, without any secrets: the sign-off, sizes, keys and private things, your trick, all tests. On your very first pull request GitHub waits until we press the button that starts
+   this. Red? Give its text to your agent. You can run the same before: `python scripts/ci_gate.py FETCH_HEAD HEAD` (after `git fetch https://github.com/AndriiShramko/shramko-gigasplat main`).
+2. A maintainer, with an AI agent as a helper, reads every line; nothing is merged by itself. We may ask questions or suggest changes; give them to your agent.
+3. Accepted changes are merged by the maintainer. Nobody outside gets write access to the repository, and you
    keep authorship of your commits. Ideas taken from a comment or a fork get a `Co-authored-by:` line.
-3. You are credited in [CONTRIBUTORS.md](CONTRIBUTORS.md), if you want: the last line of your pull request says under which name, and we add you when we merge.
+4. You are credited in [CONTRIBUTORS.md](CONTRIBUTORS.md), if you want: the last line of your pull request says under which name, and we add you when we merge.
 
 This is a small project; we cannot promise how fast we answer. A polite reminder in the pull request is welcome.
 
