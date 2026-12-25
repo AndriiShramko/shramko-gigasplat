@@ -43,6 +43,8 @@ class H(SimpleHTTPRequestHandler):
             return self._redirect("/en/")
         if re.fullmatch(r"/(en|es|pl|ru)", path):
             return self._redirect(path + "/")
+        if path == "/api/access":
+            return self._json(200, {"open": True})
         if path.startswith("/api/"):
             return self._json(404, {"ok": False})
         fs = DIST / path.lstrip("/")
@@ -81,6 +83,11 @@ class H(SimpleHTTPRequestHandler):
             if body.get("consent") is not True or "@" not in str(body.get("email")):
                 return self._json(400, {"ok": False})
             return self._json(200, {"ok": True, "id": "L-20261216-abcd1234", "delivered": True})
+        if self.path == "/api/access":
+            return self._json(200 if "@" in str(body.get("email")) else 400, {"ok": True})
+        if self.path in ("/api/access/confirm", "/api/access/leave"):
+            good = str(body.get("token")).startswith("good")
+            return self._json(200 if good else 404, {"ok": good})
         return self._json(404, {"ok": False})
 
     def _redirect(self, to):
@@ -100,4 +107,5 @@ class H(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8787
     print(f"http://127.0.0.1:{port}/  (CSP from deploy/nginx.conf){' API FAIL mode' if FAIL else ''}", flush=True)
+    ThreadingHTTPServer.request_queue_size = 128   # a browser opens many connections at once
     ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

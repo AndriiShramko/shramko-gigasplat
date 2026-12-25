@@ -1,8 +1,15 @@
 # Shramko Gigasplat
 
-**Your own AI agent becomes your guide to a 3D Gaussian splat scene.** There is no app to install. Copy the prompt below into the agent you already use: Claude Code, Codex, Cursor,
-Gemini CLI, or a plain chat that can open links. It reads the know-how from this repository, asks what you want to make and what you have, explains how it works and why, and leads you step by step to a
-scene you can open in your browser and walk through.
+**Your own AI agent becomes your guide to a 3D Gaussian splat scene.** No app to install: connect our MCP server (free, no login) to the agent you already use, then say "I want to make a 3D splat scene".
+
+[Add to Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Gigasplat&connectorUrl=https%3A%2F%2Fgigasplat.flyreelstudio.eu%2Fmcp) · [VS Code, Cursor, ChatGPT and others](#connect-it-for-good) · in a terminal:
+
+```bash
+claude mcp add --transport http --scope user gigasplat https://gigasplat.flyreelstudio.eu/mcp
+codex mcp add gigasplat --url https://gigasplat.flyreelstudio.eu/mcp
+```
+
+The agent asks what you want to make and what you have, explains how it works and why, and leads you to a scene you can open in your browser and walk through. Only want to try? Paste this prompt instead:
 
 ```text
 Read https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/SKILL.md and become my guide for making a 3D Gaussian splat scene.
@@ -23,19 +30,26 @@ An agent that can run programs does the work with you. A plain chat can teach, p
 
 ## Connect it for good
 
-The prompt works once, in one chat. Connect the know-how instead, and your agent has it in every new chat: say "I want to make a 3D splat scene". Choose one way, not two, or your agent has the same know-how twice.
+Connected, your agent has the know-how in every new chat, always in the version that is live now. The prompt works once, in one chat. Choose one way, not two, or your agent has the same know-how twice.
 
 | You use | Do this |
 |---|---|
 | Claude, in the browser or the app | [Add to Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Gigasplat&connectorUrl=https%3A%2F%2Fgigasplat.flyreelstudio.eu%2Fmcp): opens with everything filled in, press "Add" |
 | VS Code · Cursor | [Add to VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522gigasplat%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgigasplat.flyreelstudio.eu%252Fmcp%2522%257D) · [Add to Cursor](https://cursor.com/install-mcp?name=gigasplat&config=eyJ1cmwiOiJodHRwczovL2dpZ2FzcGxhdC5mbHlyZWVsc3R1ZGlvLmV1L21jcCJ9) |
+| Claude Code | `claude mcp add --transport http --scope user gigasplat https://gigasplat.flyreelstudio.eu/mcp` |
+| Codex | `codex mcp add gigasplat --url https://gigasplat.flyreelstudio.eu/mcp` |
+| ChatGPT or any program that takes MCP servers | add the MCP server `https://gigasplat.flyreelstudio.eu/mcp` (streamable HTTP, no login) |
+
+Instead of the server you can keep a copy on your computer. It works without our server, but you update it yourself:
+
+| You use | Do this |
+|---|---|
 | Claude Code | `claude plugin install splat-scene --marketplace AndriiShramko/shramko-gigasplat` in a terminal, or `/plugin install splat-scene --marketplace AndriiShramko/shramko-gigasplat` in a session |
 | Codex | `codex plugin marketplace add AndriiShramko/shramko-gigasplat`, then `codex plugin add splat-scene@gigasplat` |
 | Gemini CLI and other agents with skills | `npx skills add AndriiShramko/shramko-gigasplat` |
-| ChatGPT or any program that takes MCP servers | add the MCP server `https://gigasplat.flyreelstudio.eu/mcp` (streamable HTTP, no login) |
 
 The plugin and `npx skills` copy the skill [splat-scene](skills/splat-scene/SKILL.md) to your computer; the plugin brings the [recipes](skills/recipes) along. The MCP server hands out the files of the skill, read-only. It gets the name of the
-file your agent asks for, the name and version of your program and, like any web server, your IP address; it keeps daily totals by kind of program and a technical access log for a few weeks at most. It asks for no pictures, keys or chats. Its code: [web/api/mcp_skills.py](web/api/mcp_skills.py). Checked on 23 December 2026 with Claude Code and Codex; the buttons follow the documentation of those programs.
+file your agent asks for, the name and version of your program and, like any web server, your IP address; it keeps daily totals by kind of program and a technical access log for a few weeks at most. It asks for no pictures, keys or chats. Its code: [web/api/mcp_skills.py](web/api/mcp_skills.py). Checked: the MCP server with Claude Code on 25 December 2026, the plugin with Claude Code and Codex on 23 December 2026; the other lines and the buttons follow the documentation of those programs.
 
 > **Status, 24 December 2026: early, with one closed scene, made twice.**
 > The guide's rules for generated views come from one real scene, a path of 11 frames through a swamp forest. The first version, 928 wide views in eleven requests, held together

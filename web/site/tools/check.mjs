@@ -1,11 +1,13 @@
 // Headless check of the built site, served by tools/serve.py (real CSP, API stub) or of the live site.
-// node tools/check.mjs [base] [--live]
+// node tools/check.mjs [base] [--live] [--part=layout,home,letter,first,files]   (parts can run side by side)
 // --live: every POST carries the header X-Gigasplat-Test: 1 (stored as a test, never sent to Telegram),
 // and /api/e is answered in the browser so our own visits are not counted.
 import puppeteer from 'puppeteer-core';
 
 const args = process.argv.slice(2);
 const LIVE = args.includes('--live');
+const ONLY = args.find((x) => x.startsWith('--part='))?.slice(7).split(',');   // layout, home, letter, first, files; without it: all
+const part = (name) => !ONLY || ONLY.includes(name);
 const BASE = (args.find((a) => !a.startsWith('--')) || 'http://127.0.0.1:8791').replace(/\/$/, '');
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const LANGS = ['en', 'es', 'pl', 'ru'];
@@ -38,8 +40,9 @@ async function open(path, width, opts = {}) {
     return p;
 }
 
+if (part('layout')) {
 // ---------- every language, every width: no sideways scroll, nothing cut ----------
-for (const lang of LANGS) for (const page of ['', 'privacy/']) for (const w of WIDTHS) {
+for (const lang of LANGS) for (const page of ['', 'privacy/', 'access/']) for (const w of WIDTHS) {
     const p = await open(`/${lang}/${page}`, w);
     const r = await p.evaluate(() => ({
         lang: document.documentElement.lang, noindex: !!document.querySelector('meta[name=robots][content*=noindex]'),
@@ -48,7 +51,7 @@ for (const lang of LANGS) for (const page of ['', 'privacy/']) for (const w of W
         cut: [...document.querySelectorAll('button,a.btn,.btn')].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 2).map((e) => e.textContent.trim().slice(0, 30)),
         out: [...document.querySelectorAll('h1,h2,h3,p,li,button,a.btn,table')].filter((e) => { const q = e.getBoundingClientRect(); const sc = e.closest('.table-wrap,.scroll-x'); return q.width && e.offsetParent && !sc && (q.right > innerWidth + 1 || q.left < -1); }).slice(0, 3).map((e) => e.textContent.trim().slice(0, 30)),
     }));
-    const bad = [...(r.lang !== lang ? [`lang=${r.lang}`] : []), ...(r.noindex ? ['noindex'] : []), ...(r.head > 66 ? [`header ${r.head}px high`] : []), ...(r.headEnd > w ? ['header wider than the screen'] : []), ...(r.wide > 0 ? [`wider by ${r.wide}px`] : []), ...r.cut.map((x) => `cut: ${x}`), ...r.out.map((x) => `outside: ${x}`)];
+    const bad = [...(r.lang !== lang ? [`lang=${r.lang}`] : []), ...(r.noindex !== (page === 'access/') ? [`noindex=${r.noindex}`] : []), ...(r.head > 66 ? [`header ${r.head}px high`] : []), ...(r.headEnd > w ? ['header wider than the screen'] : []), ...(r.wide > 0 ? [`wider by ${r.wide}px`] : []), ...r.cut.map((x) => `cut: ${x}`), ...r.out.map((x) => `outside: ${x}`)];
     ok(`layout /${lang}/${page} @${w}`, bad.length === 0, bad.join(' | '));
     await p.close();
 }
@@ -58,7 +61,9 @@ for (const lang of LANGS) for (const page of ['', 'privacy/']) for (const w of W
     ok('404 page is noindex', await p.$('meta[name=robots][content*=noindex]') !== null);
     await p.close();
 }
+}
 
+if (part('home')) {
 // ---------- home: every control ----------
 const p = await open('/en/', 1440);
 const posts = [];
@@ -145,6 +150,46 @@ const small = await p.$$eval('a, button, summary, input[type=checkbox], input[ty
 }).map((e) => (e.className || e.tagName) + ':' + Math.round(e.getBoundingClientRect().height)));
 ok('control targets at least 44 px high (inline text links excepted)', small.length === 0, small.slice(0, 8).join(' '));
 await p.close();
+}
+
+if (part('letter')) {
+// ---------- the e-mail list of the test period and the page of its letter (the live server sends no letter to a check) ----------
+if (!LIVE) {
+    const q = await open('/pl/', 375);
+    const sent = [];
+    q.on('request', (r) => { if (r.method() === 'POST') sent.push({ path: new URL(r.url()).pathname, body: r.postData() }); });
+    const last = (path) => JSON.parse(sent.filter((x) => x.path === path).pop()?.body || '{}');
+    ok('test period form is shown when the server is open', await q.$eval('#join', (e) => !e.hidden));
+    ok('news is not ticked beforehand', await q.$eval('#jn-news', (e) => !e.checked));
+    await tap(q, '#jn-send'); await sleep(150);
+    ok('test period: an empty address is refused at the field', await q.$eval('#jn-email-err', (e) => !e.hidden && e.textContent.length > 3) && !sent.some((x) => x.path === '/api/access'));
+    await q.type('#jn-email', 'check@example.com');
+    await tap(q, '#jn-send'); await sleep(3800);
+    const b = last('/api/access');
+    ok('test period: address, language, no news, honeypot, timer', b.email === 'check@example.com' && b.name === '' && b.news === false && b.lang === 'pl' && b.website === '' && b.t >= 3000, JSON.stringify(b));
+    ok('test period: the page says to look for the letter', await q.$eval('#jn-status', (e) => e.classList.contains('ok') && e.textContent.length > 20));
+    await q.close();
+    for (const [hash, what, path, want] of [['#c=good-token-0123456789', 'confirm', '/api/access/confirm', 'confirmed'], ['#u=good-token-0123456789', 'stop', '/api/access/leave', 'stopped'], ['#u=good-token-0123456789', 'erase', '/api/access/leave', 'erased'], ['#c=bad-token-0123456789', 'confirm', '/api/access/confirm', 'wrong']]) {
+        const l = await open(`/ru/access/${hash}`, 375, { quiet: want === 'wrong' });
+        const got = [];
+        l.on('request', (r) => { if (r.method() === 'POST') got.push({ path: new URL(r.url()).pathname, body: JSON.parse(r.postData()) }); });
+        ok(`letter page ${want}: the key leaves the address line, nothing is sent before a press`, await l.evaluate(() => location.hash === '') && !got.some((x) => x.path.startsWith('/api/access')));
+        await tap(l, `[data-do="${what}"]`); await sleep(400);
+        const g = got.filter((x) => x.path === path);
+        ok(`letter page ${want}`, g.length === 1 && g[0].body.token === hash.slice(3) && (what === 'confirm' || g[0].body.erase === (what === 'erase')) && await l.$eval('#ac-status', (e, k) => e.textContent === e.dataset[k], want), JSON.stringify(g));
+        await l.close();
+    }
+}
+}
+
+if (part('first')) {
+// ---------- the main door on the first screen of a phone: connect ----------
+for (const lang of LANGS) {
+    const q = await open(`/${lang}/`, 375);
+    const box = await q.$eval('.hero a.btn-hot[href="#connect"]', (b) => { const r = b.getBoundingClientRect(); return { bottom: r.bottom, width: r.width, screen: innerHeight }; });
+    ok(`${lang}: connect button on the first screen of a phone`, box.bottom < box.screen && box.width >= 280, JSON.stringify(box));
+    await q.close();
+}
 
 // ---------- the prompt on the first screen, every language ----------
 const SKILL = 'https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/SKILL.md';
@@ -176,7 +221,9 @@ for (const lang of LANGS) for (const mode of ['allowed', 'refused', 'blocked']) 
     }
     await q.close();
 }
+}
 
+if (part('files')) {
 // ---------- error plaque: a foreign error stays silent, an error of our own script shows the plaque ----------
 {
     const q = await open('/en/', 1200, { boom: true, quiet: true });
@@ -217,6 +264,7 @@ ok('home page under 600 KB without the photo (uncompressed)', bytes < 600 * 1024
 ok('layout shift below 0.05', cls < 0.05, cls.toFixed(4));
 console.log(`home bytes ${bytes}, CLS ${cls.toFixed(4)}`);
 await wp.close();
+}
 
 ok('no console errors or CSP violations', problems.length === 0, problems.slice(0, 10).join('\n'));
 await browser.close();

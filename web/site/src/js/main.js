@@ -23,7 +23,7 @@ addEventListener('error', (e) => {
 });
 addEventListener('unhandledrejection', (e) => keep(`rejection: ${e.reason && e.reason.message ? e.reason.message : e.reason}`));
 
-let data = { lang: 'en', feedback: {}, request: {}, copy: {} };
+let data = { lang: 'en', feedback: {}, request: {}, join: {}, copy: {} };
 try { data = JSON.parse($('gs-data').textContent); } catch (e) { keep(`data: ${e.message}`); }
 
 // ---------- counters: daily totals only, no cookie, no id ----------
@@ -187,6 +187,77 @@ document.querySelectorAll('[data-copy]').forEach((btn) => {
         } finally {
             sending = false;
             busy(btn, false);
+        }
+    });
+})();
+
+// ---------- the e-mail list of the test period: shown only when the server can send letters ----------
+(async function joinForm() {
+    const box = $('join'), form = $('jn');
+    if (!form) return;
+    try {
+        const r = await fetch('/api/access', { cache: 'no-store', credentials: 'omit' });
+        if (!r.ok || !(await r.json()).open) return;
+    } catch { return; }
+    box.hidden = false;
+    if (location.hash === '#join') box.scrollIntoView();
+    const T = data.join, email = $('jn-email'), btn = $('jn-send'), status = $('jn-status');
+    let sending = false;
+    email.addEventListener('input', () => { if (EMAIL.test(email.value.trim())) { fieldError('jn-email', ''); email.removeAttribute('aria-invalid'); } });
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (sending) return;
+        const mail = email.value.trim();
+        status.textContent = '';
+        if (!EMAIL.test(mail)) { fieldError('jn-email', T.needEmail); email.setAttribute('aria-invalid', 'true'); email.focus(); return; }
+        sending = true;
+        busy(btn, true, T.sending);
+        const w = MIN_MS - (Date.now() - shown);
+        if (w > 0) await wait(w);
+        try {
+            await post('/api/access', { email: mail, name: $('jn-name').value.trim(), news: $('jn-news').checked, lang: data.lang, website: form.querySelector('input[name=website]').value, t: Date.now() - shown });
+            status.textContent = T.ok;
+            status.className = 'form-status ok';
+            form.reset();
+        } catch (err) {
+            status.textContent = err.status === 429 ? T.limited : err.status === 400 ? T.needEmail : T.fail;
+            status.className = 'form-status bad';
+        } finally {
+            sending = false;
+            busy(btn, false);
+        }
+    });
+})();
+
+// ---------- the page a letter leads to: #c=… confirms, #u=… stops the news or deletes the address ----------
+(function accessPage() {
+    const status = $('ac-status');
+    if (!status) return;
+    const m = location.hash.match(/^#([cu])=([\w.-]{16,200})$/);
+    if (!m) return;
+    history.replaceState(null, '', location.pathname);   // the key does not stay in the address line
+    const part = $(m[1] === 'c' ? 'ac-confirm' : 'ac-leave');
+    $('ac-none').hidden = true;
+    part.hidden = false;
+    let sending = false;
+    part.addEventListener('click', async (e) => {
+        const what = e.target.closest('[data-do]')?.dataset.do;
+        if (!what || sending) return;
+        sending = true;
+        status.textContent = '…';
+        try {
+            await post(what === 'confirm' ? '/api/access/confirm' : '/api/access/leave', what === 'confirm' ? { token: m[2] } : { token: m[2], erase: what === 'erase' });
+            status.textContent = status.dataset[{ confirm: 'confirmed', stop: 'stopped', erase: 'erased' }[what]];
+            status.className = 'form-status ok';
+            if (what !== 'stop') part.hidden = true;
+            if (what === 'confirm') $('ac-next').hidden = false;
+        } catch (err) {
+            const gone = err.status === 404 || err.status === 410 || err.status === 400;
+            status.textContent = gone ? status.dataset.wrong : status.dataset.fail;
+            status.className = 'form-status bad';
+        } finally {
+            sending = false;
+            status.focus();
         }
     });
 })();
