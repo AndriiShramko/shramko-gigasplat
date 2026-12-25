@@ -265,7 +265,7 @@ def main(argv=None):
     ap.add_argument("--first-is-walk", action="store_true", help="the views of the first request are the walk")
     ap.add_argument("--keep-out", type=int, default=20, metavar="K", help="keep every K-th view of each request out of the training (default 20; 0: none)")
     ap.add_argument("--walk-times", type=int, default=0, metavar="N", help="put each frame of the walk in N times, so that it weighs more in the training "
-                    "(default 0: as often as it takes to make the walk a fifth of all looks)")
+                    "(default 0: as often as it takes to make the walk a fifth of all looks, but at most 6 times)")
     ap.add_argument("--min-confidence", type=float, default=0.3, help="depth less sure than this is written as not known (0 to 1, default 0.3)")
     ap.add_argument("--depth-step", type=float, default=io.DEPTH_STEP, help="scene units per step of the 16-bit depth (default 0.0025, reaches 163 units)")
     ap.add_argument("--points", type=int, default=600_000, help="at most so many start points")
@@ -300,7 +300,7 @@ def main(argv=None):
     notes = [dict(file=d[0]["file_path"], name=v["name"], request=v["request"], walk=v["walk"], kept_out=i in held) for i, (v, d) in enumerate(zip(rows, done))]
     train = [d[0] for i, d in enumerate(done) if i not in held]
     walk = sum(v["walk"] for v in rows)
-    times = a.walk_times or (max(1, -((walk - len(train)) // (4 * walk))) if walk else 1)
+    times = a.walk_times or (min(6, max(1, -((walk - len(train)) // (4 * walk)))) if walk else 1)      # more often than that a photo is learned by heart, and its frame shows in the scene
     for i, v in enumerate(rows):
         for t in range(2, times + 1) if v["walk"] else ():
             e = dict(done[i][0])

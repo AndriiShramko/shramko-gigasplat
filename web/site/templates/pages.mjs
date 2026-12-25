@@ -28,7 +28,7 @@ function head(ctx, page) {
     const desc = c.meta[`${key}Description`] ?? c.meta.homeDescription;
     const alt = langs.filter((l) => l.translated).map((l) => `<link rel="alternate" hreflang="${l.code}" href="${site}/${l.code}/${path}">`).join('\n');
     const preload = assets.preload(lang).map((f) => `<link rel="preload" href="${f}" as="font" type="font/woff2" crossorigin>`).join('\n');
-    const index = page !== 'notFound';
+    const index = page !== 'notFound' && page !== 'access';   // the page of a private link is for one person
     return `<!doctype html>
 <html lang="${translated ? lang : 'en'}" data-page="${page}" data-lang="${lang}">
 <head>
@@ -73,7 +73,7 @@ function header(ctx, page) {
 <header class="top">
   <a class="mark" href="/${lang}/" aria-label="${esc(c.meta.siteName)}"><svg class="mark-icon" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="#5b6f8c" stroke-width="2" stroke-dasharray="2 4"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="#f39a4c" stroke-width="2.4"/><circle cx="16" cy="16" r="3" fill="#ffd27f"/></svg><span>Gigasplat</span></a>
   <nav class="nav" aria-label="${esc(c.meta.menu)}">${nav.map(([h, t]) => `<a href="${h.startsWith('#') ? base : ''}${h}">${esc(t)}</a>`).join('')}</nav>
-  <a class="btn btn-hot btn-small top-cta" href="${base}#prompt" data-track="cta_click" data-where="header">${esc(c.nav.prompt)}</a>
+  <a class="btn btn-hot btn-small top-cta" href="${base}#connect" data-track="cta_click" data-where="header">${esc(c.nav.prompt)}</a>
   ${langSwitch(ctx, page, 'top-lang')}
 </header>`;
 }
@@ -142,6 +142,7 @@ function dataBlock(ctx) {
         lang,
         feedback: c.feedback,
         request: { sending: r.sending, ok: r.ok, fail: r.fail, limited: r.limited, needRole: r.needRole, needEmail: r.needEmail, needConsent: r.needConsent },
+        join: { sending: c.join.sending, ok: c.join.ok, needEmail: c.join.needEmail, fail: c.join.fail, limited: c.join.limited },
         copy: { done: c.copy.done, next: c.copy.next, fail: c.copy.fail }
     };
     return `<script type="application/json" id="gs-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
@@ -204,11 +205,25 @@ export function connectWays({ site, links }) {
         claude: `https://claude.ai/customize/connectors?${q({ modal: 'add-custom-connector', connectorName: 'Gigasplat', connectorUrl: url })}`,
         vscode: `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'gigasplat', type: 'http', url }))}`,
         cursor: `cursor://anysphere.cursor-deeplink/mcp/install?${q({ name: 'gigasplat', config: Buffer.from(JSON.stringify({ url })).toString('base64') })}`,
-        code: `claude plugin install splat-scene --marketplace ${repo}`,
-        codex: `codex plugin marketplace add ${repo}\ncodex plugin add splat-scene@gigasplat`,
+        code: `claude mcp add --transport http --scope user gigasplat ${url}`,
+        codex: `codex mcp add gigasplat --url ${url}`,
+        codePlugin: `claude plugin install splat-scene --marketplace ${repo}`,
+        codexPlugin: `codex plugin marketplace add ${repo}\ncodex plugin add splat-scene@gigasplat`,
         skills: `npx skills add ${repo}`,
         address: url
     };
+}
+
+// the three scenes on the first page: one picture, what is in each window, the way to the viewer
+function compareSection(ctx) {
+    const { c, lang } = ctx, P = c.compare;
+    return `<section class="compare-home" id="compare" aria-labelledby="compare-title">
+  <div class="section-head"><h2 id="compare-title">${esc(P.h1)}</h2><p>${esc(P.lead)}</p></div>
+  <a class="shot" href="/${lang}/compare/" data-track="cta_click" data-where="compare-poster"><img src="/img/compare/poster-1600.webp" srcset="/img/compare/poster-900.webp 900w, /img/compare/poster-1600.webp 1600w" sizes="(max-width: 1100px) 94vw, 1200px" width="1600" height="600" alt="${esc(P.posterAlt)}" loading="lazy" decoding="async"></a>
+  <ol class="trio">${P.windows.map((w) => `<li><h3>${esc(w.t)}</h3><p>${esc(w.p)}</p></li>`).join('')}</ol>
+  <p class="row-btns"><a class="btn btn-hot btn-big" href="/${lang}/compare/" data-track="cta_click" data-where="compare-home">${esc(P.link)} →</a></p>
+  <p class="small">${esc(P.credit)}</p>
+</section>`;
 }
 
 function connectSection(ctx) {
@@ -223,11 +238,40 @@ function connectSection(ctx) {
   <ul class="connect-grid">
     ${card('claude', `<p class="row-btns">${open('claude', C.claude.b)}</p>`)}
     ${card('editors', `<p class="row-btns">${open('vscode', C.editors.vscode)} ${open('cursor', C.editors.cursor)}</p>`)}
-    ${['code', 'codex', 'skills', 'address'].map(line).join('\n    ')}
+    ${['code', 'codex', 'address'].map(line).join('\n    ')}
   </ul>
+  <details class="fold connect-more"><summary>${esc(C.more)}</summary>
+    <p>${esc(C.moreIntro)}</p>
+    <ul class="connect-grid">
+    ${['codePlugin', 'codexPlugin', 'skills'].map(line).join('\n    ')}
+    </ul>
+    <p><a class="text-link" href="#prompt">${esc(ctx.c.copy.button)} ↑</a></p>
+  </details>
   <p class="small">${esc(C.note)}</p>
   <p class="small">${esc(C.tested)}</p>
+  ${joinForm(ctx)}
 </section>`;
+}
+
+/** The e-mail list of the test period. It stays hidden until /api/access says that letters can be sent. */
+function joinForm(ctx) {
+    const J = ctx.c.join;
+    return `<div class="join" id="join" hidden>
+    <h3>${esc(J.title)}</h3>
+    <p>${esc(J.lead)}</p>
+    <form class="rq-form" id="jn" method="post" action="/api/access" novalidate>
+      <label for="jn-email">${esc(J.email)}</label>
+      <input id="jn-email" name="email" type="email" maxlength="254" autocomplete="email" inputmode="email" required aria-describedby="jn-email-err">
+      <p class="field-err" id="jn-email-err" hidden></p>
+      <label for="jn-name">${esc(J.name)}${opt(ctx)}</label>
+      <input id="jn-name" name="name" type="text" maxlength="100" autocomplete="name">
+      <label class="tick"><input type="checkbox" id="jn-news" name="news"><span>${esc(J.news)}</span></label>
+      <p class="small">${ctx.F.fmt(J.data)}</p>
+      <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <button type="submit" class="btn btn-hot btn-big" id="jn-send">${esc(J.send)}</button>
+      <p class="form-status" id="jn-status" role="status" aria-live="polite"></p>
+    </form>
+  </div>`;
 }
 
 function table(caption, cols, rows, cls) {
@@ -262,7 +306,7 @@ export function homePage(ctx) {
     </div>
     <div class="hero-prompt copy-zone" id="prompt">
       <h2 class="sr-only" id="prompt-title">${esc(H.promptTitle)}</h2>
-      <p class="hero-act">${copyButton(ctx, 'guide-prompt', 'hero', c.copy.button, 'btn-big')} <a class="text-link" href="#connect">${esc(H.connect)} →</a></p>
+      <p class="hero-act"><a class="btn btn-hot btn-big" href="#connect" data-track="cta_click" data-where="hero">${esc(H.connect)}</a> <button type="button" class="btn btn-big" data-copy="guide-prompt" data-where="hero">${esc(c.copy.button)}</button></p>
       ${copyStatus}
       <details class="fold peek"><summary>${esc(H.peek)}</summary><pre class="prompt" id="guide-prompt" tabindex="0" aria-labelledby="prompt-title">${esc(guidePrompt)}</pre></details>
       <p class="agents">${F.fmt(H.agents)}</p>
@@ -276,6 +320,9 @@ export function homePage(ctx) {
     <p class="proof">${F.fmt(H.proof)}</p>
   </div>
 </section>
+
+${compareSection(ctx)}
+${connectSection(ctx)}
 
 <section class="how band" id="how" aria-labelledby="how-title">
   <h2 id="how-title">${esc(W.title)}</h2>
@@ -298,7 +345,7 @@ export function homePage(ctx) {
   </div>
   ${art('apart', S.worlds.alt, `<div class="one"><p class="say gold">${esc(S.worlds.one)}</p><p>${esc(madeText(ctx, S.worlds.oneText))}</p></div><div class="many"><p class="say cold">${esc(S.worlds.many)}</p><p>${esc(S.worlds.manyText)}</p></div>`)}
   <h3 class="story-h">${esc(S.stepsTitle)}</h3>
-  <p class="story-intro">${esc(S.intro)}</p>
+  <p class="story-intro">${ctx.F.fmt(S.intro)}</p>
   <ul class="fold-list story-steps">
     ${S.steps.map((s, i) => `<li><details class="fold" id="step-${i}"><summary><h4><span class="step-n">${i}</span> ${esc(s.t)}</h4><span class="facts">${stepFacts(ctx, i).map((x) => `<span>${esc(x)}</span>`).join(' ')}</span></summary>
       <div class="step-body"><a class="shot" href="/img/scene/step-${i}.webp" target="_blank" rel="noopener" aria-label="${esc(S.labels.zoom)}: ${i}"><img src="/img/scene/step-${i}.webp" width="960" height="600" alt="${esc(s.alt)}" loading="lazy" decoding="async"></a>
@@ -328,7 +375,6 @@ export function homePage(ctx) {
   <p class="small">${F.fmt(X.note)}</p>
 </section>
 
-${connectSection(ctx)}
 
 <section class="ways band" id="ways" aria-labelledby="ways-title">
   <div class="section-head"><h2 id="ways-title">${esc(Y.title)}</h2><p>${esc(Y.intro)}</p></div>
@@ -501,6 +547,19 @@ ${P.sections.map((s) => `<section class="doc-sec"><h2>${esc(s.t)}</h2><p>${esc(s
     return shell(ctx, 'privacy', main);
 }
 
+/** The page the letter leads to: the token stays behind the # and goes to our server only when a button is pressed. */
+export function accessPage(ctx) {
+    const { c, lang } = ctx;
+    const A = c.access;
+    const main = `<div class="doc" id="access"><p class="kicker"><a href="/${lang}/">← ${esc(c.privacy.back)}</a></p><h1>${esc(A.title)}</h1>
+<p class="lead" id="ac-none">${esc(A.noLink)}</p>
+<div id="ac-confirm" hidden><p class="lead">${esc(A.confirmText)}</p><p class="row-btns"><button type="button" class="btn btn-hot btn-big" data-do="confirm">${esc(A.confirm)}</button></p></div>
+<div id="ac-leave" hidden><p class="lead">${esc(A.leaveText)}</p><p class="row-btns"><button type="button" class="btn btn-big" data-do="stop">${esc(A.stop)}</button> <button type="button" class="btn btn-big" data-do="erase">${esc(A.erase)}</button></p></div>
+<p class="form-status" id="ac-status" role="status" aria-live="polite" tabindex="-1" data-confirmed="${esc(A.confirmed)}" data-stopped="${esc(A.stopped)}" data-erased="${esc(A.erased)}" data-wrong="${esc(A.wrong)}" data-fail="${esc(A.fail)}"></p>
+<p id="ac-next" hidden><a class="btn btn-hot" href="/${lang}/#connect">${esc(A.connect)}</a></p></div>`;
+    return shell(ctx, 'access', main);
+}
+
 export function notFoundPage(ctx) {
     const { c } = ctx;
     const main = `<div class="doc nf"><h1>${esc(c.notFound.title)}</h1><p class="lead">${esc(c.notFound.text)}</p><p><a class="btn btn-hot" href="/en/">${esc(c.notFound.home)}</a></p><p class="small">${ctx.langs.map((l) => `<a href="/${l.code}/" hreflang="${l.code}">${l.code.toUpperCase()}</a>`).join(' · ')}</p></div>`;
@@ -515,9 +574,13 @@ export function comparePage(ctx) {
     const size = P.size.replace('{full}', scenesMb.full).replace('{phone}', scenesMb.phone);
     const main = `<div class="doc"><p class="kicker"><a href="/${lang}/">← ${esc(P.back)}</a></p><h1>${esc(P.h1)}</h1><p class="lead">${esc(P.lead)}</p>
 <p class="row-btns"><a class="btn btn-hot btn-big" href="/scenes/compare/index.html?lang=${lang}" data-track="cta_click" data-where="compare-open">${esc(P.open)} →</a></p><p class="small">${esc(size)}</p>
+<img class="compare-shot" src="/img/compare/poster-1600.webp" srcset="/img/compare/poster-900.webp 900w, /img/compare/poster-1600.webp 1600w" sizes="(max-width: 860px) 94vw, 780px" width="1600" height="600" alt="${esc(P.posterAlt)}">
 <section class="doc-sec"><h2>${esc(P.windowsTitle)}</h2><ol class="next">${P.windows.map((w) => `<li><strong>${esc(w.t)}.</strong> ${esc(w.p)}</li>`).join('')}</ol></section>
+<section class="doc-sec"><h2>${esc(P.newTitle)}</h2><ol class="next">${P.new.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></section>
 <section class="doc-sec"><h2>${esc(P.honestTitle)}</h2><p>${esc(P.better)}</p><p>${esc(P.worse)}</p></section>
-<section class="doc-sec"><h2>${esc(P.howTitle)}</h2>${P.how.map((p) => `<p>${esc(p)}</p>`).join('')}</section></div>`;
+<section class="doc-sec"><h2>${esc(P.howTitle)}</h2>${P.how.map((p) => `<p>${esc(p)}</p>`).join('')}</section>
+<section class="doc-sec"><h2>${esc(P.tryTitle)}</h2><p>${esc(P.tryText)}</p><p>${esc(P.giveText)}</p><p class="row-btns"><a class="btn btn-hot" href="/${lang}/#connect" data-track="cta_click" data-where="compare-try">${esc(P.tryBtn)}</a> ${a(ctx.links.contributing, esc(P.giveBtn), ' class="btn" data-track="repo_click" data-where="compare-give"')}</p></section>
+<p class="small">${esc(P.credit)}</p></div>`;
     return shell(ctx, 'compare', main);
 }
 
@@ -527,11 +590,16 @@ export function homeMd(ctx) {
     const { c, F, links, lang, site, agentPrompt, guidePrompt } = ctx;
     const tbl = (cols, rows) => [`| ${cols.map((x) => x || ' ').join(' | ')} |`, `|${cols.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ').replace(/\u00ad/g, '')} |`)].join('\n');
     const H = c.hero, W = c.how, X = c.different, Y = c.ways, D = c.detail, T = c.tools, S = c.story, L = c.learnt, B = c.build;
-    const out = [`# ${H.title.join(' ')}`, '', H.sub, '', `## ${H.promptTitle}`, '', '```text', guidePrompt, '```', '', F.md(H.agents), '', `Status: ${H.status}`, '', `Code (MIT): ${links.repo} · ${H.cta}: ${site}/${lang}/#request`, '', F.md(H.proof), ''];
+    const out = [`# ${H.title.join(' ')}`, '', H.sub, '', F.md(H.agents), '', `Status: ${H.status}`, '', `Code (MIT): ${links.repo} · ${H.cta}: ${site}/${lang}/#request`, '', F.md(H.proof), ''];
     const N = c.connect, w = connectWays(ctx);
+    const P = c.compare;
+    out.push(`## ${P.h1}`, '', P.lead, '', ...P.windows.map((w) => `- **${w.t}:** ${w.p}`), '', `${P.link}: ${site}/${lang}/compare/`, '', P.credit, '');
     out.push(`## ${N.title}`, '', N.intro, '', `- **${N.claude.t}:** ${w.claude}`, `- **VS Code:** ${w.vscode}`, `- **Cursor:** ${w.cursor}`, '');
-    for (const id of ['code', 'codex', 'skills', 'address']) out.push(`**${N[id].t}.** ${N[id].d}`, '', '```text', w[id], '```', '');
-    out.push(N.note, '', N.tested, '');
+    const lines = (ids) => { for (const id of ids) out.push(`**${N[id].t}.** ${N[id].d}`, '', '```text', w[id], '```', ''); };
+    lines(['code', 'codex', 'address']);
+    out.push(`### ${N.more}`, '', N.moreIntro, '');
+    lines(['codePlugin', 'codexPlugin', 'skills']);
+    out.push(`**${H.promptTitle}.**`, '', '```text', guidePrompt, '```', '', N.note, '', N.tested, '');
     out.push(`## ${W.title}`, '');
     W.steps.forEach((s, i) => out.push(`${i + 1}. **${s.t}.** ${s.d}`));
     out.push('', `### ${W.thenTitle}`, '');
@@ -544,7 +612,7 @@ export function homeMd(ctx) {
     out.push(`## ${c.risks.title}`, '', ...c.risks.items.map((r) => `- ${F.md(r)}`), '', `- ${links.warnings}`, `- ${links.security}`, '');
     const M = S.made, say = (x) => madeText(ctx, x);
     out.push(`## ${S.title}`, '', S.lead, '', `- 1 ${M.photo}`, `- 11 ${M.walk}`, `- ${say('{views}')} ${say(M.views)}; ${say(M.gold)}`, `- ${say(M.splats)}, ${M.trained}`, '', `### ${S.forest.title}`, '', S.forest.room, S.forest.wood, '', S.forest.text, '');
-    out.push(`**${S.worlds.one}.** ${say(S.worlds.oneText)}`, '', `**${S.worlds.many}.** ${S.worlds.manyText}`, '', `### ${S.stepsTitle}`, '', S.intro, '');
+    out.push(`**${S.worlds.one}.** ${say(S.worlds.oneText)}`, '', `**${S.worlds.many}.** ${S.worlds.manyText}`, '', `### ${S.stepsTitle}`, '', F.md(S.intro), '');
     S.steps.forEach((s, i) => out.push(`### ${i}. ${s.t}`, '', `![${s.alt}](${site}/img/scene/step-${i}.webp)`, '', stepFacts(ctx, i).join(' · '), '', `- **${S.labels.why}:** ${s.why}`, `- **${S.labels.got}:** ${s.got}`, ''));
     out.push(`![${S.all.alt}](${site}/img/scene/all-top.webp)`, '', S.all.caption, '', `### ${S.judge.title}`, '', ...S.judge.items.map((x) => `- **${x.t}.** ${x.d}`), '');
     out.push(`${S.table.caption}:`, '', tbl(S.table.cols, S.table.rows), '', S.tableNote, '', `### ${S.pick.title}`, '', ...S.pick.body.flatMap((p) => [p, '']));

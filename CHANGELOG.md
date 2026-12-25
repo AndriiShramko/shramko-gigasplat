@@ -4,6 +4,23 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### Crisp looks at the end (2026-12-25)
+
+- `scripts/scene/repair/`: `repair_looks.py` puts looks of the trained scene, cleaned by the open model Difix3D+, in the place of the generated views; `get_model.py` fetches the model once, checked by SHA-256. On by default, for research and
+  evaluation; `GIGASPLAT_REPAIR=off` for commercial scenes. What the model makes up is refused.
+- `atlas_to_scene.py` puts each frame of the walk in at most 6 times. More often made the frame of the photo visible in the scene.
+
+### Thing by thing: closed rings and one drawing (2026-12-25)
+
+- `scripts/scene/things/`: `find_things.py`, `thing_trust.py`, `plan_rings.py`, `one_drawing.py`, `thing_score.py`. They find the things of a scene from its pictures with depth, tell which pictures drew one of them otherwise, plan a closed ring round each in one request and the higher rings in the next, close the odd drawings in the masks before the training, and score one thing or its upper part in kept-out pictures. Tested on a drawn room, an object, a street and a garden, each also turned and 25 times larger.
+- `scripts/scene/growth/pick_context.py` takes the rings as well: `--model things/things.npz` needs no trained scene, `--also N` keeps the pictures of request N that older ones have voted down.
+
+### Growth round every thing, for any scene (2026-12-24)
+
+- `scripts/scene/growth/`: `scene_scale.py`, `blind_sides.py`, `plan_growth.py`, `pick_context.py`, `check_gain.py`. They measure from which sides the things of a scene were never shown, plan the next requests in small steps from what is known, choose the pictures that go along by angle, and compare after each request what the plan promised with what came. No length and no kind of scene is written in them; tested on a drawn room, an object and a street, each also turned and 25 times larger.
+- The skill `splat-scene` teaches the same: rings along the path first, then round the things, both known sides in one request; judge the form, not the brightness.
+- The story of the scene has the step: 25 requests, 793 of 800 views accepted.
+
 ### Phase 0: research and design (2026-12-20)
 
 - Architecture v0.1: detail field in mm per pixel, detail pyramid, money safety, chunks and merge, formats.

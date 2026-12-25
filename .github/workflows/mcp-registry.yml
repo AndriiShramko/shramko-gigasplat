@@ -1,0 +1,40 @@
+# Writes the entry of our MCP server into the official MCP registry (registry.modelcontextprotocol.io), where AI apps look for connectors.
+# - Only when server.json has changed on main. To publish a change, raise "version" there: the registry never changes a version it has.
+# - No secret: GitHub itself tells the registry whose repository this is (OIDC). That token opens the registry entry of this account
+#   and nothing else, and no pull request can start this file.
+# - The program is the pinned release of the registry, checked against the SHA-256 below before it runs.
+name: mcp-registry
+
+on:
+  push:
+    branches: [main]
+    paths: [server.json]
+
+permissions: {}
+
+concurrency:
+  group: mcp-registry
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: v1.8.28
+      SHA256: 8ba42ca239ce11eea875c006dd258e7992ee0bbac2ebc8adcb3a5aeeb9493943
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Get the publisher and check it
+        run: |
+          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/p.tar.gz" "https://github.com/modelcontextprotocol/registry/releases/download/$VERSION/mcp-publisher_linux_amd64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/p.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/p.tar.gz" -C "$RUNNER_TEMP" mcp-publisher
+      - name: Send server.json
+        run: |
+          "$RUNNER_TEMP/mcp-publisher" login github-oidc
+          "$RUNNER_TEMP/mcp-publisher" publish --skip-existing

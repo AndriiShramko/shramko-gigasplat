@@ -202,6 +202,12 @@ expect "POST /api/e small" "$(code -X POST -d '{"e":"page_view"}' "$URL/api/e")"
 expect "GET /api/e" "$(code "$URL/api/e")" 403
 expect "POST /mcp 15 KB" "$(head -c 15000 /dev/zero | tr '\0' a | curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @- "$URL/mcp")" 200
 expect "POST /mcp 70 KB" "$(head -c 70000 /dev/zero | tr '\0' a | curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @- "$URL/mcp")" 413
+expect "GET /api/access" "$(code "$URL/api/access")" 200
+expect "POST /api/access" "$(code -X POST -d '{}' "$URL/api/access")" 200
+expect "POST /api/access/leave" "$(code -X POST -d '{}' "$URL/api/access/leave")" 200
+expect "PUT /api/access" "$(code -X PUT -d x "$URL/api/access")" 403
+expect "/api/access/other -> JSON 404 from nginx" "$(curl -s "$URL/api/access/other")" '{"ok":false}'
+expect "POST /api/access 9 KB" "$(head -c 9216 /dev/zero | tr '\0' a | curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @- "$URL/api/access")" 413
 expect "PUT /mcp" "$(code -X PUT -d x "$URL/mcp")" 403
 expect "/api/other -> JSON 404 from nginx" "$(curl -s "$URL/api/other")" '{"ok":false}'
 expect "/api/stats from outside" "$(code "$URL/api/stats")" 403

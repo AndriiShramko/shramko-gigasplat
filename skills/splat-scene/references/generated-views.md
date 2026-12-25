@@ -58,29 +58,56 @@ Look at every frame together. Redo now what they do not like. Everything later c
 differently. How often a surface came back drawn anew, in our 928 older views (camera at a like distance, within 5° of the frame that shows it): shown in the walk 2 %, shown in another context frame 5 %, not shown at all 16 %. From 30 to 45° aside: 24,
 38 and 45 %. Part of these last three is the error of the measure itself.
 
+**Measure the scene first: its reach.** A room, a table and a valley need the same plan at another size. The *reach* is the depth that a quarter of what the first photos show is nearer than (10 units in our forest). Every length below is a
+share of it, so there is no list of scene kinds to choose from. The free places and the sides that nobody has shown decide where cameras go.
+
 **The unit is a ring: 32 views of one place, one request.** The service draws 32 views in one step, together. So give it all looks from one place at once, and the place closes on itself:
 
 | Looks | From | Tilt |
 |---|---|---|
 | 8, every 45° | the middle | down 8° |
-| 8, turned by 15° | 2.5 units to the right, a little ahead | up 12° and down 18° in turn |
-| 8, turned by 30° | 2.5 units to the left, a little behind | down 18° and up 12° in turn |
+| 8, turned by 15° | a quarter of the reach to the right, a little ahead | up 12° and down 18° in turn |
+| 8, turned by 30° | a quarter of the reach to the left, a little behind | down 18° and up 12° in turn |
 | 4 and 4 | the middle | down 42°, up 38° |
 
-Width 85°. The first ring stands at the start of the walk, the next a small step further, 4 units on a path of 48. Each is asked with the walk and the rings before it as context. Rings beside the path come last, when the path is closed.
+Width 85°. The first ring stands at the start of the walk, the next a small step further, 0.4 of the reach (4 units on our path of 48). Each is asked with the walk and the rings before it as context. Rings beside the path come last, when the path is closed.
 
 **What it brought.** Votes of the frames (section 7): 792 of 800 views in 25 rings were trusted. Of what a ring shares with the earlier ones, 2 to 11 % was drawn anew. Our first scene began with five places over the whole path at once, 110° wide, and then rows to the sides: 627 of 928 were trusted. By the same measure its later requests drew 16 to 25 % anew. In training that became
 crumbling trunks one step beside the path. With the rings neighbouring pixels lie on one
 surface in 84 % on the path and 77 and 72 % two and four units aside; before it was 76, 66 and 54.
 
 - **None only turns.** Each camera stands a little behind the middle of its stand and looks through it.
-- **Only in free air.** A camera may stand where the depth of known frames proves empty space. A place is taken when two known frames see a surface within one unit of it, however many others look past it: a thin trunk is always
+- **Only in free air.** A camera may stand where the depth of known frames proves empty space. A place is taken when two known frames see a surface within a tenth of the reach of it, however many others look past it: a thin trunk is always
   outvoted. Once there is a set of views, `python scripts/qa/cameras_inside.py DATASET` lists suspects (it finds about half; look at the pictures too).
 - Steeply up there is mostly sky. Of the looks we left out of the rings nearly all were those; four per ring are enough.
 - Give the ground at the visitor's feet more looks than anything else.
-- **A ring wherever the visitor may step.** Decide first how far aside a visitor may go; the outermost rings stand there. Beyond them our scene falls off quickly: good up to 10 units aside, where the last rings stand, a dark veil and crumbs at 16.
+- **A ring wherever the visitor may step.** Decide first how far aside a visitor may go; the outermost rings stand there. Beyond them our scene falls off quickly: good up to one reach aside, where the last rings stand, a dark veil and crumbs at 1.5.
 - Far things (distant trees, floating rocks) keep their look, but their depth differs from ring to ring. [Trust depth only near by](train.md#depth-only-near-by).
-- By kind of scene (not tested): *room*, a ring in the middle, then towards the corners; *one object*, rings of looks around it, 20° apart, at two or three heights; *open field*, first decide how far the visitor may go, and do not buy the horizon.
+- Open land: first decide how far the visitor may go, and do not buy the horizon.
+
+### Then go round every thing
+
+**Rings are the first half. A camera that looks outwards from the path shows each thing from one side only.** Two neighbouring rings show a trunk from two sides, and nobody shows the part between them. The trainer smears two different drawings
+over each other there. One tree of ours stood in 83 pictures, all of the same half: one side was crisp, and 130° of the other had never been shown. "This surface is in many pictures" says nothing about its sides.
+
+**Count the angle.** For a place where a visitor may stand and a surface they see from there: how many degrees lie between their look and the nearest look of a picture at the same surface? Up to 15° is fine, over 30° is invented.
+
+- **Hold on to the known.** At least half of what a new view sees has been shown from within 15° before, by an accepted picture or by a view planned earlier. The plan creeps from the walk outwards and round the things, like a slime mould in a maze.
+- **Go round a thing facing it,** in steps of at most 15°.
+- **A closed ring round every thing comes first,** one thing after the other, the whole circle in one request; what is still blind after that is filled by growth. `scripts/scene/things/` finds the things, tells which pictures drew one of them otherwise, and writes the rings as requests ([how](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/things/README.md)).
+- **Close the loop.** When the arc joins two known sides, pictures of both sides go into the context of that one request.
+- **One piece of growth is one request** of 16 to 32 views side by side, so the service decides once what the hidden side looks like.
+- **Judge the form, not the brightness.** Put a place of a new view beside the same place in known pictures: edges, forks and roots must stand where they stood. One new picture alone deceives. Lighter or darker by 5 to 20% is normal between requests, and no reason to drop a view.
+- Add what was accepted to the known, and plan again after a few requests.
+- **Ask only for what the pictures leave open.** A trained scene holds haze: a veil over water, blobs in the air. When known pictures look straight through a place, nothing is there. Our first plan took such haze for unseen surface and sent camera after camera to it.
+- **When a new group stands where the last one stood, stop** before you send it, and find out what the plan is still waiting for. `scripts/scene/growth/check_gain.py` compares after each request what the plan promised with what the accepted views show.
+
+Tested on that tree: nine views along an arc, 13° apart, both known sides in the context, 130 credits by the rate card. All nine were accepted. On two of them that were kept out of a short training the scene with the arc scored 19.7 dB, the same training without it 18.3.
+
+`arc` in the snippet below writes such cameras for one thing. For a whole scene `scripts/scene/growth/` (needs an NVIDIA card) finds the free places and the blind sides, prints how many of them the next n views would close, and writes the
+groups in the order of growth. We checked these plans on a drawn room, an object and a street, each also turned and 25 times larger. Real requests were made in one forest only: lead the first request in another kind of scene with your own eyes.
+
+### The cameras as code
 
 This snippet writes such cameras (plain Python, checked against the example in the [World Labs camera guide](https://docs.atlas.worldlabs.ai/cameras-and-posed-images)). It assumes a path straight ahead from the origin. Start from the camera of
 the posed photo instead: its position, and its direction without the up part. Check the free air around each camera before you send.
@@ -101,12 +128,20 @@ def place(x, y, z, n=8, radius=0.6, start=0.0, ups=(-8,), fov=85.0):
     return [camera(x - radius * math.sin(math.radians(t)), y, z + radius * math.cos(math.radians(t)), t, ups[i % len(ups)], fov)
             for i, t in enumerate(turns)]
 
-def ring(x, y, z, side=2.5, ahead=1.4):
+def ring(x, y, z, reach):
     """32 looks from one place of a path that runs along -Z: one step of the service."""
-    return (place(x, y, z) + place(x + side, y, z - ahead, start=15, ups=(-18, 12)) + place(x - side, y, z + ahead, start=30, ups=(12, -18))
-            + place(x + 0.8, y, z, n=4, radius=0.9, start=22, ups=(-42,)) + place(x - 0.8, y, z, n=4, radius=0.9, start=67, ups=(38,)))
+    side, ahead, r = reach / 4, reach / 7, 0.06 * reach
+    return (place(x, y, z, radius=r) + place(x + side, y, z - ahead, radius=r, start=15, ups=(-18, 12)) + place(x - side, y, z + ahead, radius=r, start=30, ups=(12, -18))
+            + place(x + 1.3 * r, y, z, n=4, radius=1.5 * r, start=22, ups=(-42,)) + place(x - 1.3 * r, y, z, n=4, radius=1.5 * r, start=67, ups=(38,)))
 
-requests = [ring(0, 0, -1 - 4 * k) for k in range(12)]                        # twelve places, 4 units apart, one request each
+def arc(x, y, z, far, start, end, up=0.0, step=13.0, fov=85.0):
+    """Cameras round the thing at x, z, all facing it from `far` away. start, end: the turns of the two known looks that the arc joins."""
+    n = max(1, math.ceil(abs(end - start) / step))
+    turns = [start + (end - start) * i / n for i in range(1, n)]              # between the known looks: their pictures go into the context
+    return [camera(x - far * math.sin(math.radians(t)), y, z + far * math.cos(math.radians(t)), t, up, fov) for t in turns]
+
+reach = 10.0                                                                  # a quarter of what the first photos show is nearer than this
+requests = [ring(0, 0, -0.1 * reach - 0.4 * reach * k, reach) for k in range(12)]      # twelve places along the path, one request each
 credits = sum(50 + 10 * (len(r) - 1) for r in requests)                       # with depth, by the card of 22 December 2026
 ```
 
@@ -114,7 +149,7 @@ credits = sum(50 + 10 * (len(r) - 1) for r in requests)                       # 
 
 - **One ring, 32 views, place by place.** The service works in steps of 32 new views and holds at most 127 frames at once. A larger request is done in several steps and drifts between them: in our path of 259 views neighbours in the list denied
   0.3 % of each other's points, views 9 to 16 apart 4 %, as much as separate requests. The same seed does not make two requests agree.
-- **Context: frames of the walk and of the rings before,** up to about 90; with more than fit, those that show best what the new views will look at. (128 context frames with 259 views were refused with code 422, free of charge.)
+- **Context: frames of the walk and of the rings before,** up to about 90. When more would fit, take those that show the same surfaces **from the nearest angle**. Choosing by distance alone left five of the six pictures of one end of our arc at home. (128 context frames with 259 views were refused with code 422, free of charge.)
 - **Only sharp frames that agree go along.** Leave out a view that shows a thing in another place, and a doubtful one. **Never a render of your own trained scene:** we sent some as hints for the shape, and the new views copied the smear. The same
   request with sharp generated views instead gave one crisp tree from all sides.
 - **Judge each ring before you ask for the next** (sections 6 and 7). When it shows another world, stop, and find out what it had not been shown.

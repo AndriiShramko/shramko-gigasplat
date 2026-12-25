@@ -1,0 +1,71 @@
+# Checks of a pull request. No secrets, a token that can only read, and the judges come from main, not from the change.
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: change
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: judge
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+      - name: Sign-off, sizes, keys, private things
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash judge/scripts/ci_say.sh python judge/scripts/ci_gate.py --repo change "$BASE" "$HEAD"
+      - run: pip install --quiet pytest pyyaml numpy pillow
+      - name: Tricks
+        run: bash judge/scripts/ci_say.sh python judge/scripts/trick.py --root change check
+      - name: Recipes and the guide
+        working-directory: change
+        run: |
+          bash ../judge/scripts/ci_say.sh python scripts/recipes.py check
+          bash ../judge/scripts/ci_say.sh python -m pytest -q tests/test_tricks.py tests/test_recipes.py tests/test_skill_guide.py
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Is there code to test besides tricks and texts
+        id: code
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ] || git diff --name-only "$BASE"...HEAD | grep -qvE '^(tricks|docs|skills)/|\.md$'; then echo "yes=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.code.outputs.yes
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+      - if: steps.code.outputs.yes
+        run: pip install --quiet -e ".[dev]" pytest-xdist pytest-timeout
+      - if: steps.code.outputs.yes
+        env:
+          PART: ${{ matrix.part }}
+        run: bash scripts/ci_say.sh python -m pytest -q -n auto --tb=line --durations=5 --timeout 150 $(git ls-files 'tests/test_*.py' 'tests/review/test_*.py' | awk -v p="$PART" 'NR % 8 == p')

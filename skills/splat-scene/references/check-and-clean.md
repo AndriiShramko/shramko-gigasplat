@@ -85,7 +85,7 @@ On our scene the share of a pixel's colour that hangs in the air fell from 3.3 %
 | trained with suppression, before the cut | .176 | .614 | 3.6 % |
 | repaired 1,200 steps, about one look at each picture | .184 | .606 | 2.9 % |
 | repaired 4,000 steps, about four looks | .178 | .591 | 3.3 % |
-| the same, and the walk is [a fifth of the looks](train.md#the-walk-is-a-fifth-of-the-looks) | **.152** | **.592** | 3.5 % |
+| the same, and the walk is [a fifth of the looks](train.md#how-often-the-walk-comes) | **.152** | **.592** | 3.5 % |
 
 - Give the repair about four looks at every picture. With one look it stays dull.
 - **Leave `--floater-suppression strong` on during the repair.** On another scene of the same place the repair without it brought the rubbish back: 4.4 % after 1,200 steps, against 3.4 % with it after 4,000.

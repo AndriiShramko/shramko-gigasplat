@@ -1,6 +1,6 @@
 {
   "_note": "The ten large requests of the test scene, in the order they were sent; the same numbers as in docs/how-one-scene-was-made.md. Step 0 is the dropped first plan. Labels are in content/<lang>.json under story.",
-  "made": { "rings": 25, "views": 800, "trusted": 792, "splats": 8138447, "dot": 300 },
+  "made": { "rings": 25, "views": 800, "trusted": 792, "splats": 7893862, "dot": 300 },
   "steps": [
     { "id": 0, "views": 142, "width": 68, "credits": 1860 },
     { "id": 1, "views": 32, "width": 110, "trusted": 13, "credits": 360 },
@@ -13,6 +13,7 @@
     { "id": 8, "views": 96, "width": 85, "trusted": 67, "credits": 1000 },
     { "id": 9, "views": 80, "width": 85, "trusted": 46, "credits": 840 },
     { "id": 10, "views": 259, "width": 85, "trusted": 154, "credits": 2630 },
-    { "id": 11, "views": 800, "width": 85, "trusted": 792, "credits": 9000 }
+    { "id": 11, "views": 800, "width": 85, "trusted": 792, "credits": 9000 },
+    { "id": 12, "views": 800, "width": 85, "trusted": 793, "credits": 9000 }
   ]
 }

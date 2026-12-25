@@ -103,9 +103,11 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 1. Check the photo together. Agree on the path: where the visitor walks, where they may step aside, what must be sharp.
 2. Get the photo's camera and depth, then about ten views straight ahead. The person looks at every one: everything later copies them.
 3. Plan the first ring: 32 looks around the start of the walk, one request. Draw the cameras from above and from the side, look at the drawing yourself, show it, say the price, wait for the yes.
-4. Send it. Look at every view, let the frames vote. Only what agrees goes along as context for the next ring, a small step further. Rings beside the path come last.
+4. Send it. Look at every view, let the frames vote. Only what agrees goes along as context for the next ring, a small step further. Rings beside the path come last. Then go round the things: a side that no picture shows from within 15° is a side the trainer invents.
 5. Train at home, small first. Look from places where no camera stood, **on the path and two steps aside**.
 6. Ask for more views only where a visitor still sees blur or a hole. Never jump to a place that no picture shows yet.
+
+Before you write a script, look whether a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) does it. You repaired a script, found a better way, or know why something failed: [references/show.md](references/show.md#share-what-you-two-found), one offer to share it.
 
 After each step say in two or three lines what came out, show a picture, and offer the next step. Stop when the person is happy, not when the list is done. When a result is bad, say so and name the
 likely cause ([references/check-and-clean.md](references/check-and-clean.md) has the table from symptom to cure) before you spend anything more.
@@ -125,11 +127,10 @@ then write out the full address of the file you need and ask them to send it bac
 
 ## 8. Give back, and when this skill is wrong
 
-When the scene is finished or the person stops, ask once whether its numbers, or a rule that was wrong for it, may go back to the project. If yes, follow
-https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/recipes/give-back.md. Nothing is sent before the person has seen the exact text and said yes to it.
+This skill was written from one scene; it will be wrong for some. When the scene is finished, or the person stops, or you two found something on the way, ask **once** whether it may go back to the project:
+[references/show.md](references/show.md#share-what-you-two-found) says when, in which words, and how you then do all the work. A no is final. Nothing is sent before the person has seen the exact text and said yes to it.
 
-This skill was written from one scene; it will be wrong for some. A finding says what kind of scene it was, which rule failed, the numbers, and what helped instead. No generated pictures from free credits and nothing
-private. The rules and the simple path are in [CONTRIBUTING.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/CONTRIBUTING.md), those for coding agents in [AGENTS.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/AGENTS.md). After a change in this
-skill run `python tests/test_skill_guide.py` (no installation needed). Before you send anything, show the person the text.
+The rules are in [CONTRIBUTING.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/CONTRIBUTING.md), those for coding agents in [AGENTS.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/AGENTS.md). After a change in this
+skill run `python tests/test_skill_guide.py` (no installation needed).
 
 How our own scene was made, with pictures of all cameras and two mistakes: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md).

@@ -15,6 +15,17 @@ then the stage you continue. Update this file in the same commit as your step.
 | Pixels on one surface: path / 2 / 4 units aside | 76 / 66 / 54 % | 84 / 77 / 72 % |
 | Splats, credits by the rate card | 4.0 million, 9,720 | 8.1 million, 9,000 |
 
+Then the same world grew round its things (D44): cameras that face a tree and go round it in steps of at most 15°, planned over the whole scene by the sides that nobody had shown.
+
+| | Rings alone | Rings and growth |
+|---|---|---|
+| Requests, views, trusted | 25, 800, 792 | 50, 1600, 1585 |
+| Directions with no camera within 15°: path / 4 / 7 / 10 units aside | 20 / 36 / 57 / 64 % | 14 / 20 / 25 / 34 % |
+| Pixels on one surface: path / 2 / 4 units aside | 84 / 77 / 72 % | 87 / 79 / 76 % |
+| Splats, credits by the rate card | 8.1 million, 9,000 | 7.9 million, 18,000 |
+
+The planner works for any scene, room, object or street: [scripts/scene/growth](scripts/scene/growth/README.md), tested on drawn ones; real requests were made in this one scene only.
+
 The story and the reasons: [docs/how-one-scene-was-made.md](docs/how-one-scene-was-made.md#a-second-world-grown-ring-by-ring). How an agent does it: [generated-views.md](skills/splat-scene/references/generated-views.md).
 Two more rings were withheld by the content filter of the service (720 credits); the cause and the cure are in the story. What follows below is the first world.
 

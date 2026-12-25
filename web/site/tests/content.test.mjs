@@ -70,7 +70,8 @@ test('the test scene: the requests add up, follow the rate card and have a text 
     for (const s of ten) assert.equal(s.credits, 40 + 10 * s.views, `step ${s.id}`); // first view with depth 50, each further one 10
     assert.deepEqual([rings.views, rings.trusted], [made.views, made.trusted]);        // the drawing and the list tell the same
     assert.equal(rings.credits, made.rings * 40 + 10 * made.views);                    // one request is one ring
-    assert.equal(steps.length, 12);
+    assert.deepEqual([steps[12].views, steps[12].trusted, steps[12].credits], [800, 793, 9000]); // rings round the things, 25 requests again
+    assert.equal(steps.length, 13);
     for (const c of [en, ...OTHERS.map(load)]) assert.equal(c.story.steps.length, steps.length);
 });
 

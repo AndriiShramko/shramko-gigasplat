@@ -20,7 +20,7 @@ At the top of `transforms.json`: `"camera_model": "OPENCV"`, `"ply_file_path": "
 **From Atlas views.** A camera with `"coordinateSystem": "rub"` has these axes already: rotation from the quaternion (order x, y, z, w), position into the last column, nothing to turn. Depth comes as an EXR in world units, measured along the
 viewing direction. Store `round(depth / 0.0025)` as 16-bit and tell the trainer the same number (it reaches 163 units). Write 0 for NaN, for infinity and where the confidence is low. Resize the picture to the grid of the depth, or give the camera of that grid.
 `python scripts/scene/atlas_to_scene.py --request r1.json --views views/request-1 --out scene` does all this ([with several requests](generated-views.md#7-the-frames-vote)), and `python scripts/scene/vote.py scene` adds the masks. The first script puts each frame
-of the walk in several times, so that the walk is a fifth of all looks ([why](#the-walk-is-a-fifth-of-the-looks)). **Look at the check before you train:** the script lays the depth of frames into their neighbours, prints how many points fit and draws `check.jpg`. The pictures must lie on each other. If you
+of the walk in several times, up to a fifth of all looks and at most 6 times ([why](#how-often-the-walk-comes)). **Look at the check before you train:** the script lays the depth of frames into their neighbours, prints how many points fit and draws `check.jpg`. The pictures must lie on each other. If you
 write a converter of your own, make the same check. Run on our one scene.
 
 **From real photos** the folder of COLMAP (`images/` and `sparse/0/`) is enough; no `transforms.json` needed.
@@ -46,7 +46,10 @@ spirula train 3dgs --data scene --output-dir-prefix runs --output-dir-name trial
 
 For generated views with depth and masks these flags gave our best run: `--sh-degree 1 --cap-max 8000000 --num-iterations 24000 --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --depth-distortion-reg 0.1
 --distortion-reg-warmup 8000 --refine-stop-num-iter 6000 --min-opacity 0.05 --opacity-reg 0.001 --noise-lr 16 --noise-lr-final 0.16 --alpha-reg-weight 0.05 --alpha-reg-warmup 8000 --background-transparency-suppression noise
---floater-suppression strong --calib-correction off --use-bilateral-grid 0 --use-ppisp 0`. With another number of steps keep the shares: the two warm-ups a third of it, the last a quarter. Why each is there: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` and the last two are for generated views, whose cameras and exposure are exact; leave them out for real photos.
+--floater-suppression strong --calib-correction off --use-bilateral-grid 0 --use-ppisp 0`. With another number of steps keep the shares: the two warm-ups a third of it, the last a quarter. Why each is there: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` is for generated views, whose cameras are exact; leave it and the last two out for real photos.
+
+Pictures of different requests differ in brightness, 5 to 20% on the same surface. Do not correct that yourself and do not drop a view for it. We trained 289 views of nine requests with and without the
+trainer's own per-photo correction (`--use-bilateral-grid 1`): 22.49 against 22.47 dB on kept-out views. What a view must get right is the form.
 
 **A penalty on faint splats is no cure for haze.** We had set `--opacity-reg` to 0.03, three times the default, against rubbish in the air. It thins every surface until many half-transparent splats stand where one solid one should. With 0.001
 and the noise settings above surfaces came out more solid in both short trials. We tried the default (0.01) again on better views: the worst of five.
@@ -63,7 +66,7 @@ depth. Real photos do not need this.
 
 Tried on the same views and not worth the trouble: each near frame several times, a higher weight for structure (SSIM), masks that leave far things to one frame (one point at most).
 
-### The walk is a fifth of the looks
+### How often the walk comes
 
 The frames of the walk are the reference that everything else is built on, and the visitor sees most from there. Eleven of them drown among 900 generated views. We put each in again and again and finished the same scene twice:
 
@@ -72,8 +75,16 @@ The frames of the walk are the reference that everything else is built on, and t
 | 7 % | .178, 25.6 dB | .591 | 3.3 % |
 | 19 % | **.152, 26.6 dB** | .592 | 3.5 % |
 
-(LPIPS, lower is better.) The walk became sharper and the rest lost nothing. `atlas_to_scene.py` does it by itself; `--walk-times N` sets another number. We did not try a larger share. The trainer sees the frames of the walk, so
+(LPIPS, lower is better.) The walk became sharper and the rest lost nothing. `atlas_to_scene.py` does it by itself; `--walk-times N` sets another number.
+
+**At most 6 times.** With 2,000 pictures a fifth means that each photo comes nearly 50 times. It is then learned by heart, and its frame stands in the scene: crisp inside, soft behind the edge. On a tree at the edge of the first photo the fine drawing behind the edge was 58 % of that inside with 43 turns and 66 % with 4. The trainer sees the frames of the walk, so
 their number says how well the scene keeps them; only the kept-out views say whether it is right elsewhere.
+
+### The last step: crisp looks
+
+When the scene is trained, `python scripts/scene/repair/repair_looks.py scene scene.ply --out scene-repaired` puts cleaned looks of the scene in the place of the generated views, and the training goes on from `scene.ply` for a quarter of its steps.
+It is on by default. Tell the person in one calm sentence: *"The last step uses an open model of NVIDIA that is free for research and evaluation; if the scene is for commercial use, I leave it out."* Commercial: `GIGASPLAT_REPAIR=off`.
+Look at `repair.jpg` before you train on. Numbers, limits and the guard against made-up things: [README](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/repair/README.md). It needs an NVIDIA card with about 4 GB free and fetches 5.2 GB once: say so before.
 
 ## (b) Another trainer
 

@@ -1,0 +1,58 @@
+# Where to put the next cameras
+
+A scene made of generated views looks right from where its pictures were taken. Step aside, and you see the side of a trunk or a table that no picture
+shows: there the splats smear. These scripts measure which sides that are, and plan the next groups of cameras so that each of them continues what is
+already shown. They work for a room, one object, a street or a wood: nothing about the kind of scene is written in them, every length is a share
+of one length measured from the first photos.
+
+Do things stand in the scene? Then close a ring round each of them first ([`things/`](../things/README.md)), and let these scripts fill what is still blind.
+
+## What you need
+
+- A scene folder made by [`atlas_to_scene.py`](../atlas_to_scene.py) and judged by [`vote.py`](../vote.py). Without `votes.json` every view counts as known.
+- The splats trained from it as `.ply`, **in the same coordinates**. Some trainers move or scale a scene; then the plan is worthless.
+- An NVIDIA card, Python with `torch` (CUDA), [`gsplat`](https://github.com/nerfstudio-project/gsplat), and this repository with its requirements.
+
+## The order
+
+```text
+python scripts/scene/growth/scene_scale.py scene
+python scripts/scene/growth/blind_sides.py scene --model scene.ply --out growth
+python scripts/scene/growth/plan_growth.py growth
+python scripts/scene/growth/pick_context.py scene --model scene.ply --plan growth/growth.json --group 1
+```
+
+1. `scene_scale.py` prints which way is up and `reach`, how far a visitor may leave the walk. It needs no graphics card. If `reach` is not what you
+   want, give your own to `blind_sides.py` with `--reach`.
+2. `blind_sides.py` draws `blind.jpg`, a map from above: green is shown, red is blind. Look at it first. A place that a picture looks through from that side is
+   answered too, nothing is there: a trained scene holds haze, and nobody should buy pictures of it. It also prints the shares by the height of the visitor, from the
+   ground to the crowns: cameras that all stand at the height of the eye leave the tops, the undersides and the ground behind things blind. `--flat` measures that height only.
+3. `plan_growth.py` draws `growth.jpg`, the same map with the cameras, one colour and number (R1, R2, ...) for each request, and writes `request-N-cameras.json`: the
+   list for `targetCameras` of `atlasGenerate`. `growth_side.jpg` shows the same cameras from the side: a plan whose cameras form one thin layer is not finished. `--views 64` plans less, `--width 960 --height 720` another picture size.
+4. `pick_context.py` names the known pictures that go along with request N (`request-N-context.json`): always the walk, then those that show the same
+   surfaces from the nearest angle, 90 in all. `views.json` tells which picture came from which request. It also
+   prints how far the nearest known look is from each new view. Some views must be within 15 degrees; the others hold on to them, because the views of a
+   request are drawn together. When none is, the request jumps into the unknown: do not send it.
+
+How to send a request, what it costs and why to ask before each one: [generated-views.md](../../../skills/splat-scene/references/generated-views.md).
+
+**Then one request at a time.** Make the scene folder again with the new request, let the frames vote, and ask whether the request showed what it was sent for:
+`python scripts/scene/growth/check_gain.py scene growth --groups 1`. Less than half of the promise means stop. Else run only step 4 for the next group, with the
+new folder and the old plan and model. A group whose neighbours were voted down has nothing to hold on to: start again at step 2 with the new folder.
+After the last group train the scene again and measure it with step 2.
+
+**If the next group stands where the last one stood, stop.** Then the plan asks for something the pictures cannot show. Do not send it, find out why first.
+
+## What was tested
+
+`python -m pytest tests/test_growth_kinds.py` draws a room, one object and a street by code, each also turned, moved and 25 times larger, and runs these
+commands on them. Up is found within 1 degree, both sizes give the same places, no camera stands at a surface or behind a wall, and every request holds
+on to what is known. In the drawn room the first request alone brings the near surfaces that are over 30 degrees blind from 85 to about 33 % on the walk
+and from 79 to about 24 % next to it, and what the plan promised is what comes (12.1 and 12.5 points). A veil that only the trained scene has does not make more sides blind. Without an NVIDIA card these tests are skipped, and only the scale, the choice of known pictures and the camera
+format are tested.
+
+On one real scene, a forest path with 794 known pictures and 2 million splats near the walk, all commands ran. `blind_sides.py` took three minutes on a
+hot laptop card (RTX 3070, 8 GB), the others seconds. The drawn street needed under 2 GB of its memory.
+
+Not tested: a real room, a real object or a real street; requests planned by these public scripts and really sent; depth in `.npy` from another tool;
+walks of more than about ten pictures.

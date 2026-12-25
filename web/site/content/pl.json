@@ -3,18 +3,20 @@
     "compareTitle": "Porównanie scen: Shramko Gigasplat",
     "compareDescription": "Jeden grzybowy las zbudowany na trzy sposoby. Obracaj i chodź w jednym oknie, pozostałe idą za Tobą: porównaj jakość.",
     "homeTitle": "Shramko Gigasplat: scena 3D ze splatów z twoim agentem AI",
-    "homeDescription": "Wklej jeden prompt do Claude Code, Codex, Cursor albo Gemini CLI. Agent dostanie naszą wiedzę i poprowadzi cię do sceny 3D ze splatów. Bez aplikacji, otwarty kod (MIT).",
+    "homeDescription": "Podłącz naszą wiedzę do Claude, ChatGPT, Codex, Cursor lub VS Code. Twój agent poprowadzi cię do sceny 3D Gaussian splatting. Bez aplikacji, open source (MIT).",
     "privacyTitle": "Prywatność: Shramko Gigasplat",
     "privacyDescription": "Co ta strona zapisuje, co liczy, kto dostaje twoje zgłoszenie i jak poprosić o usunięcie.",
     "notFoundTitle": "Nie znaleziono strony: Shramko Gigasplat",
     "skip": "Przejdź do treści",
     "menu": "Sekcje",
     "untranslated": "Ta strona nie jest jeszcze przetłumaczona, dlatego widzisz tekst po angielsku.",
-    "ogAlt": "To nie kolejna aplikacja. Naucz swojego agenta. Rysunek z kropek: jedno zdanie wchodzi do agenta, a z niego wyrasta las złotych i niebieskich drzew."
+    "ogAlt": "To nie kolejna aplikacja. Naucz swojego agenta. Rysunek z kropek: jedno zdanie wchodzi do agenta, a z niego wyrasta las złotych i niebieskich drzew.",
+    "accessTitle": "Twój adres: Shramko Gigasplat",
+    "accessDescription": "Potwierdź lub usuń adres e-mail podany na stronie Shramko Gigasplat."
   },
   "nav": {
     "compare": "Porównaj",
-    "prompt": "Weź prompt",
+    "prompt": "Podłącz",
     "how": "Jak to działa",
     "different": "Czym się różni",
     "ways": "Trzy drogi",
@@ -34,17 +36,17 @@
       "To nie kolejna aplikacja.",
       "Naucz swojego agenta."
     ],
-    "sub": "Stwórz scenę 3D ze splatów w rozmowie z własnym agentem AI. Wklej jeden prompt: agent przejmie naszą wiedzę i poprowadzi cię od zdjęcia, filmu, skanu albo samego pomysłu do sceny, po której można chodzić.",
-    "promptTitle": "Skopiuj i wklej swojemu agentowi",
+    "sub": "Stwórz scenę 3D ze splatów w rozmowie z własnym agentem AI. Podłącz do niego naszą wiedzę jednym przyciskiem: agent poprowadzi cię od zdjęcia, filmu, skanu albo samego pomysłu do sceny, po której można chodzić.",
+    "promptTitle": "Albo skopiuj to i wklej swojemu agentowi",
     "agents": "Dla **Claude Code, Codex, Cursor, Gemini CLI** i każdego innego agenta, który potrafi otworzyć link. Najlepiej takiego, który może uruchamiać programy na twoim komputerze: zwykły czat wyjaśni i zaplanuje, ale sceny nie zbuduje.",
-    "status": "24 grudnia 2026: tak powstała jedna scena testowa. Żaden gotowy świat nie został jeszcze opublikowany.",
+    "status": "26 grudnia 2026: pierwszy las jest otwarty. Przejdź się po nim, powstał na trzy sposoby, i porównaj.",
     "cta": "Albo zamów świat u nas",
     "repo": "Zobacz kod na GitHubie",
     "by": "Andrii Shramko, autor",
     "photoAlt": "Andrii Shramko",
     "proof": "Od autora skanu „Poland”: 106 milionów splatów, największa scena we [wpisie o Spark 2.0](@spark2) na blogu World Labs.",
     "peek": "Najpierw przeczytaj prompt",
-    "connect": "Podłącz na stałe",
+    "connect": "Podłącz do mojego agenta",
     "art": {
       "alt": "Rysunek z kropek. Słowa człowieka wchodzą jasnoniebieską linią w złoty rdzeń, czyli agenta. Wychodzą z niego trzy wiązki złotych nici, przez World Labs, nasze kontrole i Spirula Studio, i otwierają się w łuk ziemi z lasem złotych i niebieskich drzew.",
       "tools": [
@@ -58,8 +60,8 @@
     }
   },
   "connect": {
-    "title": "Podłącz na stałe, w kilku kliknięciach",
-    "intro": "Prompt działa raz, w jednej rozmowie. Podłącz wiedzę, a Twój agent będzie ją miał w każdej nowej rozmowie: powiedz tylko „chcę zrobić scenę 3D ze splatów”. Za darmo, bez konta u nas.",
+    "title": "Podłącz do swojego agenta",
+    "intro": "Wybierz swój program. Trafi do niego adres naszego serwera MCP, a Twój agent będzie miał naszą wiedzę w każdej nowej rozmowie, zawsze w aktualnie opublikowanej wersji. Za darmo, bez konta u nas.",
     "claude": {
       "t": "Claude w przeglądarce lub aplikacji",
       "d": "Przycisk otworzy Claude, gdzie wszystko jest już wpisane. Naciśnij tam „Add” („Dodaj”).",
@@ -78,8 +80,8 @@
     },
     "codex": {
       "t": "Codex",
-      "d": "Uruchom te dwie linie w terminalu.",
-      "b": "Skopiuj obie linie"
+      "d": "Uruchom to w terminalu.",
+      "b": "Skopiuj polecenie"
     },
     "skills": {
       "t": "Gemini CLI i inni agenci ze skillami",
@@ -88,12 +90,53 @@
     },
     "address": {
       "t": "ChatGPT lub dowolny program, który przyjmuje serwery MCP",
-      "d": "Wklej ten adres tam, gdzie program dodaje serwer MCP. Logowanie nie jest potrzebne.",
+      "d": "Wklej ten adres tam, gdzie program dodaje serwer MCP (w ChatGPT: Plugins, „+”, „Add custom MCP server”). Logowanie nie jest potrzebne.",
       "b": "Skopiuj adres"
     },
     "next": "Skopiowano. Teraz wklej to tam.",
     "note": "Co podłączasz: te same pliki tekstowe, które są otwarte na GitHubie, tylko do odczytu. Nasz serwer nie dostaje od Ciebie obrazów, kluczy ani rozmów; liczy użycia w ciągu dnia według rodzaju programu i, jak każdy serwer WWW, przechowuje techniczne logi dostępu najwyżej przez kilka tygodni. Wybierz jeden sposób, nie dwa: inaczej agent będzie miał tę samą wiedzę podwójnie.",
-    "tested": "23 grudnia 2026 sprawdziliśmy to w Claude Code i Codex. Przyciski dla Claude, VS Code i Cursor powstały według dokumentacji tych programów."
+    "tested": "25 grudnia 2026 sprawdziliśmy to w Claude Code: po podłączeniu powyższą linią agent odpowiadał z naszej wiedzy. Pozostałe przyciski i linie są zgodne z dokumentacją tych programów.",
+    "more": "Inne sposoby: kopia na komputerze albo sam prompt",
+    "moreIntro": "Wtyczka lub skill zapisuje pliki na Twoim komputerze: działają bez naszego serwera, ale aktualizujesz je samodzielnie. Prompt działa raz, w jednej rozmowie.",
+    "codePlugin": {
+      "t": "Wtyczka do Claude Code",
+      "d": "Uruchom to w terminalu.",
+      "b": "Skopiuj polecenie"
+    },
+    "codexPlugin": {
+      "t": "Wtyczka do Codex",
+      "d": "Uruchom te dwie linie w terminalu.",
+      "b": "Skopiuj obie linie"
+    }
+  },
+  "join": {
+    "title": "Dołącz do bezpłatnego okresu próbnego",
+    "lead": "Teraz wszystko jest bezpłatne, a wiedza pozostaje otwarta na GitHubie. Zostaw e-mail, jeśli chcesz, żebym wiedział, że z niej korzystasz: napiszę, zanim cokolwiek zmieni się w bezpłatnym dostępie.",
+    "email": "E-mail",
+    "name": "Imię",
+    "news": "Przysyłaj mi też wiadomości: nowe wersje, nowe sceny i płatne opcje, jeśli się pojawią.",
+    "data": "Przechowuję Twój adres, aby prowadzić okres próbny i pisać do Ciebie w jego sprawie. Potwierdzasz go przez wiadomość, a link z tej wiadomości usuwa go w każdej chwili. [Informacja o prywatności](@privacy).",
+    "send": "Wyślij mi wiadomość",
+    "sending": "Wysyłam…",
+    "ok": "Zajrzyj do skrzynki: wiadomość z linkiem jest w drodze. Jeśli przyszła kilka minut temu, użyj tamtej. Link działa 3 dni.",
+    "needEmail": "Wpisz adres e-mail, na przykład name@example.com.",
+    "fail": "Nie udało się wysłać wiadomości. Spróbuj później.",
+    "limited": "Zbyt wiele prób z tego połączenia. Spróbuj za godzinę."
+  },
+  "access": {
+    "title": "Twój adres e-mail",
+    "noLink": "Ta strona działa z linkiem z naszej wiadomości. Otwórz link z wiadomości jeszcze raz.",
+    "confirmText": "Jedno naciśnięcie i Twój adres jest potwierdzony.",
+    "confirm": "Tak, to mój adres",
+    "confirmed": "Dziękuję, Twój adres jest potwierdzony. Teraz podłącz wiedzę do swojego agenta, jeśli jeszcze tego nie masz.",
+    "leaveText": "Tutaj możesz wyłączyć wiadomości albo usunąć swój adres z naszej listy.",
+    "stop": "Bez wiadomości",
+    "erase": "Usuń mój adres",
+    "stopped": "Gotowe: nie będzie więcej wiadomości. Twój adres pozostaje na liście okresu próbnego.",
+    "erased": "Gotowe: Twój adres został usunięty.",
+    "wrong": "Ten link już nie działa: jest za stary albo został użyty.",
+    "fail": "Tym razem się nie udało. Naciśnij jeszcze raz za chwilę.",
+    "connect": "Podłącz do mojego agenta"
   },
   "copy": {
     "button": "Skopiuj prompt",
@@ -105,12 +148,12 @@
     "title": "Jak to działa",
     "steps": [
       {
-        "t": "Skopiuj",
-        "d": "Naciśnij pomarańczowy przycisk. Prompt jest krótki i taki sam dla każdego agenta."
+        "t": "Podłącz",
+        "d": "Naciśnij pomarańczowy przycisk i wybierz swój program. Bez konta u nas."
       },
       {
-        "t": "Wklej",
-        "d": "Otwórz agenta, którego już używasz, i wklej prompt. Nasze instrukcje na GitHubie przeczyta sam."
+        "t": "Poproś",
+        "d": "Otwórz nową rozmowę i powiedz: „chcę zrobić scenę 3D ze splatów”."
       },
       {
         "t": "Rozmawiaj",
@@ -266,7 +309,7 @@
   },
   "story": {
     "title": "Jak powstała jedna scena",
-    "intro": "Zaczęliśmy od jednego zdjęcia i jeszcze 10 klatek spaceru prosto przed siebie. Wokół tego spaceru umieściliśmy 915 wygenerowanych widoków, w dziesięciu zapytaniach. Każdy obrazek pokazuje, gdzie stały kamery jednego zapytania i dokąd patrzyły; wcześniejsze są szare. Lasu nie ma na obrazkach: powstał na darmowych kredytach i nie wolno go publikować. Pierwsze dziesięć zapytań dało jedną scenę. W kroku 11 zaczęliśmy od nowa od tych samych jedenastu zdjęć, w lepszej kolejności.",
+    "intro": "Zaczęliśmy od jednego zdjęcia i jeszcze 10 klatek spaceru prosto przed siebie. Wokół tego spaceru umieściliśmy 915 wygenerowanych widoków, w dziesięciu zapytaniach. Każdy obrazek pokazuje, gdzie stały kamery jednego zapytania i dokąd patrzyły; wcześniejsze są szare. Na rysunkach są tylko kamery, sam las obejrzysz w [porównaniu](/pl/compare/). Pierwsze dziesięć zapytań dało jedną scenę. W kroku 11 zaczęliśmy od nowa od tych samych jedenastu zdjęć, w lepszej kolejności. W kroku 12 obeszliśmy rzeczy stojące przy ścieżce.",
     "labels": {
       "views": "{n} widoków",
       "width": "szerokość {n}°",
@@ -348,6 +391,12 @@
         "why": "Krok obok ścieżki pnie się rozsypywały. Każde zapytanie rysowało po swojemu to, czego mu nie pokazano. Dlatego zaczęliśmy od nowa od jedenastu zdjęć: jedno zapytanie to 32 spojrzenia wokół jednego miejsca, następne miejsce jest mały krok dalej, a każde zapytanie widzi wcześniejsze pierścienie.",
         "got": "Wiarygodnych jest 792 z 800 widoków. Z tego, co pierścień dzieli z wcześniejszymi, na nowo narysowano od 2 do 11%, wcześniej od 16 do 25%. Sąsiednie piksele leżące na jednej powierzchni, dwie jednostki obok ścieżki: było 66%, jest 77%.",
         "alt": "Widok z góry: 25 pierścieni kamer, 12 wzdłuż spaceru i 13 po obu stronach; kolor od fioletu do żółci pokazuje kolejność zapytań."
+      },
+      {
+        "t": "Dookoła każdej rzeczy",
+        "why": "Drzewo dwa kroki od ścieżki było ostre z lewej i rozmazane z prawej. Pierścienie patrzą na zewnątrz, więc nikt go nie obszedł: między dwiema kamerami była luka około 130 stopni. Teraz plan pełznie od tego, co znane, dookoła każdej rzeczy przy ścieżce, przodem do niej, krokami najwyżej po 15 stopni, aż spotka znane widoki po drugiej stronie.",
+        "got": "Wiarygodne nowe widoki: 793 z 800. Z tego, co dzielą ze znanymi, na nowo narysowano od 1 do 7%. Obok ścieżki 36% kierunków, z których można spojrzeć na rzecz, nie miało kamery w pobliżu; teraz 20%.",
+        "alt": "Widok z góry: 25 pierścieni na szaro, nowe kamery w kolorze stoją między nimi i patrzą na drzewa, fioletowe z pierwszych zapytań, żółte z ostatnich."
       }
     ],
     "all": {
@@ -458,7 +507,7 @@
       "splats": "{million} mln splatów",
       "trained": "trening na laptopie",
       "dot": "1 kropka = {dot} splatów",
-      "note": "Pierścienie stoją tam, gdzie stały nasze kamery. Drzewa rysuje mały program: sam las powstał na darmowych kredytach i nie wolno go publikować."
+      "note": "Pierścienie stoją tam, gdzie stały nasze kamery. Drzewa rysuje mały program: prawdziwy las jest w porównaniu. Widoków dookoła rzeczy, z kroku 12, na tym rysunku nie ma."
     },
     "forest": {
       "title": "Dlaczego las?",
@@ -576,7 +625,7 @@
         "result": "Obrazy mówiły 3,1 stopnia, nasze kamery 35,3. Aplikacja webowa obraca świat zdjęcia o 36,87 stopnia, zanim zacznie się spacer. Importer bierze teraz właściwą kamerę i pilnuje tego test."
       }
     ],
-    "rights": "Dlaczego nie ma tu obrazu sceny: te przebiegi korzystały z darmowych kredytów, a według regulaminu World Labs takie wyniki są tylko do użytku osobistego, niekomercyjnego. Dlatego strona pokazuje liczby i nasze własne schematy.",
+    "rights": "Czyj to las: powstał w World Labs Atlas na ich darmowych kredytach i pokazujemy go tylko do porównania. Projekt jest niekomercyjny. Prosimy, nie bierz tego lasu do własnych prac ani do biznesu.",
     "journal": "Cały dziennik na GitHubie (po angielsku)",
     "open": "Otwarte pytania, które sprawdzisz bez kredytów"
   },
@@ -696,7 +745,7 @@
         "działało na prawdziwych danych"
       ],
       [
-        "Planer zapytań wzdłuż przebytej ścieżki: jedna scena dwa razy, 928 widoków w jedenastu szerokich zapytaniach, potem 800 widoków w 25 pierścieniach",
+        "Planer zapytań wzdłuż przebytej ścieżki: jedna scena dwa razy, 928 widoków w jedenastu szerokich zapytaniach, 800 widoków w 25 pierścieniach, potem widoki dookoła rzeczy: 800, w grupach: 25",
         "działało na prawdziwych generacjach"
       ],
       [
@@ -708,7 +757,7 @@
         "działało na prawdziwych generacjach"
       ],
       [
-        "Lokalny trening na wygenerowanych klatkach: jedna scena z 8,1 mln splatów na laptopie *",
+        "Lokalny trening na wygenerowanych klatkach: jedna scena z 7,9 mln splatów na laptopie *",
         "działało na prawdziwych generacjach"
       ],
       [
@@ -853,7 +902,11 @@
     "items": [
       {
         "q": "Czy mogę tego użyć dziś?",
-        "a": "Tak, z własnym agentem, jeśli godzisz się na to, że to nowość. Na razie jest jedna scena testowa: wygenerowanych widoków 800, zapytań 25, wytrenowana na laptopie, spójna we wszystkich kierunkach wzdłuż trasy. Im dalej od trasy, tym bardziej miękko. Narzędzia offline (darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działają też bez agenta i bez klucza API: zobacz [szybki start](@quickstart). Gotowy świat nie został jeszcze opublikowany."
+        "a": "Tak, z własnym agentem, jeśli godzisz się na to, że to nowość. Na razie jest jeden gotowy las, wytrenowany na laptopie: [zobacz go](/pl/compare/). Narzędzia offline (darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działają też bez agenta i bez klucza API: zobacz [szybki start](@quickstart)."
+      },
+      {
+        "q": "Czy uda się pokój, dom albo ulica?",
+        "a": "Zasady są te same dla każdego miejsca: znaleźć rzeczy, obejść każdą z nich, obejrzeć wynik i dopiero wtedy prosić o następne widoki. Gotowy jest na razie jeden las. W pokoju zrobiliśmy tylko pierwsze zapytanie, a plany kamer sprawdziliśmy na narysowanym pokoju, przedmiocie i ulicy. Zacznij więc od małego kroku, obejrzyj pierwsze widoki razem z agentem i napisz nam, co poszło nie tak."
       },
       {
         "q": "Jakiego agenta potrzebuję?",
@@ -971,8 +1024,12 @@
         "p": "Formularz zgłoszenia (co cię opisuje, od czego zaczynasz, twój e-mail, imię, jeśli je podasz, twoja wiadomość) i opinie (błąd, pomysł, kontakt, jeśli go podasz). Dane techniczne są dołączane do zgłoszenia błędu tylko wtedy, gdy zaznaczysz pole; lista wysyłanych danych jest obok niego, a te dane są usuwane automatycznie po 180 dniach. Podstawa prawna: twoja zgoda dla zgłoszeń (art. 6 ust. 1 lit. a RODO) i mój prawnie uzasadniony interes w odpowiedzi i naprawie strony dla opinii (art. 6 ust. 1 lit. f)."
       },
       {
+        "t": "Bezpłatny okres próbny",
+        "p": "Jeśli zostawisz adres e-mail na okres próbny, przechowuję adres, imię, jeśli je podasz, język, informację, czy zaznaczono wiadomości, oraz czas zgłoszenia i potwierdzenia; bez adresu IP. Adres, którego nikt nie potwierdzi, jest usuwany po 3 dniach. Wiadomość z linkiem wysyła Brevo (Sendinblue SAS, Francja), które w tym celu otrzymuje Twój adres. Używam adresu, aby prowadzić okres próbny i pisać o jego zmianach (art. 6 ust. 1 lit. b RODO), a do wiadomości tylko wtedy, gdy zaznaczono pole (Twoja zgoda, art. 6 ust. 1 lit. a). Link w wiadomości od razu wyłącza wiadomości albo usuwa adres z listy; kopie zapasowe serwera są z czasem zastępowane nowszymi. Z wiedzy można korzystać bez podawania adresu."
+      },
+      {
         "t": "Dokąd to trafia",
-        "p": "Oryginał jest przechowywany na naszym serwerze w Unii Europejskiej (Hetzner). Kopia tekstu zgłoszenia lub opinii z twoim kontaktem trafia do mnie przez prywatnego bota Telegram, żebym szybko ją zobaczył. Telegram (Telegram FZ-LLC, Dubaj) jest poza Europejskim Obszarem Gospodarczym; żadna inna usługa nie dostaje twoich danych."
+        "p": "Oryginał jest przechowywany na naszym serwerze w Unii Europejskiej (Hetzner). Kopia tekstu zgłoszenia lub opinii z twoim kontaktem trafia do mnie przez prywatnego bota Telegram, żebym szybko ją zobaczył. Telegram (Telegram FZ-LLC, Dubaj) jest poza Europejskim Obszarem Gospodarczym; Brevo dostaje adres tylko na potrzeby wiadomości okresu próbnego; żadna inna usługa nie dostaje twoich danych."
       },
       {
         "t": "Jak długo",
@@ -987,7 +1044,7 @@
         "p": "Możesz poprosić o kopię, sprostowanie lub usunięcie danych, ograniczyć ich użycie lub się mu sprzeciwić i w każdej chwili wycofać zgodę: napisz na zmei116@gmail.com, a zajmę się tym w ciągu miesiąca. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (UODO, uodo.gov.pl)."
       }
     ],
-    "updated": "Ostatnia aktualizacja: 23 grudnia 2026."
+    "updated": "Ostatnia aktualizacja: 25 grudnia 2026."
   },
   "notFound": {
     "title": "Tej strony tu nie ma",
@@ -996,29 +1053,45 @@
   },
   "compare": {
     "back": "Strona główna",
-    "h1": "Porównaj jakość samodzielnie",
-    "lead": "Jeden grzybowy las, trzy sceny i jedna kamera dla wszystkich. Obróć się lub przejdź w jednym oknie, a pozostałe pokażą to samo miejsce.",
+    "h1": "Jeden las, trzy sposoby. Porównaj sam",
+    "lead": "Ten sam grzybowy las powstał trzy razy. Jedna kamera porusza wszystkimi trzema oknami: obróć się lub przejdź w jednym, a pozostałe pokażą to samo miejsce.",
     "open": "Otwórz porównanie",
-    "size": "Wczyta około {full} MB na komputerze i około {phone} MB na telefonie, dopiero po naciśnięciu przycisku. Przyda się w miarę nowa karta graficzna lub telefon.",
-    "link": "Porównaj trzy sceny obok siebie",
-    "windowsTitle": "Co jest w którym oknie",
+    "size": "Wczyta około {full} MB na komputerze i około {phone} MB na telefonie, dopiero po naciśnięciu. Pomoże nowsza karta graficzna lub telefon.",
+    "link": "Porównaj trzy lasy obok siebie",
+    "more": "Co jest w oknach",
+    "posterAlt": "To samo miejsce w lesie trzy razy obok siebie: scena usługi World Labs, nasz wcześniejszy las, nasz nowy las.",
+    "windowsTitle": "Co jest w każdym oknie",
     "windows": [
       {
-        "t": "Scena samej usługi",
-        "p": "512 kadrów, 2 miliony splatów. Złożyła ją usługa World Labs."
+        "t": "Usługa World Labs",
+        "p": "512 kadrów, 2 miliony splatów. Scenę złożyła usługa."
       },
       {
-        "t": "Nasza z tych samych kadrów",
-        "p": "Te same 512 kadrów, 2 miliony splatów, sami trenowaliśmy w Spirula. Różni się tylko trening."
+        "t": "Nasz wcześniejszy las",
+        "p": "2112 kadrów, 8 milionów splatów, trening na laptopie w Spirula."
       },
       {
-        "t": "Nasza, nowa metoda",
-        "p": "2101 kadrów zrobionych w 71 zapytaniach, 8 milionów splatów, trening w Spirula."
+        "t": "Nasz nowy las",
+        "p": "2462 kadry, 8,4 miliona splatów, trening na tym samym laptopie, z ostatnim krokiem, który przywraca ostrość (Difix3D+)."
       }
     ],
-    "honestTitle": "Gdzie nowa scena jest lepsza, a gdzie gorsza",
-    "better": "Lepsza: przy ścieżce i wokół 10 obiektów w scenie.",
-    "worse": "Gorsza: z bliska pod kapeluszami grzybów i na brzegu pierwszego zdjęcia. Pracujemy nad tym. Słabe miejsca też są na liście miejsc w oknie porównania.",
+    "newTitle": "Co w nowym lesie zrobiliśmy inaczej",
+    "new": [
+      "Pierwsze zapytanie patrzy od razu we wszystkie strony, żeby brzeg pierwszego zdjęcia nie stał się szwem.",
+      "Wokół 16 rzeczy w scenie stoją zamknięte pierścienie kamer, a więcej kamer patrzy w górę, w korony.",
+      "Przed treningiem wszystkie kadry dostają jedno światło. Ciemne miejsca zachowują rysunek.",
+      "Jeden rysunek kory, kamienia i ziemi prowadzimy od pierwszego zdjęcia na zewnątrz, ale nigdy po wodzie, szkle i niebie.",
+      "Ostatni krok naprawia widoki wytrenowanej sceny otwartym modelem do badań, a potem trening idzie dalej."
+    ],
+    "honestTitle": "Nasz nowy las i nasz wcześniejszy",
+    "better": "Lepiej: kora i ziemia za brzegiem pierwszego zdjęcia są ostrzejsze, tak samo 16 rzeczy z pierścieniami kamer.",
+    "worse": "Nadal słabo: korony tuż nad dużym drzewem, jego pień z bliska, ciemna woda z przodu i górny brzeg pierwszego zdjęcia, gdy patrzysz w górę z jego miejsca. Słabe miejsca są też na liście miejsc w oknie porównania.",
+    "tryTitle": "Teraz twoje miejsce",
+    "tryText": "Podłącz swojego agenta AI i daj mu jedno zdjęcie, film albo zestaw zdjęć. Poprowadzi cię krok po kroku.",
+    "tryBtn": "Podłącz agenta",
+    "giveText": "Twój agent znalazł na twoim komputerze lepszy sposób? Powiedz mu „podziel się tym z projektem”. Sam napisze pull request, ty przeczytasz i powiesz „tak”.",
+    "giveBtn": "Jak wysłać ulepszenie",
+    "credit": "Powstało w World Labs Atlas. Pokaz niekomercyjny, tylko do porównania. Niezależny projekt, niezwiązany z World Labs.",
     "howTitle": "Jak oglądać",
     "how": [
       "Przeciągnij lewym przyciskiem myszy, żeby się obrócić, prawym, żeby się przesunąć. W A S D to chodzenie, kółko do przodu i do tyłu.",
