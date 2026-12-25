@@ -65,6 +65,7 @@ def _fake_walk(out: pathlib.Path):
     (out / "source" / "source_00_srcA.jpg").write_bytes(b"x")
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="scripts/web_import reads the Windows registry: see tricks/WANTED.md")
 @pytest.mark.parametrize("how", ["flag", "env"])
 def test_download_writes_into_chosen_folder(tmp_path, how):
     out = tmp_path / "work" / "web_t2"
