@@ -103,7 +103,18 @@ no crisper than one learned from the whole ring.
 The measure itself: a drawn tree with separate leaves that is certainly one and the same from everywhere scores 1 to 2 %. An earlier version counted a leaf without
 depth as open sky and made every crown look worse than it was. Now only what the sky mark calls sky is looked through; missing depth says nothing.
 
-RESULT_FULL_SCENE
+Then the whole forest was trained again in one run, with the rings of these 10 things and one drawing for each: 2,112 pictures, 40,000 steps, 8.0 million splats, 5 hours on a hot
+laptop. Scores on pictures that neither scene was trained on, before and after (dB higher is better, LPIPS lower):
+
+| Kept-out pictures | Before the rings | With them |
+|---|---|---|
+| Of the rings round the 10 things | 19.1 / 0.436 | 20.5 / 0.347 |
+| Upper part of the two worst crowns, LPIPS | 0.73 and 0.90 | 0.44 and 0.44 |
+| Of the walk | 25.4 / 0.149 | 25.4 / 0.152 |
+| Of the earlier growth | 22.1 / 0.333 | 21.8 / 0.341 |
+
+All ten things are better by both scores, the loose crowns too, though front and back of their pictures still quarrel: enough looks at one drawing count for more than perfect agreement. The rest of the scene
+stayed as it was, with a small loss far from the rings.
 
 Planning, one drawing and scoring were not run on a real scene by the public scripts. `find_things.py` and `thing_trust.py` were, once, on 1,592 known pictures of
 that forest: 36 things in 29 seconds, and their pictures compared in 78. `plan_rings.py` for all 36 things was stopped before it ended, because the card was needed
