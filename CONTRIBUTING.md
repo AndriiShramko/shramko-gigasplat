@@ -19,7 +19,7 @@ Do all the work yourself, show me the exact text before anything leaves my compu
 ```
 
 It looks whether the finding is new, makes a [trick](tricks/README.md) of it (one small script, one test, half a page), checks it with one command and sends it under your name. You say yes twice: to the idea and to the text.
-Want to build, but have nothing yet: [nine tasks with code](tricks/WANTED.md).
+Want to build, but have nothing yet: [tasks with code](tricks/WANTED.md).
 
 ## Path 1: no programming, with an AI agent (start here)
 

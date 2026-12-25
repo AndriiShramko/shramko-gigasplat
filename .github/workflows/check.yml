@@ -64,8 +64,8 @@ jobs:
         with:
           python-version: "3.13"
       - if: steps.code.outputs.yes
-        run: pip install --quiet -e ".[dev]" pytest-xdist
+        run: pip install --quiet -e ".[dev]" pytest-xdist pytest-timeout
       - if: steps.code.outputs.yes
         env:
           PART: ${{ matrix.part }}
-        run: bash scripts/ci_say.sh python -m pytest -q -n auto --tb=line --durations=5 $(git ls-files 'tests/test_*.py' 'tests/review/test_*.py' | awk -v p="$PART" 'NR % 8 == p')
+        run: bash scripts/ci_say.sh python -m pytest -q -n auto --tb=line --durations=5 --timeout 150 $(git ls-files 'tests/test_*.py' 'tests/review/test_*.py' | awk -v p="$PART" 'NR % 8 == p')

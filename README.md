@@ -190,7 +190,7 @@ Four doors, all equal:
 
 **Something helped you.** You or your agent repaired a script, wrote a small one, or found out why a scene fell apart. It becomes a [trick](tricks/README.md): one small script with a test, under
 your name, for everybody's agents. Your agent does all of it; you say yes twice. Tell it: "Share what we just found with Shramko Gigasplat" and give it
-[this page](skills/splat-scene/references/show.md#share-what-you-two-found). Nothing found yet: [nine tasks with code](tricks/WANTED.md).
+[this page](skills/splat-scene/references/show.md#share-what-you-two-found). Nothing found yet: [tasks with code](tricks/WANTED.md).
 
 **You made a scene.** We know one forest path. Nobody here knows yet which cameras a room, a statue or an open square needs. The numbers of your scene, good or broken, are a contribution: a small file
 called a [recipe](skills/recipes/README.md), no pictures, nothing sent without your yes. A better step of the skill counts too. When you are done, paste this into the same chat:
