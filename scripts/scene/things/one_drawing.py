@@ -55,6 +55,22 @@ def volume(t, grid, F, D, ring, s):
     return G
 
 
+def looked_at(G, F, D, few, grid, s):
+    """The cubes of ``G`` that at least VOTES of the pictures ``few`` look at: they put a surface there or see farther. What the ring never looks at, roots
+    that hang high over a tree, stays with the pictures that do: closed there too it would be a hole."""
+    p = np.argwhere(G)
+    X, n = (grid["lo"] + (p + 0.5) * grid["cube"]) @ s["A"].T, np.zeros(len(p), int)
+    for i in few:
+        u, v, z = io.project(X, F[i]["k"], F[i]["M"])
+        h, w = io.small(F[i], D.shape[2])[1::-1]
+        j = np.nonzero((z > 0) & (u >= 0) & (u < w) & (v >= 0) & (v < h))[0]
+        d = D[i][v[j].astype(int), u[j].astype(int)]
+        n[j[(d <= 0) | (d > z[j] - 1.5 * grid["cube"])]] += 1
+    out = np.zeros_like(G)
+    out[tuple(p[n >= min(VOTES, len(few))].T)] = True
+    return out
+
+
 def swell(G):
     """One cube more all round."""
     out = np.pad(G, 1)
@@ -125,7 +141,10 @@ def run(scene, things, times=1, workers=4):
     for t in (t for t in J["things"] if t["n"] in ring):
         G[t["n"]] = volume(t, grid, F, D, ring[t["n"]], s)
         print(f"thing {t['n']}: {len(ring[t['n']])} pictures of its ring, {int((grid['name'] == t['n']).sum())} cubes known before, {int(G[t['n']].sum())} with those the ring shows")
-        G[t["n"]] = swell(G[t["n"]])
+        near = looked_at(G[t["n"]], F, D, [i for i, f in enumerate(F) if walk[i] or f["file_path"] in same[t["n"]]], grid, s)
+        if near.sum() < G[t["n"]].sum():
+            print(f"  {int(G[t['n']].sum() - near.sum())} of them no picture of this drawing looks at: they stay open to all")
+        G[t["n"]] = swell(near)
     (scene / MASKS).mkdir(exist_ok=True)
 
     def one(i):

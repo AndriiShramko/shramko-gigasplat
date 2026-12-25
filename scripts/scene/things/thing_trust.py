@@ -27,18 +27,20 @@ from cubes import FAR, cams, card, compare, cube_of, deepen, frames, io, load, n
 from one_drawing import volume
 from shapes import FARTHEST, LEAST, LIMIT, one_world
 
+FEW = 0.6                                                      # share of a ring that must be measured before a verdict
 
-def pairs(F, D, M, k, deep, s, z, t, ring=()):
+
+def pairs(F, D, M, k, deep, s, z, t, ring=(), every=2, least=LEAST):
     """Who sees the thing, and yes[i, j], no[i, j]: looks of picture i at it that picture j confirms, and those it looks through."""
     far = 1.3 * (FARTHEST * s["reach"] + t["wide"] / 4) + t["wide"] / 2      # its ring may stand a little farther away than others are asked from
     own = [i for i, f in enumerate(F) if f["request"] in ring and not f["walk"]]
     N, A, L = torch.tensor(volume(t, z, F, D, own, s), device="cuda"), card(s["A"]), card(z["lo"])      # the ring shows sides nobody knew when the things were found
     X = {}
     for i in range(len(F)):
-        x = places(F[i], D[i], max(far, FAR * s["reach"]) if F[i]["request"] in ring else FAR * s["reach"], 2)
+        x = places(F[i], D[i], max(far, FAR * s["reach"]) if F[i]["request"] in ring else FAR * s["reach"], every)
         j, q = cube_of(x, A, L, float(z["cube"]), N.shape)
         x = x[j][N[q[:, 0], q[:, 1], q[:, 2]]]
-        if len(x) >= LEAST:
+        if len(x) >= least:
             X[i] = x
     J = torch.tensor(list(X), device="cuda", dtype=torch.long)
     yes, no = np.zeros((len(X), len(X)), np.float32), np.zeros((len(X), len(X)), np.float32)
@@ -61,18 +63,23 @@ def run(scene, things, only=None, limit=LIMIT, rings=None):
         if only and t["n"] not in only:
             continue
         see, yes, no = pairs(F, D, M, k, deep, s, z, t, rings.get(t["n"], ()))
+        ring, least = {i for i, f in enumerate(F) if f["request"] in rings.get(t["n"], ()) and not f["walk"]}, LEAST
+        if len(ring & set(see)) < FEW * len(ring):             # a small thing: too few looks on every second pixel. That is "not measured", not "it contradicts"
+            least = LEAST // 3
+            see, yes, no = pairs(F, D, M, k, deep, s, z, t, rings[t["n"]], 1, least)
+            print(f"  thing {t['n']} is small in its pictures: measured on every pixel, {len(ring & set(see))} of {len(ring)} pictures of its ring see it")
         ring = [i for i, j in enumerate(see) if F[j]["request"] in rings.get(t["n"], ()) and not F[j]["walk"]]
         if t["n"] in rings and not ring:
             io.die(f"--ring {t['n']}: no picture of requests {sorted(rings[t['n']])} shows this thing")
         if len(see) < 2:
             continue
-        walk = [i for i, j in enumerate(see) if F[j]["walk"] and yes[i, i] + 1 >= LEAST]
+        walk = [i for i, j in enumerate(see) if F[j]["walk"] and yes[i, i] + 1 >= least]
         seed = walk or [int((yes + yes.T).sum(1).argmax())]
         if ring:                                               # those that agree with the rest of the ring
             a, b = (x[np.ix_(ring, ring)] * (1 - np.eye(len(ring))) for x in (yes, no))
             a, b = (a + a.T).sum(1), (b + b.T).sum(1)
             seed = [i for i, y, n in zip(ring, a, b) if n <= limit * (y + n)] or [ring[int((a - b).argmax())]]
-        take, _ = one_world(yes, no, seed, limit)
+        take, _ = one_world(yes, no, seed, limit, least)
         p = np.array([F[j]["M"][:3, 3] for j in see]) @ s["A"] - [*t["at"][:2], 0]
         round_it = np.degrees(np.arctan2(p[:, 0], -p[:, 1])) % 360 // 15 * 15
         cover = [sorted({int(g) for g in round_it[j]}) for j in (take, ~take)]

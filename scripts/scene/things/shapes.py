@@ -181,9 +181,9 @@ def ends_of_a_strip(p):
 
 # --- which pictures show one thing -------------------------------------------------------------------------------------
 
-def one_world(yes, no, seed, limit=LIMIT):
+def one_world(yes, no, seed, limit=LIMIT, least=LEAST):
     """The largest group of pictures round ``seed`` that shows one thing, the best next picture first. yes[i, j], no[i, j]: looks of picture i that picture j
-    confirms and contradicts. Returns who is in, and for every picture the share of its looks that contradict the group."""
+    confirms and contradicts; a pair that shares fewer than ``least`` looks says nothing. Returns who is in, and for every picture the share of its looks that contradict the group."""
     a, b = yes + yes.T, no + no.T
     np.fill_diagonal(a, 0)
     np.fill_diagonal(b, 0)
@@ -191,7 +191,7 @@ def one_world(yes, no, seed, limit=LIMIT):
     take[seed] = True
     while True:
         A, B = a[:, take].sum(1), b[:, take].sum(1)
-        rate = np.where(A + B >= LEAST, B / np.maximum(A + B, 1), 1.0)
+        rate = np.where(A + B >= least, B / np.maximum(A + B, 1), 1.0)
         r = np.where(take, 9.0, rate)
         i = int(r.argmin())
         if r[i] > limit:

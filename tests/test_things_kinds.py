@@ -66,6 +66,13 @@ def test_one_world_leaves_the_other_drawing_out():
     assert take.tolist() == [False] * 6 + [True] * 4
 
 
+def test_few_looks_are_no_contradiction():
+    """A thing far from its ring covers few pixels: pairs of pictures share 25 looks, all of which agree. At the usual bar that says nothing; at the bar for small things it is one drawing."""
+    yes, no = np.full((8, 8), 12.5), np.zeros((8, 8))
+    assert shapes.one_world(yes, no, [0])[0].sum() == 1
+    assert shapes.one_world(yes, no, [0], least=shapes.LEAST // 3)[0].all()
+
+
 @pytest.mark.parametrize("size", [1.0, SIZE])
 def test_rings_of_low_and_tall_things(size):
     """The heights of the rings, storeys for a thing that is too tall for one frame, and nothing that depends on the size of the world."""
@@ -156,6 +163,34 @@ def test_the_odd_drawing_is_closed(tmp_path):
     assert read(tmp_path / "transforms.json")["frames"] == t and all((a == b).all() for a, b in zip(m, masks(tmp_path)))
     assert one_drawing.main([str(tmp_path), "--things", str(tmp_path / "things")]) == 0
     assert len(read(tmp_path / "transforms.json")["frames"]) == 18 == len(read(tmp_path / "views.json")["frames"])
+
+
+def test_what_the_ring_never_looks_at_stays_open(tmp_path):
+    """Something hangs high over the box and was found as one thing with it. No picture of the ring has it in its frame, so closing it in the others would leave a hole."""
+    room_with_two_drawings(tmp_path)
+    with np.load(tmp_path / "things/things.npz") as z:
+        grid = {k: z[k] for k in z.files}
+    s, name = dict(A=A_LEVEL, reach=2.0), grid["name"]
+    F = read(tmp_path / "transforms.json")["frames"]
+    F = [{**f, "M": np.array(f["transform_matrix"])} for f in F]
+    D, k = one_drawing.small_depths(tmp_path, F, STEP)
+    F = [{**f, "k": x} for f, x in zip(F, k)]
+    G = name == 1
+    high = np.zeros_like(G)
+    high[55:65, 55:65, 56:59] = True                           # 2.6 to 2.75 over the floor
+    seen = one_drawing.looked_at(G | high, F, D, range(2, 14), dict(grid, cube=float(grid["cube"])), s)
+    x = grid["lo"] + (np.argwhere(high) + 0.5) * float(grid["cube"])
+    framed = np.zeros(len(x), int)
+    for f in F[2:14]:
+        u, v, d = one_drawing.io.project(x @ A_LEVEL.T, f["k"], f["M"])
+        framed += (d > 0) & (u >= 0) & (u < D.shape[2]) & (v >= 0) & (v < D.shape[1])
+    assert (seen[high] == (framed >= one_drawing.VOTES)).all()
+    skin = G & ~np.all([np.roll(G, d, a) for a in range(3) for d in (1, -1)], 0)      # inside the box nobody looks, and nothing needs closing there
+    skin[:, :, :12] = False
+    assert seen[skin].mean() > 0.95
+    assert (framed < one_drawing.VOTES).any(), "the test hangs its thing high enough"
+    none = one_drawing.looked_at(high, F, D, [], dict(grid, cube=float(grid["cube"])), s)
+    assert none.sum() == high.sum(), "without pictures there is nothing to decide by"
 
 
 def test_no_ring_nothing_to_close(tmp_path, capsys):
@@ -317,6 +352,9 @@ def test_from_two_drawings_to_one(card, tmp_path):  # noqa: F811
     trust = read(w.folder / "things/trust.json")[str(tree)]
     print({k: v for k, v in trust.items() if k not in ("trusted", "other")})
     assert len(new & set(trust["trusted"])) >= len(new) - 2 and not new & set(trust["other"]) and set(trust["other"]) == old and trust["contradict_trusted"] < 0.05 < trust["contradict"]
+    import ring_by_angle
+    r = ring_by_angle.run(w.folder, w.folder / "things", {tree: {2}})[tree]
+    assert max(r) < 0.05, "a drawn world is one thing: its ring contradicts itself at no angle"
     # one drawing: where the older pictures show their tree there is no white pixel left
     import splat_depth
     assert one_drawing.main([str(w.folder), "--things", str(w.folder / "things")]) == 0
