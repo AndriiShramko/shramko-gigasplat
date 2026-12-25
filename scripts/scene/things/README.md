@@ -91,7 +91,11 @@ contradict each other in 1 to 5 % of what they share; the older pictures of the 
 
 RESULT_FULL_SCENE
 
-Not tested: these public scripts on a real scene; a real room, a real object or a real street; depth from another tool.
+Planning, one drawing and scoring were not run on a real scene by the public scripts. `find_things.py` and `thing_trust.py` were, once, on 1,592 known pictures of
+that forest: 36 things in 29 seconds, and their pictures compared in 78. `plan_rings.py` for all 36 things was stopped before it ended, because the card was needed
+for other work: with so many pictures plan a few things at a time (`--only 5 16`).
+
+Not tested: a real room, a real object or a real street; depth from another tool; rings planned by these public scripts and really sent.
 
 Known limits. A flat thing that stands alone and is as tall as anything round it counts as a wall: a wide arch and a hedge alone on drawn ground got no
 ring, the same arch next to a taller column did. On `things.jpg` such a thing is grey; plan it with `growth/`. Where a picture knows no depth in a whole patch, these scripts take it for open sky.
