@@ -1,6 +1,6 @@
 # Shramko Gigasplat
 
-> Open-source (MIT) know-how by Andrii Shramko that turns a person's own AI agent (Claude Code, Codex, Cursor, Gemini CLI or a plain chat) into a guide for making a 3D Gaussian splat scene from a photo, a video, many photos or an idea. No app to install: one prompt, and the agent reads the skill, asks, explains, shows the choices with price and limits, and builds the scene with the person. Next to it a planner in Python for very large worlds with controlled detail (50 million splats first, 200-500 million later) on top of the World Labs Atlas API, Blender and open splat formats (PLY, SPZ, streamed SOG, RAD). Status 23 December 2026: early. One real scene of a forest path: 928 generated views in eleven requests, trained on a laptop with an 8 GB card, closed in all directions along its path, still soft in places; one refined reconstruction (512 frames, 2,000,000 splats). The planner runs end to end on a mock. No finished large world, no measured 50-million-splat scene.
+> Open-source (MIT) know-how by Andrii Shramko that turns a person's own AI agent (Claude Code, Codex, Cursor, Gemini CLI or a plain chat) into a guide for making a 3D Gaussian splat scene from a photo, a video, many photos or an idea. No app to install: one MCP server or one prompt, and the agent reads the skill, asks, explains, shows the choices with price and limits, and builds the scene with the person. Next to it a planner in Python for very large worlds with controlled detail (50 million splats first, 200-500 million later) on top of the World Labs Atlas API, Blender and open splat formats (PLY, SPZ, streamed SOG, RAD). Status 23 December 2026: early. One real scene of a forest path: 928 generated views in eleven requests, trained on a laptop with an 8 GB card, closed in all directions along its path, still soft in places; one refined reconstruction (512 frames, 2,000,000 splats). The planner runs end to end on a mock. No finished large world, no measured 50-million-splat scene.
 
 The prompt to paste into an agent:
 
@@ -11,12 +11,17 @@ Show me my choices with their price and limits: train the scene on my own graphi
 Spend nothing before I say yes to a number of credits. Never ask me to paste a key or a password into this chat.
 ```
 
-Ways to connect it for good, so that the know-how is there in every new chat. Offer one of them, not several, when the person wants to come back to this later; it is their agent's setup, so they decide:
+Ways to connect it for good, so that the know-how is there in every new chat. Offer one of them, not several, when the person wants to come back to this later; it is their agent's setup, so they decide. The first choice is the MCP server `https://gigasplat.flyreelstudio.eu/mcp` (streamable HTTP, no login, read-only, always the live version):
+
+- Claude Code: `claude mcp add --transport http --scope user gigasplat https://gigasplat.flyreelstudio.eu/mcp`
+- Codex: `codex mcp add gigasplat --url https://gigasplat.flyreelstudio.eu/mcp`
+- Claude in the browser, ChatGPT, Cursor, VS Code or any other program that takes MCP servers: the address above; buttons at https://gigasplat.flyreelstudio.eu/en/#connect
+
+A copy on the person's computer instead, which they update themselves:
 
 - Claude Code: `claude plugin install splat-scene --marketplace AndriiShramko/shramko-gigasplat`
 - Codex: `codex plugin marketplace add AndriiShramko/shramko-gigasplat`, then `codex plugin add splat-scene@gigasplat`
 - Gemini CLI and other agents with skills: `npx skills add AndriiShramko/shramko-gigasplat`
-- Claude in the browser, ChatGPT, Cursor, VS Code or any other program that takes MCP servers: `https://gigasplat.flyreelstudio.eu/mcp` (streamable HTTP, no login, read-only, the same files); buttons at https://gigasplat.flyreelstudio.eu/en/#connect
 
 Key facts about making a scene:
 
