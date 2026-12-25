@@ -43,7 +43,11 @@ jobs:
           bash ../judge/scripts/ci_say.sh python -m pytest -q tests/test_tricks.py tests/test_recipes.py tests/test_skill_guide.py
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,4 +66,6 @@ jobs:
       - if: steps.code.outputs.yes
         run: pip install --quiet -e ".[dev]" pytest-xdist
       - if: steps.code.outputs.yes
-        run: bash scripts/ci_say.sh python -m pytest -q -n auto --tb=line
+        env:
+          PART: ${{ matrix.part }}
+        run: bash scripts/ci_say.sh python -m pytest -q -n auto --tb=line --durations=5 $(git ls-files 'tests/test_*.py' 'tests/review/test_*.py' | awk -v p="$PART" 'NR % 8 == p')
