@@ -21,7 +21,7 @@ from trick import INVISIBLE  # noqa: E402
 MAX_BYTES = 1_000_000
 BINARY = (".ply", ".spz", ".sog", ".rad", ".exr", ".exe", ".dll", ".so", ".dylib", ".bin", ".zip", ".7z", ".gz", ".whl", ".pyd", ".jar", ".blend", ".pt", ".pth", ".onnx")
 RECIPE = re.compile(r"skills/recipes/[a-z]+-[a-z]+-[0-9]{2}\.yaml")
-STEERS = re.compile(r"(?:AGENTS\.md|AGENT_SETUP\.md|llms\.txt|\.mcp\.json|server\.json|CLAUDE\.md|scripts/(?:recipes|trick|ci_gate)\.py|(?:\.claude|\.claude-plugin|\.github|skills)/.*)")
+STEERS = re.compile(r"(?:AGENTS\.md|AGENT_SETUP\.md|llms\.txt|\.mcp\.json|server\.json|CLAUDE\.md|scripts/(?:recipes\.py|trick\.py|ci_gate\.py|ci_say\.sh)|(?:\.claude|\.claude-plugin|\.github|skills)/.*)")
 KEYS = re.compile(r"(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|wlt_[\w-]{16,}|AIza[\w-]{30,}|AKIA[A-Z0-9]{16}|xox[abpr]-[\w-]{10,})"
                   r"|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?i:[a-z]:[\\/]+users[\\/]+(?!you\b|name\b|public\b)\w)")
 
