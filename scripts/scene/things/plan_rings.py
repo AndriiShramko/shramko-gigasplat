@@ -26,11 +26,12 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import shapes
-from cubes import FONT, cams, card, frames, io, load, nearest_look, request_camera, seen_through, torch
+from cubes import FONT, cams, card, frames, io, load, nearest_look, request_camera, seen, seen_through, torch
 
 SEEN, FEWEST = 0.3, 5                                          # least share of the thing a camera must see past the others; a ring of fewer cameras is no ring
 TRY = (1, 0.88, 1.14, 0.76, 1.3, 0.64)                         # distances tried, the best one first
 SHOWN = 15                                                     # degrees: a side is shown when a picture looks at it from so near
+AROUND = torch.nn.functional.normalize(torch.cartesian_prod(*[torch.tensor([-1.0, 0, 1])] * 3), dim=1)      # a place and 26 directions round it
 GW = 128                                                       # pixels across of the coarse pictures the plan is made with
 
 
@@ -56,8 +57,17 @@ class Room:
         X = card(P) @ self.A.T
         return (seen_through(X, self.M, self.k, self.D) | (torch.cdist(X, self.M[:, :3, 3]).amin(1) < self.s["step"])).cpu().numpy()
 
-    def clear(self, p):
-        return float((self.solid - card(p)).norm(dim=1).min())
+    def clear(self, P):
+        """Is no surface nearer to these places than ``clear``? Asked are the cubes and, because these end 1.45 reach from the pictures, the pictures
+        themselves: a far wall or roof stands where half of the pictures that look there put a surface, or three."""
+        P, r = card(P), self.s["clear"]
+        X = (P[:, None] + 0.7 * r * AROUND.to(P)).view(-1, 3) @ self.A.T
+        z, u, v, inside = seen(X, self.M, self.k)
+        a, b = inside.nonzero(as_tuple=True)
+        e, z = self.D[a, v[a, b].long(), u[a, b].long()], z[a, b]
+        hit, could = (torch.bincount(b[j], minlength=len(X)) for j in ((e > 0) & ((e - z).abs() < r / 2), (e <= 0) | (e > z - r / 2)))
+        far = (hit >= (could / 2).ceil().clamp(1, 3)).view(len(P), -1).any(1)
+        return (~far & (torch.cdist(P, self.solid).amin(1) >= r)).cpu().numpy()
 
     def view(self, p, q, only=None):
         """Depth of the solid cubes from p towards q in a coarse picture, and the cubes one sees in it."""
@@ -81,8 +91,8 @@ def stand(room, t, part, az, el, mine):
     s, q = room.s, np.array([t["at"][0], t["at"][1], (part[0] + part[1]) / 2])
     d = shapes.stand_off(t["wide"], part[1] - part[0], room.fill, s["reach"])
     P, best = [shapes.on_ring(q, d * f, az, el) for f in TRY], None
-    for f, p, ok in zip(TRY, P, room.known_free(P)):
-        if not ok or p[2] < room.ground(p) + s["clear"] or room.clear(p) < s["clear"]:
+    for f, p, ok in zip(TRY, P, room.known_free(P) & room.clear(P)):
+        if not ok or p[2] < room.ground(p) + s["clear"]:
             continue
         alone, see = (int(mine[room.view(p, q, only)[1]].sum()) for only in (mine, None))
         share = see / max(1, alone)
@@ -215,7 +225,9 @@ def chart(path, room, groups, side=1100):
     k, ims = side / max((hi - lo)[:2].max(), 1e-9), []
     for a, b in ((0, 1), (1, 2)):                              # right and on; on and up
         im = np.full((int((hi[b] - lo[b]) * k) + 41, int((hi[a] - lo[a]) * k) + 41, 3), 18, np.uint8)
-        im[((hi[b] - X[:, b]) * k + 20).astype(int), ((X[:, a] - lo[a]) * k + 20).astype(int)] = (120, 130, 120)
+        for i in range(max(1, int(room.c * k))):
+            for j in range(max(1, int(room.c * k))):           # a cube is a small square
+                im[((hi[b] - X[:, b]) * k + 20 + i).astype(int), ((X[:, a] - lo[a]) * k + 20 + j).astype(int)] = (85, 95, 85)
         im = Image.fromarray(im)
         dr = ImageDraw.Draw(im)
         dr.line([((p[a] - lo[a]) * k + 20, (hi[b] - p[b]) * k + 20) for p in room.s["path"]], fill=(255, 200, 60), width=3)

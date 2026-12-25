@@ -27,6 +27,11 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
 | the next batch from any state | `scripts/proto/t2_plan_next.py` (`directions`, `evaluate`, `choose`), `scripts/proto/t2_state.py` (bought list, cached grid) | N3: exit 0 batch, exit 3 nothing worth buying |
 | who judges a view | `walk_judges.py :: judges`, `best_judge`, `need`, `pack`, `context`; `scripts/proto/t2_judges.py` (calibration, backtest, prediction); `scripts/proto/t2_plan_l.py` | N2: every frame that will judge a target stands in its context; a target needs a judge >= 0.25 both ways; `walk_bought.read_verdict(compared=True)` = verdict_v2.json with the state unchecked |
 
+## Scene tools for everybody (`scripts/scene/`)
+- `growth/` (README there): where the next cameras stand, by blind sides. `things/` (README there): thing by thing, `find_things.py` -> `thing_trust.py` -> `plan_rings.py` ->
+  `../growth/pick_context.py --model things/things.npz` -> `thing_trust.py --ring` -> `one_drawing.py` -> training -> `thing_score.py`. The scale comes from `growth/scene_scale.py`,
+  numpy parts in `things/shapes.py`, card parts in `things/cubes.py`. Tests: `tests/test_growth_kinds.py`, `tests/test_things_kinds.py`.
+
 ## The paid path (lane pilot-run, `scripts/pilot/`)
 - `t2_pn.py` (request n >= 2, `--operation k` for one of several): `stage_build` -> `operation_context` (order, verdicts,
   context file) -> `build_body` -> `map_context` / `map_view` (refusals); `paid_stage` -> `send_gate` -> `run_paid` (journal,

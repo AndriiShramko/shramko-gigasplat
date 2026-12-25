@@ -42,8 +42,8 @@ def cubes_of(f, z, grid, A):
 
 
 def volume(t, grid, F, D, ring, s):
-    """The cubes of a thing with half a cube more all round: those known before (leaves of another drawing hang where the ring shows air) and those that
-    three pictures of the ring show inside its outline."""
+    """The cubes of a thing: those known before (leaves of another drawing hang where the ring shows air) and those that three pictures of its ring show
+    inside its outline."""
     votes, name = np.zeros(grid["name"].shape, np.uint16), grid["name"]
     for i in ring:
         votes[tuple(cubes_of(F[i], D[i], grid, s["A"]).T)] += 1
@@ -51,8 +51,12 @@ def volume(t, grid, F, D, ring, s):
     x = grid["lo"] + (p + 0.5) * grid["cube"]
     p = p[(np.linalg.norm(x[:, :2] - t["at"][:2], axis=1) < OUT * t["wide"]) & (x[:, 2] > grid["floor"][p[:, 0], p[:, 1]] + UP * s["reach"])]
     G = name == t["n"]
-    print(f"thing {t['n']}: {len(ring)} pictures of its ring, {int(G.sum())} cubes known before, {int((~G[tuple(p.T)]).sum())} more shown by the ring")
     G[tuple(p.T)] = True
+    return G
+
+
+def swell(G):
+    """One cube more all round."""
     out = np.pad(G, 1)
     for axis in range(3):
         out = out | np.roll(out, 1, axis) | np.roll(out, -1, axis)
@@ -112,12 +116,16 @@ def run(scene, things, times=1, workers=4):
     about = {n["file"]: n for n in notes["frames"]}
     walk = [bool(about.get(f["file_path"], {}).get("walk")) for f in F]
     of = [about.get(f["file_path"], {}).get("request") for f in F]
-    same = {n: set(v["trusted"]) for n, v in trust.items()}
-    ring = {n: [i for i, f in enumerate(F) if of[i] in v["ring"] and not walk[i] and f["file_path"] in same[n]] for n, v in trust.items()}
+    ring = {n: [i for i, f in enumerate(F) if of[i] in v["ring"] and not walk[i] and f["file_path"] not in v["other"]] for n, v in trust.items()}
+    same = {n: {*v["trusted"], *(F[i]["file_path"] for i in ring[n])} for n, v in trust.items()}
     for n in ring:
         if not ring[n]:
             io.die(f"thing {n}: no picture of its ring (requests {trust[n]['ring']}) is in transforms.json; make trust.json again with this scene folder")
-    G = {t["n"]: volume(t, grid, F, D, ring[t["n"]], s) for t in J["things"] if t["n"] in ring}
+    G = {}
+    for t in (t for t in J["things"] if t["n"] in ring):
+        G[t["n"]] = volume(t, grid, F, D, ring[t["n"]], s)
+        print(f"thing {t['n']}: {len(ring[t['n']])} pictures of its ring, {int((grid['name'] == t['n']).sum())} cubes known before, {int(G[t['n']].sum())} with those the ring shows")
+        G[t["n"]] = swell(G[t["n"]])
     (scene / MASKS).mkdir(exist_ok=True)
 
     def one(i):

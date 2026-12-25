@@ -94,6 +94,7 @@ over each other there. One tree of ours stood in 83 pictures, all of the same ha
 
 - **Hold on to the known.** At least half of what a new view sees has been shown from within 15° before, by an accepted picture or by a view planned earlier. The plan creeps from the walk outwards and round the things, like a slime mould in a maze.
 - **Go round a thing facing it,** in steps of at most 15°.
+- **A closed ring round every thing comes first,** one thing after the other, the whole circle in one request; what is still blind after that is filled by growth. `scripts/scene/things/` finds the things, tells which pictures drew one of them otherwise, and writes the rings as requests ([how](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/things/README.md)).
 - **Close the loop.** When the arc joins two known sides, pictures of both sides go into the context of that one request.
 - **One piece of growth is one request** of 16 to 32 views side by side, so the service decides once what the hidden side looks like.
 - **Judge the form, not the brightness.** Put a place of a new view beside the same place in known pictures: edges, forks and roots must stand where they stood. One new picture alone deceives. Lighter or darker by 5 to 20% is normal between requests, and no reason to drop a view.

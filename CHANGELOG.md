@@ -4,6 +4,11 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### Thing by thing: closed rings and one drawing (2026-12-25)
+
+- `scripts/scene/things/`: `find_things.py`, `thing_trust.py`, `plan_rings.py`, `one_drawing.py`, `thing_score.py`. They find the things of a scene from its pictures with depth, tell which pictures drew one of them otherwise, plan a closed ring round each in one request and the higher rings in the next, close the odd drawings in the masks before the training, and score one thing or its upper part in kept-out pictures. Tested on a drawn room, an object, a street and a garden, each also turned and 25 times larger.
+- `scripts/scene/growth/pick_context.py` takes the rings as well: `--model things/things.npz` needs no trained scene, `--also N` keeps the pictures of request N that older ones have voted down.
+
 ### Growth round every thing, for any scene (2026-12-24)
 
 - `scripts/scene/growth/`: `scene_scale.py`, `blind_sides.py`, `plan_growth.py`, `pick_context.py`, `check_gain.py`. They measure from which sides the things of a scene were never shown, plan the next requests in small steps from what is known, choose the pictures that go along by angle, and compare after each request what the plan promised with what came. No length and no kind of scene is written in them; tested on a drawn room, an object and a street, each also turned and 25 times larger.

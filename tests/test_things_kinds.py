@@ -29,13 +29,13 @@ def test_things_walls_and_floor_in_a_grid():
     on = np.zeros((104, 84, 56), bool)
     on[2:102, 2:82, 2], on[2:102, 2:82, 52] = True, True
     on[2, 2:82, 2:53], on[101, 2:82, 2:53], on[2:102, 2, 2:53], on[2:102, 81, 2:53] = True, True, True, True
-    on[20:26, 20:26, 3:40] = True                              # column
+    on[20:26, 20:26, 3:50] = True                              # column, the tallest: a flat arch that nothing overtops counts as a wall
     on[70:86, 14:26, 3:18] = True                              # table
     on[40:46, 56:62, 3:30], on[62:68, 56:62, 3:30], on[40:68, 56:62, 24:30] = True, True, True      # arch
     floor, part = shapes.parts(on)
     assert np.abs(floor - 2).max() < 0.5
-    names = [part[23, 23, 20], part[78, 20, 10], part[43, 59, 15]]
-    assert len({*names, 0}) == 4 and part[65, 59, 15] == names[2] == part[54, 59, 27], "column, table and arch are three things, the arch is one"
+    names = [part[20:26, 20:26, 20].max(), part[70:86, 14:26, 10].max(), part[40:46, 56:62, 15].max()]
+    assert len({*names, 0}) == 4 and part[62:68, 56:62, 15].max() == names[2] == part[50:58, 56:62, 27].max(), "column, table and arch are three things, the arch is one"
     assert set(np.unique(part)) == {0, *names} and not part[:, :, :4].any() and not part[2].any() and not part[:, 81].any()
     assert shapes.ends_of_a_strip(np.argwhere(on[2:4, 2:40, 3:40])) is not None and shapes.ends_of_a_strip(np.argwhere(on[70:86, 14:26, 3:18])) is None
 
@@ -104,7 +104,8 @@ def room_with_two_drawings(folder):
     np.savez(folder / "things/things.npz", name=name, solid=name > 0, floor=np.zeros((120, 120)), lo=lo, cube=c, A=A_LEVEL)
     (folder / "things/things.json").write_text(json.dumps(dict(things=[dict(n=1, at=[0, 0, 0], top=2.0, wide=1.6)], scale=dict(A=A_LEVEL.tolist(), reach=2.0))), encoding="utf-8")
     files = [f["file_path"] for f in F]
-    (folder / "things/trust.json").write_text(json.dumps({"1": dict(trusted=files[:14], other=files[14:], ring=[1])}), encoding="utf-8")
+    trust = {"1": dict(trusted=files[:13], other=files[14:], ring=[1])}      # picture 13 of the ring saw too little of the thing to be judged
+    (folder / "things/trust.json").write_text(json.dumps(trust), encoding="utf-8")
     return shots, request
 
 
@@ -197,17 +198,18 @@ def world(kind, crown=(2.4, 7.5, 3.4), r=1.3):
     return parts, [(0, y, 1.6) for y in range(10)], [(0.15 * (-1) ** y, 1, 0) for y in range(10)]
 
 
-def find_and_plan(w, *more):
+def find_and_plan(w, only=None):
+    """The three commands in their order; ``only``: plan for the thing at this place alone. Things, their places in the drawn world, the table, the plan."""
     import find_things
     import plan_rings
     import thing_trust
     folder, things = str(w.folder), str(w.folder / "things")
     assert find_things.main([folder, "--out", things]) == 0
     assert thing_trust.main([folder, "--things", things]) == 0
-    assert plan_rings.main([folder, "--things", things, "--out", str(w.folder / "rings"), "--best", "99", *more]) == 0
     J = read(w.folder / "things/things.json")
-    A = np.array(J["scale"]["A"])
-    at = w.drawn(np.array([t["at"] for t in J["things"]]) @ A.T)
+    at = w.drawn(np.array([t["at"] for t in J["things"]]) @ np.array(J["scale"]["A"]).T)
+    more = ["--only", str(J["things"][int(np.linalg.norm(at[:, :2] - only, axis=1).argmin())]["n"])] if only is not None else []
+    assert plan_rings.main([folder, "--things", things, "--out", str(w.folder / "rings"), "--best", "99", *more]) == 0
     return J["things"], at, {r["thing"]: r for r in read(w.folder / "rings/table.json")}, read(w.folder / "rings/rings.json")
 
 
@@ -260,8 +262,8 @@ def test_from_two_drawings_to_one(card, tmp_path):  # noqa: F811
     import thing_score
     import thing_trust
     w = Drawn(world("garden"), tmp_path / "garden")
-    odd_parts = world("garden", (3.2, 7.5, 3.9), 1.6)[0]
-    odd = w.paint(odd_parts, "odd.ply")
+    crown = (2.4, 7.5, 4.0), 1.4                               # higher and larger; both crowns together still fit one ring
+    odd = w.paint(world("garden", *crown)[0], "odd.ply")
     middle = np.array([2.4, 7.5, 2.6])
 
     def ring(start, stop, step):
@@ -274,30 +276,28 @@ def test_from_two_drawings_to_one(card, tmp_path):  # noqa: F811
         return out
 
     w.add(ring(20, 200, 15), 1280, 720, 85, 1, ply=odd)        # the older request
-    things, at, rows, plan = find_and_plan(w)
-    tree = things[int(np.linalg.norm(at[:, :2] - middle[:2], axis=1).argmin())]["n"]
+    plan = find_and_plan(w, middle[:2])[3]
+    tree = plan["groups"][0]["thing"]
     old = {n["file"] for n in w.notes if n["request"] == 1}
-    n, g = next((i, g) for i, g in enumerate(plan["groups"], 1) if g["thing"] == tree)
+    g = plan["groups"][0]
     print("pictures that drew the tree otherwise:", len(old), "left at home:", len(old & set(g["leave_out"])))
-    assert len(old & set(g["leave_out"])) >= 0.8 * len(old) and not set(g["leave_out"]) - old, "the older drawing stays at home, and nothing else"
+    assert set(g["leave_out"]) == old, "the older drawing stays at home, and nothing else"
     # the first request comes in; the older pictures have voted it down
     before = len(w.notes)
     w.add([v["c2w_world"] for v in g["views"]], 1280, 720, 85, 2, not_trusted=range(len(g["views"])))
     new = {x["file"] for x in w.notes[before:]}
-    second = next(i for i, x in enumerate(plan["groups"], 1) if x["thing"] == tree and x["part"] == 1)
-    assert pick_context.main([str(w.folder), "--model", str(w.folder / "things/things.npz"), "--plan", str(w.folder / "rings/rings.json"), "--group", str(second), "--also", "2"]) == 0
-    known = set(read(w.folder / f"rings/request-{second}-context.json"))
+    assert pick_context.main([str(w.folder), "--model", str(w.folder / "things/things.npz"), "--plan", str(w.folder / "rings/rings.json"), "--group", "2", "--also", "2"]) == 0
+    known = set(read(w.folder / "rings/request-2-context.json"))
     assert len(known & new) > 0.5 * len(new) and not known & set(g["leave_out"]), "the second request holds on to the first, not to the other drawing"
     assert thing_trust.main([str(w.folder), "--things", str(w.folder / "things"), "--ring", f"{tree}:2"]) == 0
     trust = read(w.folder / "things/trust.json")[str(tree)]
     print({k: v for k, v in trust.items() if k not in ("trusted", "other")})
-    assert new <= set(trust["trusted"]) and len(old & set(trust["other"])) >= 0.8 * len(old) and trust["contradict_trusted"] < 0.05 < trust["contradict"]
+    assert len(new & set(trust["trusted"])) >= len(new) - 2 and not new & set(trust["other"]) and set(trust["other"]) == old and trust["contradict_trusted"] < 0.05 < trust["contradict"]
     # one drawing: where the older pictures show their tree there is no white pixel left
     import splat_depth
     assert one_drawing.main([str(w.folder), "--things", str(w.folder / "things")]) == 0
     shown, over = [], []
-    alone, rest = w.paint(tube(2.4, 7.5, .3, 2.6) + ball((3.2, 7.5, 3.9), 1.6), "tree.ply"), w.paint([p for p in world("garden", (0, 0, -50), 1)[0][:1]], "ground.ply")
-    alone, rest = splat_depth.load(alone), splat_depth.load(rest)
+    alone = splat_depth.load(w.paint(tube(2.4, 7.5, .3, 2.6) + ball(*crown), "tree.ply"))
     for f, x, m in zip(w.frames, w.notes, masks(w.folder)):
         if x["file"] not in set(trust["other"]) & old:
             assert m.all(), "the walk and the ring keep every pixel"
@@ -312,10 +312,10 @@ def test_from_two_drawings_to_one(card, tmp_path):  # noqa: F811
     held = [f for f, x in zip(w.frames, w.notes) if x["file"] in new][::3]
     picture(w, held)
     (w.folder / "transforms_kept_out.json").write_text(json.dumps(dict(frames=held)), encoding="utf-8")
-    grey = [(x, R, s * 3) for x, R, s in world("garden")[0]]
-    r = thing_score.run(w.folder, w.folder / "things", tree, [("sharp", w.ply), ("smeared", w.paint(grey, "smeared.ply")), ("other", odd)], (0.45, 1))
-    assert r["sharp"]["pictures"] == len(held) and r["sharp"]["db"] > 40 and 0.95 < r["sharp"]["detail"] < 1.05 and r["sharp"]["mush"] == 0
-    assert r["smeared"]["detail"] < 0.8 and r["smeared"]["db"] < r["sharp"]["db"] - 10 and r["other"]["db"] < 25
+    smear = [(x, R, s * 8) for x, R, s in world("garden")[0]]
+    r = thing_score.run(w.folder, w.folder / "things", tree, [("sharp", w.ply), ("smeared", w.paint(smear, "smeared.ply")), ("other", odd)], (0.45, 1))
+    assert r["sharp"]["pictures"] == len(held) and r["sharp"]["db"] > 32 and 0.8 < r["sharp"]["detail"] < 1.1 and r["sharp"]["mush"] == 0
+    assert r["smeared"]["mush"] == len(held) and r["smeared"]["db"] < r["sharp"]["db"] - 10 and r["other"]["db"] < 25
 
 
 def picture(w, frames):

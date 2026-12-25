@@ -24,15 +24,18 @@ from pathlib import Path
 import numpy as np
 
 from cubes import FAR, cams, card, compare, cube_of, deepen, frames, io, load, numbers, places, torch
-from shapes import LEAST, LIMIT, one_world
+from one_drawing import volume
+from shapes import FARTHEST, LEAST, LIMIT, one_world
 
 
-def pairs(F, D, M, k, deep, s, z, thing):
+def pairs(F, D, M, k, deep, s, z, t, ring=()):
     """Who sees the thing, and yes[i, j], no[i, j]: looks of picture i at it that picture j confirms, and those it looks through."""
-    N, A, L = torch.tensor(z["name"] == thing, device="cuda"), card(s["A"]), card(z["lo"])
+    far = 1.3 * (FARTHEST * s["reach"] + t["wide"] / 4) + t["wide"] / 2      # its ring may stand a little farther away than others are asked from
+    own = [i for i, f in enumerate(F) if f["request"] in ring and not f["walk"]]
+    N, A, L = torch.tensor(volume(t, z, F, D, own, s), device="cuda"), card(s["A"]), card(z["lo"])      # the ring shows sides nobody knew when the things were found
     X = {}
     for i in range(len(F)):
-        x = places(F[i], D[i], FAR * s["reach"], 2)
+        x = places(F[i], D[i], max(far, FAR * s["reach"]) if F[i]["request"] in ring else FAR * s["reach"], 2)
         j, q = cube_of(x, A, L, float(z["cube"]), N.shape)
         x = x[j][N[q[:, 0], q[:, 1], q[:, 2]]]
         if len(x) >= LEAST:
@@ -57,7 +60,7 @@ def run(scene, things, only=None, limit=LIMIT, rings=None):
     for t in T:
         if only and t["n"] not in only:
             continue
-        see, yes, no = pairs(F, D, M, k, deep, s, z, t["n"])
+        see, yes, no = pairs(F, D, M, k, deep, s, z, t, rings.get(t["n"], ()))
         ring = [i for i, j in enumerate(see) if F[j]["request"] in rings.get(t["n"], ()) and not F[j]["walk"]]
         if t["n"] in rings and not ring:
             io.die(f"--ring {t['n']}: no picture of requests {sorted(rings[t['n']])} shows this thing")

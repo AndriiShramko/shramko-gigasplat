@@ -1,0 +1,93 @@
+# Ring by ring round every thing
+
+A picture service draws one thing the same from all sides only inside one request. Ask for the front of a tree today and for its back tomorrow, and you get
+two trees. Each picture is good; trained together they give mush. So the unit here is **the thing**: find the things of a scene, close a ring of cameras
+round each of them in one request, and before the training let every thing keep one drawing. Nothing about the kind of scene is written in these
+scripts: every length is a share of `reach`, which is measured from the first photos ([`scene_scale.py`](../growth/scene_scale.py)).
+
+Rings come first. [`growth/`](../growth/README.md) then finds what is still blind and fills the rest.
+
+## What you need
+
+- A scene folder made by [`atlas_to_scene.py`](../atlas_to_scene.py) and judged by [`vote.py`](../vote.py): pictures with cameras and depth. A trained scene
+  is needed for step 7 only. To score a thing later, keep more views out: `atlas_to_scene.py --keep-out 6`.
+- An NVIDIA card, Python with `torch` (CUDA), [`gsplat`](https://github.com/nerfstudio-project/gsplat), and this repository with its requirements.
+  `one_drawing.py` needs no card. For LPIPS in the scores: `pip install lpips`.
+
+## The order
+
+```text
+python scripts/scene/things/find_things.py scene --out things
+python scripts/scene/things/thing_trust.py scene --things things
+python scripts/scene/things/plan_rings.py scene --things things --out rings --least 8
+python scripts/scene/growth/pick_context.py scene --model things/things.npz --plan rings/rings.json --group 1
+```
+
+1. `find_things.py` prints a line for each thing: how far aside of the walk it stands, its size, and how many looks at it contradict each other.
+   **Look at `things.jpg`**, the map from above: each thing has a colour and a number, grey is what counts as wall. Is a large thing missing, or are two of
+   them one, the plan will be wrong. Run this step once; the numbers of the things then stay the same for all later steps.
+2. `thing_trust.py` compares every pair of pictures of a thing: where one puts a surface, does the other look through? It prints how many pictures show one
+   drawing, and writes `trust.json` with those and the others.
+3. `plan_rings.py` prints a table: for each thing the share of its sides that is shown now and after each request, and whether its first ring closes.
+   **Look at `rings.jpg`**, from above and from the side: a ring with a hole, or cameras in one layer only, is not ready. The most wanted things come first.
+   It writes `request-N-cameras.json`, the list for `targetCameras` of `atlasGenerate`.
+4. `pick_context.py` names the known pictures that go along with request N. Those that drew another thing stay at home.
+
+How to send a request, what it costs and why to ask before each one: [generated-views.md](../../../skills/splat-scene/references/generated-views.md).
+
+**Then one request at a time.** Look at the pictures: is it one and the same thing in front, at the sides and behind? Make the scene folder again with the new
+request, let the frames vote, and pick the context of the next group with the new folder and the old plan. Say `--also 2` when request 2 of `views.json`
+is the ring that came before: older pictures of another drawing may have voted it down, and it counts all the same.
+
+When the rings have come:
+
+```text
+python scripts/scene/things/thing_trust.py scene --things things --ring 5:2,3 8:4,5
+python scripts/scene/things/one_drawing.py scene --things things --times 6
+python scripts/scene/things/thing_score.py scene --things things --thing 5 --part 0.45 1 new=scene.ply old=before.ply
+```
+
+5. `thing_trust.py --ring 5:2,3` says: thing 5 has its ring in requests 2 and 3. The group now starts from the ring, and it prints how much of what the ring
+   shares contradicts. A few per cent are normal. Much more means that the service did not draw one thing: look at the pictures before you train.
+6. `one_drawing.py` closes the thing in the masks of all pictures that drew it otherwise, together with what lies behind it. **Look at `one_drawing.jpg`:** red must
+   cover the whole thing, not a piece of it. The person's own pictures keep every pixel. Then train the scene, all things and all pictures in one run.
+7. `thing_score.py` compares trained scenes on one thing, or on the upper part of it (`--part 0.45 1`, the crown of a tree), in kept-out pictures. The score of
+   whole pictures hides a bad crown, because a crown is a small part of them.
+
+## The rings
+
+- **Closed, in steps of 15 degrees**, every camera facing the thing, at the height from which a visitor sees it. A gap stays only where no camera can stand.
+- **The first request is the whole ring** and every second place of the ring 22 degrees higher. So the service decides once what the hidden side looks like.
+- **The second request climbs:** the rest of that ring, the rings 44 and 66 degrees higher than the first as long as they look down by no more than 62 degrees, and a
+  lower ring when the ground allows. The first request goes along as context.
+- A request has at most 32 views. A thing too tall for one frame gets rings for each storey.
+- A request that shows fewer than 8 points of new sides is not worth its price: `--least 8`.
+
+## How often each picture of a ring is trained
+
+Rings are few among the pictures of a large scene, and with too few looks the crown of a tree stays mush although its pictures agree. In a trial on a part
+of a scene, measured on the crown in kept-out pictures (LPIPS, lower is better):
+
+| Looks at each picture of the ring | LPIPS of the crown |
+|---|---|
+| 18 | 0.80 |
+| 83 | 0.54 |
+| 129 | 0.47 |
+
+So give every picture of a ring 80 to 130 looks. Looks = steps x pictures per step x times / entries in `transforms.json`. `one_drawing.py --times N` puts the
+pictures of the rings in N times and prints how many looks in all give each of them 100.
+
+## What was tested
+
+`python -m pytest tests/test_things_kinds.py` draws a room, one object, a street and a garden with an arch and a tree by code, each also turned, moved and
+25 times larger, and runs these commands on them. TESTED_LINE
+
+On one real scene, a forest path, a private version of these scripts with the same rules planned rings round 6 things in 12 requests. The pictures of a ring
+contradict each other in 1 to 5 % of what they share; the older pictures of the same tree, from several requests, did in 14 %.
+
+RESULT_FULL_SCENE
+
+Not tested: these public scripts on a real scene; a real room, a real object or a real street; depth from another tool.
+
+Known limits. A flat thing that stands alone and is as tall as anything round it counts as a wall: a wide arch and a hedge alone on drawn ground got no
+ring, the same arch next to a taller column did. On `things.jpg` such a thing is grey; plan it with `growth/`. Where a picture knows no depth in a whole patch, these scripts take it for open sky.

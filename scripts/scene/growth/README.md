@@ -5,6 +5,8 @@ shows: there the splats smear. These scripts measure which sides that are, and p
 already shown. They work for a room, one object, a street or a wood: nothing about the kind of scene is written in them, every length is a share
 of one length measured from the first photos.
 
+Do things stand in the scene? Then close a ring round each of them first ([`things/`](../things/README.md)), and let these scripts fill what is still blind.
+
 ## What you need
 
 - A scene folder made by [`atlas_to_scene.py`](../atlas_to_scene.py) and judged by [`vote.py`](../vote.py). Without `votes.json` every view counts as known.
