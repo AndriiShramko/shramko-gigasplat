@@ -1,17 +1,19 @@
 {
   "meta": {
     "homeTitle": "Shramko Gigasplat: crea una escena 3D de splats con tu agente de IA",
-    "homeDescription": "Pega un solo prompt en Claude Code, Codex, Cursor o Gemini CLI. Tu agente recibe lo que sabemos y te guía hasta una escena 3D de splats. Sin aplicación, código abierto (MIT).",
+    "homeDescription": "Conecta lo que sabemos a Claude, ChatGPT, Codex, Cursor o VS Code. Tu agente te guía hasta una escena 3D de splats gaussianos. Sin aplicación, código abierto (MIT).",
     "privacyTitle": "Privacidad: Shramko Gigasplat",
     "privacyDescription": "Qué guarda este sitio, qué cuenta, quién recibe tu solicitud y cómo pedir que se borre.",
     "notFoundTitle": "Página no encontrada: Shramko Gigasplat",
     "skip": "Saltar al contenido",
     "menu": "Secciones",
     "untranslated": "Esta página aún no está traducida, por eso ves el texto en inglés.",
-    "ogAlt": "No es otra app. Enseña a tu agente. Un dibujo hecho de puntos: una frase entra en tu agente y de él crece un bosque de árboles dorados y azules."
+    "ogAlt": "No es otra app. Enseña a tu agente. Un dibujo hecho de puntos: una frase entra en tu agente y de él crece un bosque de árboles dorados y azules.",
+    "accessTitle": "Tu dirección: Shramko Gigasplat",
+    "accessDescription": "Confirma o borra el correo que dejaste en la página de Shramko Gigasplat."
   },
   "nav": {
-    "prompt": "Ver el prompt",
+    "prompt": "Conectar",
     "how": "Cómo funciona",
     "different": "Qué cambia",
     "ways": "Tres caminos",
@@ -31,8 +33,8 @@
       "No es otra app.",
       "Enseña a tu agente."
     ],
-    "sub": "Crea una escena 3D de splats hablando con tu propio agente de IA. Pega un prompt: el agente recibe lo que sabemos y te guía, desde una foto, un vídeo, un escaneo o solo una idea hasta una escena por la que puedes caminar.",
-    "promptTitle": "Cópialo y pégalo en tu agente",
+    "sub": "Crea una escena 3D de splats hablando con tu propio agente de IA. Conéctale lo que sabemos con un botón: el agente te guía, desde una foto, un vídeo, un escaneo o solo una idea hasta una escena por la que puedes caminar.",
+    "promptTitle": "O copia esto y pégalo en tu agente",
     "agents": "Para **Claude Code, Codex, Cursor, Gemini CLI** y cualquier otro agente que sepa abrir un enlace. Mejor si puede ejecutar programas en tu ordenador: un chat normal explica y planifica, pero no puede construir la escena.",
     "status": "24 de diciembre de 2026: así se ha hecho una escena de prueba. Todavía no hay ningún mundo terminado publicado.",
     "cta": "O pídenos un mundo",
@@ -41,7 +43,7 @@
     "photoAlt": "Andrii Shramko",
     "proof": "Del autor del escaneo «Poland»: 106 millones de splats, la escena más grande del [artículo sobre Spark 2.0](@spark2) en el blog de World Labs.",
     "peek": "Leer antes el prompt",
-    "connect": "Conectarlo de forma permanente",
+    "connect": "Conectar a mi agente",
     "art": {
       "alt": "Un dibujo hecho de puntos. Las palabras de una persona entran como una línea celeste en un núcleo dorado, el agente. De él salen tres haces de hilos dorados, a través de World Labs, nuestras comprobaciones y Spirula Studio, y se abren en un arco de tierra con un bosque de árboles dorados y azules.",
       "tools": [
@@ -55,8 +57,8 @@
     }
   },
   "connect": {
-    "title": "Conéctalo para siempre, en unos clics",
-    "intro": "El prompt sirve una vez, en un solo chat. Conecta el conocimiento y tu agente lo tendrá en cada chat nuevo: basta con decir «quiero hacer una escena 3D de splats». Gratis y sin cuenta con nosotros.",
+    "title": "Conéctalo a tu agente",
+    "intro": "Elige tu programa. Recibe la dirección de nuestro servidor MCP y tu agente tiene lo que sabemos en cada chat nuevo, siempre en la versión publicada ahora. Gratis y sin cuenta con nosotros.",
     "claude": {
       "t": "Claude, en el navegador o la aplicación",
       "d": "El botón abre Claude con todo ya rellenado. Pulsa allí «Add» («Añadir»).",
@@ -75,8 +77,8 @@
     },
     "codex": {
       "t": "Codex",
-      "d": "Ejecuta estas dos líneas en una terminal.",
-      "b": "Copiar las dos líneas"
+      "d": "Ejecuta esto en una terminal.",
+      "b": "Copiar el comando"
     },
     "skills": {
       "t": "Gemini CLI y otros agentes con skills",
@@ -85,12 +87,53 @@
     },
     "address": {
       "t": "ChatGPT o cualquier programa que acepte servidores MCP",
-      "d": "Pega esta dirección donde el programa añade un servidor MCP. No hace falta iniciar sesión.",
+      "d": "Pega esta dirección donde el programa añade un servidor MCP (en ChatGPT: Plugins, «+», «Add custom MCP server»). No hace falta iniciar sesión.",
       "b": "Copiar la dirección"
     },
     "next": "Copiado. Ahora pégalo allí.",
     "note": "Lo que conectas: los mismos archivos de texto que están abiertos en GitHub, solo de lectura. Nuestro servidor no recibe de ti imágenes, claves ni conversaciones; cuenta los usos por día y tipo de programa y, como cualquier servidor web, guarda un registro técnico de accesos durante unas semanas como máximo. Elige una sola vía, no dos: si no, tu agente tendrá el mismo conocimiento dos veces.",
-    "tested": "El 23 de diciembre de 2026 lo comprobamos con Claude Code y Codex. Los botones de Claude, VS Code y Cursor siguen la documentación de esos programas."
+    "tested": "El 25 de diciembre de 2026 lo comprobamos con Claude Code: conectado con la línea de arriba, el agente respondió con este conocimiento. Los demás botones y líneas siguen la documentación de esos programas.",
+    "more": "Otras vías: una copia en tu ordenador o solo un prompt",
+    "moreIntro": "Un plugin o un skill deja los archivos en tu ordenador: funcionan sin nuestro servidor, pero los actualizas tú. El prompt sirve una vez, en un solo chat.",
+    "codePlugin": {
+      "t": "Plugin para Claude Code",
+      "d": "Ejecuta esto en una terminal.",
+      "b": "Copiar el comando"
+    },
+    "codexPlugin": {
+      "t": "Plugin para Codex",
+      "d": "Ejecuta estas dos líneas en una terminal.",
+      "b": "Copiar las dos líneas"
+    }
+  },
+  "join": {
+    "title": "Únete al periodo de prueba gratuito",
+    "lead": "Ahora todo es gratis, y el conocimiento sigue abierto en GitHub. Deja tu correo si quieres que sepa que lo usas: te escribiré antes de que cambie algo del acceso gratuito.",
+    "email": "Correo electrónico",
+    "name": "Nombre",
+    "news": "Envíame también noticias: versiones nuevas, escenas nuevas y opciones de pago si aparecen.",
+    "data": "Guardo tu dirección para llevar el periodo de prueba y escribirte sobre él. La confirmas con un mensaje, y un enlace de ese mensaje la borra en cualquier momento. [Nota de privacidad](@privacy).",
+    "send": "Enviarme el mensaje",
+    "sending": "Enviando…",
+    "ok": "Mira tu buzón: va en camino un mensaje con un enlace. Si recibiste uno hace unos minutos, usa ese. El enlace funciona 3 días.",
+    "needEmail": "Escribe tu correo, por ejemplo name@example.com.",
+    "fail": "No se pudo enviar el mensaje. Inténtalo más tarde.",
+    "limited": "Demasiados intentos desde esta conexión. Inténtalo dentro de una hora."
+  },
+  "access": {
+    "title": "Tu correo electrónico",
+    "noLink": "Esta página funciona con el enlace de nuestro mensaje. Ábrelo otra vez desde el mensaje.",
+    "confirmText": "Un clic y tu dirección queda confirmada.",
+    "confirm": "Sí, es mi dirección",
+    "confirmed": "Gracias, tu dirección está confirmada. Ahora conecta el conocimiento a tu agente, si aún no lo has hecho.",
+    "leaveText": "Aquí puedes dejar de recibir noticias o borrar tu dirección de nuestra lista.",
+    "stop": "No más noticias",
+    "erase": "Borrar mi dirección",
+    "stopped": "Hecho: no habrá más noticias. Tu dirección sigue en la lista del periodo de prueba.",
+    "erased": "Hecho: tu dirección está borrada.",
+    "wrong": "Este enlace ya no funciona: es demasiado antiguo o ya se usó.",
+    "fail": "Esta vez no funcionó. Pulsa otra vez dentro de un momento.",
+    "connect": "Conectar a mi agente"
   },
   "copy": {
     "button": "Copiar el prompt",
@@ -102,12 +145,12 @@
     "title": "Cómo funciona",
     "steps": [
       {
-        "t": "Copia",
-        "d": "Pulsa el botón naranja. El prompt es corto y el mismo para todos los agentes."
+        "t": "Conecta",
+        "d": "Pulsa el botón naranja y elige tu programa. Sin cuenta con nosotros."
       },
       {
-        "t": "Pega",
-        "d": "Abre el agente que ya usas y pega el prompt. Él solo lee nuestras instrucciones en GitHub."
+        "t": "Pide",
+        "d": "Abre un chat nuevo y di: «quiero hacer una escena 3D de splats»."
       },
       {
         "t": "Habla",
@@ -968,6 +1011,10 @@
         "p": "El formulario de solicitud (qué te describe, de qué partes, tu correo, tu nombre si lo das, tu mensaje) y los comentarios (un error, una idea, un contacto si lo das). Los datos técnicos se añaden a un informe de error solo si marcas la casilla; la lista de lo que se envía aparece junto a ella, y esos datos se borran automáticamente a los 180 días. Base jurídica: tu consentimiento para las solicitudes (art. 6.1.a RGPD) y mi interés legítimo en responder y arreglar el sitio para los comentarios (art. 6.1.f)."
       },
       {
+        "t": "El periodo de prueba gratuito",
+        "p": "Si dejas tu correo para el periodo de prueba, guardo la dirección, tu nombre si lo das, el idioma, si marcaste las noticias y las horas de la solicitud y la confirmación; ninguna dirección IP. Una dirección que nadie confirma se borra a los 3 días. El mensaje con el enlace lo envía Brevo (Sendinblue SAS, Francia), que recibe tu dirección para ello. Uso la dirección para llevar el periodo de prueba y escribirte sobre sus cambios (art. 6.1.b del RGPD), y para noticias solo si marcaste la casilla (tu consentimiento, art. 6.1.a). El enlace del mensaje detiene las noticias o borra tu dirección de la lista al instante; las copias de seguridad del servidor se sustituyen con el tiempo por otras más nuevas. El conocimiento se puede usar sin dar ninguna dirección."
+      },
+      {
         "t": "Adónde va",
         "p": "El original se guarda en nuestro servidor en la Unión Europea (Hetzner). Una copia del texto de la solicitud o del comentario con tu contacto me llega a través de un bot privado de Telegram para verla rápido. Telegram (Telegram FZ-LLC, Dubái) está fuera del Espacio Económico Europeo; ningún otro servicio recibe tus datos."
       },
@@ -984,7 +1031,7 @@
         "p": "Puedes pedir una copia, la corrección o el borrado de tus datos, limitar su uso u oponerte a él y retirar tu consentimiento en cualquier momento: escribe a zmei116@gmail.com y actuaré en el plazo de un mes. También puedes reclamar ante la autoridad polaca de protección de datos (UODO, uodo.gov.pl)."
       }
     ],
-    "updated": "Última actualización: 23 de diciembre de 2026."
+    "updated": "Última actualización: 25 de diciembre de 2026."
   },
   "notFound": {
     "title": "Esta página no está aquí",

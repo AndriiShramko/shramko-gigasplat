@@ -19,13 +19,16 @@ POST /api/e       cookieless first-party counter: allow-listed event names (and 
                   values), kept only as daily totals in events-YYYY-MM-DD.json. No IP, no user id,
                   no per-event lines.
 GET  /api/stats   the daily totals; nginx lets only 127.0.0.1 in, and the API checks it again.
+GET  /api/access  {"open": bool}: is the form of the free test period taking addresses (only with MAIL_API_KEY)?
+POST /api/access  an e-mail address for the free test period; a letter with a link goes to it (access.py).
+POST /api/access/confirm, /api/access/leave   the two links of that letter; the page sends the token.
 POST /mcp         the public MCP server for people's AI agents: it hands out the skill files of the
                   repository, read-only (mcp_skills.py). Counted as daily totals by kind of client.
                   A person who opens the address in a browser is sent to the page that explains it.
 
 Privacy: no client address is stored or logged. It is used only as a key of the in-memory rate
 limiters, which forget it within two windows and never hold more than MAX_KEYS keys each.
-Secrets (TG_BOT_TOKEN, TG_CHAT_ID) come from the environment only (config.env on the server, never
+Secrets (TG_BOT_TOKEN, TG_CHAT_ID, MAIL_API_KEY) come from the environment only (config.env on the server, never
 in git). Logs: time, method, path (no query) and status, nothing else.
 """
 from __future__ import annotations
@@ -37,6 +40,7 @@ import os
 import re
 import shutil
 import signal
+import sqlite3
 import sys
 import threading
 import time
@@ -50,6 +54,7 @@ from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import access
 import mcp_skills
 
 SITE = os.environ.get("SITE_TAG", "gigasplat")
@@ -74,6 +79,8 @@ LIMITS = {
     "error": (20, 3600),         # errors the page sends by itself
     "lead": (8, 3600),
     "event": (600, 3600),
+    "access": (5, 3600),         # asking for a letter
+    "access_link": (30, 3600),   # the links of a letter
     "test": (60, 3600),          # acceptance checks (the test header): reports and leads together
 }
 GLOBAL_LIMITS = {
@@ -81,6 +88,8 @@ GLOBAL_LIMITS = {
     "report": (300, 3600),
     "error": (1000, 3600),
     "lead": (100, 3600),
+    "access": (40, 3600),
+    "access_link": (600, 3600),
     "event": (60000, 3600),
     "test": (300, 3600),
 }
@@ -609,6 +618,16 @@ def lead_text(rec: dict) -> str:
             f"Page: {rec['page'] or '-'}\nMessage:\n{rec['message'] or '-'}")
 
 
+# ---------------- the free test period ----------------
+
+def people() -> access.Access:
+    return access.Access(DATA_DIR)
+
+
+def access_open() -> bool:
+    return bool(access.mail_key()) and not S.guard["tripped"]
+
+
 # ---------------- events: daily totals only ----------------
 
 SLUG_PROP = re.compile(r"[a-z0-9][a-z0-9_-]{0,23}")
@@ -628,6 +647,8 @@ EVENTS: dict[str, str | None] = {
     "star_click": "where",
     "feedback_open": None,
     "lead_submit": "role",
+    "access_ask": None,         # an address was left for the free test period
+    "access_confirm": None,     # and confirmed
     "lang_switch": "lang",
 }
 MAX_PROP_VALUES = 32   # distinct values of one property per event and day; the rest count as "other"
@@ -754,6 +775,7 @@ def housekeeping() -> None:
                 send_telegram(text)
             if now - last_prune > 3600:
                 prune(now)
+                people().tidy(now)
                 last_prune = now
         except Exception:  # noqa: BLE001
             pass
@@ -853,6 +875,8 @@ class Handler(BaseHTTPRequestHandler):
             if S.guard["tripped"]:
                 return self._json(503, {"ok": False, "reason": "disk"})
             return self._json(200, {"ok": True, "site": SITE})
+        if path == "/api/access":
+            return self._json(200, {"open": access_open()})
         if path == "/api/stats":
             # nginx: allow 127.0.0.1, deny all. Checked again here: only a request that came from
             # the loopback (or straight to this container, without our nginx's headers) gets in.
@@ -913,9 +937,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._lead(client)
             if path == "/api/e":
                 return self._event(client)
+            if path == "/api/access":
+                return self._access(client)
+            if path in ("/api/access/confirm", "/api/access/leave"):
+                return self._access_link(client, path.rsplit("/", 1)[1])
         except BadBody as e:
             return self._json(e.status, {"ok": False})
-        except OSError:  # not stored: nothing is sent either
+        except (OSError, sqlite3.Error):  # not stored: nothing is sent either
             return self._json(500, {"ok": False})
         self._drain(MAX_BODY)
         self._json(404, {"ok": False})
@@ -950,6 +978,54 @@ class Handler(BaseHTTPRequestHandler):
         rec = store_lead(r)
         mid = None if (test or rec["suspect"]) else send_telegram(lead_text(rec))
         self._json(200, {"ok": True, "id": rec["id"], "delivered": mid is not None} | ({"test": True} if test else {}))
+
+    def _access(self, client: str) -> None:
+        """The answer never says whether an address is known already. A check (test header) may use only @example.com; no letter goes, it gets the links."""
+        test = self._is_test()
+        if not S.allow("test" if test else "access", client):
+            self._drain(MAX_BODY)
+            return self._json(429, {"ok": False})
+        b = self._body()
+        email = _plain(b.get("email"), 254)
+        if not EMAIL_RE.match(email) or test != email.lower().endswith(access.TEST_DOMAIN):
+            raise BadBody(400)
+        if not test and not access_open():
+            return self._json(503, {"ok": False})
+        t = b.get("t")
+        if b.get("website") or not isinstance(t, (int, float)) or t < 3000:   # a robot: it hears "ok", nothing is kept or sent
+            return self._json(200, {"ok": True})
+        db = people()
+        try:
+            letter = db.ask(email, _plain(b.get("name"), 100), b.get("news") is True, _match(LANG_RE, b.get("lang")), test=test)
+        except access.Busy:
+            return self._json(200, {"ok": True})
+        except access.Full:
+            return self._json(503, {"ok": False})
+        if test:
+            return self._json(200, {"ok": True, "test": True, "confirm": letter["confirm"], "leave": letter["leave"]})
+        if not access.send(letter):
+            db.letter_failed(email)
+            return self._json(502, {"ok": False})
+        with S.lock:
+            S.events.add("access_ask", None, time.time())
+        self._json(200, {"ok": True})
+
+    def _access_link(self, client: str, what: str) -> None:
+        test = self._is_test()
+        if not S.allow("test" if test else "access_link", client):
+            self._drain(MAX_BODY)
+            return self._json(429, {"ok": False})
+        b = self._body()
+        token = b.get("token") if isinstance(b.get("token"), str) else ""
+        if what == "leave":
+            done = people().leave(token, b.get("erase") is True)
+            return self._json(200 if done else 404, {"ok": done})
+        got = people().confirm(token)
+        if got == "new" and not test:
+            with S.lock:
+                S.events.add("access_confirm", None, time.time())
+            send_telegram(f"[ACCESS][site={SITE}] one more person confirmed an address: {people().count()['confirmed']} now")
+        self._json(200 if got else 404, {"ok": bool(got)})
 
     def _event(self, client: str) -> None:
         if not S.allow("event", client):
