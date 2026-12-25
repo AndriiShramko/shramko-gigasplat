@@ -51,6 +51,18 @@ def shell(on):
             skin[:, :, max(0, k - 1):k + 2] = True
     p = np.argwhere(on & ~skin)
     p = p[p[:, 2] > floor[p[:, 0], p[:, 1]] + LOW]
+    ground = np.argwhere(on.any(2))                            # every column that somebody has seen
+
+    def stands_free(a, first, e0, e1):
+        """Short enough for a ring, and the ground goes on behind it, past its ends or through it: an arch or a hedge, not the end of the world."""
+        if e1 - e0 > BIG * r:
+            return False
+        t, along = ground[:, 0] * np.cos(a) + ground[:, 1] * np.sin(a) - first, -ground[:, 0] * np.sin(a) + ground[:, 1] * np.cos(a)
+        deep, side = 0.35 * r, 0.5 * (e1 - e0)
+        near = (along > e0 - side) & (along < e1 + side)
+        both = [(near & (t < -1) & (t > -1 - deep)).sum(), (near & (t > WALL + 1) & (t < WALL + 1 + deep)).sum()]
+        return min(both) > 0.25 * deep * (e1 - e0 + 2 * side)
+
     for _ in range(12):                                        # walls: flat, upright, long, well filled, and nothing seen behind them
         if len(p) < 300:
             break
@@ -58,7 +70,8 @@ def shell(on):
         for a in np.radians(np.arange(0, 180, 2)):
             t = p[:, 0] * np.cos(a) + p[:, 1] * np.sin(a)
             along = -p[:, 0] * np.sin(a) + p[:, 1] * np.cos(a)
-            t = t - t.min()
+            start = t.min()
+            t = t - start
             h = np.bincount(t.astype(int), minlength=3)
             h = h[:-1] + h[1:]
             for i in np.argsort(-h)[:4]:
@@ -70,7 +83,7 @@ def shell(on):
                 if e1 - e0 < 0.35 * r or full < 0.35 or (best and full * (e1 - e0) <= best[0]):
                     continue
                 beside = (along > e0 + 1) & (along < e1 - 1)
-                if min((beside & (t < i - 1)).sum(), (beside & (t > i + WALL + 1)).sum()) < 0.1 * j.sum():
+                if min((beside & (t < i - 1)).sum(), (beside & (t > i + WALL + 1)).sum()) < 0.1 * j.sum() and not stands_free(a, start + i, e0, e1):
                     best = (full * (e1 - e0), j)
         if best is None:
             break

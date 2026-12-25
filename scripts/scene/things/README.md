@@ -97,5 +97,5 @@ for other work: with so many pictures plan a few things at a time (`--only 5 16`
 
 Not tested: a real room, a real object or a real street; depth from another tool; rings planned by these public scripts and really sent.
 
-Known limits. A flat thing that stands alone and is as tall as anything round it counts as a wall: a wide arch and a hedge alone on drawn ground got no
-ring, the same arch next to a taller column did. On `things.jpg` such a thing is grey; plan it with `growth/`. Where a picture knows no depth in a whole patch, these scripts take it for open sky.
+Known limits. A flat, upright, long thing counts as a wall when nobody has seen the ground behind it: a hedge photographed from the front only is grey on `things.jpg` and gets no
+ring; plan it with `growth/`. An arch or a hedge that stands free, with ground seen behind it, is a thing. Where a picture knows no depth in a whole patch, these scripts take it for open sky.

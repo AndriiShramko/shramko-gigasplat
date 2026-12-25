@@ -29,7 +29,7 @@ def test_things_walls_and_floor_in_a_grid():
     on = np.zeros((104, 84, 56), bool)
     on[2:102, 2:82, 2], on[2:102, 2:82, 52] = True, True
     on[2, 2:82, 2:53], on[101, 2:82, 2:53], on[2:102, 2, 2:53], on[2:102, 81, 2:53] = True, True, True, True
-    on[20:26, 20:26, 3:50] = True                              # column, the tallest: a flat arch that nothing overtops counts as a wall
+    on[20:26, 20:26, 3:50] = True                              # column
     on[70:86, 14:26, 3:18] = True                              # table
     on[40:46, 56:62, 3:30], on[62:68, 56:62, 3:30], on[40:68, 56:62, 24:30] = True, True, True      # arch
     floor, part = shapes.parts(on)
@@ -38,6 +38,21 @@ def test_things_walls_and_floor_in_a_grid():
     assert len({*names, 0}) == 4 and part[62:68, 56:62, 15].max() == names[2] == part[50:58, 56:62, 27].max(), "column, table and arch are three things, the arch is one"
     assert set(np.unique(part)) == {0, *names} and not part[:, :, :4].any() and not part[2].any() and not part[:, 81].any()
     assert shapes.ends_of_a_strip(np.argwhere(on[2:4, 2:40, 3:40])) is not None and shapes.ends_of_a_strip(np.argwhere(on[70:86, 14:26, 3:18])) is None
+
+
+def test_a_flat_thing_that_stands_alone_is_no_wall():
+    """An arch and a hedge on open ground, the tallest things there: the ground goes on behind them, so they get rings. The front of a house has nothing behind it."""
+    on = np.zeros((120, 120, 40), bool)
+    on[2:118, 2:118, 2] = True
+    on[30:34, 40:43, 3:30], on[48:52, 40:43, 3:30], on[30:52, 40:43, 26:30] = True, True, True      # arch, one ring holds it
+    on[70:100, 60:62, 3:14] = True                             # hedge
+    part = shapes.parts(on)[1]
+    names = [part[30:34, 40:43, 15].max(), part[70:100, 60:62, 8].max()]
+    assert len({*names, 0}) == 3 and part[48:52, 40:43, 15].max() == names[0]
+    on[:, 90:, :] = False
+    on[2:118, 88:90, 2:36] = True                              # house fronts along one side: nobody has seen what is behind
+    part = shapes.parts(on)[1]
+    assert not part[10:110, 88:90, 10:30].any() and len(np.unique(part)) == 3
 
 
 def test_one_world_leaves_the_other_drawing_out():
@@ -253,6 +268,15 @@ def test_kind(card, tmp_path, kind):  # noqa: F811
     assert np.allclose(a[1], b[1], atol=10) and a[2] == pytest.approx(b[2], rel=0.15), "size changes the plan"
     if kind == "thing":
         assert a[3] == b[3] and a[3][:24] == list(range(0, 360, 15)), "the first request closes the whole ring in steps of 15 degrees"
+
+
+def test_an_arch_alone_gets_a_ring(card, tmp_path):  # noqa: F811
+    """Nothing else on the ground: it is no wall. Four photos from the front may show its legs as two things; every ring closes all the same."""
+    parts = [wall((-20, -8, 0), (40, 0, 0), (0, 45, 0), 320)] + arch((-2.2, 6, 0), 1.3, .4)
+    w = Drawn((parts, [(0, y, 1.6) for y in range(10)], [(0.15 * (-1) ** y, 1, 0) for y in range(10)]), tmp_path / "alone")
+    things, at, table, _ = find_and_plan(w)
+    assert 1 <= len(things) <= 2 and (np.linalg.norm(at[:, :2] - (-2.2, 6), axis=1) < 1.3).all(), at
+    assert all(r["closed"] >= 85 for r in table.values()), table
 
 
 def test_from_two_drawings_to_one(card, tmp_path):  # noqa: F811
