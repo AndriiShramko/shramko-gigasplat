@@ -101,6 +101,7 @@ gh api user --jq .login                                    # LOGIN
 gh api user --jq .id                                       # ID
 git -c user.name=LOGIN -c user.email=ID+LOGIN@users.noreply.github.com commit -s -m "What changed, in one line"
 git log -1 --format="%an <%ae>%n%B"                        # the name, the private address and Signed-off-by
+git fetch https://github.com/AndriiShramko/shramko-gigasplat main
 python scripts/ci_gate.py FETCH_HEAD HEAD                  # what our server will ask; until it says OK
 gh repo fork AndriiShramko/shramko-gigasplat --clone=false # their own copy; says "already exists" the second time
 git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push https://github.com/LOGIN/shramko-gigasplat.git TOPIC

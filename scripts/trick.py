@@ -18,6 +18,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -198,7 +199,11 @@ def cmd_run(folder: Path, hollow: bool) -> int:
     tests = [(k, v) for k, v in vars(load("test_trick")).items() if k.startswith("test_") and callable(v)]
     for name, test in tests:
         print(f"running {name}", flush=True)
-        test()
+        try:
+            test()
+        except BaseException as e:          # also SystemExit: a test that ends the program has not passed
+            traceback.print_exception(e.with_traceback(e.__traceback__.tb_next))
+            return 1
     if not hollow:
         try:
             sys.argv = ["trick.py", "--help"]

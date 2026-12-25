@@ -79,7 +79,7 @@ def test_a_new_trick_is_refused_until_it_is_filled_in(root):
     ("import shutil", "import shutil, os\nos.remove('x')", "remove"),
     ("import shutil", "import shutil, os\nx = os.environ", "environment"),
     ("import shutil", "import shutil\neval('1')", "eval"),
-    ("import shutil", "import shutil\nx = 'C:/Users/anna/scene'", "folder"),
+    ("import shutil", "import shutil\nx = 'D:/anna/scene'", "folder"),
     ("import shutil", "import shutil\u200b", "invisible"),
     ("import shutil", "import (shutil", "cannot read"),
     ("def main()", "def start()", "main()"),
