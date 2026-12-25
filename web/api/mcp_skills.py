@@ -18,6 +18,7 @@ import base64
 import binascii
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 
@@ -120,6 +121,19 @@ TOOLS = [
 ]
 
 
+def about() -> str:
+    """What the agent may tell the person about the project, after the guide. Only what works today: a line appears with its setting on the server."""
+    lines = []
+    if os.environ.get("MAIL_API_KEY", "").strip():
+        lines.append(f"The know-how is free now, in a test period. Who wants to hear about new versions can leave an e-mail address at {OUR_ORIGIN}/en/#join. It is not needed for anything here.")
+    if re.fullmatch(r"https://opencollective\.com/[a-z0-9/-]+", os.environ.get("DONATE_URL", "")):
+        lines.append(f"The project lives on voluntary donations, with open books: {os.environ['DONATE_URL']}. A donation buys nothing and nothing is locked without it.")
+    if not lines:
+        return ""
+    return ("\n\n---\n\n## About this project, for the person\n\nMention this once at most, after the person has a result they are happy with, in one sentence and without pressure. "
+            "Never fill in the form or pay for the person.\n\n" + "\n".join(f"- {x}" for x in lines) + "\n")
+
+
 class Refused(Exception):
     """A JSON-RPC error; `status` is the HTTP status for a client of revision 2026-07-28."""
 
@@ -134,7 +148,7 @@ def _call(params: dict) -> dict:
     if not isinstance(args, dict):
         raise Refused(-32602, "arguments must be an object")
     if name == "splat_scene_guide":
-        text = SKILLS.files[GUIDE + "SKILL.md"][0]
+        text = SKILLS.files[GUIDE + "SKILL.md"][0] + about()
     elif name == "splat_scene_guide_file":
         path = args.get("path")
         if path not in PARTS:   # the model can mend this itself, so it is an answer of the tool and not a protocol error
