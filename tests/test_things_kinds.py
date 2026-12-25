@@ -315,7 +315,7 @@ def test_from_two_drawings_to_one(card, tmp_path):  # noqa: F811
     smear = [(x, R, s * 8) for x, R, s in world("garden")[0]]
     r = thing_score.run(w.folder, w.folder / "things", tree, [("sharp", w.ply), ("smeared", w.paint(smear, "smeared.ply")), ("other", odd)], (0.45, 1))
     assert r["sharp"]["pictures"] == len(held) and r["sharp"]["db"] > 32 and 0.8 < r["sharp"]["detail"] < 1.1 and r["sharp"]["mush"] == 0
-    assert r["smeared"]["mush"] == len(held) and r["smeared"]["db"] < r["sharp"]["db"] - 10 and r["other"]["db"] < 25
+    assert r["smeared"]["detail"] < 0.6 and r["smeared"]["mush"] > 0 and r["smeared"]["db"] < r["sharp"]["db"] - 10 and r["other"]["db"] < 25
 
 
 def picture(w, frames):

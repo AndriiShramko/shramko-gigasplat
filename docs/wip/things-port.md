@@ -6,7 +6,7 @@ Branch `guide-growth`. Files: `scripts/scene/things/**`, `tests/test_things_kind
 ## Status
 
 - [x] 1 The five tools written on the public scene folder: `find_things.py`, `thing_trust.py`, `plan_rings.py`, `one_drawing.py`, `thing_score.py`; shared `shapes.py` (numpy), `cubes.py` (card)
-- [~] 2 `tests/test_things_kinds.py`: numpy part without a card, drawn room, thing, street, garden on the card
+- [x] 2 `tests/test_things_kinds.py`: 7 numpy tests without a card, 5 tests on the card (room, thing, street, garden, from two drawings to one)
 - [x] 3 `README.md` of the folder; the line `RESULT_FULL_SCENE` waits for the numbers of the full scene
 - [x] 4 Links: `skills/splat-scene/references/generated-views.md`, `docs/agent-map.md`, `growth/README.md`, `CHANGELOG.md`
 

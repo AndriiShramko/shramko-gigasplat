@@ -80,7 +80,11 @@ pictures of the rings in N times and prints how many looks in all give each of t
 ## What was tested
 
 `python -m pytest tests/test_things_kinds.py` draws a room, one object, a street and a garden with an arch and a tree by code, each also turned, moved and
-25 times larger, and runs these commands on them. TESTED_LINE
+25 times larger, and runs these commands on them. Every thing that was drawn
+is found, both sizes give the same plan, and no camera stands at a surface, in a house or behind a wall. The first ring closes to 100 % round the things of the room, the
+object and the garden, and to 71 % or more in the street, where houses stand in the way. After all planned requests 99 % of the sides of the object are shown, 87 to
+95 % in the garden, 92 to 98 % in the street, 69 and 87 % in the room. In the garden an older request with another crown on the tree was told apart picture by
+picture, and `one_drawing.py` left 0.5 % of that crown open. Without an NVIDIA card these tests are skipped, and only the numpy part is tested.
 
 On one real scene, a forest path, a private version of these scripts with the same rules planned rings round 6 things in 12 requests. The pictures of a ring
 contradict each other in 1 to 5 % of what they share; the older pictures of the same tree, from several requests, did in 14 %.
