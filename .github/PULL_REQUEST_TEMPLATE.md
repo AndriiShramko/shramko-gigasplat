@@ -4,14 +4,15 @@
 
 ## Kind
 
+- [ ] A trick (`tricks/NAME/`; output of `python scripts/trick.py check NAME` below)
 - [ ] Docs, research, preset proposal, example or translation
 - [ ] Scene recipe or measurement (`skills/recipes/<scene>-<setting>-<two digits>.yaml`; output of `python scripts/recipes.py check` below)
-- [ ] Code (with tests)
-- [ ] Agent-steering files (`AGENTS.md`, `AGENT_SETUP.md`, `llms.txt`, `.claude/`, `.claude-plugin/`, `.github/`, `.mcp.json`, `scripts/recipes.py`, `skills/` except the recipe files (`skills/recipes/<scene>-<setting>-<two digits>.yaml`)), alone in this pull request
+- [ ] Other code (with tests)
+- [ ] Agent-steering files (`AGENTS.md`, `AGENT_SETUP.md`, `llms.txt`, `.claude/`, `.claude-plugin/`, `.github/`, `.mcp.json`, `server.json`, `scripts/recipes.py`, `scripts/trick.py`, `scripts/ci_gate.py`, `skills/` except the recipe files (`skills/recipes/<scene>-<setting>-<two digits>.yaml`)), alone in this pull request
 
 ## How I checked it
 
-<!-- Paste the real output: `python -m pytest -q` for code, or what you checked for docs (links open, numbers have sources). -->
+<!-- Paste the real output: `python scripts/trick.py check NAME` for a trick, `python -m pytest -q` for code, or what you checked for docs (links open, numbers have sources). -->
 
 ## Before you send
 

@@ -152,6 +152,7 @@ def test_a_batch_of_another_plan_is_refused():
         sb.spec(PLAN_L, [P3])
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="paths of the pilot computer")
 def test_bought_batches_of_the_loop_are_added_once(tmp_path):
     st = tmp_path / "state.json"
     st.write_text(json.dumps(dict(bought=[str(P3), str(tmp_path / "op1")])), encoding="utf-8")
