@@ -89,8 +89,19 @@ object and the garden, and to 71 % or more in the street, where houses stand in 
 95 % in the garden, 92 to 98 % in the street, 69 and 87 % in the room. In the garden an older request with another crown on the tree was told apart picture by
 picture, and `one_drawing.py` left 0.5 % of that crown open. Without an NVIDIA card these tests are skipped, and only the numpy part is tested.
 
-On one real scene, a forest path, a private version of these scripts with the same rules planned rings round 6 things in 12 requests. The pictures of a ring
-contradict each other in 1 to 5 % of what they share; the older pictures of the same tree, from several requests, did in 14 %.
+On one real scene, a forest path, a private version of these scripts with the same rules planned rings round 10 things in 20 requests: 505 of 509 pictures came back
+usable. Neighbours in a ring agree to 1 to 4 %. The front of a thing against its back is the hard part. Counted only between pictures that stand equally far away,
+because the tolerance grows with the distance, the rings brought front and back closer together for 7 of the 10 things (for example from 16 to 6 %, from
+26 to 13 % and from 24 to 16 %). For three loose crowns, leaves with sky between them, they did not: there the service draws another crown at the back even
+inside one request (23 to 51 %, more than before).
+
+What did not cure a loose crown, each tried once on one tree: a request shaped like a dome with a camera every 30 degrees (34 % against 29 %, and the neighbours agreed
+less, so keep 15 degrees); leaving out of the context every older picture that quarrelled with the photos of the walk; bending all drawings to one shape; letting the
+pictures nearest to the walk decide and hiding the rest. The far side does not blur the near one either: a crown learned only from the pictures within 75 degrees was
+no crisper than one learned from the whole ring.
+
+The measure itself: a drawn tree with separate leaves that is certainly one and the same from everywhere scores 1 to 2 %. An earlier version counted a leaf without
+depth as open sky and made every crown look worse than it was. Now only what the sky mark calls sky is looked through; missing depth says nothing.
 
 RESULT_FULL_SCENE
 
