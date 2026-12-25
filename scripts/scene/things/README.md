@@ -49,6 +49,9 @@ python scripts/scene/things/thing_score.py scene --things things --thing 5 --par
 
 5. `thing_trust.py --ring 5:2,3` says: thing 5 has its ring in requests 2 and 3. The group now starts from the ring, and it prints how much of what the ring
    shares contradicts. A few per cent are normal. Much more means that the service did not draw one thing: look at the pictures before you train.
+   To see whether a ring is one thing all the way round, not only between neighbours:
+   `python scripts/scene/things/ring_by_angle.py scene --things things --ring 5:2,3` prints the contradictions of pictures 15, 30, 60, 90, 130 and 165 degrees apart. A solid
+   thing has 0 to 3 % at every angle. In the crowns of real rings the number rises to about a quarter from front to back: the service drifts on the way round.
 6. `one_drawing.py` closes the thing in the masks of all pictures that drew it otherwise, together with what lies behind it. **Look at `one_drawing.jpg`:** red must
    cover the whole thing, not a piece of it. The person's own pictures keep every pixel. Then train the scene, all things and all pictures in one run.
 7. `thing_score.py` compares trained scenes on one thing, or on the upper part of it (`--part 0.45 1`, the crown of a tree), in kept-out pictures. The score of
@@ -98,4 +101,9 @@ for other work: with so many pictures plan a few things at a time (`--only 5 16`
 Not tested: a real room, a real object or a real street; depth from another tool; rings planned by these public scripts and really sent.
 
 Known limits. A flat, upright, long thing counts as a wall when nobody has seen the ground behind it: a hedge photographed from the front only is grey on `things.jpg` and gets no
-ring; plan it with `growth/`. An arch or a hedge that stands free, with ground seen behind it, is a thing. Where a picture knows no depth in a whole patch, these scripts take it for open sky.
+ring; plan it with `growth/`. An arch or a hedge that stands free, with ground seen behind it, is a thing.
+
+Missing depth is not open sky. A picture service leaves out leaves and mist as well as the sky: on that forest 58 to 83 % of the pixels without depth round four trees and
+arches were no sky. So such a pixel says nothing. An earlier version took it for sky and counted twice to eight times the real contradiction between the front and the
+back of a thing. The price: a tree that stands before the sky alone cannot be caught in another shape. Put marks into `sky/` of the scene folder (`<name of the picture>.png`, white where the picture shows
+open sky, from any segmentation network), and there the picture does look through. `find_things.py` and `plan_rings.py` still take it for free space when they ask what a camera has looked through.

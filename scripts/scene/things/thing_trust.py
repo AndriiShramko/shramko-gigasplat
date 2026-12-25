@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from cubes import FAR, cams, card, compare, cube_of, deepen, frames, io, load, numbers, places, torch
+from cubes import FAR, cams, card, compare, cube_of, deepen, frames, io, load, numbers, places, skies, torch
 from one_drawing import volume
 from shapes import FARTHEST, LEAST, LIMIT, one_world
 
@@ -55,7 +55,7 @@ def run(scene, things, only=None, limit=LIMIT, rings=None):
     T, z, s = load(things)
     F, D = frames(scene, set().union(*rings.values()))
     M, k = cams(F)
-    deep, out = deepen(card(D)), {}
+    deep, out = deepen(card(D), skies(scene, F, D)), {}
     lost = [n for n in rings if n not in {t["n"] for t in T}]
     if lost:
         io.die(f"--ring {lost[0]}: there is no such thing in {things}")

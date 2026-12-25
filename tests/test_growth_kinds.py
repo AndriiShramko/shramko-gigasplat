@@ -182,6 +182,8 @@ class Drawn:
             z = splat_depth.depth(m, splat_depth.torch.tensor(np.array(M)[None], dtype=splat_depth.torch.float32, device="cuda"), (f, f, w / 2, h / 2), w, h, 0.01 * self.size)[0].cpu().numpy()
             n = f"{len(self.frames):03d}"
             Image.fromarray(np.round(np.where(np.isfinite(z), z, 0) / (STEP * self.size)).astype(np.uint16)).save(self.folder / f"depths/{n}.png")
+            (self.folder / "sky").mkdir(exist_ok=True)
+            Image.fromarray(np.where(np.isfinite(z), 0, 255).astype(np.uint8)).save(self.folder / f"sky/{n}.png")        # a drawn world has no leaf without depth
             self.frames.append(dict(file_path=f"images/{n}.jpg", depth_file_path=f"depths/{n}.png", fl_x=f, fl_y=f, cx=w / 2, cy=h / 2, w=w, h=h, transform_matrix=np.array(M).tolist()))
             self.notes.append(dict(file=f"images/{n}.jpg", name=n, request=request, walk=request == 0, kept_out=False, trusted=i not in not_trusted))
         for name, data in (("transforms", dict(frames=self.frames)), ("views", dict(depth_step=STEP * self.size, frames=self.notes)), ("votes", dict(not_trusted=[n["file"] for n in self.notes if not n["trusted"]]))):

@@ -314,6 +314,25 @@ def test_an_arch_alone_gets_a_ring(card, tmp_path):  # noqa: F811
     assert all(r["closed"] >= 85 for r in table.values()), table
 
 
+def test_a_leaf_without_depth_is_not_looked_through(card):  # noqa: F811
+    """A picture that knows no depth says neither "here is a surface" nor "here is none"; one pixel beside a surface still knows it, and so does marked sky."""
+    import torch
+    from cubes import compare, deepen
+
+    D = torch.zeros((1, 9, 16), device="cuda")
+    D[0, :, 8:] = 5.0
+    M, k = torch.eye(4, device="cuda")[None], torch.tensor([[8.0, 8.0, 8.0, 4.5, 16.0, 9.0]], device="cuda")
+    x = lambda u, z: torch.tensor([[(u - 8.0) / 8 * z, 0.0, -z]], device="cuda")      # noqa: E731
+    say = lambda u, z: [bool(q[0]) for q in compare(x(u, z), M, k, deepen(D), dict(clear=0.1, tol=0.01))[2:]]      # noqa: E731
+    assert say(12.5, 5.0) == [True, False] and say(12.5, 2.0) == [False, True]
+    assert say(7.5, 5.0) == [True, False]
+    assert say(3.5, 5.0) == [False, False] and say(3.5, 2.0) == [False, False]
+    sky = torch.zeros_like(D, dtype=torch.bool)
+    sky[0, :, :6] = True                                       # the picture itself shows sky there: now it does look through
+    say = lambda u, z: [bool(q[0]) for q in compare(x(u, z), M, k, deepen(D, sky), dict(clear=0.1, tol=0.01))[2:]]      # noqa: E731
+    assert say(3.5, 5.0) == [False, True] and say(6.5, 5.0) == [False, False] and say(12.5, 5.0) == [True, False]
+
+
 def test_from_two_drawings_to_one(card, tmp_path):  # noqa: F811
     """The walk shows a tree, an older request drew it with another crown. The rings are planned without these pictures; when the ring has come, the older
     pictures say nothing where the tree stands. Then the crown is scored: a sharp scene passes, a smeared one is mush."""
@@ -348,12 +367,18 @@ def test_from_two_drawings_to_one(card, tmp_path):  # noqa: F811
     assert pick_context.main([str(w.folder), "--model", str(w.folder / "things/things.npz"), "--plan", str(w.folder / "rings/rings.json"), "--group", "2", "--also", "2"]) == 0
     known = set(read(w.folder / "rings/request-2-context.json"))
     assert len(known & new) > 0.5 * len(new) and not known & set(g["leave_out"]), "the second request holds on to the first, not to the other drawing"
-    assert thing_trust.main([str(w.folder), "--things", str(w.folder / "things"), "--ring", f"{tree}:2"]) == 0
+    # and the rest of the plan: the higher rings and the upper storey, without them nobody looks at the top of the larger crown
+    for n, x in enumerate(plan["groups"][1:], 3):
+        assert x["thing"] == tree
+        w.add([v["c2w_world"] for v in x["views"]], 1280, 720, 85, n)
+    rings = set(range(2, 2 + len(plan["groups"])))
+    new = {x["file"] for x in w.notes[before:]}
+    assert thing_trust.main([str(w.folder), "--things", str(w.folder / "things"), "--ring", f"{tree}:" + ",".join(map(str, sorted(rings)))]) == 0
     trust = read(w.folder / "things/trust.json")[str(tree)]
     print({k: v for k, v in trust.items() if k not in ("trusted", "other")})
-    assert len(new & set(trust["trusted"])) >= len(new) - 2 and not new & set(trust["other"]) and set(trust["other"]) == old and trust["contradict_trusted"] < 0.05 < trust["contradict"]
+    assert len(new & set(trust["trusted"])) >= 0.93 * len(new) and not new & set(trust["other"]) and set(trust["other"]) == old and trust["contradict_trusted"] < 0.05 < trust["contradict"]
     import ring_by_angle
-    r = ring_by_angle.run(w.folder, w.folder / "things", {tree: {2}})[tree]
+    r = ring_by_angle.run(w.folder, w.folder / "things", {tree: rings})[tree]
     assert max(r) < 0.05, "a drawn world is one thing: its ring contradicts itself at no angle"
     # one drawing: where the older pictures show their tree there is no white pixel left
     import splat_depth
@@ -370,8 +395,8 @@ def test_from_two_drawings_to_one(card, tmp_path):  # noqa: F811
         over.append(1 - m[4::8, 4::8][~np.isfinite(z)].mean())
     print(f"of the other drawing stays open: {np.mean(shown):.3f}, at most {np.max(shown):.3f}; closed beside it: {np.mean(over):.3f}")
     assert np.mean(shown) < 0.03 and np.max(shown) < 0.1 and np.mean(over) < 0.2
-    # score: every third picture of the ring is kept out
-    held = [f for f, x in zip(w.frames, w.notes) if x["file"] in new][::3]
+    # score: ten pictures of the first ring are kept out
+    held = [f for f, x in zip(w.frames, w.notes) if x["request"] == 2][::3]
     picture(w, held)
     (w.folder / "transforms_kept_out.json").write_text(json.dumps(dict(frames=held)), encoding="utf-8")
     smear = [(x, R, s * 8) for x, R, s in world("garden")[0]]

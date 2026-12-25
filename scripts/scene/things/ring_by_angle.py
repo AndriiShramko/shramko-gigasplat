@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from cubes import card, cams, deepen, frames, io, load, numbers
+from cubes import card, cams, deepen, frames, io, load, numbers, skies
 from shapes import LEAST
 from thing_trust import pairs
 
@@ -33,7 +33,7 @@ def run(scene, things, rings):
     T, z, s = load(things)
     F, D = frames(scene, set().union(*rings.values()))
     M, k = cams(F)
-    deep, out = deepen(card(D)), {}
+    deep, out = deepen(card(D), skies(scene, F, D)), {}
     for n, r in rings.items():
         t = next((t for t in T if t["n"] == n), None)
         if t is None:

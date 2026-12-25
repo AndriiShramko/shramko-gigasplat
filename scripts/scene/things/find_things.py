@@ -26,7 +26,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import shapes
-from cubes import FAR, FONT, cams, card, compare, cube_of, deepen, frames, measure, places, seen_through, torch
+from cubes import FAR, FONT, cams, card, compare, cube_of, deepen, frames, measure, places, seen_through, skies, torch
 
 VOTES, WIDE = 3, 1.3                                           # pictures that are always enough; how far from the walk things are looked for (shares of reach)
 
@@ -84,9 +84,9 @@ def find(F, D, M, k, s):
     return things, dict(name=name, solid=on, floor=lo[2] + floor * c, lo=lo, cube=c, A=s["A"])
 
 
-def against(F, D, M, k, s, things, z):
+def against(F, D, sky, M, k, s, things, z):
     """For every thing, third of its height and angle between two pictures (under 60 degrees, over): looks that agree and looks that contradict."""
-    deep, lo, c, A, C = deepen(card(D)), card(z["lo"]), z["cube"], card(s["A"]), M[:, :3, 3]
+    deep, lo, c, A, C = deepen(card(D), sky), card(z["lo"]), z["cube"], card(s["A"]), M[:, :3, 3]
     N = torch.tensor(z["name"].astype(np.int64), device="cuda")
     T = torch.zeros((len(things) + 1) * 3 * 2 * 2, device="cuda")
     base, high = card([0] + [t["at"][2] for t in things]), card([1] + [t["top"] - t["at"][2] for t in things])
@@ -134,7 +134,7 @@ def run(scene, out, reach=None):
     s = measure(F, D, reach)
     M, k = cams(F)
     things, z = find(F, D, M, k, s)
-    T = against(F, D, M, k, s, things, z)
+    T = against(F, D, skies(scene, F, D), M, k, s, things, z)
 
     def share(x):
         return round(float(100 * x[..., 1].sum() / max(1, x.sum())), 1)

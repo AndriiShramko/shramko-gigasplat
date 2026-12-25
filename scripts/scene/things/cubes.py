@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "growth"))
 from blind_sides import FONT, nearest_look  # noqa: E402, F401
@@ -13,6 +14,7 @@ from splat_depth import torch  # noqa: E402
 
 SOFT = 0.05                                                    # share of a distance that two depths of one surface may differ
 FAR = 1.45                                                     # of reach: what a picture shows farther away says nothing about a thing
+FARAWAY = 1e9                                                  # the depth of open sky
 
 
 def card(x):
@@ -43,9 +45,24 @@ def seen_through(X, M, k, D):
     return out
 
 
-def deepen(D):
-    """The nearest surface in the 3 x 3 pixels round each pixel, very far where none of them knows a depth: an edge never contradicts."""
-    return torch.nn.functional.unfold(torch.where(D > 0, D, torch.full_like(D, 1e9))[:, None], 3, padding=1).amin(1).view_as(D)
+def skies(scene, F, D):
+    """Where the pictures show open sky, at the small size: <scene>/sky/<name of the picture>.png, white is sky. No file: nothing of that picture is known to be sky."""
+    out = np.zeros(D.shape, bool)
+    for i, f in enumerate(F):
+        p = Path(scene) / "sky" / (Path(f["file_path"]).stem + ".png")
+        if p.is_file():
+            with Image.open(p) as m:
+                out[i] = io.pick(np.asarray(m.convert("L")), *io.small(f, WIDE)[:2])[:D.shape[1], :D.shape[2]] > 127
+    return torch.tensor(out, device="cuda")
+
+
+def deepen(D, sky=None):
+    """The nearest surface in the 3 x 3 pixels round each pixel: an edge never contradicts. Where none of them knows a depth the picture says nothing (nan, every
+    comparison is false): a service leaves out leaves and mist as well as the sky, and a leaf without depth was not looked through. Only where the picture is
+    known to show ``sky`` it looks through everything."""
+    near = torch.nn.functional.unfold(torch.where(D > 0, D, torch.full_like(D, FARAWAY))[:, None], 3, padding=1).amin(1).view_as(D)
+    nothing = torch.full_like(near, float("nan"))
+    return torch.where(near < FARAWAY, near, nothing if sky is None else torch.where(sky, near, nothing))
 
 
 def compare(X, M, k, deep, s):

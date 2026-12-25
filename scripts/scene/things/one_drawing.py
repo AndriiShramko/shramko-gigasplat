@@ -143,7 +143,8 @@ def run(scene, things, times=1, workers=4):
         print(f"thing {t['n']}: {len(ring[t['n']])} pictures of its ring, {int((grid['name'] == t['n']).sum())} cubes known before, {int(G[t['n']].sum())} with those the ring shows")
         near = looked_at(G[t["n"]], F, D, [i for i, f in enumerate(F) if walk[i] or f["file_path"] in same[t["n"]]], grid, s)
         if near.sum() < G[t["n"]].sum():
-            print(f"  {int(G[t['n']].sum() - near.sum())} of them no picture of this drawing looks at: they stay open to all")
+            open_ = 1 - near.sum() / G[t["n"]].sum()
+            print(f"  {100 * open_:.0f} % of them no picture of this drawing looks at: they stay open to all" + (". That is much: request the higher rings of the plan too, or two drawings meet there" if open_ > 0.15 else ""))
         G[t["n"]] = swell(near)
     (scene / MASKS).mkdir(exist_ok=True)
 
