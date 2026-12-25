@@ -68,11 +68,11 @@ function langSwitch(ctx, page, cls) {
 function header(ctx, page) {
     const { c, lang } = ctx;
     const base = page === 'home' ? '' : `/${lang}/`;
-    const nav = [['#how', c.nav.how], ['#different', c.nav.different], ['#ways', c.nav.ways], ['#story', c.nav.story], ['#build', c.nav.build], ['#faq', c.nav.faq]];
+    const nav = [['#how', c.nav.how], ['#different', c.nav.different], ['#ways', c.nav.ways], ['#story', c.nav.story], [`/${lang}/compare/`, c.nav.compare], ['#build', c.nav.build], ['#faq', c.nav.faq]];
     return `<a class="skip" href="#main">${esc(c.meta.skip)}</a>
 <header class="top">
   <a class="mark" href="/${lang}/" aria-label="${esc(c.meta.siteName)}"><svg class="mark-icon" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="#5b6f8c" stroke-width="2" stroke-dasharray="2 4"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="#f39a4c" stroke-width="2.4"/><circle cx="16" cy="16" r="3" fill="#ffd27f"/></svg><span>Gigasplat</span></a>
-  <nav class="nav" aria-label="${esc(c.meta.menu)}">${nav.map(([h, t]) => `<a href="${base}${h}">${esc(t)}</a>`).join('')}</nav>
+  <nav class="nav" aria-label="${esc(c.meta.menu)}">${nav.map(([h, t]) => `<a href="${h.startsWith('#') ? base : ''}${h}">${esc(t)}</a>`).join('')}</nav>
   <a class="btn btn-hot btn-small top-cta" href="${base}#prompt" data-track="cta_click" data-where="header">${esc(c.nav.prompt)}</a>
   ${langSwitch(ctx, page, 'top-lang')}
 </header>`;
@@ -116,7 +116,7 @@ function footer(ctx, page) {
     const base = page === 'home' ? '' : `/${lang}/`;
     const sections = ['how', 'different', 'ways', 'story', 'learnt', 'detail', 'who', 'request', 'build', 'faq'];
     return `<footer class="foot">
-  <nav class="foot-nav" aria-label="${esc(f.sections)}"><p class="small">${esc(f.sections)}:</p><p class="foot-links">${sections.map((id) => `<a href="${base}#${id}">${esc(c.nav[id])}</a>`).join('')}</p></nav>
+  <nav class="foot-nav" aria-label="${esc(f.sections)}"><p class="small">${esc(f.sections)}:</p><p class="foot-links">${sections.map((id) => `<a href="${base}#${id}">${esc(c.nav[id])}</a>`).join('')}<a href="/${lang}/compare/">${esc(c.nav.compare)}</a></p></nav>
   <div class="foot-grid">
     <div>
       <p class="foot-name">${esc(f.by)}</p>
@@ -291,6 +291,7 @@ export function homePage(ctx) {
 <section class="story" id="story" aria-labelledby="story-title">
   <div class="section-head"><h2 id="story-title">${esc(S.title)}</h2><p>${esc(S.lead)}</p></div>
   ${sceneArt(ctx)}
+  <p class="row-btns compare-link"><a class="btn btn-hot" href="/${ctx.lang}/compare/" data-track="cta_click" data-where="compare-story">${esc(c.compare.link)} →</a></p>
   <div class="art-row">
     ${art('woods', S.forest.alt, `<span class="you">${esc(S.forest.you)}</span>`)}
     <div><h3 class="say">${esc(S.forest.title)}</h3><p class="say">${esc(S.forest.room)}</p><p class="say gold">${esc(S.forest.wood)}</p><p>${esc(S.forest.text)}</p></div>
@@ -504,6 +505,20 @@ export function notFoundPage(ctx) {
     const { c } = ctx;
     const main = `<div class="doc nf"><h1>${esc(c.notFound.title)}</h1><p class="lead">${esc(c.notFound.text)}</p><p><a class="btn btn-hot" href="/en/">${esc(c.notFound.home)}</a></p><p class="small">${ctx.langs.map((l) => `<a href="/${l.code}/" hreflang="${l.code}">${l.code.toUpperCase()}</a>`).join(' · ')}</p></div>`;
     return shell(ctx, 'notFound', main).replace('data-page="notFound"', 'data-page="404"');
+}
+
+// The comparison of the three scenes: the page explains, the button opens the viewer (web/deploy/scenes.sh puts it
+// on the hub). The viewer is a page of its own: the site forbids frames, and nothing heavy loads before the click.
+export function comparePage(ctx) {
+    const { c, lang, scenesMb } = ctx;
+    const P = c.compare;
+    const size = P.size.replace('{full}', scenesMb.full).replace('{phone}', scenesMb.phone);
+    const main = `<div class="doc"><p class="kicker"><a href="/${lang}/">← ${esc(P.back)}</a></p><h1>${esc(P.h1)}</h1><p class="lead">${esc(P.lead)}</p>
+<p class="row-btns"><a class="btn btn-hot btn-big" href="/scenes/compare/index.html?lang=${lang}" data-track="cta_click" data-where="compare-open">${esc(P.open)} →</a></p><p class="small">${esc(size)}</p>
+<section class="doc-sec"><h2>${esc(P.windowsTitle)}</h2><ol class="next">${P.windows.map((w) => `<li><strong>${esc(w.t)}.</strong> ${esc(w.p)}</li>`).join('')}</ol></section>
+<section class="doc-sec"><h2>${esc(P.honestTitle)}</h2><p>${esc(P.better)}</p><p>${esc(P.worse)}</p></section>
+<section class="doc-sec"><h2>${esc(P.howTitle)}</h2>${P.how.map((p) => `<p>${esc(p)}</p>`).join('')}</section></div>`;
+    return shell(ctx, 'compare', main);
 }
 
 // ---------------------------------------------------------------- markdown mirror

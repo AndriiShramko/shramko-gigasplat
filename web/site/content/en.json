@@ -1,5 +1,7 @@
 {
   "meta": {
+    "compareTitle": "Compare the scenes: Shramko Gigasplat",
+    "compareDescription": "One mushroom forest built three ways. Turn and walk in one window and the others follow: compare the quality yourself.",
     "siteName": "Shramko Gigasplat",
     "homeTitle": "Shramko Gigasplat: make a 3D splat scene with your own AI agent",
     "homeDescription": "Copy one prompt into Claude Code, Codex, Cursor or Gemini CLI. Your agent reads our know-how and guides you to a 3D Gaussian splat scene. No app, open source (MIT).",
@@ -12,6 +14,7 @@
     "ogAlt": "Not another app. Teach your agent. A drawing made of dots: one sentence goes into your agent, and a forest of gold and blue trees grows out of it."
   },
   "nav": {
+    "compare": "Compare",
     "prompt": "Get the prompt",
     "how": "How it works",
     "different": "What is different",
@@ -1010,5 +1013,37 @@
     "title": "This page is not here",
     "text": "The address may be old or mistyped.",
     "home": "Go to the home page"
+  },
+  "compare": {
+    "back": "Home",
+    "h1": "Compare the quality yourself",
+    "lead": "One mushroom forest, three scenes, one camera for all of them. Turn or walk in one window and the others show the same place.",
+    "open": "Open the comparison",
+    "size": "Loads about {full} MB on a computer and about {phone} MB on a phone, only after you press the button. A recent graphics card or phone helps.",
+    "link": "Compare the three scenes side by side",
+    "windowsTitle": "What is in each window",
+    "windows": [
+      {
+        "t": "The service's own scene",
+        "p": "512 pictures, 2 million splats. The World Labs service assembled it."
+      },
+      {
+        "t": "Ours from the same pictures",
+        "p": "The same 512 pictures, 2 million splats, trained by us in Spirula. Only the training differs."
+      },
+      {
+        "t": "Ours, the new method",
+        "p": "2,101 pictures made in 71 requests, 8 million splats, trained in Spirula."
+      }
+    ],
+    "honestTitle": "Where the new scene is better and where it is worse",
+    "better": "Better: along the path and around 10 things in the scene.",
+    "worse": "Worse: close under the mushroom caps and at the edge of the first photo. We are working on it. The list of places in the viewer has the weak spots too.",
+    "howTitle": "How to look",
+    "how": [
+      "Drag with the left mouse button to turn, with the right one to slide. W A S D walks, the wheel moves forward and back.",
+      "Keys 1, 2 and 3 set the number of windows, V stacks them or puts them side by side.",
+      "The buttons at the bottom take you to places on the path and to things. On a phone one window opens first: switch the scene in the list above it."
+    ]
   }
 }

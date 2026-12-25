@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { homePage, privacyPage, notFoundPage, homeMd, makeFmt } from './templates/pages.mjs';
+import { homePage, comparePage, privacyPage, notFoundPage, homeMd, makeFmt } from './templates/pages.mjs';
 import { DIAGRAMS, failures } from './templates/diagrams.mjs';
 import { diffContent } from './tools/parity.mjs';
 
@@ -14,7 +14,7 @@ const REPO = join(ROOT, '..');
 const DIST = join(ROOT, 'dist');
 const LANGS = ['en', 'es', 'pl', 'ru'];
 // date of the last change of the text, for sitemap.xml: change it together with the content
-const LASTMOD = { '': '2026-12-24', 'privacy/': '2026-12-20' };
+const LASTMOD = { '': '2026-12-24', 'compare/': '2026-12-25', 'privacy/': '2026-12-20' };
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const read = (p) => readFileSync(p, 'utf8');
 const hash = (buf, n = 10) => createHash('sha256').update(buf).digest('hex').slice(0, n);
@@ -43,6 +43,9 @@ for (const l of langs) if (!l.translated) console.log(`note: content/${l.code}.j
 const agentPrompt = read(join(ROOT, 'content/agent-prompt.txt')).trim();
 // the prompt that makes a person's own agent the guide; the English one is also in README.md, AGENT_SETUP.md and llms.txt
 const guidePrompts = Object.fromEntries(LANGS.map((code) => [code, read(join(ROOT, `content/guide-prompt.${code}.txt`)).trim()]));
+
+// about how many MB the comparison loads, on a computer and on a phone (web/deploy/scenes.sh checks the folder)
+const scenesMb = JSON.parse(read(join(ROOT, 'content/compare.json')));
 
 // ---------- assets ----------
 rmSync(DIST, { recursive: true, force: true });
@@ -93,8 +96,10 @@ const assets = { css, js: jsUrl['js/main.js'], art: jsUrl['js/art.js'], preload 
 const site = links.site;
 const langList = langs.map((l) => ({ code: l.code, translated: l.translated }));
 for (const l of langs) {
-    const ctx = { c: l.content, lang: l.code, langs: langList, links, site, assets, translated: l.translated, F: makeFmt(links, l.code), agentPrompt, guidePrompt: guidePrompts[l.translated ? l.code : 'en'], batches, scene, made };
+    const ctx = { c: l.content, lang: l.code, langs: langList, links, site, assets, translated: l.translated, F: makeFmt(links, l.code), agentPrompt, guidePrompt: guidePrompts[l.translated ? l.code : 'en'], batches, scene, made, scenesMb };
     put(`${l.code}/index.html`, homePage(ctx));
+    put(`${l.code}/compare/index.html`, comparePage(ctx));
+    put(`${l.code}/compare/index.md`, `# ${l.content.compare.h1}\n\n${l.content.compare.lead}\n\n${l.content.compare.windows.map((w) => `- ${w.t}: ${w.p}`).join('\n')}\n\n${l.content.compare.better} ${l.content.compare.worse}\n\n${links.site}/scenes/compare/index.html?lang=${l.code}\n`);
     put(`${l.code}/privacy/index.html`, privacyPage(ctx));
     put(`${l.code}/index.md`, homeMd(ctx));
     put(`img/failed-views-${l.code}.svg`, failures(batches, l.content.learnt.chart, l.code));
@@ -111,7 +116,7 @@ const BOTS = ['Googlebot', 'Bingbot', 'OAI-SearchBot', 'ChatGPT-User', 'GPTBot',
 put('robots.txt', BOTS.map((b) => `User-agent: ${b}\nAllow: /\nDisallow: /api/\n`).join('\n') + `\nSitemap: ${site}/sitemap.xml\n`);
 const tr = langs.filter((l) => l.translated);
 const urls = [];
-for (const page of ['', 'privacy/']) {
+for (const page of ['', 'compare/', 'privacy/']) {
     for (const l of tr) {
         urls.push(`  <url>\n    <loc>${site}/${l.code}/${page}</loc>\n    <lastmod>${LASTMOD[page]}</lastmod>\n${tr.map((x) => `    <xhtml:link rel="alternate" hreflang="${x.code}" href="${site}/${x.code}/${page}"/>`).join('\n')}\n    <xhtml:link rel="alternate" hreflang="x-default" href="${site}/en/${page}"/>\n  </url>`);
     }

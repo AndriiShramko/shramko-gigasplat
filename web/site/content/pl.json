@@ -1,5 +1,7 @@
 {
   "meta": {
+    "compareTitle": "Porównanie scen: Shramko Gigasplat",
+    "compareDescription": "Jeden grzybowy las zbudowany na trzy sposoby. Obracaj i chodź w jednym oknie, pozostałe idą za Tobą: porównaj jakość.",
     "homeTitle": "Shramko Gigasplat: scena 3D ze splatów z twoim agentem AI",
     "homeDescription": "Wklej jeden prompt do Claude Code, Codex, Cursor albo Gemini CLI. Agent dostanie naszą wiedzę i poprowadzi cię do sceny 3D ze splatów. Bez aplikacji, otwarty kod (MIT).",
     "privacyTitle": "Prywatność: Shramko Gigasplat",
@@ -11,6 +13,7 @@
     "ogAlt": "To nie kolejna aplikacja. Naucz swojego agenta. Rysunek z kropek: jedno zdanie wchodzi do agenta, a z niego wyrasta las złotych i niebieskich drzew."
   },
   "nav": {
+    "compare": "Porównaj",
     "prompt": "Weź prompt",
     "how": "Jak to działa",
     "different": "Czym się różni",
@@ -990,5 +993,37 @@
     "title": "Tej strony tu nie ma",
     "text": "Adres może być stary albo zawierać literówkę.",
     "home": "Przejdź do strony głównej"
+  },
+  "compare": {
+    "back": "Strona główna",
+    "h1": "Porównaj jakość samodzielnie",
+    "lead": "Jeden grzybowy las, trzy sceny i jedna kamera dla wszystkich. Obróć się lub przejdź w jednym oknie, a pozostałe pokażą to samo miejsce.",
+    "open": "Otwórz porównanie",
+    "size": "Wczyta około {full} MB na komputerze i około {phone} MB na telefonie, dopiero po naciśnięciu przycisku. Przyda się w miarę nowa karta graficzna lub telefon.",
+    "link": "Porównaj trzy sceny obok siebie",
+    "windowsTitle": "Co jest w którym oknie",
+    "windows": [
+      {
+        "t": "Scena samej usługi",
+        "p": "512 kadrów, 2 miliony splatów. Złożyła ją usługa World Labs."
+      },
+      {
+        "t": "Nasza z tych samych kadrów",
+        "p": "Te same 512 kadrów, 2 miliony splatów, sami trenowaliśmy w Spirula. Różni się tylko trening."
+      },
+      {
+        "t": "Nasza, nowa metoda",
+        "p": "2101 kadrów zrobionych w 71 zapytaniach, 8 milionów splatów, trening w Spirula."
+      }
+    ],
+    "honestTitle": "Gdzie nowa scena jest lepsza, a gdzie gorsza",
+    "better": "Lepsza: przy ścieżce i wokół 10 obiektów w scenie.",
+    "worse": "Gorsza: z bliska pod kapeluszami grzybów i na brzegu pierwszego zdjęcia. Pracujemy nad tym. Słabe miejsca też są na liście miejsc w oknie porównania.",
+    "howTitle": "Jak oglądać",
+    "how": [
+      "Przeciągnij lewym przyciskiem myszy, żeby się obrócić, prawym, żeby się przesunąć. W A S D to chodzenie, kółko do przodu i do tyłu.",
+      "Klawisze 1, 2 i 3 ustawiają liczbę okien, V układa je obok siebie lub jedno pod drugim.",
+      "Przyciski na dole prowadzą do miejsc na trasie i do obiektów. Na telefonie najpierw otwiera się jedno okno: scenę zmienia się na liście nad nim."
+    ]
   }
 }

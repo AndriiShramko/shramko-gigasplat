@@ -1,5 +1,7 @@
 {
   "meta": {
+    "compareTitle": "Comparar escenas: Shramko Gigasplat",
+    "compareDescription": "Un bosque de setas hecho de tres maneras. Gira y camina en una ventana y las otras te siguen: compara la calidad.",
     "homeTitle": "Shramko Gigasplat: crea una escena 3D de splats con tu agente de IA",
     "homeDescription": "Pega un solo prompt en Claude Code, Codex, Cursor o Gemini CLI. Tu agente recibe lo que sabemos y te guía hasta una escena 3D de splats. Sin aplicación, código abierto (MIT).",
     "privacyTitle": "Privacidad: Shramko Gigasplat",
@@ -11,6 +13,7 @@
     "ogAlt": "No es otra app. Enseña a tu agente. Un dibujo hecho de puntos: una frase entra en tu agente y de él crece un bosque de árboles dorados y azules."
   },
   "nav": {
+    "compare": "Comparar",
     "prompt": "Ver el prompt",
     "how": "Cómo funciona",
     "different": "Qué cambia",
@@ -990,5 +993,37 @@
     "title": "Esta página no está aquí",
     "text": "La dirección puede ser antigua o tener un error.",
     "home": "Ir a la página principal"
+  },
+  "compare": {
+    "back": "Inicio",
+    "h1": "Compara la calidad tú mismo",
+    "lead": "Un bosque de setas, tres escenas y una sola cámara para todas. Gira o camina en una ventana y las otras muestran el mismo lugar.",
+    "open": "Abrir la comparación",
+    "size": "Carga unos {full} MB en un ordenador y unos {phone} MB en un teléfono, solo cuando pulsas el botón. Conviene una tarjeta gráfica o un teléfono reciente.",
+    "link": "Comparar las tres escenas lado a lado",
+    "windowsTitle": "Qué hay en cada ventana",
+    "windows": [
+      {
+        "t": "La escena del propio servicio",
+        "p": "512 imágenes, 2 millones de splats. La montó el servicio World Labs."
+      },
+      {
+        "t": "La nuestra con las mismas imágenes",
+        "p": "Las mismas 512 imágenes, 2 millones de splats, entrenada por nosotros en Spirula. Solo cambia el entrenamiento."
+      },
+      {
+        "t": "La nuestra, método nuevo",
+        "p": "2101 imágenes hechas en 71 peticiones, 8 millones de splats, entrenada en Spirula."
+      }
+    ],
+    "honestTitle": "Dónde la escena nueva es mejor y dónde es peor",
+    "better": "Mejor: junto al camino y alrededor de 10 objetos de la escena.",
+    "worse": "Peor: de cerca bajo los sombreros de las setas y en el borde de la primera foto. Estamos en ello. La lista de lugares del visor incluye también los puntos débiles.",
+    "howTitle": "Cómo mirar",
+    "how": [
+      "Arrastra con el botón izquierdo para girar, con el derecho para desplazarte. W A S D para caminar, la rueda avanza y retrocede.",
+      "Las teclas 1, 2 y 3 fijan el número de ventanas, V las pone al lado o una sobre otra.",
+      "Los botones de abajo llevan a lugares del camino y a objetos. En el teléfono se abre primero una ventana: cambia de escena en la lista de arriba."
+    ]
   }
 }
