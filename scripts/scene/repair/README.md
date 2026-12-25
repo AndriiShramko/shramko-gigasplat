@@ -19,6 +19,8 @@ refuses a file whose SHA-256 is not the one we wrote down. It reads 5.2 GB and k
 2. Each look is cleaned beside the picture that shares most of the place with it: an own picture first, then looks cleaned before. So one drawing is led outward.
 3. **What the model makes up is refused.** On dark, empty water it drew a forest of roots. A cleaned look counts only where it draws no more than the look or the old picture did and
    keeps their colour. When less than 80 % of a look is left, the old picture stays, and no other look leans on it.
+4. **What the scene has lost is not taught away.** A trained sky often has no stars any more, and then its looks have none. Where a cleaned look has less than about a third of the old picture's fine
+   drawing, that place is left out.
 
 **Look at `repair.jpg`** in the new folder: old picture, look of the scene, cleaned look; red is what was left out.
 

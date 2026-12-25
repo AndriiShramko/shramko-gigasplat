@@ -55,6 +55,18 @@ def test_what_the_model_makes_up_is_seen():
     assert not step.honest(look + 30, look, look).any(), "another colour is refused as well"
 
 
+def test_stars_that_the_scene_has_lost_are_left_out():
+    rng = np.random.default_rng(2)
+    old = np.full((240, 320, 3), 30, np.uint8)
+    old[:, 160:] = rng.integers(40, 90, (240, 160, 1), np.uint8)               # right: bark
+    old[rng.integers(0, 240, 900), rng.integers(0, 150, 900)] = 220            # left: a sky with stars
+    look = old.copy()
+    look[:, :155] = 30                                                         # the scene shows the bark and an empty sky
+    assert step.honest(look, look, old).mean() > .97, "nothing was made up"
+    seen = step.kept(look, old)
+    assert seen[:, 190:].mean() > .97 and seen[40:200, 20:130].mean() < .05
+
+
 def test_it_goes_outward_and_leans_on_nothing_that_was_refused():
     n = 7                                                                       # one own picture, then a row: each shares half with its neighbours
     V = np.array([[max(0, 1 - abs(i - j) / 2) for j in range(n)] for i in range(n)], np.float32)

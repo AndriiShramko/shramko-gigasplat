@@ -9,7 +9,8 @@ cleaned beside the picture that shares most of the place, an own picture first, 
 
 On by default. The model is for research and evaluation; for a commercial scene set GIGASPLAT_REPAIR=off or say --off, and the scene stays as it is.
 A model like this also makes things up where it sees little, roots on dark empty water for example. So a cleaned look counts only where it draws no more than the look or
-the old picture did and keeps their colour; when that leaves less than 80 % of it, the old picture stays.
+the old picture did and keeps their colour; when that leaves less than 80 % of it, the old picture stays. Places where the scene has lost fine things of the old picture, stars
+for example, are left out too.
 
 --most N   N places spread evenly over the scene (default: 800; 0 takes all). About 2 seconds each on a laptop card with 8 GB.
 --own ...  names of the person's own pictures, when atlas_to_scene.py did not make the scene (else views.json says it)
@@ -59,6 +60,11 @@ def honest(cleaned, look, old, more=1.6, shift=14):
     most = np.maximum(around(lines(look)), around(lines(old)))
     mean = [around(np.asarray(x, np.float32).mean(-1)) for x in (cleaned, look)]
     return (around(lines(cleaned)) <= more * most + 1) & (np.abs(mean[0] - mean[1]) < shift)
+
+
+def kept(cleaned, old, least=0.35):
+    """Where a cleaned look still has the drawing of the old picture. Stars or gravel that the trained scene has lost are not in its looks either: such a place is left out, not taught away."""
+    return around(lines(cleaned)) >= least * around(lines(old)) - 1
 
 
 def where(M):
@@ -211,11 +217,13 @@ def repair(scene, ply, out, most=800, own=(), as_is=False, clean=None):
         def one(i, j):
             look = opened(looks[i])
             x = clean(look, None if j is None else opened(looks[j]))
-            u = honest(x, look, io.picture(scene / P[i]["file_path"], *size[i][:2]))
+            old = io.picture(scene / P[i]["file_path"], *size[i][:2])
+            u = honest(x, look, old)
             crisp.append((lines(look).mean(), lines(x).mean()))
             good = u.mean() >= KEEP
+            u &= kept(x, old)
             if len(pages) < 24 and (not good or i % max(1, len(P) // 16) == 0):
-                pages.append((io.picture(scene / P[i]["file_path"], *size[i][:2]), look, np.where(u[..., None], x, x * .35 + [120, 0, 0]).astype(np.uint8)))
+                pages.append((old, look, np.where(u[..., None], x, x * .35 + [120, 0, 0]).astype(np.uint8)))
             if good:
                 looks[i], ok[i] = packed(x), np.packbits(u)
             if len(crisp) % 40 == 0:
