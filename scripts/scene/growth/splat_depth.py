@@ -4,6 +4,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import numpy as np
+
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parents[3])]
 import scene_io as io  # noqa: E402
 
@@ -17,10 +19,17 @@ if not torch.cuda.is_available():
 
 
 def load(path):
-    """Places, turns (w, x, y, z), sizes and opacities of the splats; the colours are not needed."""
+    """Places, turns (w, x, y, z), sizes and opacities of the splats; the colours are not needed. Nothing is trained yet? things.npz of
+    scripts/scene/things/find_things.py does as well: every solid cube of it becomes a splat."""
     from gigasplat.geometry.ply import read_ply
     if not Path(path).is_file():
         io.die(f"{path} does not exist")
+    if Path(path).suffix == ".npz":
+        with np.load(path) as z:
+            x = (z["lo"] + (np.argwhere(z["solid"]) + 0.5) * z["cube"]) @ z["A"].T
+            size = float(z["cube"]) / 2
+        x = torch.tensor(x, dtype=torch.float32, device="cuda")
+        return dict(means=x, quats=torch.tensor([[1.0, 0, 0, 0]], device="cuda").repeat(len(x), 1), size=torch.full_like(x, size), solid=torch.full_like(x[:, 0], 0.99))
     s = read_ply(path)
     m = {k: torch.tensor(v, dtype=torch.float32, device="cuda") for k, v in dict(means=s.pos, quats=s.quat, size=s.log_scale, solid=s.logit_opacity).items()}
     return {**m, "size": m["size"].exp(), "solid": m["solid"].sigmoid()}

@@ -2,6 +2,7 @@
 """Which known pictures go along with a request: those that show the same surfaces from the nearest angle.
 
   python scripts/scene/growth/pick_context.py SCENE --model scene.ply --plan growth/growth.json --group N [--room 90]
+  python scripts/scene/growth/pick_context.py SCENE --model things/things.npz --plan rings/rings.json --group N [--also 2 3]
 
 For every surface the new views of group N look at, a known picture is worth more the nearer its angle and the nearer it stood. The pictures are taken
 one by one, each where it adds most over all new views. The walk always goes along; views that votes.json does not trust never do. To choose by distance
@@ -10,6 +11,8 @@ SCENE may be newer than the plan: after each request make the folder again with 
 Prints the names (file_path in the scene folder; views.json tells the request and the name of each) and writes them to request-N-context.json beside
 the plan. Prints for every new view how far the nearest known look at its surfaces is. Some views of a request must be within 15 degrees; the others hold
 on to them, for the service draws them together. When none is, the request jumps into the unknown: do not send it.
+The second line is for the rings of scripts/scene/things: there the pictures that drew another thing stay at home, and --also names the requests of the
+same ring that came before (numbers of views.json); they count even when older pictures of the other drawing have voted them down.
 Needs an NVIDIA card with torch and gsplat.
 """
 from __future__ import annotations
@@ -69,16 +72,22 @@ def pick(S, weight, first, room):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("scene", type=Path)
-    ap.add_argument("--model", type=Path, required=True, help="the trained splats of this scene, .ply")
-    ap.add_argument("--plan", type=Path, required=True, help="growth.json of plan_growth.py")
+    ap.add_argument("--model", type=Path, required=True, help="the trained splats of this scene, .ply, or things.npz of find_things.py")
+    ap.add_argument("--plan", type=Path, required=True, help="growth.json of plan_growth.py or rings.json of plan_rings.py")
     ap.add_argument("--group", type=int, required=True, help="number of the request, as on growth.jpg")
     ap.add_argument("--room", type=int, default=90, help="at most so many pictures, the walk among them (default 90)")
+    ap.add_argument("--also", type=int, nargs="*", default=[], metavar="REQUEST", help="requests whose pictures count although votes.json does not trust them")
     a = ap.parse_args(argv)
     p = io.read_json(a.plan)
     if not 1 <= a.group <= len(p["groups"]):
         io.die(f"--group {a.group}: the plan has the groups 1 to {len(p['groups'])}")
     views = p["groups"][a.group - 1]["views"]
-    F, D = frames(a.scene)
+    F, D = frames(a.scene, a.also)
+    leave = set(p["groups"][a.group - 1].get("leave_out", []))
+    use = [i for i, f in enumerate(F) if f["walk"] or f["file_path"] not in leave]
+    if len(use) < len(F):
+        print(f"{len(F) - len(use)} pictures drew another thing and stay at home")
+    F, D = [F[i] for i in use], D[use]
     s = measure(F, D, p["reach"])
     Q = looks(views, load(a.model), s, p["fov"], 48, round(48 * p["height"] / p["width"]))
     if not len(Q):

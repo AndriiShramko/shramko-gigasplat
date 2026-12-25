@@ -14,8 +14,8 @@ from PIL import Image
 
 from gigasplat.geometry.normals import matrix_to_quat_wxyz
 from gigasplat.geometry.ply import write_ply
-from gigasplat.geometry.splats import Splats
-from scene_worlds import ROOT, atlas_camera, axes, posed_scene, tool
+from gigasplat.geometry.splats import Splats, rgb_to_f_dc
+from scene_worlds import ROOT, atlas_camera, axes, colour, posed_scene, tool
 
 sys.path.insert(0, str(ROOT / "scripts" / "scene" / "growth"))
 import scene_scale  # noqa: E402
@@ -149,18 +149,14 @@ def world(kind):
 
 
 class Drawn:
-    """A drawn world on disk: scene.ply and a scene folder whose pictures are the walk; ``add`` photographs more cameras."""
+    """A drawn world on disk: scene.ply and a scene folder whose pictures are the walk; ``add`` photographs more cameras. ``kind``: a name, or what world() returns."""
 
     def __init__(self, kind, folder, Q=np.eye(3), size=1.0, move=np.zeros(3)):
         self.folder, self.Q, self.size, self.move, self.notes, self.frames = folder, Q, size, move, [], []
-        parts, at, looks = world(kind)
-        self.x = np.concatenate([p[0] for p in parts])
-        R = Q @ np.concatenate([p[1] for p in parts])
-        R[np.linalg.det(R) < 0] *= -1
-        n, none = len(R), np.zeros((len(R), 3))
+        parts, at, looks = world(kind) if isinstance(kind, str) else kind
         (folder / "depths").mkdir(parents=True)
-        self.ply = folder / "scene.ply"
-        write_ply(self.ply, Splats(self.x @ Q.T * size + move, np.log(np.concatenate([p[2] for p in parts]) * size), matrix_to_quat_wxyz(R), np.full(n, 6.0), none, none[:, :0]))
+        self.ply = self.paint(parts, "scene.ply")
+        self.x = np.concatenate([p[0] for p in parts])
         cameras = []
         for p, d in zip(np.array(at, float), np.array(looks, float)):
             d /= np.linalg.norm(d)
@@ -170,9 +166,18 @@ class Drawn:
             cameras.append(M)
         self.add(cameras, 640, 360, 90, 0)
 
-    def add(self, cameras, w, h, fov, request, not_trusted=()):
+    def paint(self, parts, name):
+        """The surfaces as splats, every place in its own colour."""
+        x, R, s = (np.concatenate([p[i] for p in parts]) for i in range(3))
+        R = self.Q @ R
+        R[np.linalg.det(R) < 0] *= -1
+        write_ply(self.folder / name, Splats(x @ self.Q.T * self.size + self.move, np.log(s * self.size), matrix_to_quat_wxyz(R), np.full(len(x), 6.0), rgb_to_f_dc(colour(4 * x) / 255), np.zeros((len(x), 0))))
+        return self.folder / name
+
+    def add(self, cameras, w, h, fov, request, not_trusted=(), ply=None):
+        """``ply``: another world to photograph, for a request that drew something otherwise."""
         import splat_depth
-        m, f = splat_depth.load(self.ply), w / 2 / np.tan(np.radians(fov) / 2)
+        m, f = splat_depth.load(ply or self.ply), w / 2 / np.tan(np.radians(fov) / 2)
         for i, M in enumerate(cameras):
             z = splat_depth.depth(m, splat_depth.torch.tensor(np.array(M)[None], dtype=splat_depth.torch.float32, device="cuda"), (f, f, w / 2, h / 2), w, h, 0.01 * self.size)[0].cpu().numpy()
             n = f"{len(self.frames):03d}"

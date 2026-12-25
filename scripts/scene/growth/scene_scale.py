@@ -30,33 +30,40 @@ SHARES = dict(step=1 / 8,                                      # of reach: grid 
 WIDE = 160                                                     # the depth of every picture is read this many pixels wide
 
 
-def frames(scene):
-    """The known pictures of a scene folder, each once, and their depth at the small size (0: not known).
-
-    Known are the person's own frames (``walk``) and all views, kept out of the training or not, that votes.json does not call "not trusted".
-    Each frame gets ``k``, its intrinsics at the small size."""
-    scene = Path(scene)
-    notes, held, votes = io.notes_of(scene), scene / "transforms_kept_out.json", scene / "votes.json"
-    votes = io.read_json(votes) if votes.is_file() else {}
-    walk = {n["file"] for n in [*notes["frames"], *votes.get("views", [])] if n.get("walk")}
-    train = io.frames_of(scene)
-    F = [train[g[0]] for g in io.groups(train, scene)] + (io.frames_of(scene, held.name) if held.is_file() and io.read_json(held)["frames"] else [])
-    F = [f for f in F if f["file_path"] in walk or f["file_path"] not in votes.get("not_trusted", [])]
-
+def small_depths(scene, F, step):
+    """The depth of frames at the small size, 0 where nothing is known, and ``k`` of each, its intrinsics at that size."""
     def depth(f):
         w, h, k = io.small(f, WIDE)
         n = f.get("depth_file_path")
         if not n:
             return np.zeros((h, w), np.float32), k
-        full = scene / "depths_full" / n                       # near_depth.py keeps here what it took away
-        return io.pick(io.read_depth(full if full.is_file() else scene / n, notes.get("depth_step", io.DEPTH_STEP)), w, h), k
+        full = Path(scene) / "depths_full" / n                 # near_depth.py keeps here what it took away
+        return io.pick(io.read_depth(full if full.is_file() else Path(scene) / n, step), w, h), k
 
     with ThreadPoolExecutor(4) as pool:
         got = list(pool.map(depth, F))
     D = np.zeros((len(F), *np.max([z.shape for z, _ in got], 0)), np.float32)
     for i, (z, _) in enumerate(got):
         D[i, :z.shape[0], :z.shape[1]] = z
-    return [{**f, "k": k, "walk": f["file_path"] in walk} for f, (_, k) in zip(F, got)], D
+    return D, [k for _, k in got]
+
+
+def frames(scene, also=()):
+    """The known pictures of a scene folder, each once, and their depth at the small size (0: not known).
+
+    Known are the person's own frames (``walk``) and all views, kept out of the training or not, that votes.json does not call "not trusted".
+    ``also``: numbers of requests (views.json) whose pictures count although they were voted down: a new ring round a thing that older pictures drew otherwise.
+    Each frame gets ``k``, its intrinsics at the small size, and ``request``, the number of its request (None: not known)."""
+    scene = Path(scene)
+    notes, held, votes = io.notes_of(scene), scene / "transforms_kept_out.json", scene / "votes.json"
+    votes = io.read_json(votes) if votes.is_file() else {}
+    walk = {n["file"] for n in [*notes["frames"], *votes.get("views", [])] if n.get("walk")}
+    train = io.frames_of(scene)
+    F = [train[g[0]] for g in io.groups(train, scene)] + (io.frames_of(scene, held.name) if held.is_file() and io.read_json(held)["frames"] else [])
+    of = {n["file"]: n.get("request") for n in notes["frames"]}
+    F = [f for f in F if f["file_path"] in walk or f["file_path"] not in votes.get("not_trusted", []) or of.get(f["file_path"]) in also]
+    D, k = small_depths(scene, F, notes.get("depth_step", io.DEPTH_STEP))
+    return [{**f, "k": k, "walk": f["file_path"] in walk, "request": of.get(f["file_path"])} for f, k in zip(F, k)], D
 
 
 def points(F, D, every=3):
