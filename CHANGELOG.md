@@ -4,6 +4,12 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### Crisp looks at the end (2026-12-25)
+
+- `scripts/scene/repair/`: `repair_looks.py` puts looks of the trained scene, cleaned by the open model Difix3D+, in the place of the generated views; `get_model.py` fetches the model once, checked by SHA-256. On by default, for research and
+  evaluation; `GIGASPLAT_REPAIR=off` for commercial scenes. What the model makes up is refused.
+- `atlas_to_scene.py` puts each frame of the walk in at most 6 times. More often made the frame of the photo visible in the scene.
+
 ### Thing by thing: closed rings and one drawing (2026-12-25)
 
 - `scripts/scene/things/`: `find_things.py`, `thing_trust.py`, `plan_rings.py`, `one_drawing.py`, `thing_score.py`. They find the things of a scene from its pictures with depth, tell which pictures drew one of them otherwise, plan a closed ring round each in one request and the higher rings in the next, close the odd drawings in the masks before the training, and score one thing or its upper part in kept-out pictures. Tested on a drawn room, an object, a street and a garden, each also turned and 25 times larger.

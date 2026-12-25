@@ -146,6 +146,7 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | Local training (Spirula Studio) on generated frames * | **run on real generations**: one scene on an 8 GB laptop GPU |
 | Cause of the rising failure rate | **found**: requests do not know of each other; each one is now a ring of 32 views that is shown the rings before it ([journal](docs/journal.md)) |
 | How many splats a scene needs: a ladder that trains with more and more and measures ([splat_ladder.py](scripts/qa/splat_ladder.py)) | **built**, used on our scene |
+| Last step: crisp looks by an open repair model, for research and evaluation, one switch to leave it out ([repair](scripts/scene/repair/README.md)) | **measured** on a part of one scene |
 | Cutting rubbish out of the air with a second scene as the judge * | **run on real generations**: one scene |
 | Refined reconstruction | one run: 512 frames, 2,000,000 splats |
 | Pieces trained apart and joined * | two pieces on the laptop, no visible seam; World Labs chunks past about 2 million splats: not done yet |

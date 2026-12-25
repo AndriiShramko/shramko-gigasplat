@@ -30,6 +30,7 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
 ## Scene tools for everybody (`scripts/scene/`)
 - `growth/` (README there): where the next cameras stand, by blind sides. `things/` (README there): thing by thing, `find_things.py` -> `thing_trust.py` -> `plan_rings.py` ->
   `../growth/pick_context.py --model things/things.npz` -> `thing_trust.py --ring` -> `one_drawing.py` -> training -> `thing_score.py`. The scale comes from `growth/scene_scale.py`,
+  After the training `repair/` (README there): `repair_looks.py` with `get_model.py`; test `tests/test_repair_step.py`, no card, no net.
   numpy parts in `things/shapes.py`, card parts in `things/cubes.py`. Tests: `tests/test_growth_kinds.py`, `tests/test_things_kinds.py`.
 
 ## The paid path (lane pilot-run, `scripts/pilot/`)

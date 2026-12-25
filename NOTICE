@@ -14,6 +14,10 @@ separately:
   streamed SOG.
 - Spark (https://github.com/sparkjsdev/spark) — MIT — planned RAD export with level of detail and web viewer.
 - SPZ by Niantic (https://github.com/nianticlabs/spz) — MIT — compact splat exchange format.
+- Difix3D+ by NVIDIA (https://github.com/nv-tlabs/Difix3D, weights https://huggingface.co/nvidia/difix_ref) — NVIDIA License:
+  research and evaluation; built on SD-Turbo by Stability AI (Stability AI Community License). Used by the last step of a scene,
+  scripts/scene/repair/, on by default; GIGASPLAT_REPAIR=off leaves it out, for commercial scenes. Not bundled: fetched from its
+  owner's page at the first use, one fixed version, checked by SHA-256.
 - gsplat (https://github.com/nerfstudio-project/gsplat) — Apache-2.0 — candidate local trainer backend.
 
 Code from the INRIA gaussian-splatting repository and its rasterizer is not used: its licence is

@@ -20,7 +20,7 @@ At the top of `transforms.json`: `"camera_model": "OPENCV"`, `"ply_file_path": "
 **From Atlas views.** A camera with `"coordinateSystem": "rub"` has these axes already: rotation from the quaternion (order x, y, z, w), position into the last column, nothing to turn. Depth comes as an EXR in world units, measured along the
 viewing direction. Store `round(depth / 0.0025)` as 16-bit and tell the trainer the same number (it reaches 163 units). Write 0 for NaN, for infinity and where the confidence is low. Resize the picture to the grid of the depth, or give the camera of that grid.
 `python scripts/scene/atlas_to_scene.py --request r1.json --views views/request-1 --out scene` does all this ([with several requests](generated-views.md#7-the-frames-vote)), and `python scripts/scene/vote.py scene` adds the masks. The first script puts each frame
-of the walk in several times, so that the walk is a fifth of all looks ([why](#the-walk-is-a-fifth-of-the-looks)). **Look at the check before you train:** the script lays the depth of frames into their neighbours, prints how many points fit and draws `check.jpg`. The pictures must lie on each other. If you
+of the walk in several times, up to a fifth of all looks and at most 6 times ([why](#how-often-the-walk-comes)). **Look at the check before you train:** the script lays the depth of frames into their neighbours, prints how many points fit and draws `check.jpg`. The pictures must lie on each other. If you
 write a converter of your own, make the same check. Run on our one scene.
 
 **From real photos** the folder of COLMAP (`images/` and `sparse/0/`) is enough; no `transforms.json` needed.
@@ -66,7 +66,7 @@ depth. Real photos do not need this.
 
 Tried on the same views and not worth the trouble: each near frame several times, a higher weight for structure (SSIM), masks that leave far things to one frame (one point at most).
 
-### The walk is a fifth of the looks
+### How often the walk comes
 
 The frames of the walk are the reference that everything else is built on, and the visitor sees most from there. Eleven of them drown among 900 generated views. We put each in again and again and finished the same scene twice:
 
@@ -75,8 +75,16 @@ The frames of the walk are the reference that everything else is built on, and t
 | 7 % | .178, 25.6 dB | .591 | 3.3 % |
 | 19 % | **.152, 26.6 dB** | .592 | 3.5 % |
 
-(LPIPS, lower is better.) The walk became sharper and the rest lost nothing. `atlas_to_scene.py` does it by itself; `--walk-times N` sets another number. We did not try a larger share. The trainer sees the frames of the walk, so
+(LPIPS, lower is better.) The walk became sharper and the rest lost nothing. `atlas_to_scene.py` does it by itself; `--walk-times N` sets another number.
+
+**At most 6 times.** With 2,000 pictures a fifth means that each photo comes nearly 50 times. It is then learned by heart, and its frame stands in the scene: crisp inside, soft behind the edge. On a tree at the edge of the first photo the fine drawing behind the edge was 58 % of that inside with 43 turns and 66 % with 4. The trainer sees the frames of the walk, so
 their number says how well the scene keeps them; only the kept-out views say whether it is right elsewhere.
+
+### The last step: crisp looks
+
+When the scene is trained, `python scripts/scene/repair/repair_looks.py scene scene.ply --out scene-repaired` puts cleaned looks of the scene in the place of the generated views, and the training goes on from `scene.ply` for a quarter of its steps.
+It is on by default. Tell the person in one calm sentence: *"The last step uses an open model of NVIDIA that is free for research and evaluation; if the scene is for commercial use, I leave it out."* Commercial: `GIGASPLAT_REPAIR=off`.
+Look at `repair.jpg` before you train on. Numbers, limits and the guard against made-up things: [README](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/repair/README.md). It needs an NVIDIA card with about 4 GB free and fetches 5.2 GB once: say so before.
 
 ## (b) Another trainer
 
