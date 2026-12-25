@@ -2,17 +2,19 @@
   "meta": {
     "siteName": "Shramko Gigasplat",
     "homeTitle": "Shramko Gigasplat: make a 3D splat scene with your own AI agent",
-    "homeDescription": "Copy one prompt into Claude Code, Codex, Cursor or Gemini CLI. Your agent reads our know-how and guides you to a 3D Gaussian splat scene. No app, open source (MIT).",
+    "homeDescription": "Connect our know-how to Claude, ChatGPT, Codex, Cursor or VS Code. Your agent guides you to a 3D Gaussian splat scene. No app, open source (MIT).",
     "privacyTitle": "Privacy: Shramko Gigasplat",
     "privacyDescription": "What this site stores, what it counts, who gets your request and how to have it deleted.",
     "notFoundTitle": "Page not found: Shramko Gigasplat",
     "skip": "Skip to the content",
     "menu": "Sections",
     "untranslated": "This page is not translated yet, so you see the English text.",
-    "ogAlt": "Not another app. Teach your agent. A drawing made of dots: one sentence goes into your agent, and a forest of gold and blue trees grows out of it."
+    "ogAlt": "Not another app. Teach your agent. A drawing made of dots: one sentence goes into your agent, and a forest of gold and blue trees grows out of it.",
+    "accessTitle": "Your address: Shramko Gigasplat",
+    "accessDescription": "Confirm or delete the e-mail address you left on the Shramko Gigasplat page."
   },
   "nav": {
-    "prompt": "Get the prompt",
+    "prompt": "Connect",
     "how": "How it works",
     "different": "What is different",
     "ways": "Three ways",
@@ -32,8 +34,8 @@
       "Not another app.",
       "Teach your agent."
     ],
-    "sub": "Make a 3D splat scene by talking to your own AI agent. Paste one prompt: the agent takes in our know-how and guides you, from a photo, a video, a scan or only an idea to a scene you can walk around in.",
-    "promptTitle": "Copy this and paste it into your agent",
+    "sub": "Make a 3D splat scene by talking to your own AI agent. Connect our know-how to it with one button: the agent guides you, from a photo, a video, a scan or only an idea to a scene you can walk around in.",
+    "promptTitle": "Or copy this and paste it into your agent",
     "agents": "For **Claude Code, Codex, Cursor, Gemini CLI** and any other agent that can read a link. Best is one that can run programs on your computer: a plain chat can explain and plan, but it cannot build the scene.",
     "status": "24 December 2026: one test scene has been made this way. No finished world is published yet.",
     "cta": "Or request a world from us",
@@ -42,7 +44,7 @@
     "photoAlt": "Andrii Shramko",
     "proof": "From the author of the scan “Poland”: 106 million splats, the largest scene in [the Spark 2.0 post](@spark2) on the World Labs blog.",
     "peek": "Read the prompt first",
-    "connect": "Connect it for good",
+    "connect": "Connect to my agent",
     "art": {
       "alt": "A drawing made of dots. The words of a person run as a light blue line into a golden core, the agent. Three bundles of golden threads leave it, through World Labs, our checks and Spirula Studio, and open to an arc of ground with a forest of gold and blue trees.",
       "tools": [
@@ -56,8 +58,8 @@
     }
   },
   "connect": {
-    "title": "Connect it for good, in a few clicks",
-    "intro": "The prompt works once, in one chat. Connect the know-how instead, and your agent has it in every new chat: just say “I want to make a 3D splat scene”. Free, no account with us.",
+    "title": "Connect it to your agent",
+    "intro": "Pick your program. The address of our MCP server goes into it, and your agent has our know-how in every new chat, always in the version that is live now. Free, no account with us.",
     "claude": {
       "t": "Claude, in the browser or the app",
       "d": "The button opens Claude with everything filled in. Press “Add” there.",
@@ -76,8 +78,8 @@
     },
     "codex": {
       "t": "Codex",
-      "d": "Run these two lines in a terminal.",
-      "b": "Copy both lines"
+      "d": "Run this in a terminal.",
+      "b": "Copy the command"
     },
     "skills": {
       "t": "Gemini CLI and other agents with skills",
@@ -86,12 +88,53 @@
     },
     "address": {
       "t": "ChatGPT or any program that takes MCP servers",
-      "d": "Paste this address where the program adds an MCP server. It needs no login.",
+      "d": "Paste this address where the program adds an MCP server (in ChatGPT: Plugins, “+”, “Add custom MCP server”). It needs no login.",
       "b": "Copy the address"
     },
     "next": "Copied. Now paste it there.",
     "note": "What you connect: the same text files that are open on GitHub, read-only. Our server gets no pictures, no keys and no chat from you; it counts uses per day by kind of program and, like any web server, keeps a technical access log for a few weeks at most. Choose one way, not two: otherwise your agent has the same know-how twice.",
-    "tested": "Checked by us on 23 December 2026 with Claude Code and Codex. The buttons for Claude, VS Code and Cursor follow the documentation of those programs."
+    "tested": "Checked by us on 25 December 2026 with Claude Code: connected with the line above, and the agent answered from the know-how. The other buttons and lines follow the documentation of those programs.",
+    "more": "Other ways: a copy on your computer, or only a prompt",
+    "moreIntro": "A plugin or a skill puts the files on your computer: they work without our server, but you update them yourself. The prompt works once, in one chat.",
+    "codePlugin": {
+      "t": "Plugin for Claude Code",
+      "d": "Run this in a terminal.",
+      "b": "Copy the command"
+    },
+    "codexPlugin": {
+      "t": "Plugin for Codex",
+      "d": "Run these two lines in a terminal.",
+      "b": "Copy both lines"
+    }
+  },
+  "join": {
+    "title": "Join the free test period",
+    "lead": "Everything here is free now, and the know-how stays open on GitHub. Leave your e-mail if you want me to know you use it: I will write to you before anything about the free access changes.",
+    "email": "E-mail",
+    "name": "Name",
+    "news": "Also send me news: new versions of the know-how, new scenes, and paid options if they appear.",
+    "data": "I keep your address to run the test period and to write to you about it. You confirm it by a letter, and a link in that letter deletes it at any time. [Privacy note](@privacy).",
+    "send": "Send me the letter",
+    "sending": "Sending…",
+    "ok": "Look into your mailbox: a letter with a link is on its way. If you had one a few minutes ago, use that one. The link works for 3 days.",
+    "needEmail": "Write your e-mail address, for example name@example.com.",
+    "fail": "The letter could not be sent. Please try again later.",
+    "limited": "Too many tries from this connection. Please try again in an hour."
+  },
+  "access": {
+    "title": "Your e-mail address",
+    "noLink": "This page works with the link from our letter. Open the link from the letter again.",
+    "confirmText": "One press, and your address is confirmed.",
+    "confirm": "Yes, this is my address",
+    "confirmed": "Thank you, your address is confirmed. Now connect the know-how to your agent, if you have not yet.",
+    "leaveText": "Here you can stop the news or delete your address from our list.",
+    "stop": "Stop the news",
+    "erase": "Delete my address",
+    "stopped": "Done: no more news. Your address stays in the list of the test period.",
+    "erased": "Done: your address is deleted.",
+    "wrong": "This link does not work any more: it is too old or was used already.",
+    "fail": "It did not work this time. Please press again in a moment.",
+    "connect": "Connect to my agent"
   },
   "copy": {
     "button": "Copy the prompt",
@@ -103,12 +146,12 @@
     "title": "How it works",
     "steps": [
       {
-        "t": "Copy",
-        "d": "Press the orange button. The prompt is short and the same for every agent."
+        "t": "Connect",
+        "d": "Press the orange button and pick your program. No account with us."
       },
       {
-        "t": "Paste",
-        "d": "Open the agent you already use and paste the prompt. The agent reads our instructions on GitHub by itself."
+        "t": "Ask",
+        "d": "Open a new chat and say: “I want to make a 3D splat scene”."
       },
       {
         "t": "Talk",
@@ -988,8 +1031,12 @@
         "p": "The request form (what describes you, what you start from, your e-mail, your name if you give it, your message) and feedback (a bug, an idea, a contact if you give one). Technical details are added to a bug report only if you tick the box; the list of what is sent is shown next to it, and those details are deleted automatically after 180 days. Legal basis: your consent for requests (Art. 6(1)(a) GDPR) and my legitimate interest in answering and fixing the site for feedback (Art. 6(1)(f))."
       },
       {
+        "t": "The free test period",
+        "p": "If you leave your e-mail address for the test period, I keep the address, your name if you give it, the language, whether you ticked the news, and the times of asking and confirming; no IP address. An address nobody confirms is deleted after 3 days. The letter with the link is sent by Brevo (Sendinblue SAS, France), which receives your address for that. I use the address to run the test period and write to you about its changes (Art. 6(1)(b) GDPR), and for news only if you ticked the box (your consent, Art. 6(1)(a)). The link in the letter stops the news or deletes your address from the list at once; backup copies of the server are replaced by newer ones over time. The know-how can be used without any address."
+      },
+      {
         "t": "Where it goes",
-        "p": "The original is stored on our server in the European Union (Hetzner). A copy of the request or feedback text with your contact is sent to me through a private Telegram bot so I see it quickly. Telegram (Telegram FZ-LLC, Dubai) is outside the European Economic Area; no other service receives your data."
+        "p": "The original is stored on our server in the European Union (Hetzner). A copy of the request or feedback text with your contact is sent to me through a private Telegram bot so I see it quickly. Telegram (Telegram FZ-LLC, Dubai) is outside the European Economic Area; Brevo receives the address only for the letter of the test period; no other service receives your data."
       },
       {
         "t": "How long",
@@ -1004,7 +1051,7 @@
         "p": "You can ask for a copy, a correction or the deletion of your data, restrict or object to its use, and withdraw your consent at any time: write to zmei116@gmail.com, and I will act within one month. You may also complain to the Polish data protection authority (UODO, uodo.gov.pl)."
       }
     ],
-    "updated": "Last updated 23 December 2026."
+    "updated": "Last updated 25 December 2026."
   },
   "notFound": {
     "title": "This page is not here",

@@ -202,6 +202,31 @@ python tools/reports/pull.py show R-20261002-0007    # one report and its diagno
 python tools/reports/pull.py close R-20261002-0007 --note "fixed in <commit>"
 ```
 
+## The e-mail list of the test period, and donations
+
+Both are off until a line in `$BASE/config.env` turns them on; the page asks `GET /api/access` and keeps the form hidden while it is off.
+
+| Line in `config.env` | What it turns on |
+|---|---|
+| `MAIL_API_KEY=` | letters through Brevo (a key made only for this server), and with them the form |
+| `ACCESS_LETTERS_A_DAY=` | the most letters a day (default 80) |
+| `DONATE_URL=` | a line about donations in the answer of the MCP server (an `https://opencollective.com/` address only) |
+
+Set the key without showing it, then recreate the API container (it reads `config.env` only at creation):
+
+```bash
+read -rs K && printf 'MAIL_API_KEY=%s\n' "$K" | bash deploy/hub.sh 'cat >> "$BASE/config.env"'; unset K
+bash deploy/hub.sh 'cd "$BASE" && docker compose up -d --force-recreate gigasplat-api'
+```
+
+Addresses live in `$BASE/data/access.sqlite3`, daily copies of the last 7 days next to it in `access-copies/`; the backup before each deploy takes `data/` along.
+
+```bash
+bash deploy/hub.sh 'docker exec gigasplat-api python /app/access.py count'            # numbers only
+bash deploy/hub.sh 'docker exec gigasplat-api python /app/access.py list'             # addresses: do not paste them anywhere
+bash deploy/hub.sh 'docker exec gigasplat-api python /app/access.py erase a@b.example' # somebody asks to be deleted
+```
+
 ## Tests (local, no hub)
 
 | Script | What it proves |
