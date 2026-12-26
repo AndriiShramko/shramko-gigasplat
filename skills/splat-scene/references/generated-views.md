@@ -66,7 +66,7 @@ They are the same for a room, an object, a street or a valley. The answers come 
 2. **What stands there?** `find_things.py` lists the things by itself. Look at `things.jpg`: is a large one missing, are two of them one?
 3. **Is the path closed?** One request to all sides at its start and at every step, on every branch: close together where things stand close, wider in the open. `look_round.py --along` finds the places by itself.
 4. **Is every thing closed, at every height?** A ring for its foot, its middle and its top. What stands over people's eyes, a head, a crown, a gable, a lamp under the ceiling, is asked for from below.
-5. **Does it fit into the frame?** The whole thing, or a whole storey of it. A camera too close gives texture without form.
+5. **Does it fit into the frame?** The whole thing with what it holds up (a mast, a spire, a raised arm), or a whole storey of it. A camera too close gives texture without form. Storeys are for height only: a thing too wide for one frame gets no more rings for that.
 6. **Is the way free?** The camera stands in proven free air and sees past the other things.
 7. **Is half of it known?** At least half of what a camera will see was shown before from within 15°.
 8. **What first, for this money?** The path, then the requests that show most new sides for their price: `plan_rings.py --credits N` picks and orders them.
