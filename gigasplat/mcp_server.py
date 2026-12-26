@@ -31,7 +31,7 @@ server = MCPServer(
         "--backend atlas --profile <name> --budget <credits>`): this server never calls a paid API. With Blender "
         "open by `gigasplat studio`: `blender_state`, `blender_screenshot` (views overview, focus, camera:<name>) and "
         "`blender_exec` (only with `gigasplat mcp --allow-exec`) drive the window through Python; never use mouse "
-        "clicks on Blender."
+        "clicks on Blender. A scene from someone's photo or video is made by skills/splat-scene/SKILL.md, with the programs named there."
     ),
 )
 _lock = threading.Lock()
