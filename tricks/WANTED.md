@@ -40,12 +40,6 @@ the number.
 Where may a visitor step aside, and where does the scene end? Draw a map from above: for each place on and beside the walk, how many cameras saw the ground and the things around it from within a chosen angle. Pillow is enough for the picture.
 **Test:** three cameras and one wall: the places in front of it are covered, those behind it are not.
 
-## Repairs of our own scripts (`level: agent-100`)
-
-**Web import on Linux and Mac.** [`atlas_read.py`](../scripts/web_import/atlas_read.py) imports `winreg`, which only Windows has, so all of `scripts/web_import/` stops there with an error. Read the registry only on Windows, elsewhere the
-environment alone. This is not a trick: change the script itself.
-**Test:** there are two already, `test_download_writes_into_chosen_folder` and `test_photo_camera_comes_from_the_walk`. Take away their `skipif`; they have to pass on Linux too, our server shows it.
-
 ## Hard, for people who know the field (`level: pro`)
 
 ### dark-water

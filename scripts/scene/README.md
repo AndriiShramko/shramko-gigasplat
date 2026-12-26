@@ -17,6 +17,8 @@ we have tried no other trainer with them, even if one happens to be installed al
 | [`things/`](things/README.md) | finds the things of the scene and plans closed rings of cameras round them |
 | [`growth/`](growth/README.md) | finds what a visitor would see and no picture has shown, and plans cameras for it |
 
+| [`send_request.py`](send_request.py) | writes a planned request with the known pictures that go along, checks it and tells its price. It sends only with `--paid-send`, and never above `--budget` for all requests of the folder together |
+
 Generating pictures costs credits at the service; everything below costs nothing but time.
 
 ## 2. One folder, and what the pictures agree about

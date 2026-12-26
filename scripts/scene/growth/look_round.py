@@ -62,7 +62,7 @@ def main(argv=None):
     V = cameras(own[0]["M"], m["A"], m["reach"], a.back)
     a.out.mkdir(parents=True, exist_ok=True)
     views = [dict(az=az, el=-pitch, share=1.0, c2w_world=c.round(7).tolist()) for az, pitch, c in V]
-    io.write_json(a.out / "growth.json", dict(fov=FOV, A=np.asarray(m["A"]).tolist(), reach=float(m["reach"]), groups=[dict(thing=0, part=0, views=views)]))
+    io.write_json(a.out / "growth.json", dict(fov=FOV, width=a.width, height=a.height, A=np.asarray(m["A"]).tolist(), reach=float(m["reach"]), groups=[dict(thing=0, part=0, views=views)]))
     io.write_json(a.out / "request-1-cameras.json", [request_camera(v["c2w_world"], FOV, a.width, a.height) for v in views])
     print(f"{len(V)} views in one request, from {own[0]['file_path']}; look at them before anything else is asked for")
     return 0
