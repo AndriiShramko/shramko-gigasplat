@@ -44,10 +44,12 @@ def test_no_live_bridge_is_a_clear_error_and_exec_needs_allow_exec(tmp_path, mon
     work = tmp_path / "work"
     r = CliRunner().invoke(app, ["blender", "state", "--work", str(work)])
     assert r.exit_code == 2 and "no Blender bridge" in r.output, r.output
-    folder = work / "bridge" / "4242"
+    closed = subprocess.Popen([sys.executable, "-c", ""])      # a number made up here may belong to a living program, and that one is waited for
+    closed.wait()
+    folder = work / "bridge" / str(closed.pid)
     (folder / "in").mkdir(parents=True)
     (folder / client.HEARTBEAT).write_text(f"{time.time() - 60:.3f}", encoding="utf-8")
-    (work / "bridge" / client.POINTER).write_text(json.dumps({"pid": 4242, "folder": str(folder),
+    (work / "bridge" / client.POINTER).write_text(json.dumps({"pid": closed.pid, "folder": str(folder),
                                                               "token": "0" * 16}), encoding="utf-8")
     t0 = time.monotonic()
     r = CliRunner().invoke(app, ["blender", "exec", "-", "--work", str(work)], input="print(1)")
