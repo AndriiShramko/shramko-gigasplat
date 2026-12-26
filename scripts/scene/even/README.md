@@ -23,6 +23,17 @@ python scripts/scene/even/one_light.py SCENE --out light.json --apply SCENE-LIT
 
 It needs the depth of every picture, numpy, scipy, Pillow and torch. A graphics card is used when there is one, a processor is enough for some hundred pictures. The scene itself stays as it is; `SCENE-LIT` is a new folder that the trainer takes.
 
+**Fog is not light.** In fog, dust or water a wall is paler from far away than from near by. Compared at any distance, the near pictures were pulled towards the pale far looks. So two pictures are compared only at places that both see from
+about as far, within 1.5 times. On an underwater street, 161 generated pictures against 23 frames of the walk:
+
+| Compared | Gain of a picture (middle) | What it does to near pictures |
+|---|---|---|
+| at any distance | 0.72 | grey and flat, a third of the contrast is gone |
+| from a like distance (now) | **1.03** | as they were drawn, in the light of the walk |
+
+It needs looks back along the way: when every picture stands nearer than the one before, nothing tells fog from light, and the correction still goes wrong. The rounds to all sides that the [guide](../../../skills/splat-scene/SKILL.md) begins with give such looks.
+Pictures that share too little with any other from a like distance, mostly pictures of the sky, get the middle light; the script says how many. We have not trained our forest again with this rule.
+
 **Dark places keep their drawing.** Far from the photos a solved shift goes on growing, and crowns turn black. So the darkest twentieth of a picture has to stay above `--low`. Measured on 191 pictures of our forest (180 of them generated, drawn by lot):
 
 | Limit | Error against the photos (lower is better) | Pictures pressed to black |
