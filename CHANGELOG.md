@@ -9,6 +9,7 @@ All notable changes. Dates are UTC. No release has been published yet.
 - `scripts/scene/growth/look_round.py --along`: places all-round requests along the whole walk by itself, close together where things stand close, on every branch.
 - `scripts/scene/things/plan_rings.py`: tall things are valued from below, where people stand; every storey is closed before any gets a second request; `--credits N` spends a budget by itself.
 - The journal tells how the public scripts planned a second real place, a street between giants.
+- `scripts/scene/sky/far_water.py`: under water and by the open sea the far water is the sky of the scene. `mark_surfaces.py` says when the step is needed.
 
 ### One drawing, marks and one sky (2026-12-26)
 

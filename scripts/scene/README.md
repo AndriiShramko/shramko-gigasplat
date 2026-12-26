@@ -39,7 +39,7 @@ Do you have cameras of your own? The programs of step 3 read a `transforms.json`
 | [`even/mark_surfaces.py`](even/README.md#water-glass-mirrors-and-sky) | marks water, glass, mirrors, screens and sky (card) |
 | [`even/carry_drawing.py`](even/README.md#one-drawing) | leads the drawing of bark, plaster and gravel from the first photo outwards, never over the marks (card) |
 | [`repair/`](repair/README.md) | after the training: an open model gives the crispness back (card; for research, can be switched off) |
-| [`sky/`](sky/README.md) | last: one clean sky behind the scene (card; leave it out in a room) |
+| [`sky/`](sky/README.md) | last: one clean sky behind the scene (card; leave it out in a room); under water the deep is that sky, `far_water.py` marks it |
 
 All of it in one go, with `SCENE` as the folder of step 2:
 
