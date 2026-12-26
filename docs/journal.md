@@ -30,6 +30,27 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 ---
 
+## 26 December 2026: A street between giants, planned by the public scripts
+
+**The problem.** Everything we knew came from one forest path. Do the same rules and the same scripts carry a different place: a street under water, with statues several times as tall as the houses' arcades, a photo and a walk of 23 frames?
+
+**What we tried.** No rule and no length was changed for the place. Ten rounds of 31 looks along the walk, one every 0.6 to 1.5 of the reach; then closed rings round the things that `find_things.py` had found, two or three requests at once when their things stood far apart.
+Then we asked how well every height of the things was shown.
+
+**The result.**
+
+- The vote trusted 273 of 310 views of the rounds and 453 of 505 views of 19 requests round things. Neighbouring pictures see one surface at 100 % of the points in the middle of all pairs.
+- The tops were missing. After eleven rings the lowest sixth of the twelve largest things was shown from 14 of 24 directions, the highest sixth from 7. The planner had valued looks from the air at every storey and had dropped the rings that look up from the street.
+  With the corrected planner eight more requests went to the tops of five things. Four of them are shown from 15 to 20 of 24 directions now, before from 3 to 8. The fifth turned out to be two things: the top of the lower one is shown from 19, that of the taller one still from 2.
+- Where a wall stands between the camera and a thing, the service may draw another one behind it. One request drew a sitting figure behind a colonnade where a standing statue should show its back: 18 of its 30 views were trusted, and the vote took the others out by itself.
+- How far apart the rounds stood made no difference to the trust: 25 to 29 of 31 views at steps of 0.6 to 0.9 of the reach, 23 to 31 at 1.0 to 1.5.
+- One drawing led out from the photos (`carry_drawing.py`) brought little here. On 6 requests, trained in full on the same pictures: kept-out pictures 22.38 dB without it and 22.31 with it, pixels on one surface 73 and 76 %.
+- Depth used only near by did not help either: 22.10 dB against 22.38.
+- A half-size trial of 3,000 steps misleads about surfaces: 27 % of the pixels lay on one surface, in the full training of the same pictures 73 %. Use the trial to look at the scene, not to judge its settings.
+
+**What follows.** The plan needs no list of kinds of places. It needs a question for every height, and a budget that it spends by itself: `plan_rings.py` now has both, and the guide asks eight questions of every plan.
+The rounds were placed by hand; `look_round.py --along` places them itself now, close together where things stand close, on every branch of the walk. On this walk it plans 13 rounds where we had put 10. That plan was not sent.
+
 ## 26 December 2026: Fog taken for light
 
 **The problem.** The second real scene is a street under water between giant statues. `one_light.py`, made for the forest, turned the sharp near pictures grey and flat.

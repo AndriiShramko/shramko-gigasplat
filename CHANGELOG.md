@@ -4,6 +4,12 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### Cameras in the right place the first time (2026-12-26)
+
+- `scripts/scene/growth/look_round.py --along`: places all-round requests along the whole walk by itself, close together where things stand close, on every branch.
+- `scripts/scene/things/plan_rings.py`: tall things are valued from below, where people stand; every storey is closed before any gets a second request; `--credits N` spends a budget by itself.
+- The journal tells how the public scripts planned a second real place, a street between giants.
+
 ### One drawing, marks and one sky (2026-12-26)
 
 - `scripts/scene/even/mark_surfaces.py`: marks of water, glass, mirrors, screens and sky in every picture, by an open network and a vote of the pictures (`vote_marks.py`). `get_recogniser.py` fetches the network once, checked by SHA-256. Its weights are for non-commercial use; `GIGASPLAT_MARKS=off` and marks of your own instead.
