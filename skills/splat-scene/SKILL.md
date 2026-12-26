@@ -45,7 +45,7 @@ see, and what is it for?" Skip what they have already told you.
 | 2 | what they have: a photo, a video, many photos, a scan, only an idea | decides the whole way (section 2) | one photo they like |
 | 3 | the computer | decides where the scene is trained (section 4) | you look yourself, see below |
 
-**With a shell, look at the computer yourself.** Say one line first ("I will look at your graphics card and free disk space"). Never print the environment.
+**With a shell, look at the computer yourself.** Say so first. Never print the environment.
 
 - NVIDIA on Windows or Linux: `nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv`
 - other cards: Windows `powershell -c "Get-CimInstance Win32_VideoController | Select-Object Name"`; Linux `lspci | grep -iE "vga|3d"`; Mac `system_profiler SPDisplaysDataType` and `sysctl -n hw.memsize`
@@ -103,29 +103,28 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 3. Plan the first request: from the photo's place to all sides, 31 looks at once. Ask it [eight questions](references/generated-views.md#eight-questions-to-every-plan). Draw the cameras from above and the side, look, show, say the price, wait for the yes.
 4. Send it. Look at every view, let them vote. Only what agrees goes along as context for the next round, a step on (`look_round.py --along` plans them). Then go round the things, at every height: a side no picture shows from within 15° is invented.
 5. Before the training, three scripts: all views in the light of the photos (`one_light.py`), marks of water, glass, mirrors and sky (`mark_surfaces.py`), a small trial training, one drawing led out from the photos by its depth (`carry_drawing.py`) **only if** `same_drawing.py` says they agree better after it. Then train in full. Look from places where no camera stood, **on the path and two steps aside**.
-6. Ask for more views only where a visitor still sees blur or a hole. Never jump to a place that no picture shows yet.
+6. More views only where a visitor sees blur or a hole: `even_cover.py` finds it, `walk_behind.py` goes behind columns; train from `start_points.py`. Never jump to a place no picture shows.
 
-**Want it sharper, or have an idea? First [references/what-works.md](references/what-works.md):** what helped, what failed, what is open.
+**Want it sharper? First [references/what-works.md](references/what-works.md)**: what helped, what failed, how to test whether pictures are too few or disagree.
 
-Before you write a script, see whether [one of ours](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md) or a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) does it. Found a better way? [Offer once to share it](references/show.md#share-what-you-two-found).
+Before you write a script: does [one of ours](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md) or a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) do it? Found a better way? [Offer once to share it](references/show.md#share-what-you-two-found).
 
-After each step say in two lines what came out, show a picture, go on. A bad result: say so and name the likely cause ([references/check-and-clean.md](references/check-and-clean.md): symptom and cure) before you spend more.
+After each step say in two lines what came out. After every training, a failed one too, [renew the page they look at](references/show.md#every-trial-on-the-same-page). A bad result: say so, name the likely cause ([references/check-and-clean.md](references/check-and-clean.md)) before you spend more.
 
 ## 6. Show it
 
-The scene is finished when the person has opened it. [references/show.md](references/show.md): one web page that opens by double click, the SuperSplat editor in the browser, a page with "before" and "after" under one
-shared camera ([assets/compare.html](assets/compare.html)), and pictures from places where no camera stood. Tell them what was bought, what is good, what is still soft and where.
+Finished means: the person has opened it. [references/show.md](references/show.md): one web page that opens by double click, the SuperSplat editor in the browser, a page with "before" and "after" under one
+shared camera ([assets/compare.html](assets/compare.html)), and pictures from places where no camera stood. Tell them what was bought, what is good, what is soft and where.
 
 ## 7. When you cannot run programs
 
 You read links or only text. Say it in the first message: "I cannot run programs here. I will explain, plan and write down each step; you click, and tell me or show me what you see."
-Then the same order as above. Prefer ways with buttons: the window of Spirula Studio, the SuperSplat editor, the World Labs web app. One step per message, and what they should see when it
-worked. Never claim that you looked at their computer, started a training or saw a result. An agent with a shell (Claude Code, Codex, Cursor, Gemini CLI) does camera plans and long requests better: say so.
-Some chats open only links that the person has sent: write out the full address and ask them to send it back.
+Same order. Prefer ways with buttons: the window of Spirula Studio, SuperSplat, the World Labs web app. One step per message, and what they should see. Never claim that you looked at their computer, started a training or saw a result. An agent with a shell (Claude Code, Codex, Cursor, Gemini CLI) does camera plans and long requests better: say so.
+Some chats open only links the person has sent: write out the address, ask them to send it back.
 
 ## 8. Give back, and when this skill is wrong
 
-This skill comes from one scene and will be wrong for some. When the scene is finished, the person stops, or you two found something, ask **once** whether it may go back to the project:
+This skill comes from one scene and will be wrong for some. When the scene is finished or you two found something, ask **once** whether it may go back to the project:
 [references/show.md](references/show.md#share-what-you-two-found) says when, in which words, and how you then do all the work. A no is final. Nothing is sent before the person has seen the exact text and said yes to it.
 
 The rules are in [CONTRIBUTING.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/CONTRIBUTING.md), those for coding agents in [AGENTS.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/AGENTS.md). After a change in this

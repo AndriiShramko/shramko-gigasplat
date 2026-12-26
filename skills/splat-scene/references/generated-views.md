@@ -196,6 +196,15 @@ Every request paints the same place a little lighter, paler or with more haze, a
 **What it brought,** together with the all-round first request and the last step of [train.md](train.md#the-last-step-crisp-looks): the step of light at the border of the first photo halved, at the side from 13.7 to 7.4 (of 255), at the top from 13.5 to 6.5. The fine drawing right behind the edge, as a share of that inside, went from 61 to 69 %. Whole-scene numbers: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md).
 How these pieces work in a room is not tested with paid requests yet; the rules name surfaces and angles, not kinds of places.
 
+### Behind the columns, and even over the whole scene
+
+Two plans that rings and rounds do not give. Both are free and need no graphics card:
+
+- **A passage that is only seen from outside** (behind columns, a side aisle, a corridor): `python scripts/scene/growth/walk_behind.py SCENE --out aisle` draws a map with a grid. Read the corners of the passage from it and give them with `--way=X,Y --way=X,Y --wall left`. One request goes in from the open side and walks through.
+- **What is still missing for a walking person:** `python scripts/scene/growth/even_cover.py SCENE --out even` says how much is known from near and what each next request would add; `--requests N` plans them. Stop where the gain gets small. Send every second band first, let the views vote, then the bands between.
+
+Then `pick_context.py` as for every request. Leave out new views that look out of the known place when they show what does not belong there. **Before the training: `python scripts/scene/start_points.py SCENE --requests N .. --base TRAINED.ply --out start.ply --times 3`.** Without it new places stay fog.
+
 ## 6. Plan, show, rehearse, pay
 
 1. Draw the plan from above and from the side, coloured by request. Look at it yourself first. Count the cameras near a surface, and ask of each: is what it will see shown in the context?

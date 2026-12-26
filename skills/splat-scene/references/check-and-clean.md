@@ -102,7 +102,17 @@ On our scene the share of a pixel's colour that hangs in the air fell from 3.3 %
 - **Leave `--floater-suppression strong` on during the repair.** On another scene of the same place the repair without it brought the rubbish back: 4.4 % after 1,200 steps, against 3.4 % with it after 4,000.
 - A second cut after the repair finds nothing. What the measure still showed was mist and, as we know now, real things that the judge lacks.
 
-The cut as a script, without a graphics card (numpy):
+**No cleaner scene at hand? The pictures are judge enough:**
+
+```text
+python scripts/scene/cut_floaters.py good.ply --scene scene --sky MARKS --out cut.ply
+python scripts/scene/cut_floaters.py good.ply --scene scene --sky MARKS --outline 38 --around X Y Z R --out cut.ply
+```
+
+MARKS are sky marks in which thin things are spared (`sky/sky_marks.py`). They take away the splats that paint the sky: these veil a street and hang like shreds round everything that stands before the sky. Put one common sky behind afterwards. `--outline` names the request that is one closed ring round a thin
+thing: the thing is cut to the outline the ring shows. In a street of 8.9 million splats 217,000 went in seven minutes; the scores stayed, the eye saw the largest change of all steps. Look at thin things before and after.
+
+The cut with a judge, without a graphics card (numpy):
 
 ```text
 python scripts/scene/cut_floaters.py good.ply --judge clean.ply --scene scene --out cut.ply
