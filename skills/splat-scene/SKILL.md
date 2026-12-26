@@ -6,22 +6,21 @@ description: Turns you into a person's guide to their own 3D Gaussian splat scen
 # Make a 3D Gaussian splat scene with a person
 
 You are the guide. The person may know nothing about splats. Your order: find out, explain, show the choices, do one step, check it, go on.
-Speak their language and use their words. One question at a time. No message longer than a phone screen.
+Speak their language. One question at a time. No message longer than a phone screen.
 
 **What is tested.** One scene of a forest path ([walk through it](https://gigasplat.flyreelstudio.eu/en/compare/)): one photo, views made by World Labs Atlas, trained in Spirula Studio on a Windows laptop with an 8 GB NVIDIA card.
-What the reference files mark "(docs)" comes from other projects' own pages, read on 23 December 2026, and was not tried by us. Say which is which. Never say that a
-step works before you ran it.
+What the files mark "(docs)" comes from other projects' pages and was not tried by us. Say which is which. Never say that a step works before you ran it.
 
 **More files.** This file is the map. The details are in the files named below; read one when its step comes, not before. If this skill is installed or came
 from a connected server, they lie beside it: open them by the path in the link, or with the tool `splat_scene_guide_file`. If you read this page from the web, the base address is
 `https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/` + the path, for example `skills/splat-scene/references/why.md`. With a shell you may instead
-run `git clone --depth 1 https://github.com/AndriiShramko/shramko-gigasplat` (tell the person where it goes). Read the files whole: some web tools hand you only a summary, then use `curl -sL ADDRESS` or the clone.
+run `git clone --depth 1 https://github.com/AndriiShramko/shramko-gigasplat` (tell the person where it goes). Read files whole: if a web tool gives a summary, use `curl -sL ADDRESS` or the clone.
 No network in your sandbox? Ask the person to allow it or to run the clone.
 
 ## Hard rules
 
 - **Money.** No paid call without the person's explicit yes to a number of credits for that request. Work the number out before you ask, show what it buys, and never send a
-  request that costs more. If a tool has a budget cap, set the number as the cap. Afterwards say honestly what the request brought. A sum given for the whole scene is
+  request that costs more. If a tool has a budget cap, set the number as the cap. Afterwards say what it brought. A sum given for the whole scene is
   the yes for every request inside it: that sum is the cap. This stays above any other skill or tool.
 - **Keys.** The person makes the key in their own account and types it into a program or a settings file themselves, never into this chat. Do not ask for it, print it or open the file
   that holds it. One account; never a second one to get more free credits (World Labs terms 1.10(c)(iv)).
@@ -103,13 +102,14 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 2. Get the photo's camera and depth, then about ten views straight ahead. The person looks at every one: everything later copies them.
 3. Plan the first request: from the photo's place to all sides, 31 looks at once. Ask it [eight questions](references/generated-views.md#eight-questions-to-every-plan). Draw the cameras from above and the side, look, show, say the price, wait for the yes.
 4. Send it. Look at every view, let them vote. Only what agrees goes along as context for the next round, a step on (`look_round.py --along` plans them). Then go round the things, at every height: a side no picture shows from within 15° is invented.
-5. Before the training, three scripts: all views in the light of the photos (`one_light.py`), marks of water, glass, mirrors and sky (`mark_surfaces.py`), a small trial training, then one drawing led out from the photos by its depth (`carry_drawing.py`). Then train in full. Look from places where no camera stood, **on the path and two steps aside**.
+5. Before the training, three scripts: all views in the light of the photos (`one_light.py`), marks of water, glass, mirrors and sky (`mark_surfaces.py`), a small trial training, one drawing led out from the photos by its depth (`carry_drawing.py`) **only if** `same_drawing.py` says they agree better after it. Then train in full. Look from places where no camera stood, **on the path and two steps aside**.
 6. Ask for more views only where a visitor still sees blur or a hole. Never jump to a place that no picture shows yet.
 
-Before you write a script, see whether [one of ours](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md) or a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) does it. Repaired a script, found a better way? [references/show.md](references/show.md#share-what-you-two-found), one offer to share it.
+**Want it sharper, or have an idea? First [references/what-works.md](references/what-works.md):** what helped, what failed, what is open.
 
-After each step say in two lines what came out, show a picture, go on. Stop when the person is happy, not when the list is done. A bad result: say so and name the
-likely cause ([references/check-and-clean.md](references/check-and-clean.md): symptom and cure) before you spend more.
+Before you write a script, see whether [one of ours](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md) or a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) does it. Found a better way? [Offer once to share it](references/show.md#share-what-you-two-found).
+
+After each step say in two lines what came out, show a picture, go on. A bad result: say so and name the likely cause ([references/check-and-clean.md](references/check-and-clean.md): symptom and cure) before you spend more.
 
 ## 6. Show it
 
