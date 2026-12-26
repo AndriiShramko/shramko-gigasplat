@@ -2,6 +2,12 @@
 
 The work is finished when the person has walked through their scene. Do this after the first small training already: it keeps people with you and shows mistakes early.
 
+**Hand it over so that it opens tomorrow too.**
+
+- Give files and folders names of Latin letters, digits and hyphens (`old-harbour.html`). Letters of other alphabets and spaces turn into `%D0%97...` in a browser's address, and some programs cannot open them. The title inside the page may be in the person's language.
+- Give the person a file, not an address that begins with `localhost`. Such an address lives only as long as the small server you started for your own check, and then the browser says that the site cannot be reached.
+- Put the file where it will stay, say the path, and open it in their browser yourself as the last step. Look at it there: a page that you saw only in your own window counts as not checked.
+
 ## One web page that opens by double click
 
 [`splat-transform`](https://github.com/playcanvas/splat-transform) (MIT, by PlayCanvas; needs Node.js) packs a scene and a viewer into one HTML file:
@@ -27,6 +33,8 @@ Spirula Studio shows its own results in its window. `spirula export RUN scene.sp
 python -m http.server 8000
 http://localhost:8000/compare.html?left=before.ply&right=after.ply&names=before,after
 ```
+
+The address works only while the first command runs. Tell the person so, or give them the page of the section above.
 
 Drag to look around, W A S D to walk, Q and E for down and up. **C** writes the present view into the address, so the next comparison starts from the same place. It takes `.ply`, `.spz` and `.sog`. The scenes stay on the computer; the page fetches three.js and
 [Spark](https://sparkjs.dev) (both MIT) from the internet. Tested with two small scenes in a Chromium browser, not with millions of splats.
