@@ -10,8 +10,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 from PIL import Image
-from scipy import ndimage
 
+ndimage = pytest.importorskip("scipy.ndimage")
 pytest.importorskip("torch")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "scene" / "sky"))
 import sky_io  # noqa: E402
