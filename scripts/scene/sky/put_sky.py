@@ -10,8 +10,8 @@ SCENE is the folder the splats were trained with (its pictures say what the scen
 2. The pictures correct each other's marks: where the splats of a "sky" paint things in the other pictures, the mark is wrong and is taken off (a cap or a roof
    that was taken for sky once); where they are sky for the others and nothing stands there, a missing mark is put on. The paint is weighed again.
 3. Splats that put more than --share of their paint on sky go. The new sky stands behind the rest and never changes.
-4. The rest is fitted gently: only how solid a splat is, its colour and its size. Nothing moves, nothing is born. The pictures get the new sky into their marks, and
-   what still hangs before the sky pays for it, so it fades; a twig is held by the pictures that show it.
+4. The rest is fitted gently: only how solid a splat is, its colour and its size. Nothing moves, nothing is born. The pictures get the new sky into their
+   marks, and what still hangs before the sky pays for it, so it fades; a twig is held by the pictures that show it.
 
 --steps     3,000 are about one look at each picture of a large scene. 0 only exchanges the sky, without the fit
 --cover     the price for hanging before the sky. Larger clears more mist, and thin twigs with it
@@ -56,7 +56,8 @@ def load(path):
                  solid=torch.empty(n, device="cuda"), colour=torch.empty(n, 1, 3, device="cuda"), rest=torch.empty(n, k - 1, 3, device="cuda"))
         at = 0
         for b in iter_ply(path, BLOCK):
-            part = dict(means=b.pos, turn=b.quat, size=b.log_scale, solid=b.logit_opacity, colour=b.f_dc[:, None], rest=b.f_rest.reshape(len(b.pos), 3, k - 1).transpose(0, 2, 1))
+            part = dict(means=b.pos, turn=b.quat, size=b.log_scale, solid=b.logit_opacity, colour=b.f_dc[:, None],
+                        rest=b.f_rest.reshape(len(b.pos), 3, k - 1).transpose(0, 2, 1))
             for key, v in part.items():
                 s[key][at:at + len(v)] = torch.from_numpy(np.ascontiguousarray(v))
             at += len(b.pos)
@@ -112,10 +113,12 @@ class Pictures:
         return torch.tensor(io.picture(self.scene / f["file_path"], w, h), device="cuda").float() / 255
 
 
-def flat(raster, s, colour, cam):
-    """A drawing of the scene with one plain colour for each splat."""
+def draw(raster, s, colour, cam, degree=None):
+    """Drawing (h, w, 3) and cover (h, w) of splats. ``colour``: one plain colour for each splat, or with ``degree`` its colours by direction."""
     V, K, w, h = cam
-    return raster(s["means"], s["turn"], torch.exp(s["size"]), torch.sigmoid(s["solid"]), colour, V, K, w, h, sh_degree=None, near_plane=0.05, far_plane=1e10, packed=True)[0][0]
+    o, a, _ = raster(s["means"], s["turn"], torch.exp(s["size"]), torch.sigmoid(s["solid"]), colour, V, K, w, h, sh_degree=degree,
+                     near_plane=0.05, far_plane=1e10, packed=True)
+    return o[0], a[0, ..., 0]
 
 
 def weigh(raster, s, P, f, mark, paint):
@@ -123,7 +126,7 @@ def weigh(raster, s, P, f, mark, paint):
     cam = P.camera(f, WEIGH)
     m = F.interpolate(mark[None, None], (cam[3], cam[2]), mode="area")[0, 0]
     c = torch.zeros(len(paint), 3, device="cuda", requires_grad=True)
-    o = flat(raster, s, c, cam)
+    o, _ = draw(raster, s, c, cam)
     (o[..., 0] * m * P.high(f, WEIGH) + o[..., 1] * (1 - m)).sum().backward()
     paint += c.grad[:, :2]
 
@@ -132,7 +135,7 @@ def corrected(raster, s, P, f, share, mark):
     """The mark of one picture in the eyes of all others. ``share``: which part of its paint a splat puts on sky; ``mark``: the own mark or None."""
     cam = P.camera(f, WEIGH)
     with torch.no_grad():
-        o = flat(raster, s, torch.stack([1 - share, share, share], -1), cam)
+        o, _ = draw(raster, s, torch.stack([1 - share, share, share], -1), cam)
     w, h = int(f["w"]), int(f["h"])
 
     def most(x, k):
@@ -177,7 +180,8 @@ def weigh_all(raster, s, P, frames, folder):
         if f["mark"]:
             weigh(raster, s, P, f, new, paint)
     for what, x in (("taken off", off), ("put on", on)):
-        print(f"marks {what}: {100 * np.mean([v for v, _ in x]):.1f} % of the pictures; most in " + ", ".join(f"{n} ({100 * v:.0f} %)" for v, n in sorted(x)[::-1][:6]))
+        most = ", ".join(f"{n} ({100 * v:.0f} %)" for v, n in sorted(x)[::-1][:6])
+        print(f"marks {what}: {100 * np.mean([v for v, _ in x]):.1f} % of the pictures; most in {most}")
     print(f"marks corrected and weighed again, {time.time() - t0:.0f} s", flush=True)
     return paint
 
@@ -211,11 +215,6 @@ def fit(raster, s, d, P, steps, cover, photos):
     rng, bag, seen, t0 = np.random.default_rng(0), [], [], time.time()
     own, rest = ([f for f in P.frames if f["walk"] == w] for w in (True, False))
     degree = round(math.sqrt(s["rest"].shape[1] + 1)) - 1
-
-    def draw(x, sh, deg, cam):
-        V, K, w, h = cam
-        o, a, _ = raster(x["means"], x["turn"], torch.exp(x["size"]), torch.sigmoid(x["solid"]), sh, V, K, w, h, sh_degree=deg, near_plane=0.05, far_plane=1e10, packed=True)
-        return o[0], a[0, ..., 0]
     for i in range(steps):
         if not bag:
             bag = [(rest or own)[j] for j in rng.permutation(len(rest or own))]
@@ -224,13 +223,13 @@ def fit(raster, s, d, P, steps, cover, photos):
         w, h = cam[2:]
         im, m = P.colours(f, w, h), P.mark(f, w, h) * P.high(f, FIT)
         with torch.no_grad():
-            behind = draw(d, d["colour"], 0, cam)[0].clamp(0, 1)
+            behind = draw(raster, d, d["colour"], cam, 0)[0].clamp(0, 1)
             y = im * (1 - m[..., None]) + behind * m[..., None]
             ok = torch.ones(h, w, device="cuda")
             if f.get("mask_path"):                             # 0: not trained with, so the picture is no judge there; its sky is
                 ok = (P.mark({"mark": P.scene / f["mask_path"]}, w, h) > 0.5).float()
             ok = torch.maximum(ok, (m > 0.9).float())[..., None]
-        x, a = draw(T, torch.cat([T["colour"], T["rest"]], 1), degree, cam)
+        x, a = draw(raster, T, torch.cat([T["colour"], T["rest"]], 1), cam, degree)
         x = x + (1 - a[..., None]) * behind
         loss = 0.8 * ((x - y).abs() * ok).mean() + 0.2 * (1 - ssim(x * ok, y * ok)) + cover * (a * m).mean()
         opt.zero_grad(set_to_none=True)
@@ -304,7 +303,8 @@ def main(argv=None):
     beyond = (s["means"] - eye).norm(dim=1) > 0.95 * radius
     hidden = float(paint[beyond, 1].sum() / paint[:, 1].sum().clamp_min(1e-6))
     if hidden > 0.01:
-        io.die(f"{100 * hidden:.0f} % of the things stand farther away than the new sky ({radius:.0f} units), it would hide them: make the sky again with a larger --radius")
+        io.die(f"{100 * hidden:.0f} % of the things stand farther away than the new sky ({radius:.0f} units), it would hide them: "
+               "make the sky again with a larger --radius")
     keep = (share <= a.share) & ~beyond
     print(f"{int((~keep).sum())} splats of the old sky go ({int(beyond.sum())} of them stood behind the new one), {int(keep.sum())} stay; "
           f"{int((paint.sum(1) < 1).sum())} paint nothing in these pictures")

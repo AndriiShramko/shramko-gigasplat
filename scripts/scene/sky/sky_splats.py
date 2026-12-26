@@ -3,9 +3,9 @@
 
   python scripts/scene/sky/sky_splats.py sky.png --scene SCENE --out sky.ply
 
-Any 360 degree picture that is twice as wide as high will do, also one of your own; its middle is where the first own photo of the scene looks. Large soft splats
-carry the tone, small ones stand where the picture has its stars and the edges of its clouds. Then all of them are fitted to the picture for some minutes. The
-colours do not depend on where you look from.
+Any 360 degree picture that is twice as wide as high will do, also one of your own; its middle is where the first own photo of the scene looks. Large soft
+splats carry the tone, small ones stand where the picture has its stars and the edges of its clouds. Then all of them are fitted to the picture for some
+minutes. The colours do not depend on where you look from.
 
 --radius   how far away the sky is, in units of the scene. Without it: 200 times as far as the person walked and 20 times as far as most things are, so the sky
            does not slide when you walk; but not more than 2,000, because viewers do not draw what is very far (ours ends at 3,000).
@@ -41,7 +41,8 @@ def radius_for(lev, given=None):
     if r > CAP:
         r = max(CAP, 1.5 * lev["far"])
         if r * 1.05 > SEEN:
-            print(f"NOTE this scene is very large: the sky stands at {r:.0f} units, and a viewer that ends at {SEEN} does not show it. Set its far limit higher or make the scene smaller")
+            print(f"NOTE this scene is very large: the sky stands at {r:.0f} units, and a viewer that ends at {SEEN} does not show it. "
+                  "Set its far limit higher or make the scene smaller")
     return r
 
 
@@ -152,8 +153,8 @@ class Sphere:
         host = lambda x: x[keep].detach().float().cpu().numpy()  # noqa: E731
         n = int(keep.sum())
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        write_ply(path, Splats((host(self.places()) * (radius / 10) + centre).astype(np.float32), np.repeat(host(self.size) + np.float32(math.log(radius)), 3, 1),
-                               host(self.turn), host(self.solid), host(self.colour), np.zeros((n, 0), np.float32), 0))
+        at, size = (host(self.places()) * (radius / 10) + centre).astype(np.float32), host(self.size) + np.float32(math.log(radius))
+        write_ply(path, Splats(at, np.repeat(size, 3, 1), host(self.turn), host(self.solid), host(self.colour), np.zeros((n, 0), np.float32), 0))
         return n
 
 
@@ -171,7 +172,8 @@ def main(argv=None):
     picture = read_round(a.picture, "cuda")
     lev = sky.level(a.scene, [f for f in even.pictures(a.scene, a.own)[1] if f["trusted"]])
     r = radius_for(lev, a.radius)
-    print(f"up is {np.round(lev['A'][2], 3).tolist()}, from {lev['how']}; the person walked {lev['walk']:.1f} units, most things are nearer than {lev['far']:.0f}; the sky stands at {r:.0f}")
+    print(f"up is {np.round(lev['A'][2], 3).tolist()}, from {lev['how']}")
+    print(f"the person walked {lev['walk']:.1f} units, most things are nearer than {lev['far']:.0f}; the sky stands at {r:.0f}")
     torch.manual_seed(0)
     s = Sphere(picture, lev["A"], a.n, raster)
     s.fit(a.steps, np.random.default_rng(0))

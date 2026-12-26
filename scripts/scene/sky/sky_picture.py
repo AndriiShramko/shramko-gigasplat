@@ -3,19 +3,19 @@
 
   python scripts/scene/sky/sky_picture.py SCENE --marks SKY2 --out sky.png [--first 000 010]
 
-Every request of a generator draws its own stars and its own small clouds. A training averages them to grey. But the requests agree about the large picture: where
-the sky is light, where the Milky Way or the evening glow lies. So:
+Every request of a generator draws its own stars and its own small clouds. A training averages them to grey. But the requests agree about the large picture:
+where the sky is light, where the Milky Way or the evening glow lies. So:
 
 - The tone is the mean of all requests.
-- The drawing (stars, clouds) of every direction comes from one source only. The person's own photos go first, in their order, then the request that adds most. Fine lines change
-  the source at a sharp border, soft shapes slowly, so no seam is seen and no star is there twice.
+- The drawing (stars, clouds) of every direction comes from one source only. The person's own photos go first, in their order, then the request that adds
+  most. Stars change the source at a sharp border, clouds slowly, so no seam is seen and no star is there twice.
 - Where the drawing begins is measured, not assumed: the script compares the requests at 2, 4, 8, 16 and 32 degrees and takes as tone only what they agree
   about. By night this may be 2 degrees, with clouds that every request drew elsewhere it is 16 or more. --tone sets it by hand.
 - Near the horizon there is only the tone: mist, and the lamps and tree tops that were taken for sky stay out.
 - Where nobody looked, a turned piece of the same sky is put in, without its moon.
 
-The result is a usual 360 degree picture. The middle looks where the first own photo looks. Look at it before you go on; what is wrong here is wrong in the scene.
-A graphics card is used when there is one; a processor does it too.
+The result is a usual 360 degree picture. The middle looks where the first own photo looks. Look at it before you go on; what is wrong here is wrong in the
+scene. A graphics card is used when there is one; a processor does it too.
 
 --first NAME ...  own photos (their names) or requests (their numbers) that go first, in this order
 --leave NAME ...  sources that must not give any drawing (their tone still counts), for example a request with a second moon
@@ -38,9 +38,10 @@ from sky_io import CELL, F, io, torch  # noqa: E402
 
 FINE = 0.7                                                     # degrees: what is smaller changes its source at a sharp border
 SCALES = (2.0, 4.0, 8.0, 16.0, 32.0)                           # degrees: where the tone may begin
+SAME = 4.0                                                     # degrees: a tone that begins here or lower means that all draw the same sky
 LEAST = 0.002                                                  # a source that adds less than this share of the picture is not used
 BACK = 0.4                                                     # degrees: a step back from leaves and roofs
-DROP = 0.15                                                    # a fine line may be so much darker than its ground, in every colour; darker is a wire that was left over
+DROP = 0.15                                                    # a fine line may be so much darker than its ground, in every colour; darker is a wire
 NARROW = 1.6                                                   # degrees: a gap narrower than this is closed by what is round it
 TILE = 512
 
@@ -110,8 +111,7 @@ class Source:
 
 def strangers(X, lat):
     """Large bright or dark things that one source took for sky, a roof or the cap of a mushroom: there its colour is far from that of most others.
-    Takes them out of the sources and returns {name: 1 where the source is not to be believed}. With fewer than three sources nobody can tell. When the
-    sources draw their clouds in different places they all differ much, and so more is allowed."""
+    Takes them out of the sources. With fewer than three sources nobody can tell, and where every source has its own clouds this must not be asked."""
     names, h, w = list(X), *next(iter(X.values())).c.shape[1:]
     T = torch.full((len(X), 3, h, w), float("nan"), device=lat.device)
     for i, n in enumerate(names):
@@ -119,7 +119,7 @@ def strangers(X, lat):
         T[i] = torch.where((c > 0.5) & (lat > 3)[None, :, None], t, T[i])
     many = (~torch.isnan(T[:, 0])).sum(0) >= 3
     if not many.any():
-        return {}
+        return
     middle = torch.cat([T[:, :, r:r + 32].nanmedian(0).values for r in range(0, h, 32)], 1)
     away = T - middle
     away = (away - away.flatten(2).nanmedian(2).values[:, :, None, None]).abs().mean(1)
@@ -135,7 +135,6 @@ def strangers(X, lat):
             X[n].q, X[n].c, X[n].bad = X[n].q * (1 - bad), X[n].c * (1 - bad), bad
     if out:
         print("not like the sky of the others, so taken out: " + ", ".join(f"{100 * out[n]:.0f} % of {n}" for n in sorted(out, key=out.get)[::-1][:6]))
-    return out
 
 
 def agreement(sources, area, high):
@@ -161,7 +160,8 @@ def where_tone_begins(same):
         print("no two sources show the same piece of sky; the tone begins at 8 degrees")
         return 8.0
     at = next((s for s in known if same[s] >= 0.5), SCALES[-1])
-    print("the sources agree about shapes of " + ", ".join(f"{s:g} degrees: {100 * max(0.0, same[s]):.0f} %" for s in known) + f"; the tone begins at {at:g} degrees")
+    print("the sources agree about shapes of " + ", ".join(f"{s:g} degrees: {100 * max(0.0, same[s]):.0f} %" for s in known)
+          + f"; the tone begins at {at:g} degrees")
     return at
 
 
@@ -322,9 +322,10 @@ def make(scene, frames, A, w, first=(), leave=(), tone=None, dev="cpu"):
     h, small_h, small_w = sky.rows(w), sky.rows(w) // CELL, w // CELL
     lat = sky.heights(small_w, small_h, dev)
     area = torch.cos(torch.deg2rad(lat))[:, None].expand(-1, small_w)
-    strangers(X, lat)
     if tone is None:
         tone = where_tone_begins(agreement(X.values(), area, (lat > 10)[:, None])) if len(X) > 1 else 8.0
+    if tone <= SAME:
+        strangers(X, lat)
     S, N, own = 0, 0, {}
     for n, x in X.items():
         t, c = x.soft(tone)
@@ -337,7 +338,8 @@ def make(scene, frames, A, w, first=(), leave=(), tone=None, dev="cpu"):
     del own
 
     D = Drawing(h, w, tone, dev)
-    left, order, seen = {n: ((x.soft(FINE)[1] > 0.6) & (x.c > 0.5)).cpu() for n, x in X.items() if n not in leave}, [], torch.zeros(1, small_h, small_w, dtype=torch.bool)
+    left = {n: ((x.soft(FINE)[1] > 0.6) & (x.c > 0.5)).cpu() for n, x in X.items() if n not in leave}
+    order, seen = [], torch.zeros(1, small_h, small_w, dtype=torch.bool)
     weight = (area / area.sum()).cpu()
     order_of = [*first, *(n for n in left if n.startswith("photo ") and n not in first)]
     while left:

@@ -105,8 +105,8 @@ def better(rgb, m, degree, dark=0.30, dev="cpu"):
 
 def tile(rgb, *marks, wide=480):
     red = np.array([255, 40, 40.0])
-    row = [rgb] + [rgb * (1 - 0.6 * k[..., None]) + red * 0.6 * k[..., None] for k in marks]
-    return np.concatenate([np.asarray(Image.fromarray(np.clip(x, 0, 255).astype(np.uint8)).resize((wide, round(wide * rgb.shape[0] / rgb.shape[1])))) for x in row], 1)
+    row = np.concatenate([rgb] + [rgb * (1 - 0.6 * k[..., None]) + red * 0.6 * k[..., None] for k in marks], 1)
+    return np.asarray(Image.fromarray(np.clip(row, 0, 255).astype(np.uint8)).resize((wide * (1 + len(marks)), round(wide * rgb.shape[0] / rgb.shape[1]))))
 
 
 def main(argv=None):
@@ -151,7 +151,8 @@ def main(argv=None):
         for f in frames:
             (a.out / f"{even.stem(f)}.png").unlink(missing_ok=True)
         io.die(f"no sky is marked in any of the {len(frames)} pictures: this scene needs no sky step")
-    print(f"{some} pictures with sky, {len(frames) - some - len(unsure)} without, {len(unsure)} not sure and left out{': ' + ', '.join(unsure[:8]) if unsure else ''}")
+    print(f"{some} pictures with sky, {len(frames) - some - len(unsure)} without, {len(unsure)} not sure and left out"
+          + (": " + ", ".join(unsure[:8]) if unsure else ""))
     for what, x in (("things taken out of the sky", gone), ("bright spots put into it", back)):
         print(f"{what}: {100 * np.mean([s for s, _ in x]):.1f} % of the sky; most in " + ", ".join(f"{n} ({100 * s:.0f} %)" for s, n in sorted(x)[::-1][:5]))
     if a.sheet and tiles:
