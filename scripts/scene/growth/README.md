@@ -12,6 +12,7 @@ Do things stand in the scene? Then close a ring round each of them first ([`thin
 - A scene folder made by [`atlas_to_scene.py`](../atlas_to_scene.py) and judged by [`vote.py`](../vote.py). Without `votes.json` every view counts as known.
 - The splats trained from it as `.ply`, **in the same coordinates**. Some trainers move or scale a scene; then the plan is worthless.
 - An NVIDIA card, Python with `torch` (CUDA), [`gsplat`](https://github.com/nerfstudio-project/gsplat), and this repository with its requirements.
+  gsplat may be there and still not draw: `python scripts/scene/check_tools.py` tries it and says how to get one that does.
 
 ## The order
 

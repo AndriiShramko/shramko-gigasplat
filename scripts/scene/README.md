@@ -4,7 +4,10 @@ Every program behind the forest on our [comparison page](https://gigasplat.flyre
 the [guide](../../skills/splat-scene/SKILL.md), it knows this order and asks you only what it cannot see.
 
 **What you need:** Python with torch, numpy, scipy and Pillow, an NVIDIA card with [gsplat](https://github.com/nerfstudio-project/gsplat) for the steps marked "card", and a trainer; the commands here are for
-[Spirula](https://github.com/harry7557558/spirula-studio), [others work too](../../skills/splat-scene/references/train.md). An 8 GB laptop card is enough.
+[Spirula](https://github.com/harry7557558/spirula-studio). An 8 GB laptop card is enough.
+
+**First of all** `python scripts/scene/check_tools.py`: it starts the trainer, draws one splat with gsplat, and says for everything that is missing where to get it. Get it, do not swap it: the settings and checks below were made with these programs, and
+we have tried no other trainer with them, even if one happens to be installed already. [Other trainers](../../skills/splat-scene/references/train.md) are for people who ask for one, or whose computer cannot run Spirula.
 
 ## 1. Which pictures to ask for
 
