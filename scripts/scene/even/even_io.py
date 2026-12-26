@@ -70,8 +70,8 @@ def link(a, b):
         shutil.copyfile(a, b)
 
 
-def write_scene(scene, out, new):
-    """A scene folder like ``scene`` in ``out``, with other pictures where ``new`` says so: old file_path -> picture already written below ``out``.
+def write_scene(scene, out, new, masks=None):
+    """A scene folder like ``scene`` in ``out``, with other pictures where ``new`` says so: old file_path -> picture already written below ``out``; ``masks`` the same.
     Depth, masks and start points are linked, views.json and votes.json speak of the new names. Kept-out pictures stay as they were."""
     scene, out = Path(scene), Path(out)
     if out.resolve() == scene.resolve():
@@ -83,8 +83,10 @@ def write_scene(scene, out, new):
         for e in f["frames"]:
             old = e["file_path"]
             e["file_path"] = new.get(old, old)
+            if old in (masks or {}):
+                e["mask_path"] = masks[old]
             for key in ("file_path", "mask_path", "depth_file_path"):
-                if e.get(key) and (scene / e[key]).is_file() and not (key == "file_path" and old in new):
+                if e.get(key) and (scene / e[key]).is_file() and not (key == "file_path" and old in new) and not (key == "mask_path" and old in (masks or {})):
                     link(scene / e[key], out / e[key])
         if f.get("ply_file_path") and (scene / f["ply_file_path"]).is_file():
             link(scene / f["ply_file_path"], out / f["ply_file_path"])
