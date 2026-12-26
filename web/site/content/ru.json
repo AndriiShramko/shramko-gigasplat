@@ -275,7 +275,7 @@
       {
         "id": "other",
         "t": "Другая программа обучения",
-        "d": "Brush, LichtFeld Studio, gsplat или та, которую вы уже знаете.",
+        "d": "Только если Spirula Studio не запускается на вашем компьютере: Brush, LichtFeld Studio, gsplat.",
         "need": "Видеокарта, которую она требует: Brush работает почти на любой, LichtFeld Studio и gsplat нужна NVIDIA.",
         "tested": "Первые обучения шли у нас на gsplat. Brush и LichtFeld Studio с этими картинками пока не проверены.",
         "links": "[Brush](@brush) · [LichtFeld Studio](@lichtfeld) · [gsplat](@gsplat)"
