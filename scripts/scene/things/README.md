@@ -127,11 +127,12 @@ Planning, one drawing and scoring were not run on a real scene by the public scr
 that forest: 36 things in 29 seconds, and their pictures compared in 78. `plan_rings.py` for all 36 things was stopped before it ended, because the card was needed
 for other work: with so many pictures plan a few things at a time (`--only 5 16`).
 
-Not tested: a real room, a real object or a real street; depth from another tool; rings planned by these public scripts and really sent.
+The whole chain ran on a second real scene, a street between tall statues, with these public scripts: 19 requests round its things, 453 of 505 views trusted by the vote
+([journal](../../../docs/journal.md)). Not tested: a real room or a real single object; depth from another tool.
 
 **Tall things, measured on a real street between statues.** The first version asked for one storey after the other and valued looks from the air at every storey. After ten rounds along the street and eleven requests round its things the lowest
 sixth of the twelve largest things was shown from 14 of 24 directions on average, the highest sixth from 7, some heads from 3. Good shares for the whole thing had hidden that. Now a storey over the visitor's eyes is valued from below, and the
-table tells the thirds apart. The test draws a column seven times as tall as the visitor; rooms, objects, streets and gardens, also turned and enlarged, are planned as before.
+table tells the thirds apart. Eight requests planned that way went to the tops of five things; four of them rose from 3 to 8 directions of 24 to 15 to 20. The test draws a column seven times as tall as the visitor; rooms, objects, streets and gardens, also turned and enlarged, are planned as before.
 
 Known limits. A flat, upright, long thing counts as a wall when nobody has seen the ground behind it: a hedge photographed from the front only is grey on `things.jpg` and gets no
 ring; plan it with `growth/`. An arch or a hedge that stands free, with ground seen behind it, is a thing.

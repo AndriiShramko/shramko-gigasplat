@@ -13,7 +13,7 @@ we have tried no other trainer with them, even if one happens to be installed al
 
 | Program | What it does |
 |---|---|
-| [`growth/look_round.py`](growth/look_round.py) | the first request of a scene made from one photo: to all sides at once |
+| [`growth/look_round.py`](growth/look_round.py) | the first request of a scene made from one photo: to all sides at once; with `--along` such a round at every step of the walk |
 | [`things/`](things/README.md) | finds the things of the scene and plans closed rings of cameras round them |
 | [`growth/`](growth/README.md) | finds what a visitor would see and no picture has shown, and plans cameras for it |
 

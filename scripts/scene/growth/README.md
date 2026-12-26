@@ -5,6 +5,9 @@ shows: there the splats smear. These scripts measure which sides that are, and p
 already shown. They work for a room, one object, a street or a wood: nothing about the kind of scene is written in them, every length is a share
 of one length measured from the first photos.
 
+A new scene begins with `look_round.py scene --out plan --along`: one round of 31 looks at every step of the whole walk, branches and flights too, the first at the first photo. The steps are
+short where things stand close and long on open ground. It needs no graphics card and no splats. Send the rounds one after the other, each with the views of the ones before.
+
 Do things stand in the scene? Then close a ring round each of them first ([`things/`](../things/README.md)), and let these scripts fill what is still blind.
 
 ## What you need
