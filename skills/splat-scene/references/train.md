@@ -58,6 +58,8 @@ A trial first (half size, a few minutes), then the full run. The scene comes out
 spirula train 3dgs --disable-viewer 1 --data scene --output-dir-prefix runs --output-dir-name trial --train-resolution-divisor 2 --cap-max 1000000 --num-iterations 3000
 ```
 
+Look at the trial for what is missing or stands wrong. Do not judge the surfaces or a setting by it: in our street 27 % of the pixels lay on one surface in the trial, 73 % after the full training of the same pictures.
+
 For generated views with depth and masks these flags gave our best run: `--sh-degree 1 --cap-max 8000000 --num-iterations 24000 --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --depth-distortion-reg 0.1
 --distortion-reg-warmup 8000 --refine-stop-num-iter 6000 --min-opacity 0.05 --opacity-reg 0.001 --noise-lr 16 --noise-lr-final 0.16 --alpha-reg-weight 0.05 --alpha-reg-warmup 8000 --background-transparency-suppression noise
 --floater-suppression strong --calib-correction off --use-bilateral-grid 0 --use-ppisp 0`. With another number of steps keep the shares: the two warm-ups a third of it, the last a quarter. Why each is there: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` is for generated views, whose cameras are exact; leave it and the last two out for real photos.

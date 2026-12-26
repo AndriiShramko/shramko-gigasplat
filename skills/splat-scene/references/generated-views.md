@@ -64,7 +64,7 @@ They are the same for a room, an object, a street or a valley. The answers come 
 
 1. **Whose eyes?** The path, the height of the eyes, how far aside people may step. Every camera serves a look from there, not the look of a bird.
 2. **What stands there?** `find_things.py` lists the things by itself. Look at `things.jpg`: is a large one missing, are two of them one?
-3. **Is the path closed?** One request to all sides at its start and at every step, 0.4 of the reach where much stands close by, up to 0.9 where it is open.
+3. **Is the path closed?** One request to all sides at its start and at every step, on every branch: close together where things stand close, wider in the open. `look_round.py --along` finds the places by itself.
 4. **Is every thing closed, at every height?** A ring for its foot, its middle and its top. What stands over people's eyes, a head, a crown, a gable, a lamp under the ceiling, is asked for from below.
 5. **Does it fit into the frame?** The whole thing, or a whole storey of it. A camera too close gives texture without form.
 6. **Is the way free?** The camera stands in proven free air and sees past the other things.
@@ -75,9 +75,12 @@ They are the same for a room, an object, a street or a valley. The answers come 
 share of it, so there is no list of scene kinds to choose from. The free places and the sides that nobody has shown decide where cameras go.
 
 **One photo: the first request looks to all sides.** What lies beyond the border of the photo must be drawn once, by one request that sees the whole border. Otherwise the sharp photo stays visible in the scene as a frame. `python scripts/scene/growth/look_round.py SCENE --out PLAN`
-writes these 31 cameras: a level row every 24°, a row 40° up and a row 40° down every 45°, 85° wide, all standing a little behind the photo's place. Look at every view before you ask for more. Then come the rings.
+writes these 31 cameras: a level row every 24°, a row 40° up and a row 40° down every 45°, 85° wide, all standing a little behind the photo's place. Look at every view before you ask for more.
 
-**The unit is a ring: 32 views of one place, one request.** The service draws 32 views in one step, together. So give it all looks from one place at once, and the place closes on itself:
+**Then the same round along the whole path,** before anything beside it. `look_round.py SCENE --out PLAN --along` puts one at every step, on every branch, way back and flight of the walk, and says the price. Send them one after the other, each with the accepted views of
+the ones before. Short steps cost more and lost fewer views: with 0.4 of the reach between rings 792 of 800 were trusted, with 0.6 to 1.5 between rounds 273 of 310. These were two places, a forest and a street, so take it as a hint. The program steps between 0.5 and 1.
+
+**The unit is one place: up to 32 views, one request.** The service draws 32 views in one step, together. So give it all looks from one place at once, and the place closes on itself. The round of `look_round.py` does it from one stand. Our forest was asked for from three stands, which shows more where people step aside:
 
 | Looks | From | Tilt |
 |---|---|---|
@@ -86,7 +89,7 @@ writes these 31 cameras: a level row every 24°, a row 40° up and a row 40° do
 | 8, turned by 30° | a quarter of the reach to the left, a little behind | down 18° and up 12° in turn |
 | 4 and 4 | the middle | down 42°, up 38° |
 
-Width 85°. The first ring stands at the start of the walk, the next a small step further, 0.4 of the reach (4 units on our path of 48). Each is asked with the walk and the rings before it as context. Rings beside the path come last, when the path is closed.
+Width 85°. There the first ring stood at the start of the walk, the next a small step further, 0.4 of the reach (4 units on our path of 48). Each was asked with the walk and the rings before it as context. Rings beside the path come last, when the path is closed.
 
 **What it brought.** Votes of the frames (section 7): 792 of 800 views in 25 rings were trusted. Of what a ring shares with the earlier ones, 2 to 11 % was drawn anew. Our first scene began with five places over the whole path at once, 110° wide, and then rows to the sides: 627 of 928 were trusted. By the same measure its later requests drew 16 to 25 % anew. In training that became
 crumbling trunks one step beside the path. With the rings neighbouring pixels lie on one
@@ -109,7 +112,7 @@ over each other there. One tree of ours stood in 83 pictures, all of the same ha
 **Count the angle.** For a place where a visitor may stand and a surface they see from there: how many degrees lie between their look and the nearest look of a picture at the same surface? Up to 15° is fine, over 30° is invented.
 
 - **Hold on to the known.** At least half of what a new view sees has been shown from within 15° before, by an accepted picture or by a view planned earlier. The plan creeps from the walk outwards and round the things, like a slime mould in a maze.
-- **Go round a thing facing it,** in steps of at most 15°.
+- **Go round a thing facing it,** in steps of at most 15°. Where a wall hides the thing from the camera, the service may draw another thing behind the wall: put the camera between the two, or leave that side out if nobody can ever stand there.
 - **A closed ring round every thing comes first,** one thing after the other, the whole circle in one request; what is still blind after that is filled by growth. `scripts/scene/things/` finds the things, tells which pictures drew one of them otherwise, and writes the rings as requests ([how](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/things/README.md)).
 - **Go up with the thing.** A thing that fits into the frame gets a second ring 22° higher. One that is too tall gets a closed ring for every storey before any storey gets its second request, and what is over the visitor's eyes is looked at from below, from where people stand.
   Crowns, heads and the undersides of things are what is missed most often. Step back until the storey fits.
@@ -125,7 +128,7 @@ over each other there. One tree of ours stood in 83 pictures, all of the same ha
 Tested on that tree: nine views along an arc, 13° apart, both known sides in the context, 130 credits by the rate card. All nine were accepted. On two of them that were kept out of a short training the scene with the arc scored 19.7 dB, the same training without it 18.3.
 
 `arc` in the snippet below writes such cameras for one thing. For a whole scene `scripts/scene/growth/` (needs an NVIDIA card) finds the free places and the blind sides, prints how many of them the next n views would close, and writes the
-groups in the order of growth. We checked these plans on a drawn room, an object and a street, each also turned and 25 times larger. Real requests were made in one forest only: lead the first request in another kind of scene with your own eyes.
+groups in the order of growth. We checked these plans on a drawn room, an object and a street, each also turned and 25 times larger. Real requests were made in a forest and in a street between statues, with the same rules and no length changed. In another kind of scene lead the first request with your own eyes.
 
 ### The cameras as code
 
