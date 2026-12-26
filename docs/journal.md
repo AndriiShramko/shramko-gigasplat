@@ -48,6 +48,13 @@ Then we asked how well every height of the things was shown.
 - Depth used only near by did not help either: 22.10 dB against 22.38.
 - A half-size trial of 3,000 steps misleads about surfaces: 27 % of the pixels lay on one surface, in the full training of the same pictures 73 %. Use the trial to look at the scene, not to judge its settings.
 
+- The whole scene, 913 pictures: a first training of 12,000 steps (2 minutes on an RTX 4090), one drawing led by its depth, a second training of 30,000 steps with 8 million splats (10 minutes). The person's walk rose from 27.6 to 30.2 dB, kept-out pictures from 20.1 to 20.5.
+  Pixels on one surface in the second: 74 % on the walk, 77 % at 0.3 of the reach aside, 64 % at 0.6. The kept-out pictures are harder than in the small comparison above, many of them look down on the tops, so do not compare the two rows.
+- The sky step found no sky: the network had named the deep behind the houses water. `far_water.py` puts such water into the sky where no depth is known or the other pictures look through it. The marked sky grew from 1.8 to 13.2 % of the pictures, and 50 sources gave one surface of the water with one sun.
+- The first sky bit the prongs off both tridents. The marks spared only things darker than the sky, and under water stone is lighter than it. `sky_marks.py` now also keeps a lit thing when its colour is not that of the sky, the network doubts it, and it is held by something that stands.
+  Domes, towers and chains became things as well; 3.9 % of the marked sky went. A star or a cloud is held by nothing and stays sky.
+- Weak still: the dark inside of the arcades at the start of the street, and the street behind the first photo, which got two rounds and no rings.
+
 **What follows.** The plan needs no list of kinds of places. It needs a question for every height, and a budget that it spends by itself: `plan_rings.py` now has both, and the guide asks eight questions of every plan.
 The rounds were placed by hand; `look_round.py --along` places them itself now, close together where things stand close, on every branch of the walk. On this walk it plans 13 rounds where we had put 10. That plan was not sent.
 

@@ -4,13 +4,15 @@
   python scripts/scene/sky/sky_marks.py SCENE --marks MARKS/sky --out SKY2 [--sheet look.jpg]
 
 A network that marks the sky is good at large shapes and blind for thin ones: twigs, wires, masts and leaves before the sky are marked as sky. A moon or the
-sun is often a hole in the mark. The picture itself knows better. Three things are done for every picture:
+sun is often a hole in the mark. The picture itself knows better. Four things are done for every picture:
 
 1. The mark is made even. Some networks are sure (255) in one picture and careful (120) in the next; what counts is the strength against the rest of the same
    picture. A picture whose best mark is under --unsure says nothing: it gets no file, and the next steps leave it out.
 2. What is clearly darker than the sky round it is a thing. "Darker" means darker in every colour, so blue between white clouds stays sky; stars, clouds and
    a glow are brighter and stay too. The sky round it is measured in the same picture, so this works by day and by night.
-3. A small bright spot with sky all round it (the moon, the sun, a lamp in the air) is sky.
+3. A lit thing before a dark sky is lighter than it: a mast at night, a spire or a trident under water. It goes when three things come together: its colour is not that of
+   the sky round it, the network is less sure there than right beside it, and it is held by something that stands. Stars and clouds are not held by anything.
+4. A small bright spot with sky all round it (the moon, the sun, a lamp in the air) is sky.
 
 MARKS holds one 8-bit PNG for each picture, named like it (000.jpg -> 000.png), 255 = sky, any size. SKY2 gets the same names in the size of the pictures.
 
@@ -34,6 +36,7 @@ from sky_io import F, even, io, torch  # noqa: E402
 ROUND, PART = 2.5, 0.35                                        # the sky round a pixel: so many degrees, and the tone that this part of it stays under
 BODY = 2.5                                                     # degrees: a bright spot larger than this is not put into the sky
 STEP = 4 / 255                                                 # a smaller difference is the noise of a JPEG
+DOUBT, OTHER = (0.97, 0.90), (0.15, 0.35)                      # lit things: how sure the network is against its surest place beside it; how far the colour is from the sky's
 
 
 def strength(m):
@@ -78,6 +81,32 @@ def things_before(v, m, degree, dark=0.30):
     return F.max_pool2d(t, 2 * r + 1, 1, r), tone
 
 
+def lit_things(rgb, m, degree):
+    """How much a thing lighter than the sky, or of another colour, stands before it, 0 to 1. ``rgb``: 0 to 1 (1, 3, h, w), ``m``: the mark (1, 1, h, w)."""
+    r = max(1, round(1.5 * degree))
+    most = F.max_pool2d(F.max_pool2d(m, (2 * r + 1, 1), 1, (r, 0)), (1, 2 * r + 1), 1, (0, r))
+    doubt = ((DOUBT[0] - m / most.clamp_min(1e-3)) / (DOUBT[0] - DOUBT[1])).clamp(0, 1) * (most > 0.5)
+    k = max(1, round(degree / 2))
+    sure = (m > DOUBT[0] * most).float() * (most > 0.5) * m
+    w = F.avg_pool2d(sure, k, ceil_mode=True)
+    c = F.avg_pool2d(rgb * sure, k, ceil_mode=True)
+    around = soft(w, ROUND * degree / k)
+    sky_colour = torch.cat([soft(c[:, i:i + 1], ROUND * degree / k) / around.clamp_min(1e-4) for i in range(3)], 1)
+    sky_colour = F.interpolate(sky_colour, m.shape[2:], mode="bilinear", align_corners=False)
+    known = F.interpolate((around > 0.02).float(), m.shape[2:], mode="nearest")
+    smooth = torch.cat([soft(rgb[:, i:i + 1], 0.8) for i in range(3)], 1)
+    off = (smooth - sky_colour).abs().amax(1, keepdim=True) / sky_colour.amax(1, keepdim=True).clamp_min(4 * STEP)
+    t = doubt * ((off - OTHER[0]) / (OTHER[1] - OTHER[0])).clamp(0, 1) * known
+    piece, n = ndimage.label(((t > 0.3) | (m < 0.5))[0, 0].cpu().numpy(), np.ones((3, 3)))
+    held = np.zeros(n + 1, bool)
+    held[np.unique(piece[(m < 0.5)[0, 0].cpu().numpy()])] = True             # it hangs on something that no one takes for sky
+    small = np.bincount(piece.ravel(), weights=(m < 0.5)[0, 0].cpu().numpy().ravel(), minlength=n + 1) < (0.5 * degree) ** 2
+    held[small] = held[0] = False
+    t = t * torch.tensor(held[piece], device=t.device)
+    r = max(1, round(0.06 * degree))
+    return F.max_pool2d(t, 2 * r + 1, 1, r)
+
+
 def bright_spots(v, m, tone, degree):
     """Holes of the mark that are small, have sky all round and are brighter than it."""
     hole, n = ndimage.label(m < 0.5)
@@ -99,7 +128,8 @@ def better(rgb, m, degree, dark=0.30, dev="cpu"):
     spots = bright_spots(v[0, 0].cpu().numpy(), m, tone_round(v, was, degree)[0, 0].cpu().numpy(), degree)
     full = torch.maximum(was, torch.tensor(spots, device=dev, dtype=torch.float32))
     t, _ = things_before(v, full, degree, dark)
-    new = full * (1 - t)
+    lit = lit_things(torch.tensor(rgb, device=dev, dtype=torch.float32).permute(2, 0, 1)[None] / 255, full, degree)
+    new = full * (1 - torch.maximum(t, lit))
     return new[0, 0].cpu().numpy(), float((full - new).sum() / full.sum().clamp_min(1)), float((full - was).sum() / full.sum().clamp_min(1))
 
 

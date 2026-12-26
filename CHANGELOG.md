@@ -10,6 +10,7 @@ All notable changes. Dates are UTC. No release has been published yet.
 - `scripts/scene/things/plan_rings.py`: tall things are valued from below, where people stand; every storey is closed before any gets a second request; `--credits N` spends a budget by itself.
 - The journal tells how the public scripts planned a second real place, a street between giants.
 - `scripts/scene/sky/far_water.py`: under water and by the open sea the far water is the sky of the scene. `mark_surfaces.py` says when the step is needed.
+- `scripts/scene/sky/sky_marks.py`: a lit thing before a dark sky stays in the scene, such as a mast at night or a trident under water. Before, only things darker than the sky were spared.
 
 ### One drawing, marks and one sky (2026-12-26)
 

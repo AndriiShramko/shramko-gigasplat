@@ -13,7 +13,7 @@ python scripts/scene/sky/put_sky.py     SCENE SCENE.ply sky.ply --marks SKY2 --o
 
 `SCENE` is the folder the splats were trained with, `SCENE.ply` is the trained scene in the coordinates of that folder. Nothing you have is changed; every step writes new files.
 
-1. **`sky_marks.py`** makes the marks better. Marks may come from any tool: one 8-bit PNG for each picture, with the name of the picture, 255 = sky. Twigs, wires and masts before the sky are taken out, a moon that was a hole is put in.
+1. **`sky_marks.py`** makes the marks better. Marks may come from any tool: one 8-bit PNG for each picture, with the name of the picture, 255 = sky. Twigs, wires and masts before the sky are taken out, a moon that was a hole is put in. A lit thing before a dark sky, a mast at night or a trident under water, is taken out too when it is held by something that stands.
 2. **`sky_picture.py`** makes one 360 degree picture. The tone is the mean of all requests, the stars and clouds of every direction come from one of them, your own photos first. **Look at this picture before you go on.** Is a request in it that
    you do not like, leave its drawing out with `--leave NUMBER`; does the moon of one photo matter to you, name the photo with `--first`.
 3. **`sky_splats.py`** turns the picture into about half a million splats on a sphere. Any 360 degree picture will do, also one of your own.
@@ -30,7 +30,7 @@ How long it takes, measured with a forest of 2,462 pictures and 8 million splats
 | `sky_splats.py`, 500,000 splats | 1 minute | 1.4 GB |
 | `put_sky.py` with `--most 600 --steps 300` | 4.6 minutes | 5.6 GB |
 
-`--most 600` weighs with 600 pictures spread over the scene and all your own photos. With all pictures and the usual 3,000 steps the last step takes longer; that was not measured.
+`--most 600` weighs with 600 pictures spread over the scene and all your own photos. With all pictures and the usual 3,000 steps the last step takes longer: 6 minutes for 913 pictures and 8 million splats on an RTX 4090. The table was made before `sky_marks.py` looked for lit things; that adds about 0.05 seconds to a picture on the card.
 
 ## Under water, or by the open sea
 

@@ -223,6 +223,26 @@ def test_a_twig_goes_and_the_lights_and_clouds_stay(day):
     assert new[112:].max() == 0
 
 
+@pytest.mark.parametrize("colour", [(0.42, 0.45, 0.42), (0.30, 0.16, 0.14)])
+def test_a_lit_mast_goes_and_a_cloud_as_light_as_it_stays(colour):
+    """Lighter than the sky, or as light but of another colour: the network only doubts it a little, and it stands on the ground."""
+    v, u = np.mgrid[0:H, 0:W]
+    rgb = np.full((H, W, 3), (0.08, 0.16, 0.26))
+    mark = np.ones((H, W))
+    mast = (np.abs(u - 80) < 2) & (v >= 30) & (v < 112)
+    cloud = ((v - 40) / 5) ** 2 + ((u - 170) / 16) ** 2 < 1        # the network doubts it as much, but nothing holds it
+    for thing in (mast, cloud):
+        rgb[thing], mark[thing] = colour, 0.85
+    star = np.zeros((H, W), bool)
+    star[20:22, 120:122] = True
+    rgb[star] = 0.95
+    mark[110:], rgb[110:] = 0, 0.12
+    new, _, _ = sky_marks.better((rgb * 255).astype(np.uint8), mark, F * math.pi / 180)
+    assert new[:108][mast[:108]].max() < 0.3
+    assert new[star].min() > 0.95 and new[cloud].min() > 0.8
+    assert new[:106][~ndimage.binary_dilation(mast | cloud, iterations=3)[:106]].min() > 0.95
+
+
 def test_marks_as_a_command(night, tmp_path, capsys):
     folder, _ = night
     out = tmp_path / "sky2"
