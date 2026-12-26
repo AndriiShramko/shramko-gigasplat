@@ -54,6 +54,20 @@ After the last group train the scene again and measure it with step 2.
 
 **If the next group stands where the last one stood, stop.** Then the plan asks for something the pictures cannot show. Do not send it, find out why first.
 
+## Even over the whole scene
+
+Rings close things, rounds show the walk, and between them stay places that no picture shows. This asks the walker, and needs no trained scene:
+
+```text
+python scripts/scene/growth/even_cover.py scene --out even
+python scripts/scene/growth/even_cover.py scene --out even --requests 5
+```
+
+It says how much of what a walking person sees is known from near, and what every next request would add; then it plans the requests, one band across the walk each. In a street with 1,021 pictures only half was known: ten places
+had been shown again and again, and most of one end never from near. The first request brings 10 %, the fifth 3 %. **Stop where the gain gets small.** `map.jpg` shows the known looks green, the others red, the new cameras blue.
+
+Send every second band first, let the views vote, then the bands between. Look at every view that goes out of the scene: there the service makes things up. Those views stay out.
+
 ## Behind a row of columns
 
 A visitor walks behind the columns, into the side aisle, along the corridor behind an arch. Cameras of the open place see only slices of it, and rings do not get in. One request that goes in and walks

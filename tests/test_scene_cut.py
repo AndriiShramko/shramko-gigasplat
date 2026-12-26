@@ -278,3 +278,41 @@ def test_the_judge_is_drawn_at_the_right_distance(world):
         ok = wall > 0
         assert ok.mean() > 0.8
         assert np.percentile(np.abs(wall[ok] / z[ok] - 1), 90) < 0.06
+
+
+def test_the_pictures_alone_cut_the_scraps_and_leave_the_walls(world, tmp_path):
+    """No cleaner scene at hand: the depth of the pictures is judge enough. (The scraps close to the far wall stay: too near to it to be called free air.)"""
+    d, part = world
+    assert tool.main([str(d / "scene.ply"), "--scene", str(d / "scene"), "--out", str(tmp_path / "cut.ply")]) == 0
+    here, left = read_ply(d / "scene.ply").pos, {x.tobytes() for x in read_ply(tmp_path / "cut.ply").pos}
+    stays = np.array([x.tobytes() in left for x in here])
+    assert stays[part["scraps"]].mean() < 0.05
+    assert stays[part["walls"]].mean() > 0.97
+    assert stays[part["pole"]].mean() < 0.5                                # no picture of this room shows the pole, so it is rubbish like the scraps
+
+
+def test_what_hangs_before_the_sky_goes_with_the_marks(tmp_path):
+    """A mast before the open sky: the pictures have no depth there, only the marks know that the scraps beside the mast hang before nothing."""
+    scene, marks, rng = tmp_path / "scene", tmp_path / "marks", np.random.default_rng(3)
+    F = sw.posed_scene(scene, [(s, ()) for s in RING])
+    marks.mkdir()
+    mast = np.stack([np.full(400, 0.0), rng.uniform(0.6, 2.6, 400), np.full(400, 0.0)], 1) + rng.normal(0, 0.01, (400, 3))
+    scraps = rng.uniform((-0.6, 1.0, -0.6), (0.6, 2.4, 0.6), (400, 3))
+    scraps = scraps[np.hypot(scraps[:, 0], scraps[:, 2]) > 0.3]
+    for i, f in enumerate(F):
+        w, h, M = int(f["w"]), int(f["h"]), np.array(f["transform_matrix"])
+        u, v, z = tool.io.project(mast, [f["fl_x"], f["fl_y"], f["cx"], f["cy"]], M)
+        depth, sky = np.zeros((h, w)), np.full((h, w), 255, np.uint8)
+        for a, b, c in zip(u.astype(int), v.astype(int), z):
+            if c > 0 and 2 <= a < w - 2 and 2 <= b < h - 2:
+                depth[b - 2:b + 3, a - 2:a + 3], sky[b - 2:b + 3, a - 2:a + 3] = c, 0
+        Image.fromarray(np.round(depth / 0.0025).astype(np.uint16)).save(scene / f["depth_file_path"])
+        Image.fromarray(sky).save(marks / f"{i:03d}.png")
+    (scene / "views.json").write_text(json.dumps({"depth_step": 0.0025, "frames": [{"file": f["file_path"], "request": 1} for f in F]}), encoding="utf-8")
+    write_ply(tmp_path / "s.ply", splats([(mast, np.full((len(mast), 3), 0.02)), (scraps, np.full((len(scraps), 3), 0.02))], 0.9))
+    base = [str(tmp_path / "s.ply"), "--scene", str(scene), "--force", "--out"]
+    for name, more in (("sky", ["--sky", str(marks)]), ("ring", ["--outline", "1", "--around", "0", "1.6", "0", "1.5"])):
+        assert tool.main(base + [str(tmp_path / f"{name}.ply")] + more) == 0
+        left = {x.tobytes() for x in read_ply(tmp_path / f"{name}.ply").pos}
+        stays = np.array([x.tobytes() in left for x in read_ply(tmp_path / "s.ply").pos])
+        assert stays[:400].mean() > 0.97 and stays[400:].mean() < 0.05, name

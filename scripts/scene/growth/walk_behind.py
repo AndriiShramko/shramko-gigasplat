@@ -87,7 +87,7 @@ def walk(P, on, z, e, wall):
 
 
 def chart(path, X, s, e, floor, way=None, groups=()):
-    """From above, with a grid: white stands at the height of the eyes, yellow is the walk."""
+    """From above, with a grid: white stands at the height of the eyes, yellow is the walk. Returns where the picture lies."""
     r = s["reach"]
     lo, hi = s["path"][:, :2].min(0) - 2 * r, s["path"][:, :2].max(0) + 2 * r
     k = 1400 / (hi - lo).max()
@@ -113,6 +113,7 @@ def chart(path, X, s, e, floor, way=None, groups=()):
             x, y = px(M[:3, 3])
             dr.line([x, y, x - 12 * M[0, 2], y + 12 * M[1, 2]], fill=((90, 160, 255), (255, 120, 200))[i % 2], width=2)
     im.save(path, quality=90)
+    return np.array([lo[0], hi[1]]), k                         # the upper left corner and pixels in a unit
 
 
 def run(scene, out, way=(), wall="left", eye=None):

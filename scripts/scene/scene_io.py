@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import sys
 from pathlib import Path
 
@@ -107,9 +108,13 @@ def lift(u, v, z, k, M):
     return loc @ M[:3, :3].T + M[:3, 3]
 
 
+ONE_AT_A_TIME = threading.Lock()                               # a product uses all cores by itself, and several large ones side by side crash some builds of numpy
+
+
 def project(X, k, M):
     """Continuous pixel coordinates and depth of world points; depth <= 0 is behind the camera."""
-    q = (X - M[:3, 3].astype(X.dtype)) @ M[:3, :3].astype(X.dtype)
+    with ONE_AT_A_TIME:
+        q = (X - M[:3, 3].astype(X.dtype)) @ M[:3, :3].astype(X.dtype)
     z = -q[:, 2]
     e = np.maximum(z, 1e-6)
     return k[0] * q[:, 0] / e + k[2], -k[1] * q[:, 1] / e + k[3], z
