@@ -41,6 +41,15 @@ Drag to look around, W A S D to walk, Q and E for down and up. **C** writes the 
 
 Never compare two scenes from two different cameras: a better place always wins.
 
+## Every trial on the same page
+
+A person who waits for hours and sees nothing loses trust, and you lose their eyes. So:
+
+- One page, one address, from the first small training on. Renew it after **every** training, also when the result is worse, and say in one line what was changed and what came out.
+- Left the scene as it was, right the newest; what lies between goes into the list of scenes. Name each by what is different ("12 million splats, 324 more pictures"), not by a file name.
+- Give the page a list of places: strong ones and **the weakest ones, called weak**. Take the places where the person wants to walk, not only the views you bought.
+- Tell them to reload the page (F5) and where to look first. When they point at a bad place, ask yourself whether it is that place or the whole scene before you repair it.
+
 ## Upside down?
 
 Trainers and viewers disagree about which way is up. In the comparison page add `&flip=1`. In Spirula train with `--export-y-up 1` or export with `--y-up 1`. In `splat-transform` add `-r 180,0,0` before the output name.
