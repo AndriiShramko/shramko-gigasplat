@@ -4,6 +4,14 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### The first forest can be compared (2026-12-26)
+
+- The page has a comparison: one forest made in three ways, three windows, one camera.
+- `scripts/scene/growth/look_round.py`: the first request from one photo looks to all sides, 31 views, so that the border of the photo does not become a seam.
+- `scripts/scene/even/one_light.py`: all generated pictures in the light of the person's photos, with a limit that keeps dark places from turning black.
+- The skill `splat-scene` teaches both, the second ring 22° higher, the order "one light, one drawing, training, repair", and to look from the first photo's place past its border.
+- Two new wanted tasks: `one-drawing-outward` and `not-solid`.
+
 ### Crisp looks at the end (2026-12-25)
 
 - `scripts/scene/repair/`: `repair_looks.py` puts looks of the trained scene, cleaned by the open model Difix3D+, in the place of the generated views; `get_model.py` fetches the model once, checked by SHA-256. On by default, for research and

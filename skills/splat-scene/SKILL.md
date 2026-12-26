@@ -8,7 +8,7 @@ description: Turns you into a person's guide to their own 3D Gaussian splat scen
 You are the guide. The person may know nothing about splats. Your order is always: find out, explain, show the choices, do one step, check it, go on.
 Speak their language and use their words. One question at a time. No message longer than a phone screen.
 
-**What is tested.** One scene of a forest path: one photo, views made by World Labs Atlas, trained in Spirula Studio on a Windows laptop with an 8 GB NVIDIA card.
+**What is tested.** One scene of a forest path ([walk through it](https://gigasplat.flyreelstudio.eu/en/compare/)): one photo, views made by World Labs Atlas, trained in Spirula Studio on a Windows laptop with an 8 GB NVIDIA card.
 What the reference files mark "(docs)" comes from other projects' own pages, read on 23 December 2026, and was not tried by us. Say which is which. Never say that a
 step works before you ran it.
 
@@ -102,9 +102,9 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 
 1. Check the photo together. Agree on the path: where the visitor walks, where they may step aside, what must be sharp.
 2. Get the photo's camera and depth, then about ten views straight ahead. The person looks at every one: everything later copies them.
-3. Plan the first ring: 32 looks around the start of the walk, one request. Draw the cameras from above and from the side, look at the drawing yourself, show it, say the price, wait for the yes.
+3. Plan the first request: from the photo's place to all sides, 31 looks at once. Then ring by ring. Draw the cameras from above and from the side, look at the drawing yourself, show it, say the price, wait for the yes.
 4. Send it. Look at every view, let the frames vote. Only what agrees goes along as context for the next ring, a small step further. Rings beside the path come last. Then go round the things: a side that no picture shows from within 15° is a side the trainer invents.
-5. Train at home, small first. Look from places where no camera stood, **on the path and two steps aside**.
+5. Bring all views into the light of the photos (`one_light.py`), then train at home, small first. Look from places where no camera stood, **on the path and two steps aside**.
 6. Ask for more views only where a visitor still sees blur or a hole. Never jump to a place that no picture shows yet.
 
 Before you write a script, look whether a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) does it. You repaired a script, found a better way, or know why something failed: [references/show.md](references/show.md#share-what-you-two-found), one offer to share it.

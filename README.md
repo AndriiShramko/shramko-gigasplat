@@ -2,6 +2,8 @@
 
 **Your own AI agent becomes your guide to a 3D Gaussian splat scene.** No app to install: connect our MCP server (free, no login) to the agent you already use, then say "I want to make a 3D splat scene".
 
+**See what comes out:** [one forest made in three ways, side by side under one camera](https://gigasplat.flyreelstudio.eu/en/compare/).
+
 [Add to Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Gigasplat&connectorUrl=https%3A%2F%2Fgigasplat.flyreelstudio.eu%2Fmcp) · [VS Code, Cursor, ChatGPT and others](#connect-it-for-good) · in a terminal:
 
 ```bash
@@ -146,7 +148,8 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | Local training (Spirula Studio) on generated frames * | **run on real generations**: one scene on an 8 GB laptop GPU |
 | Cause of the rising failure rate | **found**: requests do not know of each other; each one is now a ring of 32 views that is shown the rings before it ([journal](docs/journal.md)) |
 | How many splats a scene needs: a ladder that trains with more and more and measures ([splat_ladder.py](scripts/qa/splat_ladder.py)) | **built**, used on our scene |
-| Last step: crisp looks by an open repair model, for research and evaluation, one switch to leave it out ([repair](scripts/scene/repair/README.md)) | **measured** on a part of one scene |
+| Last step: crisp looks by an open repair model, for research and evaluation, one switch to leave it out ([repair](scripts/scene/repair/README.md)) | **measured** on one whole scene |
+| First request to all sides and one light for all pictures ([look_round.py](scripts/scene/growth/look_round.py), [even](scripts/scene/even/README.md)) | **measured** on one scene, tested on a drawn one |
 | Cutting rubbish out of the air with a second scene as the judge * | **run on real generations**: one scene |
 | Refined reconstruction | one run: 512 frames, 2,000,000 splats |
 | Pieces trained apart and joined * | two pieces on the laptop, no visible seam; World Labs chunks past about 2 million splats: not done yet |

@@ -4,6 +4,8 @@
 
 **Look first, from where no camera stood.** Step aside from the path, turn around, look at the ground at your feet, look from half the height. A scene is always good at its own cameras. Show the person these pictures, also the bad ones.
 
+**Always look from the place of the first photo as well: up, down and to both sides, past its border.** A defect is gone only when you have looked at it from there and in the page that compares both scenes. Compare the drawing inside and behind the border only at equal distances: what is farther away is softer anyway.
+
 Then three numbers together:
 
 1. the pictures the scene was trained on;
@@ -24,6 +26,9 @@ from the same places and at the same picture size.
 | fog before the camera | splats in free air, no depth used | depth maps on, a small penalty for half-transparent splats, masks |
 | double trunks, double edges | views of different requests disagree; with real photos: wrong cameras, or something moved | vote and mask; better context in the next request; check the cameras |
 | half of a trunk sharp, the other half crumbled, with a straight edge between | the edge is the border of a picture of the walk: inside it the person's frames decide, outside several generated drawings of the same trunk are averaged | new views, asked ring by ring with the earlier ones in the context: [generated-views.md](generated-views.md); no cleaning repairs it |
+| the border of the first photo stands in the scene as a frame: lighter or darker outside, or crisp inside and soft outside | every request has its own light and its own drawing, or the photo came too often in the training | one request that looks to all sides first, then [one light and one drawing](generated-views.md#one-light-and-one-drawing-before-the-training); each photo 4 to 8 times, not 50 |
+| crowns, corners or trunks far from the photos went black after the light was evened | the solved shift goes on growing with the distance | the limit for dark places in `one_light.py` (`--low`); do not switch it off |
+| a surface with a hole in its depth taken for sky | a missing depth is not open sky | mark the sky from the picture; where the depth is missing, say "not known" |
 | good on the path, crumbling one step aside, although many cameras stand there | the same: the requests drew different things | the same |
 | a grey band in the sky with an edge, or mist before the stars | every request drew its own stars, the training averaged them | one sky behind the scene: [below](#one-sky) |
 | a hole or a smear | nobody looked there | more pictures of exactly that place |

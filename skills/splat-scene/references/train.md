@@ -77,13 +77,14 @@ The frames of the walk are the reference that everything else is built on, and t
 
 (LPIPS, lower is better.) The walk became sharper and the rest lost nothing. `atlas_to_scene.py` does it by itself; `--walk-times N` sets another number.
 
-**At most 6 times.** With 2,000 pictures a fifth means that each photo comes nearly 50 times. It is then learned by heart, and its frame stands in the scene: crisp inside, soft behind the edge. On a tree at the edge of the first photo the fine drawing behind the edge was 58 % of that inside with 43 turns and 66 % with 4. The trainer sees the frames of the walk, so
+**At most 6 times (4 to 8 is the good range).** With 2,000 pictures a fifth means that each photo comes nearly 50 times. It is then learned by heart, and its frame stands in the scene: crisp inside, soft behind the edge. On a tree at the edge of the first photo the fine drawing behind the edge was 58 % of that inside with 43 turns and 66 % with 4. The trainer sees the frames of the walk, so
 their number says how well the scene keeps them; only the kept-out views say whether it is right elsewhere.
 
 ### The last step: crisp looks
 
 When the scene is trained, `python scripts/scene/repair/repair_looks.py scene scene.ply --out scene-repaired` puts cleaned looks of the scene in the place of the generated views, and the training goes on from `scene.ply` for a quarter of its steps.
 It is on by default. Tell the person in one calm sentence: *"The last step uses an open model of NVIDIA that is free for research and evaluation; if the scene is for commercial use, I leave it out."* Commercial: `GIGASPLAT_REPAIR=off`.
+The steps after the repair learn from the training pictures too, not only from the repaired looks, and every look is matched to its picture by the camera, not by the file name.
 Look at `repair.jpg` before you train on. Numbers, limits and the guard against made-up things: [README](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/repair/README.md). It needs an NVIDIA card with about 4 GB free and fetches 5.2 GB once: say so before.
 
 ## (b) Another trainer
