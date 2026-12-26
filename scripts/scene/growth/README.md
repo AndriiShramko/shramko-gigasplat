@@ -43,6 +43,11 @@ After the last group train the scene again and measure it with step 2.
 
 **If the next group stands where the last one stood, stop.** Then the plan asks for something the pictures cannot show. Do not send it, find out why first.
 
+## Did it help? Step aside and look
+
+`python scripts/scene/growth/step_aside.py scene before=old.ply after=new.ply --out aside` compares trained scenes where a visitor may really stand: at five places of the walk and beside it (`--aside 0 0.3 0.6`, shares of `reach`), six directions
+each. It prints the share of pixels whose splats lie on one surface, specks, detail, and how often a thin splat hangs right before the eyes, and it writes one sheet for each scene. The score at the pictures of the training shows none of this.
+
 ## What was tested
 
 `python -m pytest tests/test_growth_kinds.py` draws a room, one object and a street by code, each also turned, moved and 25 times larger, and runs these

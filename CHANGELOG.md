@@ -9,6 +9,8 @@ All notable changes. Dates are UTC. No release has been published yet.
 - `scripts/scene/even/mark_surfaces.py`: marks of water, glass, mirrors, screens and sky in every picture, by an open network and a vote of the pictures (`vote_marks.py`). `get_recogniser.py` fetches the network once, checked by SHA-256. Its weights are for non-commercial use; `GIGASPLAT_MARKS=off` and marks of your own instead.
 - `scripts/scene/even/carry_drawing.py`: one drawing of bark, plaster, stone and ground for the whole scene, led outward from the person's photos by the depth of a short trial training.
 - `scripts/scene/sky/`: one sky for all pictures, as splats far behind the scene.
+- `scripts/scene/growth/step_aside.py`: compares trained scenes where a visitor may stand, on the walk and beside it: loose layers, specks, detail, veils before the eyes.
+- GitHub runs the tests of the scene scripts as well.
 - The skill `splat-scene` has the commands for all of them. The tasks `one-drawing-outward`, `not-solid` and `one-sky-panorama` are done and off the list.
 
 ### The first forest can be compared (2026-12-26)

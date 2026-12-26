@@ -41,16 +41,20 @@ There every camera sees something else, so no drawing may be led over them. `mar
 - **A commercial scene, or a better program?** Set `GIGASPLAT_MARKS=off` and give your own marks, a PNG for each picture with 255 on such surfaces: `mark_surfaces.py SCENE --out MARKS --by-own-marks DIR`. Save an empty PNG for a picture without such surfaces, so that it has a voice too.
 - `vote_marks.py SCENE MARKS --out VOTED` is the vote alone, for any other kind of mark.
 
+**Where it fails, so look at the sheet.** In a room with a winter garden it found the upright windows and the mirror, but not the sloping glass roof and not the very clean panes behind which trees stand. In the forest it now and then missed thin haze and far water. The vote repairs single pictures, not a surface that no picture
+has named: mark that one by hand. Shop windows, a bathroom and a car are not tried yet.
+
 ## One drawing
 
 Every request draws bark, plaster, gravel and grass anew. The shapes agree, the fine lines do not; the training averages them, and a sharp frame stays visible round every photo. `carry_drawing.py` gives each place of a surface the drawing of the first picture that saw it, counted from the person's own photos.
-Next comes always the picture of which most is drawn already, so every step into the unseen is small. Where the earlier picture saw the place from farther away, only its colours and large lines are taken, and only if both pictures drew the same shapes there.
+Next comes always the picture of which most is drawn already, so every step into the unseen is small. Where the earlier picture saw the place from farther away, only its colours and large lines are taken. In every case both pictures must have drawn the same shapes there: a leaf of another drawing is not laid over a wall.
 
 Nothing is led over marked surfaces, over places without depth, over loose leaves and crumbs, nor where the large lines of two pictures differ: that is another thing, not another drawing. Masks of `vote.py` are opened where the common drawing was led.
 
 - `--only 300` first, look at the sheet, then again without it.
 - `--ply` needs an NVIDIA card with [gsplat](https://github.com/nerfstudio-project/gsplat).
-- `--own-depth` stands instead of `--ply` when the depth of the pictures is exact: a drawn scene, a scan. Not for the depth of a generator, see the table.
+- `--own-depth` stands instead of `--ply` when the depth of the pictures is exact: a drawn scene, a scan. Not for the depth of a generator, see below.
+- Do you have a scene that was trained in full on the same pictures? Give that one to `--ply`: the better the scene, the more exact the drawing lies.
 
 @@NUMBERS@@
 

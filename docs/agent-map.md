@@ -28,7 +28,7 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
 | who judges a view | `walk_judges.py :: judges`, `best_judge`, `need`, `pack`, `context`; `scripts/proto/t2_judges.py` (calibration, backtest, prediction); `scripts/proto/t2_plan_l.py` | N2: every frame that will judge a target stands in its context; a target needs a judge >= 0.25 both ways; `walk_bought.read_verdict(compared=True)` = verdict_v2.json with the state unchecked |
 
 ## Scene tools for everybody (`scripts/scene/`)
-- `growth/` (README there): where the next cameras stand, by blind sides. `things/` (README there): thing by thing, `find_things.py` -> `thing_trust.py` -> `plan_rings.py` ->
+- `growth/` (README there): where the next cameras stand, by blind sides; `step_aside.py` compares trained scenes on and beside the walk (`tests/test_step_aside.py`, NVIDIA card). `things/` (README there): thing by thing, `find_things.py` -> `thing_trust.py` -> `plan_rings.py` ->
   `../growth/pick_context.py --model things/things.npz` -> `thing_trust.py --ring` -> `one_drawing.py` -> training -> `thing_score.py`. The scale comes from `growth/scene_scale.py`,
   Before all of them `growth/look_round.py` (first request to all sides, `tests/test_look_round.py`); before the training `even/one_light.py` -> `even/mark_surfaces.py` (network: `get_recogniser.py`, vote: `vote_marks.py`) -> a trial training -> `even/carry_drawing.py`
   (`even/even_io.py` shared; `tests/test_one_light.py`, `tests/test_one_drawing_outward.py`, no card, no net).

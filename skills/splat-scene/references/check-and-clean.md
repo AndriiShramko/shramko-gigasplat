@@ -16,8 +16,9 @@ One number alone misleads. A better score in dB once hid a veil of splats before
 
 For a scene to walk in, count one thing more: which share of the surfaces a visitor sees blurred or not at all, on the path and at some steps beside it. A scene of ours was good on the path and useless beside it; the score on the path did not show it.
 
-A useful measure for "crumbled": draw the depth from each camera, 0, 2 and 4 units aside, and count the pixels whose neighbours lie on one surface with them. Solid trunks and ground give a high share, crumbs a low one. Compare two scenes only
-from the same places and at the same picture size.
+`python scripts/scene/growth/step_aside.py SCENE old=OLD.ply new=NEW.ply --out aside` looks from five places of the walk and from as far as you say beside it into six directions, and prints for each scene: the share of pixels whose splats
+lie on **one surface** (solid trunks, walls and ground give a high share, crumbs a low one), **specks** against those of the person's own photos, how much detail there is at all, and how often a **veil** hangs right before the eyes. It writes a sheet for
+each scene: look at it. Compare scenes only within one call. It needs an NVIDIA card.
 
 ## From symptom to cure
 

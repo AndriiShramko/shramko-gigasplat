@@ -52,7 +52,7 @@ Read in this order: [STATUS.md](STATUS.md) (where the work stands), [docs/decisi
 - Decisions are not reopened silently. A fact that contradicts one goes into an issue with the source.
 - One change per pull request. Say what you changed and how you checked it.
 
-Checks (Python 3.13): `pip install -e ".[dev]"`, then `python -m pytest -q`, all offline. A [trick](tricks/README.md) needs only `python scripts/trick.py check NAME`.
+Checks (Python 3.13): `pip install -e ".[dev]"`, then `python -m pytest -q`, all offline. The tests of the scene scripts are left out when torch and scipy are missing: `pip install torch scipy` brings them in. A [trick](tricks/README.md) needs only `python scripts/trick.py check NAME`.
 
 ## Path 3: you made a scene with the skill
 
