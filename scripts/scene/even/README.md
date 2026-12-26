@@ -8,9 +8,10 @@ python scripts/scene/even/get_recogniser.py                                     
 python scripts/scene/even/mark_surfaces.py SCENE-LIT --out MARKS --sheet marks.jpg
 spirula train 3dgs --disable-viewer 1 --data SCENE-LIT --output-dir-prefix runs --output-dir-name trial --train-resolution-divisor 2 --cap-max 1000000 --num-iterations 3000 --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --calib-correction off
 python scripts/scene/even/carry_drawing.py SCENE-LIT --out SCENE-ONE --ply runs/trial/trial.ply --marks MARKS --sheet one.jpg
+python scripts/scene/even/same_drawing.py  SCENE-LIT SCENE-ONE --ply runs/trial/trial.ply
 ```
 
-The fourth line is a trial training of about four minutes; a scene trained in full leads better, see [below](#one-drawing) ([other trainers](../../../skills/splat-scene/references/train.md)). Only its depth is used, one form for all pictures. `SCENE-ONE` is the folder that the trainer takes. SCENE is what `atlas_to_scene.py` and `vote.py` made.
+The fourth line is a trial training of about four minutes; a scene trained in full leads better, see [below](#one-drawing) ([other trainers](../../../skills/splat-scene/references/train.md)). Only its depth is used, one form for all pictures. **The last line decides which folder the trainer takes:** `SCENE-ONE` when it says "agrees better", otherwise `SCENE-LIT`; see [below](#does-the-one-drawing-help-here). SCENE is what `atlas_to_scene.py` and `vote.py` made.
 
 ## One light
 
@@ -82,8 +83,23 @@ The last row judges itself a little, because the same depth led and judged. So w
 trial of 4 minutes, .52 led by the full scene. That is a small gain, and the sharpness between the generated pictures stayed the same or fell by a few percent. Expect a calmer border round the photos, not a new scene. With the depth that the generator sent the lines agreed worse
 than before (.42 became .34 in another draw of pairs), therefore `--ply`.
 
+### Does the one drawing help here?
+
+Not everywhere. In the forest it was a small gain. In our second scene, a street between giant statues with 798 pictures, it did harm: 47 % of the places looked alike before and 29 % after, 197 pairs of 260 got worse. `same_drawing.py` asks the same pairs of
+pictures in both folders and takes about a minute on a card. Without a second folder it says how much your pictures quarrel, by the angle between the cameras; the street:
+
+| Angle between the two cameras | Both from one request | From two requests |
+|---|---|---|
+| 0 to 8 degrees | 45 % (55) | 66 % (54) |
+| 8 to 16 degrees | 60 % (29) | 49 % (55) |
+| 16 to 35 degrees | 34 % (19) | 37 % (48) |
+
+In brackets the number of pairs. Even two close looks share only about half of the fine lines, looks from the side a third, and coming from one request helps little. Many pictures of one surface average into a soft one.
+
+Ask for 200 pairs or more before you believe a row: with 49 pairs our own first table said 80 % for close looks of one request.
+
 Speed on a laptop with an RTX 3070: 1.4 seconds for a picture for the marks, 1.2 seconds for the drawing. A scene of 2,462 pictures takes about an hour and fifty minutes for both.
 
 ## Tests
 
-They draw their own small scenes, no card and no net: `python -m pytest -q tests/test_one_light.py tests/test_one_drawing_outward.py`.
+They draw their own small scenes, no card and no net: `python -m pytest -q tests/test_one_light.py tests/test_one_drawing_outward.py tests/test_same_drawing.py`.

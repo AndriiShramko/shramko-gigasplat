@@ -4,6 +4,11 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### Measure whether the pictures quarrel (2026-12-26)
+
+- `scripts/scene/even/same_drawing.py`: how many places two pictures of a scene draw alike, by the angle between their cameras, and whether a step that changes pictures made it better or worse.
+- `carry_drawing.py` is no longer a step for every scene. In our second scene it made the pictures quarrel more. Train on its result only when `same_drawing.py` says so.
+
 ### Cameras in the right place the first time (2026-12-26)
 
 - `scripts/scene/growth/look_round.py --along`: places all-round requests along the whole walk by itself, close together where things stand close, on every branch.

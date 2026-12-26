@@ -30,6 +30,23 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 ---
 
+## 26 December 2026: The street is soft because its pictures quarrel, and one of our own steps made it worse
+
+**The problem.** The street between giants had 798 good pictures and came out soft: loose surfaces, edges without a line, a trident that fell to shreds when seen from behind. More pictures had not helped.
+
+**What we tried.** First we asked whether the pictures stand wrong or draw differently. Then we tried what others publish and what we had thought of ourselves, each in one fair trial.
+
+**The result.**
+
+- The pictures stand right: the shift between two of them is 0.5 to 0.8 of a pixel. They draw the same stone differently, the more so the farther apart the cameras stand. `same_drawing.py` measures it now, for any scene.
+- `carry_drawing.py`, our own step against exactly this, made it worse here: 47 % of the places looked alike before it and 29 % after. In the forest it had been a small gain. It stays in the repository, but no longer as a step for every scene.
+- Did not help: bending the pictures onto each other (there is nothing to bend), training on few pictures only (what lies behind falls apart: 15.6 dB on kept-out pictures against 20.0), making splats straight from the pixels of the best pictures (the surface tears, two depths differ by a percent or two),
+  painting all pictures anew by the drawing of one picture for each place (fine pictures, no better scene), teaching the sky as empty space from marks (it eats the trident), and ReSplat, a network that makes splats in seconds (19.5 dB and a blur, our cameras stand too far apart for it).
+- 250 of the 890 views carry 93 % of the surface. We had bought three to four times too many, 290 of them from only ten spots, while nobody had looked behind the columns.
+- What does help single pictures: a repair network that is given a look of the trained scene and the bought picture of the same camera (DualDiff3D). Its fine drawing went from 65 to 75 % of that of the bought pictures, and the trident came back whole.
+
+**What follows.** Measure the quarrel before and after every step that changes pictures. Spread the cameras over everything a person can walk along, and stop at a surface once a near view has shown it from the front. Whether the repaired looks give a clean scene when it is trained on them is the next entry.
+
 ## 26 December 2026: A street between giants, planned by the public scripts
 
 **The problem.** Everything we knew came from one forest path. Do the same rules and the same scripts carry a different place: a street under water, with statues several times as tall as the houses' arcades, a photo and a walk of 23 frames?
