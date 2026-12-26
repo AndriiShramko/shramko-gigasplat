@@ -46,7 +46,7 @@ After the last group train the scene again and measure it with step 2.
 ## Did it help? Step aside and look
 
 `python scripts/scene/growth/step_aside.py scene before=old.ply after=new.ply --out aside` compares trained scenes where a visitor may really stand: at five places of the walk and beside it (`--aside 0 0.3 0.6`, shares of `reach`), six directions
-each. It prints the share of pixels whose splats lie on one surface, specks, detail, and how often a thin splat hangs right before the eyes, and it writes one sheet for each scene. The score at the pictures of the training shows none of this.
+each. It prints the share of pixels whose splats lie on one surface, specks, detail, and how often a thin splat hangs right before the eyes, and it writes one sheet for each scene. The score at the pictures of the training shows none of this. To compare: our finished forest of 8 million splats has 90 % on one surface on the walk and 88 % beside it; a trial of 800 steps with 70 pictures had 12 % and 9 %. Two scenes of 8 million take 47 seconds on a laptop card.
 
 ## What was tested
 
