@@ -8,6 +8,7 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 - `scripts/scene/growth/look_round.py --along`: places all-round requests along the whole walk by itself, close together where things stand close, on every branch.
 - `scripts/scene/things/plan_rings.py`: tall things are valued from below, where people stand; every storey is closed before any gets a second request; `--credits N` spends a budget by itself.
+- `scripts/scene/things/plan_rings.py`: what a thing holds up (a mast, a spire, a raised arm) gets into the frame, and a wide thing is no longer cut into storeys that show the same. Three real statues: 2,750 credits instead of 6,400 for nearly the same sides.
 - The journal tells how the public scripts planned a second real place, a street between giants.
 - `scripts/scene/sky/far_water.py`: under water and by the open sea the far water is the sky of the scene. `mark_surfaces.py` says when the step is needed.
 - `scripts/scene/sky/sky_marks.py`: a lit thing before a dark sky stays in the scene, such as a mast at night or a trident under water. Before, only things darker than the sky were spared.

@@ -97,6 +97,34 @@ ONE = (np.array([-0.5, 0, -0.5]), np.array([0.5, 1.5, 0.5]), (60, 160, 60))
 ODD = (np.array([-0.1, 0, -0.5]), np.array([0.9, 2.0, 0.5]), (60, 160, 60))
 
 
+def test_the_thin_end_of_a_thing_belongs_into_its_frame():
+    """A body with a mast: the ring aims so high that the mast is in the picture. A crumb in the air, a pole much taller than the body,
+    and an end that fits into the free border of the frame change nothing."""
+    body = np.argwhere(np.ones((20, 20, 40), bool))
+
+    def post(high, low=40, x=3):                               # one cube thick and leaning
+        return np.array([[x + (h - low) // 4, 5, h] for h in range(low, high)])
+
+    top = float(np.percentile(body[:, 2], 98))
+    for more, want in ((post(50), 49), (post(42), top), (post(50, low=44), top), (post(90), top), (np.zeros((0, 3), int), top)):
+        assert shapes.tip(np.concatenate([body, more]), 0, top) == want
+    fork = np.concatenate([post(46), post(52, 46, 4), post(49, 46, 5)])
+    assert shapes.tip(np.concatenate([body, fork]), 0, top) == 51, "the longest prong counts"
+
+
+@pytest.mark.parametrize("size", [1.0, SIZE])
+def test_a_wide_thing_is_not_cut_into_storeys(size):
+    """Its width decides how far the camera stands, so four storeys would be four rings of the same pictures. A tall one still is cut."""
+    fill = shapes.FILL_W * 0.916, shapes.FILL_H * 0.515
+    assert len(shapes.storeys(0, 0.2 * size, 1.5 * size, fill, size)) == 1, "a long table"
+    assert len(shapes.storeys(0, 1.2 * size, 1.5 * size, fill, size)) == 2, "a giant with his arm out"
+    assert len(shapes.storeys(0, 3.0 * size, 0.4 * size, fill, size)) == 3, "a tower"
+    for high in (0.2, 1.2):
+        n = shapes.storeys(0, high * size, 1.5 * size, fill, size)
+        d = shapes.stand_off(1.5 * size, n[0][1] - n[0][0], fill, size)
+        assert (n[0][1] - n[0][0]) / 2 <= d * fill[1], "every storey fits into the picture"
+
+
 def round_it(a, r=3.0):
     return r * np.sin(np.radians(a)), 1.6, r * np.cos(np.radians(a)), -a, -15
 
