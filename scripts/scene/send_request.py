@@ -30,7 +30,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[2])]
 import scene_io as io  # noqa: E402
 
-FIRST, NEXT = 50, 10                                           # credits for a view with depth
+FIRST, NEXT = io.FIRST, io.NEXT                                # credits for a view with depth
 MOST_VIEWS, MOST_CONTEXT = 32, 90
 
 

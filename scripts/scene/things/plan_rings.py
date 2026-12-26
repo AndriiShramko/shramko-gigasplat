@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Cameras thing by thing: closed rings round every thing of a scene, on several heights, in small steps, request by request.
 
-  python scripts/scene/things/plan_rings.py SCENE --things things --out rings [--only 4 14] [--best 8] [--least 8]
+  python scripts/scene/things/plan_rings.py SCENE --things things --out rings [--credits 3000] [--only 4 14] [--best 8] [--least 8]
 
 find_things.py has found the things, thing_trust.py has told which pictures of each show one drawing.
 1. The first ring stands at the height of the visitor's eye, a camera every 15 degrees, all facing the thing; the next rings 22 degrees higher each, up to
    62 degrees, and one lower when the ground allows. A camera stands so far that the thing fills its frame; too tall a thing is cut into storeys. Where
    another thing stands in the way the camera comes nearer or goes farther; where no place is free there is no camera, and the table says so.
 2. The first request of a thing closes the whole ring at once and takes every second place of the ring above it: front, sides and back are drawn together,
-   not one after the other. The next request is the rest and holds on to the first.
-3. Things come in the order of how badly they are known times how much of the visitor's view they fill.
+   not one after the other. The next requests close the ring of every higher storey (the head of a giant, seen from the street), then comes the rest.
+3. Things come in the order of how badly they are known times how much of the visitor's view they fill. With --credits the plan holds only what you can
+   pay: of all requests those that show most new sides for their price, in the order to send them.
 Writes rings.jpg (from above and from the side: look at it), table.txt, rings.json and request-N-cameras.json, the ``targetCameras`` of request N.
 growth/pick_context.py takes rings.json as --plan and things.npz as --model; it leaves the pictures at home that drew another thing.
 Needs an NVIDIA card with torch and gsplat.
@@ -149,7 +150,7 @@ def rings(room, t, part, eye, mine, step, per):
     return a, [v for r in upper for v in r if not any(v is w for w in a)] + lower
 
 
-def plan(scene, things, out, only=None, step=shapes.STEP, best=8, least=0.0, per=32, fov=85.0, width=1280, height=720):
+def plan(scene, things, out, only=None, step=shapes.STEP, best=8, least=0.0, per=32, fov=85.0, width=1280, height=720, credits=None):
     t0, things, out = time.time(), Path(things), Path(out)
     if 360 / step > per:
         io.die(f"a ring in steps of {step:g} degrees has more than {per} views and would be cut into two requests; the sides must be drawn together")
@@ -174,45 +175,59 @@ def plan(scene, things, out, only=None, step=shapes.STEP, best=8, least=0.0, per
         eye = s["path"][np.linalg.norm(s["path"][:, :2] - t["at"][:2], axis=1).argmin()][2]
         alien = set(trust.get(t["n"], {}).get("other", []))
         good = [i for i, f in enumerate(F) if f["file_path"] not in alien]
-        asked, visitors = [], []
+        close, rest, visitors = [], [], []
         for part in shapes.storeys(t["at"][2], t["top"], t["wide"], room.fill, s["reach"]):
             a, b = rings(room, t, part, eye, mine, step, per)
             if len(a) >= FEWEST:
-                asked += [a] + [b[i:i + per] for i in range(0, len(b), per)]
-            visitors += [v for v in (stand(room, t, part, az, el, mine) for az in np.arange(step / 2, 360, 2 * step) for el in (0, 11, 33, 50)) if v]
+                close.append(a)
+                rest += [b[i:i + per] for i in range(0, len(b), per)]
+            first = shapes.heights(eye, (part[0] + part[1]) / 2, shapes.stand_off(t["wide"], part[1] - part[0], room.fill, s["reach"]))[0]
+            visitors += [v for v in (stand(room, t, part, az, el, mine) for az in np.arange(step / 2, 360, 2 * step) for el in shapes.visits(first)) if v]
+        asked = close + rest                                   # every storey gets its closed ring before any gets its second
         if not asked or not visitors:
             rows.append(dict(thing=t["n"], why="no free place round it", worth=-1.0))
             continue
         Q = looks(room, visitors, mine)
         was = now = shown(room, Q, [F[i] for i in good], D[good])
-        use, course = [], []
+        use, course, new = [], [], []
 
         def share(x):
             return 100 * float((x <= SHOWN).float().mean())
+
+        def by_height(x):                                      # the same for the lowest, the middle and the highest third of the thing
+            return [round(share(x[third == i])) if bool((third == i).any()) else None for i in range(3)]
+
+        third = ((Q[0] @ room.A[:, 2] - t["at"][2]) / max(t["top"] - t["at"][2], 1e-9) * 3).long().clamp(0, 2)
 
         for i, r in enumerate(asked):
             then = torch.minimum(now, shown(room, Q, *planned(room, r)))
             if share(then) - share(now) < least:               # a request that shows next to nothing new is not worth its price
                 continue
+            new.append(share(then) - share(now))
             now = then
             use.append(r)
             course.append(round(share(now), 1))
         closed = len([v for v in asked[0] if v["el"] == asked[0][0]["el"]]) * step / 360
-        rows.append(dict(thing=t["n"], before=round(share(was), 1), after=course, contradict=t["apart"], views=[len(r) for r in use], closed=round(100 * min(1, closed)), worth=round((100 - share(was) + t["apart"]) * fills(t), 1)))
+        rows.append(dict(thing=t["n"], before=round(share(was), 1), after=course, thirds=[by_height(was), by_height(now)], contradict=t["apart"], views=[len(r) for r in use], closed=round(100 * min(1, closed)), worth=round((100 - share(was) + t["apart"]) * fills(t), 1)))
         print(f"thing {t['n']}: {share(was):.0f} % of its sides shown, {len(use)} requests; {time.time() - t0:.0f} s", flush=True)
         if use:
-            groups.append((rows[-1]["worth"], t["n"], use, alien))
+            groups.append((rows[-1]["worth"], t["n"], use, alien, fills(t), new))
+    groups = sorted(groups, key=lambda g: -g[0])[:best]
+    order = [(k, i) for k, g in enumerate(groups) for i in range(len(g[2]))]
+    if credits is not None:
+        order = shapes.buy(credits, [(g[4], g[5], [len(r) for r in g[2]]) for g in groups], io.FIRST, io.NEXT)
+    chosen = [(groups[k][1], i, groups[k][2][i], groups[k][3]) for k, i in order]
     groups = [dict(thing=n, part=i, leave_out=sorted(alien), views=[dict(pos=v["pos"].round(6).tolist(), az=v["az"], el=round(v["el"], 1), share=v["share"], c2w_world=pose(room, v).round(7).tolist()) for v in r])
-              for _, n, use, alien in sorted(groups, key=lambda g: -g[0])[:best] for i, r in enumerate(use)]
+              for n, i, r, alien in chosen]
     (out / "rings.json").write_text(json.dumps(dict(fov=fov, width=width, height=height, A=s["A"].tolist(), reach=s["reach"], groups=groups)), encoding="utf-8")
     for n, g in enumerate(groups, 1):
         io.write_json(out / f"request-{n}-cameras.json", [request_camera(v["c2w_world"], fov, width, height) for v in g["views"]])
     rows.sort(key=lambda r: -r["worth"])
     io.write_json(out / "table.json", rows)
-    text = ["thing   sides shown within 15 degrees: now -> after each request   contradict   views   first ring closed"]
+    text = ["thing   sides shown within 15 degrees: now -> after each request   lowest, middle, highest third: now -> after all   contradict   views   first ring closed"]
     for r in rows:
         mine = [str(i) for i, g in enumerate(groups, 1) if g["thing"] == r["thing"]]
-        text.append(f"{r['thing']:5}   " + (r["why"] if "why" in r else f"{r['before']:3.0f} % -> {', '.join(f'{x:.0f}' for x in r['after']) or 'nothing worth a request'} %   {r['contradict']:3.0f} %   {r['views']}   {r['closed']} %"
+        text.append(f"{r['thing']:5}   " + (r["why"] if "why" in r else f"{r['before']:3.0f} % -> {', '.join(f'{x:.0f}' for x in r['after']) or 'nothing worth a request'} %   {' -> '.join('/'.join('-' if x is None else str(x) for x in h) for h in r['thirds'])} %   {r['contradict']:3.0f} %   {r['views']}   {r['closed']} %"
                     + (f"   request {', '.join(mine)}" if mine else "")))
     (out / "table.txt").write_text("\n".join(text) + "\n", encoding="utf-8")
     if not T:
@@ -220,7 +235,8 @@ def plan(scene, things, out, only=None, step=shapes.STEP, best=8, least=0.0, per
         return rows, groups
     chart(out / "rings.jpg", room, groups)
     print("\n".join(text[:45]))
-    print(f"{len(groups)} requests, {sum(len(g['views']) for g in groups)} views; {time.time() - t0:.0f} s")
+    cost = sum(io.FIRST + io.NEXT * (len(g["views"]) - 1) for g in groups)
+    print(f"{len(groups)} requests, {sum(len(g['views']) for g in groups)} views, {cost} credits by the rate card{'' if credits is None else f' of {credits:g}'}; {time.time() - t0:.0f} s")
     print(f"look at {out / 'rings.jpg'}; next: python scripts/scene/growth/pick_context.py {scene} --model {things / 'things.npz'} --plan {out / 'rings.json'} --group 1")
     return rows, groups
 
@@ -260,6 +276,7 @@ def main(argv=None):
     ap.add_argument("--out", type=Path, required=True, help="folder for the plan")
     ap.add_argument("--only", type=int, nargs="*", help="numbers of things")
     ap.add_argument("--best", type=int, default=8, help="plan requests for so many things, the most wanted first (default 8); things that cannot be among them are not looked at")
+    ap.add_argument("--credits", type=float, help="plan no more than these credits pay for: the requests that show most new sides for their price")
     ap.add_argument("--least", type=float, default=0.0, help="leave out a request that shows fewer new sides than so many points (default 0; 8 is a good number)")
     ap.add_argument("--step", type=float, default=shapes.STEP, help="degrees between two cameras of the first ring (default 15)")
     ap.add_argument("--per", type=int, default=32, help="most views of one request (default 32, what the service draws in one step)")
@@ -267,7 +284,7 @@ def main(argv=None):
     ap.add_argument("--width", type=int, default=1280)
     ap.add_argument("--height", type=int, default=720)
     a = ap.parse_args(argv)
-    plan(a.scene, a.things, a.out, a.only, a.step, a.best, a.least, a.per, a.fov, a.width, a.height)
+    plan(a.scene, a.things, a.out, a.only, a.step, a.best, a.least, a.per, a.fov, a.width, a.height, a.credits)
     return 0
 
 

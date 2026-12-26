@@ -325,6 +325,42 @@ def test_the_most_wanted_thing_comes_without_the_others(card, tmp_path, capsys):
     top = every[3]["groups"][0]["thing"]
     assert first and first == [g for g in every[3]["groups"] if g["thing"] == top]
     assert len(rows) == len(every[0]) and sum("not looked at" in r.get("why", "") for r in rows) >= 1
+    price = [50 + 10 * (len(g["views"]) - 1) for g in every[3]["groups"]]
+    assert plan_rings.main([str(w.folder), "--things", str(w.folder / "things"), "--out", str(out), "--credits", str(sum(price) // 2)]) == 0
+    paid = read(out / "rings.json")["groups"]
+    assert 0 < sum(50 + 10 * (len(g["views"]) - 1) for g in paid) <= sum(price) // 2 and len(list(out.glob("request-*-cameras.json"))) == len(paid)
+    assert all(g in every[3]["groups"] for g in paid)
+
+
+def test_who_looks_at_a_giant():
+    """A storey over the heads of the visitors is looked at from below, one at the height of their eyes as before."""
+    assert shapes.visits(10) == shapes.visits(0) == [0, 11, 33, 50]
+    first = shapes.heights(1.6, 9, 14)[0]
+    assert first < -20 and shapes.visits(first)[0] == first and max(shapes.visits(first)) < 25
+
+
+def test_the_best_requests_for_a_budget():
+    """What shows most for its price comes first, a thing keeps the order of its requests, and the sum stays under the budget."""
+    a, b, c = (1, [30, 5, 20], [32, 16, 32]), (2, [2, 28], [16, 30]), (0.1, [60], [32])
+    cost = {(n, i): 50 + 10 * (t[2][i] - 1) for n, t in enumerate((a, b, c)) for i in range(len(t[2]))}
+    for credits in (0, 199, 360, 600, 1000, 1300, 5000):
+        order = shapes.buy(credits, [a, b, c], 50, 10)
+        assert sum(cost[o] for o in order) <= credits
+        assert all([i for n, i in order if n == k] == list(range(sum(n == k for n, _ in order))) for k in range(3)), "a request before the one it holds on to"
+    assert shapes.buy(199, [a, b, c], 50, 10) == [] and len(shapes.buy(5000, [a, b, c], 50, 10)) == 6
+    assert shapes.buy(600, [a, b, c], 50, 10) == [(1, 0), (1, 1)], "the poor first request leads to a rich second one"
+    assert shapes.buy(360, [a, b, c], 50, 10) == [(0, 0)] and shapes.buy(900, [a, b, c], 50, 10)[:2] == [(1, 0), (1, 1)]
+
+
+def test_the_head_of_a_giant_comes_early(card, tmp_path):  # noqa: F811
+    """A column many times as tall as the visitor: its top is shown from below, from all sides, before any storey gets a second request."""
+    parts = [wall((-20, -8, 0), (40, 0, 0), (0, 45, 0), 320)] + tube(2.4, 9, .8, 11)
+    w = Drawn((parts, [(0, y, 1.6) for y in range(10)], [(0.15 * (-1) ** y, 1, 0.1 * (y % 3)) for y in range(10)]), tmp_path / "giant")
+    plan = find_and_plan(w, only=(2.4, 9))[3]
+    second = plan["groups"][1]["views"]
+    low = min(v["el"] for v in second)
+    ring = [w.drawn(np.array(v["c2w_world"])[:3, 3]) for v in second if v["el"] == low]
+    assert low < -20 and len(ring) >= 20 and max(p[2] for p in ring) < 9, "the top is not shown from below and from all sides"
 
 
 def test_a_leaf_without_depth_is_not_looked_through(card):  # noqa: F811

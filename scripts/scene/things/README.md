@@ -19,7 +19,7 @@ Rings come first. [`growth/`](../growth/README.md) then finds what is still blin
 ```text
 python scripts/scene/things/find_things.py scene --out things
 python scripts/scene/things/thing_trust.py scene --things things
-python scripts/scene/things/plan_rings.py scene --things things --out rings --least 8
+python scripts/scene/things/plan_rings.py scene --things things --out rings --least 8 --credits 3000
 python scripts/scene/growth/pick_context.py scene --model things/things.npz --plan rings/rings.json --group 1
 ```
 
@@ -32,6 +32,9 @@ python scripts/scene/growth/pick_context.py scene --model things/things.npz --pl
    **Look at `rings.jpg`**, from above and from the side: a ring with a hole, or cameras in one layer only, is not ready. The most wanted things come first.
    The planner begins with the things that stand largest before the walk and stops when no other can get into the plan (`--best`, 8 things); the table says which
    ones it did not look at, `--only` asks for them.
+   **Read the column of the thirds:** `80/62/19 -> 91/88/84 %` says that the foot of the thing is well shown today and its top is not. The top of tall things is what is
+   forgotten most often.
+   **Say what you can pay:** with `--credits 3000` the plan holds only the requests that show most new sides for their price, in the order to send them, and prints the sum.
    It writes `request-N-cameras.json`, the list for `targetCameras` of `atlasGenerate`.
 4. `pick_context.py` names the known pictures that go along with request N. Those that drew another thing stay at home.
 
@@ -63,9 +66,11 @@ python scripts/scene/things/thing_score.py scene --things things --thing 5 --par
 
 - **Closed, in steps of 15 degrees**, every camera facing the thing, at the height from which a visitor sees it. A gap stays only where no camera can stand.
 - **The first request is the whole ring** and every second place of the ring 22 degrees higher. So the service decides once what the hidden side looks like.
-- **The second request climbs:** the rest of that ring, the rings 44 and 66 degrees higher than the first as long as they look down by no more than 62 degrees, and a
+- **A thing too tall for one frame is cut into storeys, and every storey gets its closed ring before any gets its second request.** What stands over the visitor's eyes, a
+  statue's head, a crown, a gable, a lamp under the ceiling, is asked for from below, from where people stand.
+- **Then the rings climb:** the rest of the second ring, the rings 44 and 66 degrees higher than the first as long as they look down by no more than 62 degrees, and a
   lower ring when the ground allows. The first request goes along as context.
-- A request has at most 32 views. A thing too tall for one frame gets rings for each storey.
+- A request has at most 32 views.
 - A request that shows fewer than 8 points of new sides is not worth its price: `--least 8`.
 
 ## How often each picture of a ring is trained
@@ -123,6 +128,10 @@ that forest: 36 things in 29 seconds, and their pictures compared in 78. `plan_r
 for other work: with so many pictures plan a few things at a time (`--only 5 16`).
 
 Not tested: a real room, a real object or a real street; depth from another tool; rings planned by these public scripts and really sent.
+
+**Tall things, measured on a real street between statues.** The first version asked for one storey after the other and valued looks from the air at every storey. After ten rounds along the street and eleven requests round its things the lowest
+sixth of the twelve largest things was shown from 14 of 24 directions on average, the highest sixth from 7, some heads from 3. Good shares for the whole thing had hidden that. Now a storey over the visitor's eyes is valued from below, and the
+table tells the thirds apart. The test draws a column seven times as tall as the visitor; rooms, objects, streets and gardens, also turned and enlarged, are planned as before.
 
 Known limits. A flat, upright, long thing counts as a wall when nobody has seen the ground behind it: a hedge photographed from the front only is grey on `things.jpg` and gets no
 ring; plan it with `growth/`. An arch or a hedge that stands free, with ground seen behind it, is a thing.
