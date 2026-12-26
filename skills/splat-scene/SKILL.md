@@ -109,7 +109,7 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 
 Before you write a script, look whether [one of ours](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md) or a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) does it. Repaired a script, found a better way? [references/show.md](references/show.md#share-what-you-two-found), one offer to share it.
 
-After each step say in two lines what came out, show a picture, offer the next step. Stop when the person is happy, not when the list is done. When a result is bad, say so and name the
+After each step say in two lines what came out, show a picture, offer the next step. Stop when the person is happy, not when the list is done. A bad result: say so and name the
 likely cause ([references/check-and-clean.md](references/check-and-clean.md): symptom and cure) before you spend more.
 
 ## 6. Show it
