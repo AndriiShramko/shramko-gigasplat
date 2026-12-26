@@ -3,7 +3,7 @@
 For a person who has one picture. World Labs Atlas makes the views; what is ours is where the cameras stand, in which order to ask, and how to judge. A person with a video or many photos of a real place does not
 need this file: [real-photos.md](real-photos.md).
 
-Tested on one forest path. Rooms, single objects and open fields are our reading of the World Labs guides, not tried yet.
+Tested with real requests on a forest path and on a street under water between tall statues, by the same rules and the same scripts; in a room only the first request. Single objects and open fields were tried in drawn worlds only.
 
 ## 1. The picture
 
@@ -58,6 +58,19 @@ Look at every frame together. Redo now what they do not like. Everything later c
 differently. How often a surface came back drawn anew, in our 928 older views (camera at a like distance, within 5° of the frame that shows it): shown in the walk 2 %, shown in another context frame 5 %, not shown at all 16 %. From 30 to 45° aside: 24,
 38 and 45 %. Part of these last three is the error of the measure itself.
 
+### Eight questions to every plan
+
+They are the same for a room, an object, a street or a valley. The answers come from the pictures and their depth, not from the name of the place. A plan that has no answer to one of them is not ready to be paid for.
+
+1. **Whose eyes?** The path, the height of the eyes, how far aside people may step. Every camera serves a look from there, not the look of a bird.
+2. **What stands there?** `find_things.py` lists the things by itself. Look at `things.jpg`: is a large one missing, are two of them one?
+3. **Is the path closed?** One request to all sides at its start and at every step, 0.4 of the reach where much stands close by, up to 0.9 where it is open.
+4. **Is every thing closed, at every height?** A ring for its foot, its middle and its top. What stands over people's eyes, a head, a crown, a gable, a lamp under the ceiling, is asked for from below.
+5. **Does it fit into the frame?** The whole thing, or a whole storey of it. A camera too close gives texture without form.
+6. **Is the way free?** The camera stands in proven free air and sees past the other things.
+7. **Is half of it known?** At least half of what a camera will see was shown before from within 15°.
+8. **What first, for this money?** The path, then the requests that show most new sides for their price: `plan_rings.py --credits N` picks and orders them.
+
 **Measure the scene first: its reach.** A room, a table and a valley need the same plan at another size. The *reach* is the depth that a quarter of what the first photos show is nearer than (10 units in our forest). Every length below is a
 share of it, so there is no list of scene kinds to choose from. The free places and the sides that nobody has shown decide where cameras go.
 
@@ -98,7 +111,10 @@ over each other there. One tree of ours stood in 83 pictures, all of the same ha
 - **Hold on to the known.** At least half of what a new view sees has been shown from within 15° before, by an accepted picture or by a view planned earlier. The plan creeps from the walk outwards and round the things, like a slime mould in a maze.
 - **Go round a thing facing it,** in steps of at most 15°.
 - **A closed ring round every thing comes first,** one thing after the other, the whole circle in one request; what is still blind after that is filled by growth. `scripts/scene/things/` finds the things, tells which pictures drew one of them otherwise, and writes the rings as requests ([how](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/things/README.md)).
-- **A second ring, 22° higher,** round every thing that is taller than the visitor, and looks up into it. Crowns and the undersides of things are what is missed most often. Step back until the whole thing fits: a ring too close gives texture without form.
+- **Go up with the thing.** A thing that fits into the frame gets a second ring 22° higher. One that is too tall gets a closed ring for every storey before any storey gets its second request, and what is over the visitor's eyes is looked at from below, from where people stand.
+  Crowns, heads and the undersides of things are what is missed most often. Step back until the storey fits.
+- **Ask how well every height is shown, not only the whole thing.** In our street the lowest sixth of the twelve largest things was shown from 14 of 24 directions, the highest from 7, some heads from 3, while the share for the whole thing looked fine.
+  `plan_rings.py` prints the lowest, middle and highest third apart: `80/62/19 -> 91/88/84 %`.
 - **Close the loop.** When the arc joins two known sides, pictures of both sides go into the context of that one request.
 - **One piece of growth is one request** of 16 to 32 views side by side, so the service decides once what the hidden side looks like.
 - **Judge the form, not the brightness.** Put a place of a new view beside the same place in known pictures: edges, forks and roots must stand where they stood. One new picture alone deceives. Lighter or darker by 5 to 20% is normal between requests, and no reason to drop a view.
@@ -175,7 +191,7 @@ Every request paints the same place a little lighter, paler or with more haze, a
    Not on loose leaves, whose depth jumps from pixel to pixel. The script keeps to these rules by itself; it needs the marks of step 2 for them.
 
 **What it brought,** together with the all-round first request and the last step of [train.md](train.md#the-last-step-crisp-looks): the step of light at the border of the first photo halved, at the side from 13.7 to 7.4 (of 255), at the top from 13.5 to 6.5. The fine drawing right behind the edge, as a share of that inside, went from 61 to 69 %. Whole-scene numbers: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md).
-How these pieces work in a room is not tested with paid requests yet; the rules name surfaces and angles, not forests.
+How these pieces work in a room is not tested with paid requests yet; the rules name surfaces and angles, not kinds of places.
 
 ## 6. Plan, show, rehearse, pay
 
