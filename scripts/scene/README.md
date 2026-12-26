@@ -16,6 +16,7 @@ we have tried no other trainer with them, even if one happens to be installed al
 | [`growth/look_round.py`](growth/look_round.py) | the first request of a scene made from one photo: to all sides at once; with `--along` such a round at every step of the walk |
 | [`things/`](things/README.md) | finds the things of the scene and plans closed rings of cameras round them |
 | [`growth/`](growth/README.md) | finds what a visitor would see and no picture has shown, and plans cameras for it |
+| [`growth/walk_behind.py`](growth/README.md#behind-a-row-of-columns) | cameras for a passage that is only seen from outside: behind columns, a side aisle, a corridor. No card |
 
 | [`send_request.py`](send_request.py) | writes a planned request with the known pictures that go along, checks it and tells its price. It sends only with `--paid-send`, and never above `--budget` for all requests of the folder together |
 
@@ -28,6 +29,7 @@ Generating pictures costs credits at the service; everything below costs nothing
 | [`atlas_to_scene.py`](atlas_to_scene.py) | requests and their downloaded views become one scene folder |
 | [`vote.py`](vote.py) | all pictures vote on every picture: what does not fit the others is left out |
 | [`near_depth.py`](near_depth.py) | keeps the depth only where it can be trusted, near by |
+| [`start_points.py`](start_points.py) | new pictures of a new place in a scene that is trained already: the training begins with their own points, so the place does not stay fog. No card |
 
 Do you have cameras of your own? The programs of step 3 read a `transforms.json` (Nerfstudio) with the pictures and a depth for each of them.
 

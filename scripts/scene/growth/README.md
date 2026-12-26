@@ -54,6 +54,28 @@ After the last group train the scene again and measure it with step 2.
 
 **If the next group stands where the last one stood, stop.** Then the plan asks for something the pictures cannot show. Do not send it, find out why first.
 
+## Behind a row of columns
+
+A visitor walks behind the columns, into the side aisle, along the corridor behind an arch. Cameras of the open place see only slices of it, and rings do not get in. One request that goes in and walks
+through draws wall, floor, ceiling and the backs of the columns together:
+
+```text
+python scripts/scene/growth/walk_behind.py scene --out aisle
+python scripts/scene/growth/walk_behind.py scene --out aisle --way=-9.5,-19 --way=-9.2,-42 --wall left
+python scripts/scene/growth/pick_context.py scene --model scene.ply --plan aisle/growth.json --group 1
+```
+
+The first line draws `map.jpg`: the scene from above at the height of the eyes, with a grid. Read the corners of the passage from it; the second line plans the cameras. Seven such requests in
+one street (206 views, 2,340 credits) gave seven passages that fit together inside, at the first try.
+
+**The training must begin with these pictures.** Two hundred new ones among a thousand get few steps each, and the trainer fills the space before them with fog. So:
+
+```text
+python scripts/scene/start_points.py scene --requests 31 32 --base scene.ply --out start.ply --times 3
+```
+
+It puts every pixel of the new pictures at its own depth into the trained scene and takes away what hung in the way; the trainer goes on from `start.ply` (`--init-ply`). The program's head has the whole line.
+
 ## Did it help? Step aside and look
 
 `python scripts/scene/growth/step_aside.py scene before=old.ply after=new.ply --out aside` compares trained scenes where a visitor may really stand: at five places of the walk and beside it (`--aside 0 0.3 0.6`, shares of `reach`), six directions
