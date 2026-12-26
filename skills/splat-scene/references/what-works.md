@@ -51,6 +51,10 @@ them from nothing, train on the real ones with the same settings, and each time 
 **DualDiff3D from a camera where no picture was taken:** good where the scene nearly knows the look (street, passages along their length), useless where it does not: it turned fog into roots and planks (16 looks, by eye). So buy what is unknown, clean what is
 nearly known.
 
+**DualDiff3D cleans each frame by itself.** Along ten drives of the camera only 77 % of the places kept the same drawing from one frame to a later one (the undrawn scene: 98 %), so a scene trained on them averages the drawings to mush again. Use it for a single picture you want to show, not as the cure for a whole scene.
+
+**How near a picture came decides how sharp a place is.** Fine drawing against the bought pictures, by how far the view stands compared with the nearest picture of that place: 76 % where a picture came nearer, 57 % at the same distance, 52 % up to twice, 41 % up to four times, 28 % beyond. More pictures from the same distance make a place a little softer. So plan by the nearest look at each place, not by the count.
+
 ## Does not work
 
 | What | Measured |
@@ -73,10 +77,14 @@ nearly known.
 | The same without noise, without moving splats about, small steps (15,000) | no better: 56 %, the shards stay. **No setting of the trainer cures pictures that quarrel** |
 | Picking the better of two trained scenes place by place, by the mistake in the pictures | cleans ceilings, leaves the shards: the pictures do not see them, so they do not count as mistakes |
 | Another loss, because the pictures disagree: [Wasserstein Distortion](https://github.com/balle-lab/wasserstein-distortion), which compares the character of a surface, and LPIPS as in CAT3D. Same start, 281 pictures, 4,000 steps each | hardly anything: 19.3 and 19.1 dB against 19.1 with the plain loss, fine drawing 36 % and 36 % against 35 %. The paper's gain was shown on photos, which agree. **The pictures must agree first** |
+| Cleaning the frames of the scene with [SeedVR2](https://github.com/ByteDance-Seed/SeedVR), 3B and 7B (2025) | it moves **away** from the bought pictures: 18.5 dB and 18.6 dB against 19.1 of the untouched scene (ten places, pictures the scene never saw). It takes splat noise for texture and sharpens it, and all pictures get one hard, foreign contrast. Trap: a *folder* of frames is cleaned frame by frame, and then only 46 to 61 % of the places agree; as one clip 67 to 82 % |
 | [ReSplat](https://github.com/cvg/resplat), a network that makes splats in seconds, 16 pictures at 960 × 512 | 19.5 dB and a blur on 13 pictures of the same request that it had not seen; our cameras stand too far apart for it |
 
 ## How to judge a trial
 
+- **Look in this list before you download anything.** We tested the same model twice within two days, because the second time nobody looked. Give the list to the agent you send to search, too.
+- **A model that cleans pictures passes three questions before it touches the scene:** at places where a bought picture was kept out, does the cleaned frame come *nearer* to that picture than the uncleaned one? Is contrast and colour still that of the bought pictures? Do the frames of one drive show the same drawing on the same place?
+  Ten places over the whole scene, weak ones too, take a few minutes. We were pleased by three good places once; all ten said no.
 - **Ask first what is broken, then repair.** We repaired single columns, a trident and a ceiling for a day before we ran the test [above](#more-pictures-or-pictures-that-agree-ask-this-first), which says that the whole scene has one cause. When the whole scene is noisy, do not work on places.
 - **Show the person every trial, the failed ones too,** on the same page, right after the training and before you have studied it yourself. They see at a glance what no score says. ([How](show.md#every-trial-on-the-same-page))
 - Same places, same number of steps, weak places first. 12,000 steps on 800 pictures are too few to judge a scene: it did not even reach its own pictures (20 to 23 dB).
@@ -91,7 +99,7 @@ Take one, try it, tell us. A no with a number is as welcome as a yes.
 3. **Do new views agree better when cleaned looks of the scene go along as context**, instead of the views of earlier requests?
 4. **One clean surface for all pictures** (a mesh or a fused depth) to paint by, instead of the depth of a soft scene.
 5. **Whole objects from a few pictures** as a mesh first, for the backs of statues and furniture. Check the licence for your country: some of these models are not offered in the EU.
-6. **A model that cleans a whole drive of the camera at once and keeps the look of the bought pictures.** Drawn frames of a scene agree perfectly, so a model that sees many of them together can keep them agreeing. Search for models of the last months, this field changes every few weeks, and check the licence.
+6. **A model that cleans a whole drive of the camera at once and keeps the look of the bought pictures.** Drawn frames of a scene agree perfectly, so a model that sees many of them together can keep them agreeing. Search for models of the last months, this field changes every few weeks, and check the licence. Tried so far: SeedVR2 and DualDiff3D (both no, see above). Next in line: [WorldVerse](https://github.com/YuxueYang1204/WorldVerse) (December 2026, takes many bought pictures and the drawn scene together) and [FixAnything](https://github.com/kvuong2711/fix-anything).
 7. **What the service makes up beyond the known place** (floating rocks, a second city). Can a plan or a word in the prompt prevent it, or only a mask afterwards?
 
 ## Add what you found
