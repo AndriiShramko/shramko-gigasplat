@@ -1,6 +1,6 @@
 # One sky behind the scene
 
-Every request of a generator draws its own stars and its own small clouds. A training averages them: the sky becomes a grey band with an edge where the photos end, and scraps of it hang in the air like mist. These four scripts make one sky
+Every request of a generator draws its own stars and its own small clouds. A training averages them: the sky becomes a grey band with an edge where the photos end, and scraps of it hang in the air like mist. These scripts make one sky
 from all pictures, put it far behind the trained scene and take the old one out. They work for a night with stars, a day with clouds or an evening, outside or through a window.
 
 ```text
@@ -31,6 +31,18 @@ How long it takes, measured with a forest of 2,462 pictures and 8 million splats
 | `put_sky.py` with `--most 600 --steps 300` | 4.6 minutes | 5.6 GB |
 
 `--most 600` weighs with 600 pictures spread over the scene and all your own photos. With all pictures and the usual 3,000 steps the last step takes longer; that was not measured.
+
+## Under water, or by the open sea
+
+A network calls the blue deep behind sunken houses "water", and it is right. But no two requests draw it alike and no depth of it means anything, so for the splats it is a sky. `mark_surfaces.py` says so when it finds much water without depth. Then one step comes first:
+
+```text
+python scripts/scene/sky/far_water.py SCENE --marks MARKS --out FAR --sheet far.jpg
+python scripts/scene/sky/sky_marks.py SCENE --marks FAR --out SKY2 --sheet marks.jpg
+```
+
+A place marked as water goes into the sky when it has no depth, or when the other pictures look through it. Water on whose depth the pictures agree stays water: a pond, a river, a wall that was taken for water. In our sunken street the marked sky grew from 1.8 to 13.2 % of the
+pictures, in 22 seconds for 798 of them. Leave the step out indoors: windows and mirrors often have no depth either.
 
 ## What to look at
 

@@ -157,6 +157,18 @@ def sheet(scene, F, out, to, most=24, w=480):
     Image.fromarray(s).save(to, quality=85)
 
 
+def deep(scene, F, seen, most=60):
+    """Share of all pixels that are marked as water and have no depth: the deep behind a sunken place, or the open sea."""
+    got = []
+    for f in F[::max(1, len(F) // most)]:
+        p = seen / f"{even.stem(f)}.png"
+        if p.is_file():
+            z = np.asarray(even.raw_depth(scene, f), np.float32)
+            m = np.asarray(Image.open(p).convert("L").resize(z.shape[::-1], Image.BILINEAR)) > 127
+            got.append((m & ~(np.isfinite(z) & (z > 0))).mean())
+    return float(np.mean(got)) if got else 0.0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("scene", type=Path)
@@ -184,6 +196,10 @@ def main(argv=None):
                 even.link(seen / f"{even.stem(f)}.png", a.out / "not_solid" / f"{even.stem(f)}.png")
     else:
         vote_marks.vote(a.scene, F, seen, a.out / "not_solid")
+        d = deep(a.scene, F, seen)
+        if d > 0.03 and (a.out / "sky").is_dir():
+            print(f"NOTE {d:.0%} of the pictures is water without any depth. Does the place lie under water or by the open sea? Then this is its sky, before the sky step:\n"
+                  f"  python scripts/scene/sky/far_water.py {a.scene} --marks {a.out} --out {a.out / 'far'}      then sky_marks.py with --marks {a.out / 'far'}")
     if a.sheet:
         sheet(a.scene, F, a.out, a.sheet)
         print(f"look at it before you go on: {a.sheet}")
