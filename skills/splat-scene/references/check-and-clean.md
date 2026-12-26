@@ -56,6 +56,7 @@ to grey, and the depth the service gives for sky is not to be trusted. What work
 
 1. **Mark the sky in every picture.** `mark_surfaces.py` has done it already ([one light and one drawing](generated-views.md#one-light-and-one-drawing-before-the-training)). `sky_marks.py` makes the marks even, takes back what is clearly darker than the sky around it (twigs)
    and adds small bright bodies in it, such as a moon.
+   **Under water, in thick mist or by the open sea** the far water is this sky, and a network calls it water. `mark_surfaces.py` prints a note then; `far_water.py` puts it into the sky marks first, and leaves ponds and walls alone.
 2. **One picture of the sky,** longitude by latitude (`sky_picture.py`): the tone is the mean of all requests, the stars and clouds of each direction come from one picture only, the person's own photos first. Near the horizon only the tone stays. **Look at this picture before you go on.**
 3. **Splats on a sphere far behind the scene** (`sky_splats.py`), no view-dependent colour. Keep the radius inside the far limit of the viewer (ours is 2,000 units, the viewer draws to 3,000).
 4. **The old sky out, the one sky in** (`put_sky.py`, needs an NVIDIA card). It weighs the paint, not the place: every picture is drawn once, and splats that paint more than half on sky go. The rest is fitted gently: only opacity, colour and size, positions fixed, no new splats.
