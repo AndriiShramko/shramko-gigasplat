@@ -114,7 +114,7 @@ TOOLS = [
             "type": "object",
             "properties": {"path": {"type": "string", "enum": PARTS, "description": (
                 "references/real-photos.md: from a video or real photos. references/generated-views.md: from one photo or an idea, with prices. references/train.md: Spirula Studio, where to get it and its settings, formats, "
-                "number of splats. references/check-and-clean.md: is it good, causes and cures. references/show.md: open, compare, share. references/why.md: the reasons. "
+                "number of splats. references/check-and-clean.md: is it good, causes and cures. references/show.md: open, compare, share. references/why.md: the reasons. references/what-works.md: what makes a scene better, what was tried and failed, with numbers, and what is open; read it before you improve a scene. "
                 "assets/compare.html: a page that shows two scenes side by side.")}},
             "required": ["path"], "additionalProperties": False,
         },
