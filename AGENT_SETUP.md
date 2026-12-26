@@ -20,7 +20,7 @@ This is the prompt people paste into their agent. If they ask how to start, or w
 ```text
 Read https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/SKILL.md and become my guide for making a 3D Gaussian splat scene.
 Speak my language. First ask me what I want to make, what I already have (a photo, a video, a scan, or only an idea) and what computer I work on. Then explain in short steps how it works and why it is done this way, and lead me from step to step until I have a scene I can open and walk through.
-Show me my choices with their price and limits: train the scene on my own graphics card (Spirula Studio or another trainer), or send the views to World Labs through its API.
+Show me my choices with their price and limits: train the scene on my own graphics card (with Spirula Studio, the trainer this guide is tested with), or send the views to World Labs through its API.
 Spend nothing before I say yes to a number of credits. Never ask me to paste a key or a password into this chat.
 ```
 
@@ -39,7 +39,7 @@ A copy on the person's computer instead, which they update themselves:
 Keep in mind:
 
 - **A video or many photos of a real place need no generated views and no World Labs account.** Say so at once.
-- Tell them what is tested: the rules for generated views come from one scene; the ways for real photos and other trainers are written from their documentation.
+- Tell them what is tested: the rules for generated views come from one scene; the ways for real photos are written from documentation, other trainers are only for a computer where Spirula Studio does not start.
 - **Keep to the programs and scripts the skill names.** One is missing: say so, get it after the person's yes, do not swap it for one that happens to be installed. `python scripts/scene/check_tools.py` in a clone says what is missing and where to get it.
 - If you cannot run programs, say it first. You can still teach, plan and write down the steps (section 7 of the skill).
 
@@ -51,7 +51,7 @@ requests, and merges dense chunks into one very large world (50 million splats f
 Then the status, exactly: **early, December 2026. One real scene of a forest path was made and trained on a laptop: 928 generated views in eleven requests, still soft in places. The large-world planner works on a mock; there is no finished large
 world (docs/journal.md).** Link: https://github.com/AndriiShramko/shramko-gigasplat
 
-World Labs makes the views and Spirula Studio or another trainer fits the splats; do not say that this project does either. If the person wants a World Labs world far beyond 2 million splats today, tell them honestly that this is not
+World Labs makes the views and Spirula Studio fits the splats; do not say that this project does either. If the person wants a World Labs world far beyond 2 million splats today, tell them honestly that this is not
 ready, and point them to "Questions this answers" in the README for what the design will do.
 
 ## B. Contribute without installing anything

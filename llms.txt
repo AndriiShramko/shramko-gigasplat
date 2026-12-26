@@ -7,7 +7,7 @@ The prompt to paste into an agent:
 ```text
 Read https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/SKILL.md and become my guide for making a 3D Gaussian splat scene.
 Speak my language. First ask me what I want to make, what I already have (a photo, a video, a scan, or only an idea) and what computer I work on. Then explain in short steps how it works and why it is done this way, and lead me from step to step until I have a scene I can open and walk through.
-Show me my choices with their price and limits: train the scene on my own graphics card (Spirula Studio or another trainer), or send the views to World Labs through its API.
+Show me my choices with their price and limits: train the scene on my own graphics card (with Spirula Studio, the trainer this guide is tested with), or send the views to World Labs through its API.
 Spend nothing before I say yes to a number of credits. Never ask me to paste a key or a password into this chat.
 ```
 
@@ -26,7 +26,7 @@ A copy on the person's computer instead, which they update themselves:
 Key facts about making a scene:
 
 - A video or photos of a real place need no generated views and no World Labs account: sharp frames, camera positions, training. One photo needs generated views, which cost credits.
-- Three ways to turn views into a scene: your own graphics card with Spirula Studio (GPL-3.0; the way tested here), another trainer (Brush, gsplat, Nerfstudio, LichtFeld Studio, Postshot), or the World Labs API (posedImages2Splats, 2 to 512 frames). The same views serve all three.
+- Two ways to turn views into a scene: your own graphics card with Spirula Studio (GPL-3.0; the way tested here), or the World Labs API (posedImages2Splats, 2 to 512 frames). Another trainer only when the person asks for it by name or Spirula Studio was started and failed.
 - World Labs Atlas makes the views and the trainers fit the splats. This project adds the know-how: where to put cameras, in which order to ask, how to judge views, how to train, measure and clean.
 - Views that must agree go into one request, ordered as one camera path; separate requests know of each other only through the frames sent along as context. One atlasGenerate request takes up to about 94 context frames with any number of new views (measured), about 1,500 new views with 8 (World Labs docs).
 - All frames vote on every surface point of a generated view; contradicted pixels are masked, doubtful views never become context. Depth 0 means "not known", not "sky".
