@@ -31,7 +31,14 @@ The first two steps need numpy, scipy, Pillow and torch; a processor is enough, 
 
 - **Where the drawing begins.** Requests may agree about a Milky Way and disagree about every cloud. The script compares them at 2 to 32 degrees and takes as common tone only what they agree about; you can set it with `--tone`.
 - **What is dark.** A thing before the sky is darker than the sky round it in every colour. So a twig before a white cloud goes, and the blue between two clouds stays.
+- **Borders between pieces.** Every picture of a generator has its own haze and dark corners. The script brings them to one light and then prints how much the tone jumps where one piece ends, next to how much the sky changes where
+  nothing ends. The first number should not be larger than the second. In our night forest it is 2.4 against 2.8 of 255, in a drawn day sky 0.2 against 0.5.
 - **What does not belong there.** When the requests agree about the sky, a place where one of them is far from all others is a thing (a roof, a lit cap) and is not used.
 - **How far away the sky is.** 200 times as far as you walked and 20 times as far as most things are, at most 2,000 units: some viewers draw nothing that is farther than 3,000. `--radius` sets it.
+
+## What stays visible
+
+Where no picture looked, mostly overhead, turned pieces of the same sky fill the gap. They are chosen to be like the sky round them, but at the rim of the gap a faint line can stay: in our forest 2.6 of 255 about 60 degrees up, seen only
+with more contrast. A generated picture that looks straight up removes it. Requests also draw more or fewer stars, so the number of stars can change from one part of the sky to the next.
 
 The test draws its own small night: `python -m pytest -q tests/test_one_sky.py`. The part that needs a card is left out when there is none.

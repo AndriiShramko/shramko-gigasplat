@@ -125,7 +125,8 @@ def view(scene, A, f, w, dev):
 
 
 def tone_of(scene, A, frames, w, dev):
-    """The sky of one source without its drawing, as a small Source, or None. Its pictures go over into each other slowly: each one counts less towards its edge."""
+    """The sky of one source without its drawing, as a small Source, or None. Its pictures go over into each other slowly: each one
+    counts less towards its edge."""
     S = N = cover = 0
     for f in frames:
         x = view(scene, A, f, w, dev) if f["mark"] else None
@@ -198,8 +199,8 @@ def where_tone_begins(same):
 
 
 def common_tone(X, tone, area, rounds=6):
-    """The mean tone of all sources (3, h, w), how well it is known (1, h, w), and how far each source is from it, of 255. A source that is lighter or browner as
-    a whole is first brought to the light of the others, and it counts less towards its edge. Without both the mean would jump where a source begins."""
+    """The mean tone of all sources (3, h, w), how well it is known (1, h, w), and how far each source is from it, of 255. A source that is lighter or browner
+    as a whole is first brought to the light of the others, and it counts less towards its edge. Without both the mean would jump where a source begins."""
     own = {}
     for n, x in X.items():
         t, c = x.soft(tone)
@@ -457,7 +458,8 @@ def make(scene, frames, A, w, first=(), leave=(), tone=None, dev="cpu"):
         full = full + sky.larger(b)
     x = with_horizon(sky.larger(base), full, w, dev)
     real, none = borders(F.avg_pool2d(x[None], CELL)[0], D.who, lat)
-    print(f"where one piece ends the tone jumps by {real[0]:.1f} of 255 (one in ten: {real[1]:.1f}); where nothing ends it changes by {none[0]:.1f} ({none[1]:.1f})")
+    print(f"where one piece ends the tone jumps by {real[0]:.1f} of 255 (one in ten: {real[1]:.1f}); "
+          f"where nothing ends it changes by {none[0]:.1f} ({none[1]:.1f})")
     return x
 
 
