@@ -112,6 +112,23 @@ def test_dark_corners_and_haze_of_single_pictures_make_no_borders(night, tmp_pat
     assert real < none + 1.0 and real10 < none10 + 2.0, line
 
 
+def test_sky_between_leaves_gives_no_drawing():
+    """A gap of 2 degrees between leaves is left out, a window of 12 degrees keeps its whole width, also high up where a degree is many columns."""
+    import torch
+    w = sky_io.WHOLE
+    turn = (np.arange(w) + 0.5) * 360 / w
+    lat = sky_io.heights(w, sky_io.rows(w), "cpu").numpy()
+    for up in (20, 60):
+        c = np.zeros((1, len(lat), w), np.float32)
+        wide = np.cos(np.radians(up))
+        c[0, :, np.abs(turn - 100) * wide < 1] = 1
+        c[0, :, np.abs(turn - 250) * wide < 6] = 1
+        row = int(np.argmin(np.abs(lat - up)))
+        out = sky_picture.open_sky(torch.tensor(c), sky_picture.GAP)[0, row].numpy()
+        assert out[np.abs(turn - 100) * wide < 1].max() == 0
+        assert out[np.abs(turn - 250) * wide < 6].mean() > 0.9
+
+
 def round_picture(path):
     x = np.asarray(Image.open(path), np.float32) / 255
     assert x.shape[1] == 2 * x.shape[0]

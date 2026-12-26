@@ -44,6 +44,7 @@ LEAST = 0.002                                                  # a source that a
 BACK = 0.4                                                     # degrees: a step back from leaves and roofs
 DROP = 0.15                                                    # a fine line may be so much darker than its ground, in every colour; darker is a wire
 NARROW = 1.6                                                   # degrees: a gap narrower than this is closed by what is round it
+GAP = 4.0                                                      # degrees: sky in narrower gaps between things gives no stars and clouds, only tone
 TILE = 512
 
 
@@ -310,6 +311,17 @@ def bodies(fine):
     return ndimage.binary_dilation(out, iterations=max(1, round(2 * w / CELL / 360)))
 
 
+def moon_again(have, fine):
+    """The sources draw one moon at slightly different places. Where a source has a moon near one that is drawn already (small size, True), it is left out."""
+    old, new = bodies(have), bodies(fine)
+    if not old.any() or not new.any():
+        return np.zeros_like(new)
+    near = sky.blur(torch.tensor(old, dtype=torch.float32)[None], 4.0)[0].numpy() > 1e-3
+    lab, n = ndimage.label(new)
+    again = [i for i in range(1, n + 1) if near[lab == i].any()]
+    return np.isin(lab, again) & (lab > 0)
+
+
 def turned(rng):
     """A turn of the sky: round the vertical, over to one side by 60 degrees at most, and round again."""
     def about(axis, t):
@@ -319,6 +331,14 @@ def turned(rng):
         R[i, j], R[j, i] = -math.sin(t), math.sin(t)
         return R
     return about(2, rng.uniform(0, 2 * math.pi)) @ about(0, math.radians(rng.uniform(0, 60))) @ about(2, rng.uniform(0, 2 * math.pi))
+
+
+def open_sky(c, gap):
+    """Where the sky is open (1, h, w). Sky between leaves, in gaps narrower than ``gap`` degrees, is left out: its drawing is full of what the leaves left."""
+    if not gap:
+        return c
+    deep = (sky.blur(c, gap / 3) > 0.93).float()               # so far from every edge
+    return c * (sky.blur(deep, gap / 3) > 0.07)
 
 
 def fill_holes(D, area, w, dev, most=10):
@@ -427,7 +447,9 @@ def make(scene, frames, A, w, first=(), leave=(), tone=None, dev="cpu"):
     base = fill(base, N)
 
     D = Drawing(h, w, tone, dev)
-    left = {n: ((x.soft(FINE)[1] > 0.6) & (x.c > 0.5)).cpu() for n, x in X.items() if n not in leave}
+    gap = GAP if sum(float((open_sky(x.c, GAP) * area).sum()) for x in X.values()) > 0.5 * sum(float((x.c * area).sum()) for x in X.values()) else 0.0
+    whole = set(first) or {next((n for n in X if n.startswith("photo ") and n not in leave), "")}              # their moon may stand between leaves
+    left = {n: ((x.soft(FINE)[1] > 0.6) & (open_sky(x.c, 0 if n in whole else gap) > 0.5)).cpu() for n, x in X.items() if n not in leave}
     order, seen = [], torch.zeros(1, small_h, small_w, dtype=torch.bool)
     weight = (area / area.sum()).cpu()
     order_of = [*first, *(n for n in left if n.startswith("photo ") and n not in first)]
@@ -444,7 +466,12 @@ def make(scene, frames, A, w, first=(), leave=(), tone=None, dev="cpu"):
         p, m, who = paint(scene, A, groups[n], w, dev, ground=X[n].ground)
         if X[n].bad is not None:
             m = m * (sky.larger(X[n].bad) < 0.5)
-        D.add(*drawing_of(p, m, D.scales), who + 1000 * (len(order) + 1))
+        if n not in whole:
+            m = m * (sky.larger(open_sky(F.avg_pool2d(m[None], CELL)[0], gap)) > 0.5)
+        fine, m, bands, known = drawing_of(p, m, D.scales)
+        if order:
+            m = m * (1 - sky.larger(torch.tensor(moon_again(D.fine, fine), device=dev)[None].float()))
+        D.add(fine, m, bands, known, who + 1000 * (len(order) + 1))
         del p, m, who
         seen |= mask
         order.append(f"{n} ({100 * gain:.1f} %)")
