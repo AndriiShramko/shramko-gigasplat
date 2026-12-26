@@ -34,3 +34,14 @@ def test_one_request_sees_the_whole_border(seed, yaw, size):
     near = np.degrees(np.arccos(np.clip(look[level] @ look[level].T, -1, 1))) + 999 * np.eye(level.sum())
     assert near.min(1).max() < 25                                               # neighbours cross by far more than half of 85 degrees
     assert np.degrees(np.arccos(np.clip(look @ -photo[:3, 2], -1, 1))).argmin() in (0, 1)      # from the photo outward
+
+
+def test_the_plan_tells_the_size_of_its_views(tmp_path, monkeypatch):
+    """pick_context.py reads the plan of a round like the plan of a ring: it needs the size of the picture too."""
+    frame = {"walk": True, "file_path": "images/000.jpg", "M": np.eye(4)}
+    monkeypatch.setattr(look_round, "frames", lambda scene: ([frame], np.ones((1, 2, 2))))
+    monkeypatch.setattr(look_round, "measure", lambda F, D: {"A": np.eye(3), "reach": 1.0})
+    monkeypatch.setattr(sys, "argv", ["look_round.py", str(tmp_path), "--out", str(tmp_path / "plan"), "--width", "1024", "--height", "576"])
+    look_round.main()
+    plan = look_round.io.read_json(tmp_path / "plan/growth.json")
+    assert (plan["width"], plan["height"]) == (1024, 576) and len(plan["groups"][0]["views"]) > 20

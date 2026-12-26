@@ -35,7 +35,14 @@ python scripts/scene/growth/pick_context.py scene --model scene.ply --plan growt
    prints how far the nearest known look is from each new view. Some views must be within 15 degrees; the others hold on to them, because the views of a
    request are drawn together. When none is, the request jumps into the unknown: do not send it.
 
-How to send a request, what it costs and why to ask before each one: [generated-views.md](../../../skills/splat-scene/references/generated-views.md).
+How to send a request, what it costs and why to ask before each one: [generated-views.md](../../../skills/splat-scene/references/generated-views.md). To send it:
+
+```
+python scripts/scene/send_request.py REQUESTS --name r5 --cameras PLAN/request-1-cameras.json --context PLAN/request-1-context.json --scene SCENE --budget 2000
+```
+
+That is the rehearsal: it writes `REQUESTS/r5.json` and says the price; nothing is sent. The same line with `--paid-send` buys it, once, and puts the views into `REQUESTS/r5`.
+The very first call of a folder also gets `--walk` and `--prompt`; `--help` says what they hold.
 
 **Then one request at a time.** Make the scene folder again with the new request, let the frames vote, and ask whether the request showed what it was sent for:
 `python scripts/scene/growth/check_gain.py scene growth --groups 1`. Less than half of the promise means stop. Else run only step 4 for the next group, with the

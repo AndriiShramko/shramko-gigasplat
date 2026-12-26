@@ -10,7 +10,6 @@ import pathlib
 import subprocess
 import sys
 
-import pytest
 
 SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "web_import"
 INTR = {"cx": 64.0, "cy": 36.0, "fx": 95.0, "fy": 95.0, "width": 128, "height": 72}
@@ -68,7 +67,6 @@ def _fake_walk(out: pathlib.Path):
     (out / "source" / "source_00_srcA.jpg").write_bytes(b"x")
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="scripts/web_import reads the Windows registry: see tricks/WANTED.md")
 def test_photo_camera_comes_from_the_walk(tmp_path):
     out = tmp_path / "work" / "web_t2"
     _fake_walk(out)

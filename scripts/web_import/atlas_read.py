@@ -1,6 +1,7 @@
 """Read-only Atlas client for the web import. Free calls only; every path is checked against a read whitelist.
 
-The key comes from HKCU\\Environment (WLT_API_KEY) and is never printed, logged or written.
+The key comes from the environment of the process or, on Windows, from HKCU\\Environment. The variable is WLT_API_KEY
+or the one named in WLT_KEY_VAR. It is never printed, logged or written.
 Allowed (docs/research/atlas-openapi.json): GET /operations, GET /operations/{id}, GET /operations/{id}:trace,
 GET /assets/{id}, POST /assets/{id}:createReadUrl, POST /assets:createReadPrefix. Task submission is impossible here.
 """
@@ -12,7 +13,6 @@ import time
 import urllib.error
 import urllib.request
 import os
-import winreg
 
 BASE = "https://api.atlas.worldlabs.ai/api/v2"
 _ALLOWED = [
@@ -25,8 +25,15 @@ _ALLOWED = [
 
 
 def _key() -> str:
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
-        return winreg.QueryValueEx(k, os.environ.get("WLT_KEY_VAR", "WLT_API_KEY"))[0]
+    name = os.environ.get("WLT_KEY_VAR", "WLT_API_KEY")
+    if os.environ.get(name):
+        return os.environ[name].strip()
+    try:
+        import winreg  # Windows only
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+            return winreg.QueryValueEx(k, name)[0].strip()
+    except (ImportError, OSError):
+        raise RuntimeError(f"no key: set the environment variable {name}") from None
 
 
 _KEY = None
