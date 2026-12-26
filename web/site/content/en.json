@@ -276,7 +276,7 @@
       {
         "id": "other",
         "t": "Another trainer",
-        "d": "Brush, LichtFeld Studio, gsplat or the one you already know.",
+        "d": "Only when Spirula Studio does not start on your computer: Brush, LichtFeld Studio, gsplat.",
         "need": "The card it asks for: Brush runs on most cards, LichtFeld Studio and gsplat need an NVIDIA one.",
         "tested": "Our first trainings ran on gsplat. Brush and LichtFeld Studio are not tested with these pictures yet.",
         "links": "[Brush](@brush) · [LichtFeld Studio](@lichtfeld) · [gsplat](@gsplat)"
