@@ -63,8 +63,9 @@ python scripts/scene/growth/even_cover.py scene --out even
 python scripts/scene/growth/even_cover.py scene --out even --requests 5
 ```
 
-It says how much of what a walking person sees is known from near, and what every next request would add; then it plans the requests, one band across the walk each. In a street with 1,021 pictures only half was known: ten places
-had been shown again and again, and most of one end never from near. The first request brings 10 %, the fifth 3 %. **Stop where the gain gets small.** `map.jpg` shows the known looks green, the others red, the new cameras blue.
+It says how much of what a walking person sees is known from near, and what every next request would add; then it plans the requests, one band across the walk each. In a street with 1,021 pictures 58 % was known: ten places
+had been shown again and again, and most of one end never from near. The first request promises 8 %, the fifth 2 %.
+**Expect two thirds of the promise:** for 134 views that we bought the plan said +11 % and the pictures gave +7 %, because they show some places otherwise than the known points. **Stop where the gain gets small.** `map.jpg` shows the known looks green, the others red, the new cameras blue.
 
 Send every second band first, let the views vote, then the bands between. Look at every view that goes out of the scene: there the service makes things up. Those views stay out.
 

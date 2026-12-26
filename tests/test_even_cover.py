@@ -54,3 +54,14 @@ def test_no_length_of_one_scene_is_in_it(tmp_path):
     a, b = a[np.lexsort(a[:, :3, 3].round(2).T)], b[np.lexsort((b[:, :3, 3] / 25).round(2).T)]
     near = np.linalg.norm(a[:, None, :3, 3] * 25 - b[None, :, :3, 3], axis=-1).min(1) < 12
     assert len(a) == len(b) and near.mean() > 0.8
+
+
+def test_a_stray_point_is_no_wall_for_the_plan(tmp_path):
+    F, D = even_cover.frames(hall(tmp_path / "hall"))
+    X = even_cover.points(F, D)
+    eye = np.array(F[0]["M"])[:3, 3]
+    stray = eye + (X[:200] - eye) * 0.4                                             # hangs before the wall that the first picture sees
+    left = even_cover.confirmed(np.concatenate([X, stray]).astype(np.float32), F, D)
+    assert len(left) >= 0.97 * len(X)                                               # the hall itself stays
+    near = np.linalg.norm(left[:, None] - stray[None, ::10].astype(np.float32), axis=-1).min(0)
+    assert (near > 1e-3).all()
