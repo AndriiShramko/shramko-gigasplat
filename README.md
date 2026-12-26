@@ -16,16 +16,16 @@ The agent asks what you want to make and what you have, explains how it works an
 ```text
 Read https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/SKILL.md and become my guide for making a 3D Gaussian splat scene.
 Speak my language. First ask me what I want to make, what I already have (a photo, a video, a scan, or only an idea) and what computer I work on. Then explain in short steps how it works and why it is done this way, and lead me from step to step until I have a scene I can open and walk through.
-Show me my choices with their price and limits: train the scene on my own graphics card (Spirula Studio or another trainer), or send the views to World Labs through its API.
+Show me my choices with their price and limits: train the scene on my own graphics card (with Spirula Studio, the trainer this guide is tested with), or send the views to World Labs through its API.
 Spend nothing before I say yes to a number of credits. Never ask me to paste a key or a password into this chat.
 ```
 
 **What you can bring.** A video or photos of a real place: then you need no invented views and no paid service. One photo: then a model draws the views the photo does not show. Only an idea: then you start with one picture.
 
-**What you choose.** Train the scene free of charge on your own graphics card, with [Spirula Studio](https://github.com/harry7557558/spirula-studio) or another trainer, or send the views to the World Labs API for credits. The guide shows
+**What you choose.** Train the scene free of charge on your own graphics card, with [Spirula Studio](https://github.com/harry7557558/spirula-studio), or send the views to the World Labs API for credits. The guide shows
 you price and limits first and spends nothing without your yes.
 
-**What is ours and what is not.** [World Labs Atlas](https://docs.atlas.worldlabs.ai) makes the views, Spirula Studio and other trainers fit the splats. Ours is the know-how between them, as a [skill for agents](skills/splat-scene/SKILL.md): where to put
+**What is ours and what is not.** [World Labs Atlas](https://docs.atlas.worldlabs.ai) makes the views, Spirula Studio fits the splats. Ours is the know-how between them, as a [skill for agents](skills/splat-scene/SKILL.md): where to put
 the cameras, in which order to ask, how to judge the views, how to train, measure and clean, and scripts for it.
 
 An agent that can run programs does the work with you. A plain chat can teach, plan and write down the steps, and it will tell you what it cannot do.

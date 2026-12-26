@@ -275,7 +275,7 @@
       {
         "id": "other",
         "t": "Inny program do treningu",
-        "d": "Brush, LichtFeld Studio, gsplat albo ten, który już znasz.",
+        "d": "Tylko gdy Spirula Studio nie uruchamia się na twoim komputerze: Brush, LichtFeld Studio, gsplat.",
         "need": "Karta, której wymaga: Brush działa na większości kart, LichtFeld Studio i gsplat potrzebują karty NVIDIA.",
         "tested": "Nasze pierwsze treningi szły na gsplat. Brush i LichtFeld Studio nie są jeszcze sprawdzone z tymi obrazami.",
         "links": "[Brush](@brush) · [LichtFeld Studio](@lichtfeld) · [gsplat](@gsplat)"
