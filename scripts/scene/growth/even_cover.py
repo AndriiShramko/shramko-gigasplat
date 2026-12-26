@@ -7,7 +7,7 @@
 Rings give every side of a thing, and rounds show the walk; between them a scene has places that ten pictures show and places that none does. Here the walker is asked: from a grid of
 places on the floor, wherever one can stand, he looks to all sides. A spot he sees is known when a picture shows it from not more than 1.6 times as far and within 60 degrees of
 his own look. The other spots are the demand. Cameras are then taken from the same places one by one, each where it shows most of what is still missing, and the table says what each
-request brings. **Stop where the gain gets small**: one more picture of a known surface makes it softer, not sharper. The cameras of a request stand in one band across the walk, so its views fit each other.
+request brings. The pictures brought about two thirds of the promise in our one test: they show some places otherwise than the known points. **Stop where the gain gets small**: one more picture of a known surface makes it softer, not sharper. The cameras of a request stand in one band across the walk, so its views fit each other.
 
 --within R     how far from the walk a visitor may go, in scene units (default: the reach that scene_scale.py measures)
 --step S       distance of the places (default: 1.5 heights of the eyes)
@@ -37,7 +37,21 @@ FOV, MOST = 85.0, 32                                          # degrees; views o
 SIDES, TILT = 5, (-12, 16)                                    # looks from one place, and how far down and up they go
 FARTHER, BESIDE = 1.6, 0.5                                    # a picture knows a spot from so many times the distance, within 60 degrees (cosine)
 W, H, SPOTS = 96, 54, 200                                     # size of a small look, spots asked in each
+MANY = 1_000_000                                              # known points that are asked; more only take time
 CLEAR, LOOSE = 0.35, 8                                        # free room round a camera, in heights of the eyes; so many points in it are still no wall
+
+
+def confirmed(X, F, D):
+    """The known points that the pictures agree on. A stray point close to a camera would stand in the plan as a wall, and what lies behind it as unseen."""
+    yes, no = np.zeros(len(X), np.float32), np.zeros(len(X), np.float32)
+    for g, z in zip(F, D):
+        u, v, d = io.project(X, g["k"], g["M"])
+        i = np.nonzero((d > 1e-3) & (u >= 0) & (v >= 0) & (u < z.shape[1]) & (v < z.shape[0]))[0]
+        t, d = z[v[i].astype(int), u[i].astype(int)], d[i]
+        w = 1 / d ** 2                                        # who stands nearer sees better
+        yes[i] += w * ((t > 0) & (abs(t - d) < 0.06 * d))
+        no[i] += w * (t > 1.15 * d)
+    return X[yes > no]
 
 
 def small_look(X, M, f):
@@ -110,11 +124,11 @@ def bands(V, chosen, n):
 def run(scene, out, requests=0, within=None, step=None, eye=None, turn=(-np.inf, np.inf)):
     F, D = frames(scene)
     s = measure(F, D)
-    A, r, X, out = s["A"], s["reach"], points(F, D) @ s["A"], Path(out)
+    A, r, X, out = s["A"], s["reach"], points(F, D), Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    if len(X) > 1_500_000:
-        X = X[np.random.default_rng(0).choice(len(X), 1_500_000, replace=False)]
-    X = X.astype(np.float32)
+    if len(X) > MANY:
+        X = X[np.random.default_rng(0).choice(len(X), MANY, replace=False)]
+    X = (confirmed(X, F, D) @ A).astype(np.float32)
     under = [p[2] - f for p in s["path"] if (f := floor_at(X, p, 0.1 * r)) is not None]
     e = eye or min(float(np.median(under)) if under and np.median(under) > 0.02 * r else EYE * r, EYE * r)
     step, rng = step or 1.5 * e, np.random.default_rng(0)

@@ -4,6 +4,10 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### An honest forecast (2026-12-26)
+
+- `scripts/scene/growth/even_cover.py` lets the pictures vote on the known points first. A stray point near a camera stood in the plan as a wall: the forecast promised twice what the bought pictures gave. Now they give two thirds of it.
+
 ### Even cameras, and pictures as judges of the air (2026-12-26)
 
 - `scripts/scene/growth/even_cover.py`: how much of what a walking person sees is known from near, and the smallest set of new cameras for the rest, even over the whole scene. No graphics card, no trained scene.
