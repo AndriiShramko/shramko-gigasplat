@@ -93,6 +93,14 @@ class Protocol(unittest.TestCase):
         self.assertLess(len(d["instructions"]), 4096)
         self.assertNotIn("resultType", ask("tools/list", modern=False)[1]["result"])
 
+    def test_every_door_says_keep_to_the_named_programs(self):
+        """An agent without the trainer took another one that was installed. It must read the rule whichever way it comes in."""
+        guide = ask("tools/call", {"name": "splat_scene_guide", "arguments": {}}, name="splat_scene_guide")[1]["result"]["content"][0]["text"]
+        for text in (ask("server/discover")[1]["result"]["instructions"], ask("initialize", {"protocolVersion": "2025-06-18"}, modern=False)[1]["result"]["instructions"], guide):
+            self.assertIn("installed", text)
+            self.assertRegex(text, r"(?i)never take another|do not take another")
+        self.assertIn("Keep to the programs", m.TOOLS[0]["description"])
+
     def test_old_clients(self):
         for asked, got in (("2025-06-18", "2025-06-18"), ("2025-11-25", "2025-11-25"), ("1999-01-01", "2025-11-25"), (V, "2025-11-25")):
             s, a, count = ask("initialize", {"protocolVersion": asked, "clientInfo": {"name": "Cursor"}}, modern=False)

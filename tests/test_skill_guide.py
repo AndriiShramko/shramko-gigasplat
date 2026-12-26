@@ -75,6 +75,20 @@ def test_every_reference_is_linked_from_the_map():
         assert f"](assets/{f.name})" in text(MAP), f"SKILL.md does not link assets/{f.name}"
 
 
+def test_an_agent_is_told_not_to_swap_the_named_programs():
+    rules = text(MAP).split("## Hard rules")[1].split("\n## ")[0]
+    assert "Never take another because it is installed already" in rules and "scripts/scene/check_tools.py" in rules
+    assert "check_tools.py" in text(ROOT / "AGENT_SETUP.md")
+
+
+def test_the_trainer_downloads_are_those_of_the_check():
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts" / "scene"))
+    import check_tools
+    for file, mb, _ in check_tools.FILES.values():
+        assert f"`{file}` | {mb} MB |" in text(SKILL / "references" / "train.md"), file
+
+
 def test_the_map_is_short_and_has_a_head():
     s = text(MAP)
     assert len(s) < 14000, len(s)
