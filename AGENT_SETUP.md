@@ -40,6 +40,7 @@ Keep in mind:
 
 - **A video or many photos of a real place need no generated views and no World Labs account.** Say so at once.
 - Tell them what is tested: the rules for generated views come from one scene; the ways for real photos and other trainers are written from their documentation.
+- **Keep to the programs and scripts the skill names.** One is missing: say so, get it after the person's yes, do not swap it for one that happens to be installed. `python scripts/scene/check_tools.py` in a clone says what is missing and where to get it.
 - If you cannot run programs, say it first. You can still teach, plan and write down the steps (section 7 of the skill).
 
 ## A2. Explain the project (no install)
