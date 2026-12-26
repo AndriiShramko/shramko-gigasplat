@@ -152,7 +152,7 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | First request to all sides and one light for all pictures ([look_round.py](scripts/scene/growth/look_round.py), [even](scripts/scene/even/README.md)) | **measured** on one scene, tested on a drawn one |
 | Marks of water, glass, mirrors and sky, then one drawing led from the first photo outwards ([mark_surfaces.py, carry_drawing.py](scripts/scene/even/README.md)) | **run** on one whole scene, measured on small trials, tested on drawn scenes |
 | One sky behind the scene: a round picture of all requests, its splats, the exchange ([sky](scripts/scene/sky/README.md)) | **run** on one whole scene, tested on a drawn night |
-| Comparing trained scenes on the walk and beside it ([step_aside.py](scripts/scene/growth/step_aside.py)) | **built**, tested on drawn scenes |
+| Comparing trained scenes on the walk and beside it ([step_aside.py](scripts/scene/growth/step_aside.py)) | **run** on real scenes, tested on drawn ones |
 | Cutting rubbish out of the air with a second scene as the judge ([cut_floaters.py](scripts/scene/cut_floaters.py)) | **run on real generations**: one scene |
 | Refined reconstruction | one run: 512 frames, 2,000,000 splats |
 | Pieces trained apart and joined ([how](skills/splat-scene/references/train.md)) | two pieces on the laptop, no visible seam; World Labs chunks past about 2 million splats: not done yet |
@@ -160,7 +160,7 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | Web page with clicks on a splat viewer | later |
 | Local trainer backend for 200–500M splats (own or rented GPU) | later |
 
-Every step from the first request to the finished scene is a script in `scripts/scene/` or a command in the [guide](skills/splat-scene/SKILL.md); the [lane table](STATUS.md#lanes) says what is merged. The runs on the test scene used free credits, so their
+Every step from the first request to the finished scene is a script in [`scripts/scene/`](scripts/scene/README.md) (all of them in order, with the commands) or a command in the [guide](skills/splat-scene/SKILL.md); the [lane table](STATUS.md#lanes) says what is merged. The runs on the test scene used free credits, so their
 outputs are not published here ([why](docs/warnings.md#4-free-credits-make-non-commercial-outputs)).
 
 ## How the planner will work
