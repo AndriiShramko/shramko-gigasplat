@@ -471,7 +471,7 @@ Between the two forests of ours the way changed like this, in this order:
 1. **The first request looks to all sides** from the place of the first photo ([`look_round.py`](../scripts/scene/growth/look_round.py)), so the border of the photo is drawn once.
 2. **Closed rings round 16 things,** every 15°, a second ring 22° higher, and more looks up into the crowns ([`scripts/scene/things/`](../scripts/scene/things/README.md)).
 3. **One light** for all generated pictures, held by the photos ([`one_light.py`](../scripts/scene/even/README.md)).
-4. **One drawing** of bark, stone and ground, led from the first photo outwards, never over water, glass or sky (our script is not in the repository yet: [wanted](../tricks/WANTED.md#one-drawing-outward)).
+4. **One drawing** of bark, stone and ground, led from the first photo outwards, never over water, glass or sky ([`mark_surfaces.py`, then `carry_drawing.py`](../scripts/scene/even/README.md)).
 5. **One training of the whole scene,** 40,000 steps, then the [repair of 1,200 looks](../scripts/scene/repair/README.md) and 10,000 more steps.
 
 | | Our earlier forest | Our new forest |

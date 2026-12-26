@@ -1,4 +1,17 @@
-# One light for all pictures of a scene
+# One light and one drawing for all pictures of a scene
+
+Three steps, in this order, before the training. Any scene, a room, a thing on a table, a street or a forest. Each step leaves your scene as it is and writes a new folder, each shows a sheet to look at, and a stopped run goes on where it stood.
+
+```
+python scripts/scene/even/one_light.py     SCENE     --out light.json --apply SCENE-LIT
+python scripts/scene/even/get_recogniser.py                                                     # once
+python scripts/scene/even/mark_surfaces.py SCENE-LIT --out MARKS --sheet marks.jpg
+python scripts/scene/even/carry_drawing.py SCENE-LIT --out SCENE-ONE --marks MARKS --sheet one.jpg
+```
+
+`SCENE-ONE` is the folder that the trainer takes. SCENE is what `atlas_to_scene.py` and `vote.py` made.
+
+## One light
 
 Every request of a generator paints the same place a little lighter, paler or with more haze. The training averages this, and a visible frame stays round the first photo. `one_light.py` gives every generated picture one gain and one shift per
 colour, solved for all pictures together from the points they share. The person's own photos are never touched and hold the solution.
@@ -19,5 +32,26 @@ It needs the depth of every picture, numpy, scipy, Pillow and torch. A graphics 
 
 The forest in the comparison was made with the middle row. The last one is newer and has not been trained with yet.
 
-**Not here yet:** leading one drawing outwards and marking water, glass and mirrors. Both are open tasks: [`one-drawing-outward`](../../../tricks/WANTED.md#one-drawing-outward), [`not-solid`](../../../tricks/WANTED.md#not-solid).
-The test draws its own small scene: `python -m pytest -q tests/test_one_light.py`.
+## Water, glass, mirrors and sky
+
+There every camera sees something else, so no drawing may be led over them. `mark_surfaces.py` asks an open segmentation network about every picture, and then the pictures vote by depth: what one picture calls a window and three others trees is no window.
+
+- **The network** is Mask2Former by Meta (Swin-L, taught on ADE20K). `get_recogniser.py` fetches one fixed version from its owner's page and checks every file by a SHA-256 written in the script; the 0.9 GB lie in `~/.gigasplat/models`. Its weights are for **non-commercial use** (CC BY-NC 4.0); they are not part of this repository.
+- **A commercial scene, or a better program?** Set `GIGASPLAT_MARKS=off` and give your own marks, a PNG for each picture with 255 on such surfaces: `mark_surfaces.py SCENE --out MARKS --by-own-marks DIR`. Save an empty PNG for a picture without such surfaces, so that it has a voice too.
+- `vote_marks.py SCENE MARKS --out VOTED` is the vote alone, for any other kind of mark.
+
+## One drawing
+
+Every request draws bark, plaster, gravel and grass anew. The shapes agree, the fine lines do not; the training averages them, and a sharp frame stays visible round every photo. `carry_drawing.py` gives each place of a surface the drawing of the first picture that saw it, counted from the person's own photos.
+Next comes always the picture of which most is drawn already, so every step into the unseen is small. Where the earlier picture saw the place from farther away, only its colours and large lines are taken.
+
+Nothing is led over marked surfaces, over places without depth, over loose leaves and crumbs, nor where the large lines of two pictures differ: that is another thing, not another drawing. Masks of `vote.py` are opened where the common drawing was led.
+
+- `--only 300` first, look at the sheet, then again without it.
+- `--ply FIRST.ply` lays the pictures by the depth of a scene trained once from them. Needs an NVIDIA card and gsplat.
+
+@@NUMBERS@@
+
+## Tests
+
+They draw their own small scenes, no card and no net: `python -m pytest -q tests/test_one_light.py tests/test_one_drawing_outward.py`.

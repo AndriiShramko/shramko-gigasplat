@@ -39,6 +39,14 @@ BRIGHTER = ((1.8, 0.6), (1.0, 1.0), (3.0, 0.8))                 # times, power: 
 MEAN, SPREAD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)     # what the network expects of a picture
 
 
+def draw_masks(self, outputs, pixels, attention_mask_target_size=None):
+    """The step of the network that draws its masks, in one multiplication. The library adds 256 layers one by one in Python: the same result, three times slower."""
+    import torch
+    masks = torch.einsum("bqc,bchw->bqhw", self.mask_embedder(outputs.transpose(0, 1)), pixels)
+    near = torch.nn.functional.interpolate(masks, size=attention_mask_target_size, mode="bilinear", align_corners=False)
+    return masks, (near.sigmoid().flatten(2) < 0.5).repeat_interleave(self.num_heads, 0)
+
+
 class Network:
     """Shares of the named surfaces in a picture (colours 0 to 1), about a quarter of its input size."""
 
@@ -47,6 +55,8 @@ class Network:
         sys.path.insert(0, str(at / "packages"))
         import torch
         from transformers import Mask2FormerForUniversalSegmentation
+        from transformers.models.mask2former.modeling_mask2former import Mask2FormerMaskPredictor
+        self.as_published, Mask2FormerMaskPredictor.forward = Mask2FormerMaskPredictor.forward, draw_masks
         self.torch, self.device = torch, "cuda" if torch.cuda.is_available() else "cpu"
         self.net = Mask2FormerForUniversalSegmentation.from_pretrained(str(at), use_safetensors=True, local_files_only=True).to(self.device).eval()
         names = {int(k): v for k, v in self.net.config.id2label.items()}

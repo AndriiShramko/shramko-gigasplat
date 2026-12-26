@@ -53,20 +53,6 @@ environment alone. This is not a trick: change the script itself.
 
 ## Hard, for people who know the field (`level: pro`)
 
-### one-sky-panorama
-Every request draws its own stars; the mean of all is a grey band. We made one sky for the scene by hand ([the way](../skills/splat-scene/references/check-and-clean.md#one-sky), steps 1 and 2) and the scripts are not in the project. Build the panorama
-from frames, cameras and sky marks: the tone from all, the stars of each direction from one.
-**Test:** two frames of one drawn sky with different stars: each star is in the panorama once, with its full brightness.
-
-### one-drawing-outward
-The step that makes the border of the first photo disappear: lead the fine drawing of bark, stone and ground from the photo outwards, picture by picture, only on solid surfaces with known depth
-([the rule](../skills/splat-scene/references/generated-views.md#one-light-and-one-drawing-before-the-training)). `even_io.py` in [`scripts/scene/even/`](../scripts/scene/even/README.md) already reads the pictures, depth and marks and writes the new scene.
-**Test:** three views of a drawn wall with a floor of water; the outer two have another fine pattern: afterwards the pattern of the first is on the wall in all three, and the water is untouched.
-
-### not-solid
-Mark water, mirrors, glass, windows, screens and sky in every picture and let the pictures vote, so that one wrong mark does not count. The network must be fetched by a fixed version with its SHA-256 and its licence named.
-**Test:** no network needed: five drawn marks of one mirror, one of them wrong: the vote gives the four.
-
 ### dark-water
 The reflections in water differ from request to request, so water at the feet of the visitor is blurred. Find the pixels that are water or a mirror, where frames agree about the place but not about the colour, and write a mask, so that one
 request decides there.

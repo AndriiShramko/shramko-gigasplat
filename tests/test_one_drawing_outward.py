@@ -72,7 +72,7 @@ def read(p):
 
 def test_the_first_drawing_is_on_the_wall_and_the_water_is_untouched(scene, tmp_path):
     out = tmp_path / "one"
-    assert carry_drawing.main([str(scene), "--out", str(out), "--marks", str(scene / "marks"), "--sheet", str(tmp_path / "sheet.jpg")]) == 0
+    assert carry_drawing.main([str(scene), "--own-depth", "--out", str(out), "--marks", str(scene / "marks"), "--sheet", str(tmp_path / "sheet.jpg")]) == 0
     frames = json.loads((out / "transforms.json").read_text(encoding="utf-8"))["frames"]
     assert [f["file_path"] for f in frames] == ["images/v0.png", "images_one/v1.jpg", "images_one/v2.jpg", "images_one/v2.jpg"]
     assert (out / "images/v0.png").read_bytes() == (scene / "images/v0.png").read_bytes()    # the person's own picture is never touched
@@ -95,19 +95,51 @@ def test_the_first_drawing_is_on_the_wall_and_the_water_is_untouched(scene, tmp_
         assert (mask[closed & led] == 255).all() and mask[~closed].min() == 255
     # started again, it finds everything done; other settings are refused instead of mixed
     stamp = (out / "images_one/v1.jpg").stat().st_mtime_ns
-    assert carry_drawing.main([str(scene), "--out", str(out), "--marks", str(scene / "marks")]) == 0
+    assert carry_drawing.main([str(scene), "--own-depth", "--out", str(out), "--marks", str(scene / "marks")]) == 0
     assert (out / "images_one/v1.jpg").stat().st_mtime_ns == stamp
     with pytest.raises(SystemExit):
-        carry_drawing.main([str(scene), "--out", str(out)])
+        carry_drawing.main([str(scene), "--own-depth", "--out", str(out)])
+    # the depth of a generator is not exact: which depth is meant has to be said
+    with pytest.raises(SystemExit):
+        carry_drawing.main([str(scene), "--out", str(tmp_path / "other")])
 
 
 def test_without_marks_the_water_gets_a_foreign_reflection(scene, tmp_path, capsys):
     """The control: the marks are what protects the water."""
     out = tmp_path / "blind"
-    assert carry_drawing.main([str(scene), "--out", str(out)]) == 0
+    assert carry_drawing.main([str(scene), "--own-depth", "--out", str(out)]) == 0
     assert "no --marks" in capsys.readouterr().out
     led = np.asarray(Image.open(out / "drawn/v1.png")) > 0
     assert led[~view(1, 1)[2]].mean() > 0.1
+
+
+@pytest.mark.parametrize("same", [True, False])
+def test_a_far_picture_changes_a_near_one_only_when_both_drew_the_same_shapes(tmp_path, same):
+    """The photo sees the wall from 5 units, the added picture from 1.5. Other shapes there: the near picture stays as it is, instead of two ferns laid through each other."""
+    folder, frames, views = tmp_path / "scene", [], []
+    for d in ("images", "depth"):
+        (folder / d).mkdir(parents=True)
+    v, u = np.mgrid[0:H, 0:W] + 0.5
+    for i, z in enumerate((5.0, 1.5)):
+        x, y, turn = (u - W / 2) / F * z, -(v - H / 2) / F * z, 0.0 if same or i == 0 else 1.6
+        shapes = 0.1 * np.sin(24 * (x * np.cos(turn) + y * np.sin(turn)))
+        a = 0.45 + (0.05 if i else 0) + shapes + (0.05 * np.sign(np.sin(150 * x + 90 * y)) if i else 0)        # the near one is lighter and has lines the far one cannot show
+        Image.fromarray((np.stack([a] * 3, -1) * 255 + 0.5).astype(np.uint8)).save(folder / f"images/v{i}.png")
+        np.save(folder / f"depth/v{i}.npy", np.full((H, W), z, np.float32))
+        M = np.eye(4)
+        M[2, 3] = z
+        frames.append(dict(file_path=f"images/v{i}.png", depth_file_path=f"depth/v{i}.npy", transform_matrix=M.tolist(), w=W, h=H, fl_x=F, fl_y=F, cx=W / 2, cy=H / 2))
+        views.append(dict(file=f"images/v{i}.png", walk=i == 0))
+    (folder / "transforms.json").write_text(json.dumps(dict(frames=frames)), encoding="utf-8")
+    (folder / "views.json").write_text(json.dumps(dict(frames=views)), encoding="utf-8")
+    assert carry_drawing.main([str(folder), "--own-depth", "--out", str(tmp_path / "one")]) == 0
+    led = np.asarray(Image.open(tmp_path / "one/drawn/v1.png"))[20:-20, 20:-20] > 0
+    new, old = (read(p)[20:-20, 20:-20].mean(-1) for p in (tmp_path / "one/images_one/v1.jpg", folder / "images/v1.png"))
+    if same:
+        assert led.mean() > 0.9 and old.mean() - new.mean() > 0.035                 # the light of the photo has come
+        assert new.std() > 0.9 * old.std()                                          # and the fine lines are still there
+    else:
+        assert led.mean() < 0.1 and abs(new - old).mean() < 0.012
 
 
 def test_the_vote_gives_four_right_marks_of_five(tmp_path):

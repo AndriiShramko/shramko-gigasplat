@@ -30,7 +30,8 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
 ## Scene tools for everybody (`scripts/scene/`)
 - `growth/` (README there): where the next cameras stand, by blind sides. `things/` (README there): thing by thing, `find_things.py` -> `thing_trust.py` -> `plan_rings.py` ->
   `../growth/pick_context.py --model things/things.npz` -> `thing_trust.py --ring` -> `one_drawing.py` -> training -> `thing_score.py`. The scale comes from `growth/scene_scale.py`,
-  Before all of them `growth/look_round.py` (first request to all sides, `tests/test_look_round.py`); before the training `even/one_light.py` (`even/even_io.py` shared, `tests/test_one_light.py`).
+  Before all of them `growth/look_round.py` (first request to all sides, `tests/test_look_round.py`); before the training `even/one_light.py` -> `even/mark_surfaces.py` (network: `get_recogniser.py`, vote: `vote_marks.py`) -> `even/carry_drawing.py`
+  (`even/even_io.py` shared; `tests/test_one_light.py`, `tests/test_one_drawing_outward.py`, no card, no net).
   After the training `repair/` (README there): `repair_looks.py` with `get_model.py`; test `tests/test_repair_step.py`, no card, no net.
   numpy parts in `things/shapes.py`, card parts in `things/cubes.py`. Tests: `tests/test_growth_kinds.py`, `tests/test_things_kinds.py`.
 

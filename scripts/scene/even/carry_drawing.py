@@ -1,27 +1,29 @@
 #!/usr/bin/env python3
 """One drawing for a whole scene, led outward from the person's own photos. Any scene, inside or outside.
 
-  python scripts/scene/even/carry_drawing.py SCENE --out NEW_SCENE --marks MARKS [--light light.json] [--ply FIRST.ply] [--sheet carried.jpg]
+  python scripts/scene/even/carry_drawing.py SCENE --out NEW_SCENE --ply TRIAL.ply --marks MARKS [--light light.json] [--sheet carried.jpg]
 
 A generator draws bark, plaster, gravel and grass anew in every request. The shapes agree, the fine lines do not; the training averages them, and a sharp frame
 stays visible round every photo. Here every place of a surface gets the drawing of the first picture that saw it, counted from the person's own photos. Each later
 picture gets that drawing laid over it by depth and adds its own only where nobody has drawn yet. Where the earlier picture saw the place from farther away, its
-colours and large lines are taken and the fine lines of the new picture are kept; from then on these are the drawing. Next comes always the picture of which most
+colours and large lines are taken and the fine lines of the new picture are kept, if the shapes of both agree; from then on these are the drawing. Next comes always the picture of which most
 is drawn already, so every step into the unseen is small.
 
 Nothing is led over water, glass, mirrors, screens and sky (--marks), over places without depth, over crumbs and loose leaves (their depth jumps from pixel to
 pixel), nor where the large lines of two pictures differ: that is another thing, not another drawing.
 
+--ply FILE       a scene trained once from these pictures (.ply), a short trial of some minutes is enough: its depth is used for all of them, so that they lie on
+                 each other. Needs an NVIDIA card and gsplat.
+--own-depth      instead of --ply: lay every picture by the depth it came with. Only when that depth is exact (a drawn scene, a scan). The depth a generator gives
+                 is off by a percent or two; led by it, the lines of our forest agreed less with the photos than if nothing had been done.
 --marks DIR ...  the folder of mark_surfaces.py, or folders of PNG files named as the pictures, 255 = no drawing may be led here
 --light FILE     light.json of one_light.py: the pictures are brought into one light first. Not needed when SCENE is what --apply wrote.
---ply FILE       a scene trained once from these pictures (.ply): its depth is used for all of them, so that they lie on each other exactly. Without it each picture
-                 is laid by its own depth, which already works before the first training but covers less. Needs an NVIDIA card and gsplat.
 --sheet FILE     some pictures as they were, with one drawing, and where a drawing was led (white). **Look at it before you train.**
 --only N         stop after N pictures: look at the first 300 to 500 of a large scene, then start again without it; what is done is not done again.
 
 NEW_SCENE is a scene folder that the trainer takes; SCENE stays as it is. images_one/ holds the new pictures, drawn/ where a drawing was led; a mask of vote.py is
 opened there, because the place shows the common drawing now. Pictures that votes.json does not trust are neither changed nor asked. Pictures that are kept out for
-judging stay as they were. Needs torch; a processor is enough for some dozen pictures, a card does about five a second.
+judging stay as they were. Needs torch.
 """
 from __future__ import annotations
 
@@ -49,6 +51,8 @@ except ImportError as e:
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 SAME = 0.025                                                   # two depths are one surface when they differ by less than this share
 STEEP = 8.3                                                    # a surface may lean so much away from the camera (tangent, 83 degrees); a greater step of depth is an edge
+ALIKE = 0.5                                                    # so well must the shapes agree before a picture from far away may change one from near
+NOTHING = 0.006                                                # weaker shapes than this (colours 0 to 1) are none
 MARKED = 0.35                                                  # from here on a mark counts
 FINER = (0.92, 0.6, 0.36, 0.22)                                # rounds: first pictures that saw the place as finely as this one, then coarser and coarser ones
 
@@ -79,6 +83,13 @@ def t32(x):
 def blur(x, k):
     """Mean over 2k + 1 pixels both ways of a picture (h, w, colours)."""
     return T.avg_pool2d(T.pad(x.permute(2, 0, 1)[None], (k, k, k, k), mode="replicate"), 2 * k + 1, 1)[0].permute(1, 2, 0)
+
+
+def alike(a, b, m):
+    """How well the shapes of 7 to 25 pixels in two pictures agree round every place (correlation, -1 to 1). Where neither has any, there is nothing to quarrel about: 1."""
+    a, b = ((blur(x.mean(-1, keepdim=True), 3) - blur(x.mean(-1, keepdim=True), 12)) * m for x in (a, b))
+    ab, aa, bb = blur(a * b, 12), blur(a * a, 12), blur(b * b, 12)
+    return torch.where(torch.maximum(aa, bb) < NOTHING ** 2 * blur(m, 12), torch.ones_like(ab), ab / (aa * bb).sqrt().clamp_min(1e-9))[..., 0]
 
 
 def flat(z, focal):
@@ -223,12 +234,14 @@ def lead_into(S, t, sources, solid):
     """Picture t with the drawing of the earlier pictures ``sources`` (the earliest first). Returns the picture and where a drawing was led."""
     im = t32(S.as_it_was(t))
     base, got = im.clone(), torch.zeros(im.shape[:2], device=DEV)
-    fine, finer = im - blur(im, 3), im - blur(im, 1)
+    fine, finer, laid = im - blur(im, 3), im - blur(im, 1), {}
     for least in FINER:
         for s in sources:
             if float(got.mean()) > 0.985:
                 break
-            L, ok, size = lay(S, s, t)
+            if s not in laid:
+                laid[s] = lay(S, s, t)
+            L, ok, size = laid[s]
             ok = ok & (size > least) & (got < 0.5) & (solid > 0.5)
             if float(ok.float().mean()) < 1e-4:
                 continue
@@ -237,6 +250,7 @@ def lead_into(S, t, sources, solid):
             mine = blur(im * m, 9) / weight
             ok = ok & ((blur(L * m, 9) / weight - mine).abs().mean(-1) < 0.035 + 0.3 * mine.mean(-1))          # the same thing, only drawn anew?
             if least < 0.9:                                                                                   # coarser: its large lines, our own fine ones
+                ok = ok & ((size > 0.6) | (alike(L, im, m) > ALIKE))                                          # but not the shapes of one fern under the lines of another
                 L = L + torch.where((size > 0.6)[..., None], finer * ((1 - size) * 2.5).clamp(0, 1)[..., None], fine)
             base = torch.where(ok[..., None], L, base)
             got = torch.where(ok, torch.ones_like(got), got)
@@ -318,7 +332,9 @@ def main(argv=None):
     ap.add_argument("--out", type=Path, required=True, help="the new scene folder")
     ap.add_argument("--marks", type=Path, nargs="*", default=[])
     ap.add_argument("--light", type=Path)
-    ap.add_argument("--ply", type=Path)
+    how = ap.add_mutually_exclusive_group(required=True)
+    how.add_argument("--ply", type=Path, help="a scene trained once from these pictures")
+    how.add_argument("--own-depth", action="store_true", help="the depth of the pictures is exact: a drawn scene or a scan")
     ap.add_argument("--sheet", type=Path)
     ap.add_argument("--only", type=int, default=0)
     ap.add_argument("--own", nargs="*", default=[], help="names of the person's own pictures, when views.json does not say it")
