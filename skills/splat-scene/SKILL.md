@@ -75,7 +75,7 @@ Only what their way needs, one idea per message, with a picture from everyday li
 2. **Many overlapping views:** a point is placed in space only when several cameras see it from different places. Unseen is a hole.
 3. **Move, do not only turn.** A camera that turns on the spot sees everything from one point, so near and far look alike.
 4. **One request agrees with itself.** Atlas decides the unseen parts once for 32 views at a time. Two requests know of each other only through the frames you send along. What you do not show is drawn anew.
-5. **Doubtful views are masked, not trusted.** All frames vote; pixels that the others contradict are painted out, the rest of the picture still helps.
+5. **Doubtful views are masked, not trusted.** All frames vote; pixels that the others contradict are painted out, the rest still helps.
 6. **Depth** tells the trainer where the surface is. Without it, it may hang colour in the air right before the camera, which looks right from there and is fog from anywhere else.
 7. **More splats stop helping** when the pictures hold no more detail. Then only better or closer pictures do.
 
