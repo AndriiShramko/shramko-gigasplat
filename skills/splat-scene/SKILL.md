@@ -101,8 +101,8 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 
 1. Check the photo together. Agree on the path: where the visitor walks, where they may step aside, what must be sharp.
 2. Get the photo's camera and depth, then about ten views straight ahead. The person looks at every one: everything later copies them.
-3. Plan the first request: from the photo's place to all sides, 31 looks at once. Then ring by ring. Draw the cameras from above and from the side, look at the drawing yourself, show it, say the price, wait for the yes.
-4. Send it. Look at every view, let the frames vote. Only what agrees goes along as context for the next ring, a small step further. Rings beside the path come last. Then go round the things: a side no picture shows from within 15° is one the trainer invents.
+3. Plan the first request: from the photo's place to all sides, 31 looks at once. Ask it [eight questions](references/generated-views.md#eight-questions-to-every-plan). Draw the cameras from above and the side, look, show, say the price, wait for the yes.
+4. Send it. Look at every view, let the frames vote. Only what agrees goes along as context for the next ring, a small step further. Rings beside the path come last. Then go round the things, at every height: a side no picture shows from within 15° is invented.
 5. Before the training, three scripts: all views in the light of the photos (`one_light.py`), marks of water, glass, mirrors and sky (`mark_surfaces.py`), a small trial training, then one drawing led out from the photos by its depth (`carry_drawing.py`). Then train in full. Look from places where no camera stood, **on the path and two steps aside**.
 6. Ask for more views only where a visitor still sees blur or a hole. Never jump to a place that no picture shows yet.
 
@@ -131,4 +131,4 @@ This skill comes from one scene and will be wrong for some. When the scene is fi
 The rules are in [CONTRIBUTING.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/CONTRIBUTING.md), those for coding agents in [AGENTS.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/AGENTS.md). After a change in this
 skill run `python tests/test_skill_guide.py`.
 
-How our own scene was made, with pictures of all cameras and two mistakes: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md).
+Our own scene with all cameras and two mistakes: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md).
