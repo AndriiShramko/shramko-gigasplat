@@ -21,6 +21,17 @@ python scripts/scene/sky/put_sky.py     SCENE SCENE.ply sky.ply --marks SKY2 --o
 
 The first two steps need numpy, scipy, Pillow and torch; a processor is enough, a graphics card is faster. The last two need an NVIDIA card and [`gsplat`](https://github.com/nerfstudio-project/gsplat).
 
+How long it takes, measured with a forest of 2,462 pictures and 8 million splats on a laptop with a card of 8 GB:
+
+| Step | Time | Memory of the card |
+|---|---|---|
+| `sky_marks.py`, all pictures | 4.5 minutes | 0.1 GB |
+| `sky_picture.py`, 7680 x 3840 | 1.5 minutes | 3.3 GB |
+| `sky_splats.py`, 500,000 splats | 1 minute | 1.4 GB |
+| `put_sky.py` with `--most 600 --steps 300` | 4.6 minutes | 5.6 GB |
+
+`--most 600` weighs with 600 pictures spread over the scene and all your own photos. With all pictures and the usual 3,000 steps the last step takes longer; that was not measured.
+
 ## What to look at
 
 - **The edge of the photos.** A browser window is often taller than a photo. Look ten degrees over the edge of your photos: that is where the old band was.

@@ -11,10 +11,10 @@ Brief: one sky for a scene as scripts of this repository, `scripts/scene/sky/`.
 
 ## Status
 - [x] sky_io, sky_marks, sky_picture with tests on a CPU
-- [ ] trial of these two on the forest and on a drawn day sky, looked at
-- [ ] sky_splats, trial
-- [ ] put_sky, trial with 300 steps
-- [ ] README, card test, agent map line
+- [x] trial of these two on the forest and on a drawn day sky, looked at
+- [x] sky_splats, trial: forest 66 s, 37.6 dB; day 32 s
+- [x] put_sky, trial with 300 steps: 276 s, card 5.6 GB; comparison views still to be looked at
+- [x] README, card test (11 passed), agent map line; negative controls by hand: plain mean and raw marks fail
 - [ ] status file away
 
 ## Cost notes
