@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -90,6 +91,25 @@ def night(tmp_path_factory):
     for request, start in (("a", 0), ("b", 25)):
         views += [(f"{request}{i}{p}", camera(start + 45 * i, p, (0.1 * i, 0, 0)), request, False) for i in range(8) for p in (15, 45)]
     return write(tmp_path_factory.mktemp("night"), views, paint), stars
+
+
+def test_dark_corners_and_haze_of_single_pictures_make_no_borders(night, tmp_path, capsys):
+    """A generator gives every picture its own haze and dark corners. They must not show as patches in the sky."""
+    folder, _ = night
+    rng = np.random.default_rng(5)
+    hazy = tmp_path / "hazy"
+    (hazy / "images").mkdir(parents=True)
+    for name in ("transforms.json", "views.json"):
+        (hazy / name).write_bytes((folder / name).read_bytes())
+    v, u = np.mgrid[0:H, 0:W] + 0.5
+    corner = 1 - 0.35 * (((u - W / 2) / (W / 2)) ** 2 + ((v - H / 2) / (H / 2)) ** 2)[..., None] / 2
+    for f in (folder / "images").iterdir():
+        x = np.asarray(Image.open(f), np.float32) * corner + rng.uniform(-12, 12, 3)
+        Image.fromarray((x + 0.5).clip(0, 255).astype(np.uint8)).save(hazy / "images" / f.name)
+    assert sky_picture.main([str(hazy), "--marks", str(folder / "marks"), "--out", str(tmp_path / "sky.png")]) == 0
+    line = next(x for x in capsys.readouterr().out.splitlines() if x.startswith("where one piece ends"))
+    real, real10, none, none10 = [float(x) for x in re.findall(r"\d+\.\d", line)]
+    assert real < none + 1.0 and real10 < none10 + 2.0, line
 
 
 def round_picture(path):

@@ -9,7 +9,8 @@ SCENE is the folder the splats were trained with (its pictures say what the scen
    gradient tells for each splat how much paint it puts on sky and how much on things. Sky under 2 to 8 degrees is mist by right and does not count.
 2. The pictures correct each other's marks: where the splats of a "sky" paint things in the other pictures, the mark is wrong and is taken off (a cap or a roof
    that was taken for sky once); where they are sky for the others and nothing stands there, a missing mark is put on. The paint is weighed again.
-3. Splats that put more than --share of their paint on sky go. The new sky stands behind the rest and never changes.
+3. Splats that put more than --share of their paint on sky go. What was hidden behind them shows now, so the rest is weighed once or twice more. The new sky
+   stands behind what is left and never changes.
 4. The rest is fitted gently: only how solid a splat is, its colour and its size. Nothing moves, nothing is born. The pictures get the new sky into their
    marks, and what still hangs before the sky pays for it, so it fades; a twig is held by the pictures that show it.
 
@@ -186,6 +187,23 @@ def weigh_all(raster, s, P, frames, folder):
     return paint
 
 
+def without_hidden(raster, s, P, share, first, rounds=2):
+    """Step 3, second part: scraps that hid behind the splats of the old sky go too. ``first``: how many went at first."""
+    for _ in range(rounds):
+        t0, paint = time.time(), torch.zeros(len(s["means"]), 2, device="cuda")
+        for f in P.frames:
+            weigh(raster, s, P, f, P.mark(f, int(f["w"]), int(f["h"])), paint)
+        go = paint[:, 0] / paint.sum(1).clamp_min(1e-6) > share
+        n = int(go.sum())
+        print(f"{n} splats that were hidden behind them go too, {time.time() - t0:.0f} s", flush=True)
+        s = {k: v[~go] for k, v in s.items()}
+        del paint, go
+        torch.cuda.empty_cache()
+        if n < 0.02 * first:
+            break
+    return s
+
+
 def ssim(a, b):
     """How alike two pictures (h, w, 3) are in their small structure, 1 = the same."""
     t = torch.arange(11, device=a.device, dtype=torch.float32) - 5
@@ -308,9 +326,11 @@ def main(argv=None):
     keep = (share <= a.share) & ~beyond
     print(f"{int((~keep).sum())} splats of the old sky go ({int(beyond.sum())} of them stood behind the new one), {int(keep.sum())} stay; "
           f"{int((paint.sum(1) < 1).sum())} paint nothing in these pictures")
+    first = int((~keep).sum())
     s = {k: v[keep] for k, v in s.items()}
     del paint, share, beyond, keep
     torch.cuda.empty_cache()
+    s = without_hidden(raster, s, P, a.share, first)
     if a.steps:
         s = fit(raster, s, d, P, a.steps, a.cover, a.photos)
         solid = torch.sigmoid(s["solid"]) > 0.01

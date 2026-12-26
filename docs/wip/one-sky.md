@@ -18,3 +18,8 @@ Brief: one sky for a scene as scripts of this repository, `scripts/scene/sky/`.
 - [ ] status file away
 
 ## Cost notes
+
+## Borders in the sky picture (asked for by the lead, 12:22)
+- [x] every picture inside a request is levelled to the soft tone of the request; sources come into the common tone over 12 degrees and are brought to one light first
+- [x] measure `borders()` printed by sky_picture.py; test with dark corners and haze: 5.8 of 255 without the levelling, passes with it
+- [ ] forest before / after with the measure, look at the places the lead named

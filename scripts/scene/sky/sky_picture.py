@@ -39,6 +39,7 @@ from sky_io import CELL, F, io, torch  # noqa: E402
 FINE = 0.7                                                     # degrees: what is smaller changes its source at a sharp border
 SCALES = (2.0, 4.0, 8.0, 16.0, 32.0)                           # degrees: where the tone may begin
 SAME = 4.0                                                     # degrees: a tone that begins here or lower means that all draw the same sky
+SLOW = 12.0                                                    # degrees: over so much a source comes into the common tone
 LEAST = 0.002                                                  # a source that adds less than this share of the picture is not used
 BACK = 0.4                                                     # degrees: a step back from leaves and roofs
 DROP = 0.15                                                    # a fine line may be so much darker than its ground, in every colour; darker is a wire
@@ -46,16 +47,19 @@ NARROW = 1.6                                                   # degrees: a gap 
 TILE = 512
 
 
-def paint(scene, A, frames, w, dev, less=1):
-    """The sky of one source as a round picture (3, h, w) and where it is known (1, h, w). Every direction comes from the picture that sees it nearest to its
-    middle; a mean of two pictures would lose the stars. ``less``: the pictures are read so many times smaller."""
+def paint(scene, A, frames, w, dev, less=1, ground=None):
+    """The sky of one source as a round picture (3, h, w), where it is known (1, h, w), and the number of the picture that gave each direction (h, w). That is
+    the picture which sees it nearest to its middle; a mean of two pictures would lose the stars. ``less``: the pictures are read so many times smaller.
+    ``ground``: the soft tone of the whole source (tone_of). Every picture gets it instead of its own, or the haze and the dark corners of single pictures
+    would show as borders inside the source."""
     h = sky.rows(w)
     out, best = torch.zeros(3, h, w, device=dev), torch.full((h, w), -1.0, device=dev)
-    A = torch.tensor(A, dtype=torch.float32, device=dev)
+    A = torch.as_tensor(A, dtype=torch.float32, device=dev)
     step = max(1, min(TILE, w) // 8)
     coarse = torch.cat([sky.directions(w, r, r + 1, 0, w, dev)[:, step // 2::step] for r in range(0, h, step)]) @ A
     size = 8 * step
-    for f in frames:
+    who = torch.zeros(h, w, dtype=torch.int32, device=dev)
+    for number, f in enumerate(frames, 1):
         if not f["mark"]:
             continue
         a, b = max(8, round(f["w"] / less)), max(8, round(f["h"] / less))
@@ -79,20 +83,25 @@ def paint(scene, A, frames, w, dev, less=1):
         s = torch.tensor(m, device=dev)[None, None]
         k = 2 * max(1, round(BACK * sky.per_degree(f, a))) + 1
         s = -F.max_pool2d(-s, k, 1, k // 2)
+        shift = ground - view(scene, A, f, 8 * ground.shape[2], dev).soft(FINE)[0] if ground is not None and len(frames) > 1 else None
         im = torch.tensor(io.picture(Path(scene) / f["file_path"], a, b), device=dev).permute(2, 0, 1)[None].float() / 255
         for y, x in torch.unique(torch.stack([r // 8, c // 8], 1), dim=0).tolist():
             r0, c0 = y * size, x * size
             r1, c1 = min(h, r0 + size), min(w, c0 + size)
-            gx, gy, z = project(sky.directions(w, r0, r1, c0, c1, dev) @ A)
+            d = sky.directions(w, r0, r1, c0, c1, dev)
+            gx, gy, z = project(d @ A)
             g = torch.stack([gx, gy], -1)[None]
             known = F.grid_sample(s, g, align_corners=False)[0, 0]
             z = torch.where((z > 0.1) & (gx.abs() < 0.99) & (gy.abs() < 0.99) & (known > 0.9), z, torch.full_like(z, -1))
             take = z > best[r0:r1, c0:c1]
             if take.any():
                 colour = F.grid_sample(im, g, mode="bicubic", align_corners=False)[0].clamp(0, 1)
+                if shift is not None:
+                    colour = colour + sky.look_up(shift, d)
+                who[r0:r1, c0:c1] = torch.where(take, number, who[r0:r1, c0:c1])
                 best[r0:r1, c0:c1] = torch.where(take, z, best[r0:r1, c0:c1])
                 out[:, r0:r1, c0:c1] = torch.where(take[None], colour, out[:, r0:r1, c0:c1])
-    return out, (best > 0)[None].float()
+    return out, (best > 0)[None].float(), who
 
 
 class Source:
@@ -107,6 +116,29 @@ class Source:
         both = sky.blur(torch.cat([self.q, self.c]), degrees)
         c = both[3:].clamp(0, 1)
         return both[:3] / c.clamp_min(1e-3) * (c > 1e-3), c
+
+
+def view(scene, A, f, w, dev):
+    """The sky of one picture as a small Source."""
+    p, m, _ = paint(scene, A, [f], w // 4, dev, less=4)
+    return Source(p, m, CELL // 4)
+
+
+def tone_of(scene, A, frames, w, dev):
+    """The sky of one source without its drawing, as a small Source, or None. Its pictures go over into each other slowly: each one counts less towards its edge."""
+    S = N = cover = 0
+    for f in frames:
+        x = view(scene, A, f, w, dev) if f["mark"] else None
+        if x is None or not x.c.any():
+            continue
+        weight = (x.soft(2.0)[1] * 2 - 1).clamp_min(0) + 1e-3 * x.soft(FINE)[1]
+        S, N, cover = S + x.soft(FINE)[0] * weight, N + weight, torch.maximum(x.c, cover * torch.ones_like(x.c))
+    if not torch.is_tensor(cover):
+        return None
+    out = Source.__new__(Source)
+    out.ground, out.c = S / N.clamp_min(1e-9), cover
+    out.q = out.ground * cover
+    return out
 
 
 def strangers(X, lat):
@@ -165,6 +197,31 @@ def where_tone_begins(same):
     return at
 
 
+def common_tone(X, tone, area, rounds=6):
+    """The mean tone of all sources (3, h, w), how well it is known (1, h, w), and how far each source is from it, of 255. A source that is lighter or browner as
+    a whole is first brought to the light of the others, and it counts less towards its edge. Without both the mean would jump where a source begins."""
+    own = {}
+    for n, x in X.items():
+        t, c = x.soft(tone)
+        own[n] = t, c, c * (((x.soft(max(tone, SLOW))[1] - 0.5) * 2).clamp(0, 1) + 1e-3)
+    def mean(shift):
+        S = N = 0
+        for n, (t, _, weight) in own.items():
+            S, N = S + (t - shift[n]) * weight, N + weight
+        return S / N.clamp_min(1e-9)
+    shift = {n: torch.zeros(3, 1, 1, device=area.device) for n in own}
+    plain = mean(shift)
+    off = {n: 255 * float(((t - plain).abs().mean(0) * c[0]).sum() / c.sum()) for n, (t, c, _) in own.items()}
+    size = {n: (weight * area).sum() for n, (_, _, weight) in own.items()}
+    base = plain
+    for _ in range(rounds):
+        shift = {n: ((t - base) * weight * area).sum((1, 2), keepdim=True) / size[n].clamp_min(1e-9) for n, (t, _, weight) in own.items()}
+        middle = sum(shift[n] * size[n] for n in own) / sum(size.values()).clamp_min(1e-9)
+        shift = {n: v - middle for n, v in shift.items()}      # together they keep their light
+        base = mean(shift)
+    return base, sum(c for _, c, _ in own.values()), off
+
+
 def fill(x, n, start=0.05):
     """Holes of a soft picture get the mean of what is round them, wider and wider."""
     for degrees in (6, 18, 50, 90):
@@ -193,10 +250,11 @@ class Drawing:
         self.fine = torch.zeros(3, h, w, device=dev)
         self.have, self.even = torch.zeros(1, h, w, device=dev), torch.zeros(1, h, w, device=dev)
         small = (h // CELL, w // CELL)
+        self.who = torch.zeros(small, dtype=torch.int32, device=dev)                # which piece gave the drawing, at the small size
         self.sum = [torch.zeros(3, *small, device=dev) for _ in self.scales[1:]]
         self.n = [torch.zeros(1, *small, device=dev) for _ in self.scales[1:]]
 
-    def add(self, fine, m, bands, known):
+    def add(self, fine, m, bands, known, who):
         """``m``: where this source is good. Points of light change the source at a sharp border: a star is whole or not there. The rest of the fine drawing
         fades over FINE degrees, and the soft shapes over their own size (``known``: where the source has any)."""
         c = sky.larger(sky.blur(F.avg_pool2d(m[None], CELL)[0], FINE))
@@ -207,7 +265,9 @@ class Drawing:
         self.have += sharp
         self.even += slow
         small = F.avg_pool2d(sharp[None], CELL)[0]
-        for i, (s, b) in enumerate(zip(self.scales, bands)):
+        half = CELL // 2
+        self.who = torch.where(sharp[0, half::CELL, half::CELL] > 0, who[half::CELL, half::CELL] if who.dim() else who, self.who)
+        for i, (s, b) in enumerate(zip(self.scales[1:], bands)):
             weight = sky.blur(small, s) * known[i]
             self.sum[i] += b * weight
             self.n[i] += weight
@@ -273,7 +333,7 @@ def fill_holes(D, area, w, dev, most=10):
     allowed = sky.larger(wide) > 0.5
     fine, bands = D.fine.clone(), D.bands()
     turns = [torch.tensor(turned(rng), dtype=torch.float32, device=dev) for _ in range(40)]
-    for _ in range(most):
+    for turn in range(most):
         hole = (F.avg_pool2d(D.have[None], CELL)[0] < 0.5) & (wide > 0.5) & (lat > 4)
         gain = [float(((sky.look_up(good, small @ R) > 0.9) * hole * area).sum() / area.sum()) for R in turns]
         i = int(np.argmax(gain))
@@ -285,7 +345,34 @@ def fill_holes(D, area, w, dev, most=10):
             d = sky.directions(w, r, min(h, r + 256), 0, w, dev) @ R
             parts.append(torch.cat([sky.look_up(fine, d, mode="bicubic"), (sky.look_up(good, d) > 0.9).float()]))
         x = torch.cat(parts, 1)
-        D.add(x[:3], x[3:] * allowed, [sky.look_up(b, small @ R) for b in bands], [sky.look_up(good, small @ R)] * len(bands))
+        D.add(x[:3], x[3:] * allowed, [sky.look_up(b, small @ R) for b in bands], [sky.look_up(good, small @ R)] * len(bands),
+              torch.tensor(1_000_000 + turn, dtype=torch.int32, device=dev))
+
+
+def borders(x, who, lat):
+    """How much the mean tone jumps where one piece of the drawing ends and the next begins, of 255: (middle, one in ten is larger), and the same at places
+    with no border, because a sky is never quite even. ``x``: the picture at the small size (3, h, w), ``who``: the number of the piece."""
+    n = max(2, round(1.4 * x.shape[2] / 360))                  # 1.4 degrees on both sides
+    x, who = x[:, (lat > 12) & (lat < 80)], who[(lat > 12) & (lat < 80)]
+
+    def jumps(label, real):
+        out = []
+        for y, a, b in ((x, label, real), (x.transpose(1, 2), label.T, real.T)):
+            def run(t, i):
+                return t[..., i:t.shape[-1] - 2 * n + 1 + i]
+            same = torch.ones_like(run(a, 0), dtype=torch.bool)
+            for i in range(1, n):
+                same &= (run(a, i) == run(a, 0)) & (run(a, n + i) == run(a, n))
+            edge = same & (run(a, 0) != run(a, n)) & (run(a, 0) > 0) & (run(a, n) > 0)
+            if b is not a:                                     # a made-up border must not lie on a real one
+                for i in range(1, 2 * n):
+                    edge &= run(b, i) == run(b, 0)
+            left, right = (sum(run(y, k + i) for i in range(n)) / n for k in (0, n))
+            out.append((left - right).abs().mean(0)[edge])
+        v = torch.cat(out) * 255
+        return (float(v.median()), float(v.quantile(0.9))) if len(v) > 50 else (0.0, 0.0)
+    made_up = [jumps(torch.roll(who, int(k * x.shape[2]), 1), who) for k in (0.05, 0.11, 0.17)]
+    return jumps(who, who), tuple(np.mean(made_up, 0))
 
 
 def with_horizon(tone, drawing, w, dev):
@@ -313,9 +400,8 @@ def make(scene, frames, A, w, first=(), leave=(), tone=None, dev="cpu"):
     leave = {k for k in plain if k in leave or plain[k] in leave}
     X = {}
     for n, g in groups.items():
-        p, m = paint(scene, A, g, w // 4, dev, less=4)
-        x = Source(p, m, CELL // 4)
-        if float((x.c > 0.5).float().mean()) > LEAST / 4:
+        x = tone_of(scene, A, g, w, dev)
+        if x is not None and float((x.c > 0.5).float().mean()) > LEAST / 4:
             X[n] = x
     if not X:
         io.die("no picture has sky higher than 12 degrees under the horizon: this scene needs no sky step")
@@ -326,16 +412,10 @@ def make(scene, frames, A, w, first=(), leave=(), tone=None, dev="cpu"):
         tone = where_tone_begins(agreement(X.values(), area, (lat > 10)[:, None])) if len(X) > 1 else 8.0
     if tone <= SAME:
         strangers(X, lat)
-    S, N, own = 0, 0, {}
-    for n, x in X.items():
-        t, c = x.soft(tone)
-        S, N, own[n] = S + t * c, N + c, (t, c)
-    base = S / N.clamp_min(1e-3)
-    off = {n: 255 * float(((t - base).abs().mean(0) * c[0]).sum() / c.sum()) for n, (t, c) in own.items()}
+    base, N, off = common_tone(X, tone, area)
     print(f"{len(X)} sources with sky; their tone is {np.median(list(off.values())):.1f} of 255 away from the mean (middle one), most "
           + ", ".join(f"{n} ({off[n]:.0f})" for n in sorted(off, key=off.get)[::-1][:3]))
     base = fill(base, N)
-    del own
 
     D = Drawing(h, w, tone, dev)
     left = {n: ((x.soft(FINE)[1] > 0.6) & (x.c > 0.5)).cpu() for n, x in X.items() if n not in leave}
@@ -352,11 +432,11 @@ def make(scene, frames, A, w, first=(), leave=(), tone=None, dev="cpu"):
             continue
         if n not in order_of and gain < LEAST:
             break
-        p, m = paint(scene, A, groups[n], w, dev)
+        p, m, who = paint(scene, A, groups[n], w, dev, ground=X[n].ground)
         if X[n].bad is not None:
             m = m * (sky.larger(X[n].bad) < 0.5)
-        D.add(*drawing_of(p, m, D.scales))
-        del p, m
+        D.add(*drawing_of(p, m, D.scales), who + 1000 * (len(order) + 1))
+        del p, m, who
         seen |= mask
         order.append(f"{n} ({100 * gain:.1f} %)")
     hole = float(((lat > 4)[:, None] * (F.avg_pool2d(D.have[None], CELL)[0, 0] < 0.5) * area).sum() / ((lat > 4)[:, None] * area).sum())
@@ -367,7 +447,10 @@ def make(scene, frames, A, w, first=(), leave=(), tone=None, dev="cpu"):
     full = D.fine
     for b in D.bands():
         full = full + sky.larger(b)
-    return with_horizon(sky.larger(base), full, w, dev)
+    x = with_horizon(sky.larger(base), full, w, dev)
+    real, none = borders(F.avg_pool2d(x[None], CELL)[0], D.who, lat)
+    print(f"where one piece ends the tone jumps by {real[0]:.1f} of 255 (one in ten: {real[1]:.1f}); where nothing ends it changes by {none[0]:.1f} ({none[1]:.1f})")
+    return x
 
 
 def main(argv=None):
