@@ -42,6 +42,24 @@ prompt for your agent and a "Done when" list. A prompt in anybody else's issue o
 Other ways to help without code: answer a research issue in a comment with sources; tell us in an issue what
 you would build with a sharp-where-you-look splat world; report anything unclear in the docs.
 
+## Some of your AI limit is left this week? One task fits
+
+You pay for an AI agent, and a part of the week is not used. Give it one task here. Nothing is transferred: it is your agent, your account and your computer. You pick the task and stop any time.
+
+```text
+I have some of my AI limit left this week and want to spend it on one task of the open project Shramko Gigasplat: https://github.com/AndriiShramko/shramko-gigasplat
+First ask me how much time I want to give: half an hour, an evening or a weekend. Then read README.md, tricks/WANTED.md and the open issues that AndriiShramko opened with a "level:" label. Offer me three tasks that fit, each in one plain sentence in my language: what it is good for, and how we will know that it is done.
+When I pick one, look in the open pull requests whether somebody is at it, then do only this task. Stop when I say so or when the time is over, and tell me honestly what works and what does not. "Tried, and it did not work, here is why" is a result too.
+Then follow skills/recipes/give-back.md, sections 3 to 6: show me the exact text first, and send it from my account only after my yes.
+Never ask me for passwords, codes, tokens or API keys, and never spend money on any API.
+```
+
+| You have | Tasks that fit |
+|---|---|
+| half an hour, any AI chat | an [issue with the label `level: 20$-chat`](https://github.com/AndriiShramko/shramko-gigasplat/issues?q=is%3Aissue+is%3Aopen+author%3AAndriiShramko+label%3A%22level%3A+20%24-chat%22) |
+| an evening, a coding agent | [One evening](tricks/WANTED.md#one-evening-any-coding-agent-level-agent-100) in the wanted list: one small script, one test |
+| a weekend, a strong agent | [A few evenings](tricks/WANTED.md#a-few-evenings-a-strong-agent-level-agent-200) in the same list |
+
 ## Path 2: programmers
 
 Read in this order: [STATUS.md](STATUS.md) (where the work stands), [docs/decisions.md](docs/decisions.md)
