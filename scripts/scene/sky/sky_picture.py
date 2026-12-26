@@ -227,8 +227,8 @@ def fill(x, n, start=0.05):
     for degrees in (6, 18, 50, 90):
         have = (n > start).float()
         q = sky.blur(torch.cat([x * have, have]), degrees)
-        x = torch.where(n > start, x, q[:3] / q[3:].clamp_min(1e-4))
-        n = torch.where(n > start, n, (q[3:] > 0.02).float())
+        x = torch.where(n > start, x, q[:-1] / q[-1:].clamp_min(1e-4))
+        n = torch.where(n > start, n, (q[-1:] > 0.02).float())
     return x
 
 
@@ -321,7 +321,8 @@ def turned(rng):
 
 
 def fill_holes(D, area, w, dev, most=10):
-    """Puts turned copies of the finished drawing where nobody looked. A narrow gap, where a twig was, gets no copy: the soft shapes round it close it."""
+    """Puts turned copies of the finished drawing where nobody looked, best such as are like the sky round the gap: as many stars, as much cloud. A narrow gap,
+    where a twig was, gets no copy: the soft shapes round it close it."""
     rng, h = np.random.default_rng(0), D.fine.shape[1]
     small = sky.directions(w // CELL, 0, h // CELL, 0, w // CELL, dev)
     lat = torch.rad2deg(torch.asin(small[..., 2].clamp(-1, 1)))
@@ -332,11 +333,18 @@ def fill_holes(D, area, w, dev, most=10):
     wide = 1 - (-F.max_pool2d(-closed, 2 * r + 1, 1, r))[0]
     allowed = sky.larger(wide) > 0.5
     fine, bands = D.fine.clone(), D.bands()
-    turns = [torch.tensor(turned(rng), dtype=torch.float32, device=dev) for _ in range(40)]
+    turns = [torch.tensor(turned(rng), dtype=torch.float32, device=dev) for _ in range(120)]
+    busy = F.avg_pool2d((fine ** 2).mean(0)[None, None], CELL)[0] + sum((b ** 2).mean(0, keepdim=True) for b in bands)
+    known = sky.blur(seen, 4.0)
+    busy = (sky.blur(busy * seen, 4.0) / known.clamp_min(1e-3)).clamp_min(1e-9).log2() / 2         # how strong the drawing is, in doublings
+    round_it = sky.blur(busy * (known > 0.5), SLOW) / sky.blur((known > 0.5).float(), SLOW).clamp_min(1e-3)
+    round_it = fill(round_it, sky.blur((known > 0.5).float(), SLOW))
+    unlike = [(sky.look_up(busy, small @ R) - round_it).abs() for R in turns]
     for turn in range(most):
         hole = (F.avg_pool2d(D.have[None], CELL)[0] < 0.5) & (wide > 0.5) & (lat > 4)
-        gain = [float(((sky.look_up(good, small @ R) > 0.9) * hole * area).sum() / area.sum()) for R in turns]
-        i = int(np.argmax(gain))
+        fits = [(sky.look_up(good, small @ R) > 0.9) * hole * area / area.sum() for R in turns]
+        gain = [float(x.sum()) for x in fits]
+        i = int(np.argmax([g * 2 ** (-3 * float((x * u).sum()) / max(g, 1e-9)) for g, x, u in zip(gain, fits, unlike)]))
         if gain[i] < LEAST:
             break
         R = turns[i]

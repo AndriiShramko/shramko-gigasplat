@@ -22,4 +22,4 @@ Brief: one sky for a scene as scripts of this repository, `scripts/scene/sky/`.
 ## Borders in the sky picture (asked for by the lead, 12:22)
 - [x] every picture inside a request is levelled to the soft tone of the request; sources come into the common tone over 12 degrees and are brought to one light first
 - [x] measure `borders()` printed by sky_picture.py; test with dark corners and haze: 5.8 of 255 without the levelling, passes with it
-- [ ] forest before / after with the measure, look at the places the lead named
+- [x] forest: named places 5.8 -> 0.7, 6.0 -> 0.4, 7.5 -> 0.7 of 255; all borders 3.2 -> 2.4 (sky by itself 2.8); day sky 0.2 (by itself 0.5); left: a faint level line 60 degrees up, 2.6 (usual 1.1), copies overhead are now chosen like their surroundings
