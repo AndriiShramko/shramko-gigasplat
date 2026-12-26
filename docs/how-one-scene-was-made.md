@@ -462,6 +462,31 @@ the sides on all floors together. One request in the forest is worth about one a
 **It is not about a forest.** All lengths in the plan are shares of the reach of the scene, the distance to the near things in the first photos. We tested the planner on three drawn scenes: a room, one thing on a table and a street, each also turned
 and 25 times larger. The plan stayed the same, and five requests answered 35 % of the missing sides on all floors of the room, 68 % round the thing and 15 % in the street, which is long. The tools: [scripts/scene/growth](../scripts/scene/growth/README.md).
 
+## The forest you can walk through
+
+[**Compare it yourself**](https://gigasplat.flyreelstudio.eu/en/compare/): one camera moves three windows, the scene that the World Labs service built from 512 pictures, our earlier forest and our new one.
+
+Between the two forests of ours the way changed like this, in this order:
+
+1. **The first request looks to all sides** from the place of the first photo ([`look_round.py`](../scripts/scene/growth/look_round.py)), so the border of the photo is drawn once.
+2. **Closed rings round 16 things,** every 15°, a second ring 22° higher, and more looks up into the crowns ([`scripts/scene/things/`](../scripts/scene/things/README.md)).
+3. **One light** for all generated pictures, held by the photos ([`one_light.py`](../scripts/scene/even/README.md)).
+4. **One drawing** of bark, stone and ground, led from the first photo outwards, never over water, glass or sky (our script is not in the repository yet: [wanted](../tricks/WANTED.md#one-drawing-outward)).
+5. **One training of the whole scene,** 40,000 steps, then the [repair of 1,200 looks](../scripts/scene/repair/README.md) and 10,000 more steps.
+
+| | Our earlier forest | Our new forest |
+|---|---|---|
+| Pictures in the training, splats | 2,112, 8.0 million | 2,462, 8.4 million |
+| Step of light at the border of the first photo, side and top (of 255; 0 is best) | 13.7 and 13.5 | **7.4 and 6.5** |
+| Fine drawing right behind that border, as a share of the drawing inside | 61 % | **69 %** |
+| Kept-out pictures of the walk (dB, higher is better; LPIPS, lower is better) | 26.8, .147 | 26.9, .149 |
+| Kept-out pictures of the rings and of the growth (dB) | **21.4** and **22.6** | 20.9 and 21.8 |
+| Kept-out pictures of the things (dB; LPIPS) | **20.9**; .388 | 20.5; **.370** |
+
+Read the last rows honestly: the new forest looks crisper and has less of a frame, but pixel by pixel it is a little farther from the kept-out pictures of the rings. Crisp edges that sit a hair beside the picture cost more dB than a blur.
+
+**Still weak:** the crowns right above the big tree, its trunk from close up, the dark water in front of the first photo, and a line above the photo when you look up from its place. Whoever finds a cure: [this is how it comes in](first-contribution.md).
+
 ## The rules we took from it
 
 1. Walk the path yourself first: one photo, then about 10 frames straight ahead. Everything else is built around them.

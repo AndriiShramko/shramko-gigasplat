@@ -34,8 +34,16 @@ On a part of one real scene (a tree at the edge of the first photo, a laptop car
 | Right behind its edge | 7.5 | 9.0 |
 | Farther away | 9.8 | 11.4 |
 
-25 of the 160 looks were refused. A look takes 1.9 seconds and 3.8 GB of the card. More fine drawing is not yet more truth: a score on kept-out pictures of a whole scene is still to come,
-and `--as-is` makes the same comparison on yours. A room, one object and a street were not tried with the model; the guard and the order of work are tested by `tests/test_repair_step.py`.
+25 of the 160 looks were refused. A look takes 1.9 seconds and 3.8 GB of the card. More fine drawing is not yet more truth, so here is the whole scene of 8.4 million splats, before and after the step
+(1,200 looks, 617 of them refused whole, 2.5 seconds and 4.1 GB each, then 10,000 steps), on pictures that no training saw:
+
+| Kept-out pictures | Before | After |
+|---|---|---|
+| of the walk: dB, LPIPS (lower is better) | 26.3, .172 | **26.9, .149** |
+| of the things: dB, LPIPS | **20.8**, .380 | 20.5, **.370** |
+| of the rings and of the growth: dB | **21.3** and **22.4** | 20.9 and 21.8 |
+
+Crisper everywhere, truer on the walk, a little farther from the picture pixel by pixel elsewhere. You can [see both forests](https://gigasplat.flyreelstudio.eu/en/compare/). `--as-is` makes the same comparison on yours. A room, one object and a street were not tried with the model; the guard and the order of work are tested by `tests/test_repair_step.py`.
 
 Other open ways we compared by their papers: [FreeFix](https://github.com/hyzhou404/FreeFix) (MIT; its larger model scores higher on two of three sets of scenes, and we doubt that it fits on 8 GB) and
 [video_to_world](https://github.com/lukasHoel/video_to_world) (MIT; it mends pictures that are shifted, not pictures that are drawn anew, and needs about 20 GB for 50 pictures). We ran neither. With a large card FreeFix is

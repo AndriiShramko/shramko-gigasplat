@@ -6,7 +6,7 @@ for a person who has never used git. These rules are for you.
 ## What this repo is, right now
 
 - An orchestrator for very large, detail-controlled 3D Gaussian Splatting worlds on top of the World Labs Atlas
-  API and Blender. **Early: the offline prototype works on a mock, first real runs done, no finished world yet** ([journal](docs/journal.md)). Never tell anyone a command or feature
+  API and Blender. **Early: the offline prototype works on a mock, first real runs done, one test forest is public** ([journal](docs/journal.md)). Never tell anyone a command or feature
   "works" if it is not on `main` and tested.
 - Read first: [STATUS.md](STATUS.md) (where the work stands, single hand-over point), then
   [docs/decisions.md](docs/decisions.md), [docs/architecture.md](docs/architecture.md),

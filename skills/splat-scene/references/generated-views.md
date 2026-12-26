@@ -61,6 +61,9 @@ differently. How often a surface came back drawn anew, in our 928 older views (c
 **Measure the scene first: its reach.** A room, a table and a valley need the same plan at another size. The *reach* is the depth that a quarter of what the first photos show is nearer than (10 units in our forest). Every length below is a
 share of it, so there is no list of scene kinds to choose from. The free places and the sides that nobody has shown decide where cameras go.
 
+**One photo: the first request looks to all sides.** What lies beyond the border of the photo must be drawn once, by one request that sees the whole border. Otherwise the sharp photo stays visible in the scene as a frame. `python scripts/scene/growth/look_round.py SCENE --out PLAN`
+writes these 31 cameras: a level row every 24°, a row 40° up and a row 40° down every 45°, 85° wide, all standing a little behind the photo's place. Look at every view before you ask for more. Then come the rings.
+
 **The unit is a ring: 32 views of one place, one request.** The service draws 32 views in one step, together. So give it all looks from one place at once, and the place closes on itself:
 
 | Looks | From | Tilt |
@@ -95,6 +98,7 @@ over each other there. One tree of ours stood in 83 pictures, all of the same ha
 - **Hold on to the known.** At least half of what a new view sees has been shown from within 15° before, by an accepted picture or by a view planned earlier. The plan creeps from the walk outwards and round the things, like a slime mould in a maze.
 - **Go round a thing facing it,** in steps of at most 15°.
 - **A closed ring round every thing comes first,** one thing after the other, the whole circle in one request; what is still blind after that is filled by growth. `scripts/scene/things/` finds the things, tells which pictures drew one of them otherwise, and writes the rings as requests ([how](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/things/README.md)).
+- **A second ring, 22° higher,** round every thing that is taller than the visitor, and looks up into it. Crowns and the undersides of things are what is missed most often. Step back until the whole thing fits: a ring too close gives texture without form.
 - **Close the loop.** When the arc joins two known sides, pictures of both sides go into the context of that one request.
 - **One piece of growth is one request** of 16 to 32 views side by side, so the service decides once what the hidden side looks like.
 - **Judge the form, not the brightness.** Put a place of a new view beside the same place in known pictures: edges, forks and roots must stand where they stood. One new picture alone deceives. Lighter or darker by 5 to 20% is normal between requests, and no reason to drop a view.
@@ -157,6 +161,18 @@ credits = sum(50 + 10 * (len(r) - 1) for r in requests)                       # 
 - **No confidence maps of generated views in the context.** The field is optional. Two of our rings were made, charged by the rate card and then held back (code 403, `CONTENT_POLICY`), in a harmless forest. Each time one grey confidence map
   of an earlier ring in the context was closed as well. Since we send picture, depth and camera only, all rings came whole and agree as well as before.
 - **When the service holds something back, its word stands.** Do not disguise or upload again what was refused; leave that frame out of the context. If it happens twice at one place, leave the place out.
+
+### One light and one drawing, before the training
+
+Every request paints the same place a little lighter, paler or with more haze, and draws the fine lines of bark, plaster or gravel its own way. The training averages both: that is the visible frame round the first photo. Two steps, in this order:
+
+1. **One light.** `python scripts/scene/even/one_light.py SCENE --out light.json --apply SCENE-LIT` gives every generated picture one gain and one shift per colour, solved for all together from the points they share. The person's photos are never touched and hold the solution. Dark places keep their
+   drawing: a wider range of tones is fine, a crown or a corner pressed to black is not. Judge darkness by lost detail, not by the number.
+2. **One drawing, led outwards from the photo.** Where a generated picture shows a surface that a picture nearer to the photo has shown sharply, take the drawing from there. **Only on solid, opaque surfaces with known depth.** Never on water, mirrors, glass, windows, screens or sky: what they show depends on where one stands.
+   Not on leaves that hundreds of pictures see. So first mark these surfaces with a segmentation network, let the pictures vote on the marks, mark the sky, and only then carry the drawing. Our script for this is not in the repository yet: it is a [wanted task](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/WANTED.md#one-drawing-outward).
+
+**What it brought,** together with the all-round first request and the last step of [train.md](train.md#the-last-step-crisp-looks): the step of light at the border of the first photo halved, at the side from 13.7 to 7.4 (of 255), at the top from 13.5 to 6.5. The fine drawing right behind the edge, as a share of that inside, went from 61 to 69 %. Whole-scene numbers: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md).
+How these pieces work in a room is not tested with paid requests yet; the rules name surfaces and angles, not forests.
 
 ## 6. Plan, show, rehearse, pay
 
