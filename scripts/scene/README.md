@@ -38,6 +38,7 @@ Do you have cameras of your own? The programs of step 3 read a `transforms.json`
 | [`even/one_light.py`](even/README.md#one-light) | one light for all pictures; dark places keep their drawing |
 | [`even/mark_surfaces.py`](even/README.md#water-glass-mirrors-and-sky) | marks water, glass, mirrors, screens and sky (card) |
 | [`even/carry_drawing.py`](even/README.md#one-drawing) | leads the drawing of bark, plaster and gravel from the first photo outwards, never over the marks (card) |
+| [`even/same_drawing.py`](even/README.md#does-the-one-drawing-help-here) | says how much the pictures quarrel about the fine lines, and whether the step before made it better or worse (card) |
 | [`repair/`](repair/README.md) | after the training: an open model gives the crispness back (card; for research, can be switched off) |
 | [`sky/`](sky/README.md) | last: one clean sky behind the scene (card; leave it out in a room); under water the deep is that sky, `far_water.py` marks it |
 
@@ -49,8 +50,9 @@ python scripts/scene/even/get_recogniser.py
 python scripts/scene/even/mark_surfaces.py SCENE-LIT --out MARKS --sheet marks.jpg
 spirula train 3dgs --disable-viewer 1 --data SCENE-LIT --output-dir-prefix runs --output-dir-name trial --train-resolution-divisor 2 --cap-max 1000000 --num-iterations 3000 --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --calib-correction off
 python scripts/scene/even/carry_drawing.py SCENE-LIT --out SCENE-ONE --ply runs/trial/trial.ply --marks MARKS --sheet one.jpg
+python scripts/scene/even/same_drawing.py  SCENE-LIT SCENE-ONE --ply runs/trial/trial.ply
 
-# now the full training on SCENE-ONE gives runs/full/full.ply: skills/splat-scene/references/train.md
+# SCENE-ONE does not agree better? Then go on with SCENE-LIT. The full training gives runs/full/full.ply: skills/splat-scene/references/train.md
 
 python scripts/scene/sky/sky_marks.py   SCENE-ONE --marks MARKS/sky --out SKY2 --sheet skymarks.jpg
 python scripts/scene/sky/sky_picture.py SCENE-ONE --marks SKY2 --out sky.png

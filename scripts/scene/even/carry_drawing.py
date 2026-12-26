@@ -21,6 +21,8 @@ pixel), nor where the large lines of two pictures differ: that is another thing,
 --sheet FILE     some pictures as they were, with one drawing, and where a drawing was led (white). **Look at it before you train.**
 --only N         stop after N pictures: look at the first 300 to 500 of a large scene, then start again without it; what is done is not done again.
 
+It does not help every scene: compare both folders with same_drawing.py and train on the one whose pictures agree better.
+
 NEW_SCENE is a scene folder that the trainer takes; SCENE stays as it is. images_one/ holds the new pictures, drawn/ where a drawing was led; a mask of vote.py is
 opened there, because the place shows the common drawing now. Pictures that votes.json does not trust are neither changed nor asked. Pictures that are kept out for
 judging stay as they were. Needs torch.
