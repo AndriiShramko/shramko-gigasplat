@@ -11,7 +11,7 @@ const part = (name) => !ONLY || ONLY.includes(name);
 const BASE = (args.find((a) => !a.startsWith('--')) || 'http://127.0.0.1:8791').replace(/\/$/, '');
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const LANGS = ['en', 'es', 'pl', 'ru'];
-const WIDTHS = [375, 768, 1000, 1120, 1121, 1200, 1261, 1440]; // 1121: the first width that shows the navigation, 1261: the first with its full size
+const WIDTHS = [375, 768, 1000, 1220, 1221, 1280, 1401, 1440]; // 1221: the first width that shows the navigation, 1401: the first with its full size
 const results = [];
 const ok = (name, cond, info = '') => { results.push({ name, pass: !!cond, info }); if (!cond) console.log(`FAIL ${name} ${info}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
