@@ -32,6 +32,7 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
   `../growth/pick_context.py --model things/things.npz` -> `thing_trust.py --ring` -> `one_drawing.py` -> training -> `thing_score.py`. The scale comes from `growth/scene_scale.py`,
   Before all of them `growth/look_round.py` (first request to all sides, `tests/test_look_round.py`); before the training `even/one_light.py` -> `even/mark_surfaces.py` (network: `get_recogniser.py`, vote: `vote_marks.py`) -> a trial training -> `even/carry_drawing.py`
   (`even/even_io.py` shared; `tests/test_one_light.py`, `tests/test_one_drawing_outward.py`, no card, no net).
+  `sky/` (README there): `sky_marks.py` -> `sky_picture.py` (both on a processor) -> `sky_splats.py` -> `put_sky.py` (card), shared `sky_io.py`, test `tests/test_one_sky.py`.
   After the training `repair/` (README there): `repair_looks.py` with `get_model.py`; test `tests/test_repair_step.py`, no card, no net.
   numpy parts in `things/shapes.py`, card parts in `things/cubes.py`. Tests: `tests/test_growth_kinds.py`, `tests/test_things_kinds.py`.
 
