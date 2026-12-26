@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 VERSION = "2026.12.15"                                         # of Spirula Studio, the one our settings were tried with
@@ -126,8 +127,10 @@ def main(argv=None):
         return 0 if name else 1
     looks = [("Spirula Studio", lambda: spirula(a.spirula)), *((PACKAGES[m][0], lambda m=m: package(m)) for m in PACKAGES), ("torch and the card", card), ("gsplat", draw)]
     missing = []
-    for name, look in looks:
-        ok, saw, todo = look()
+    with ThreadPoolExecutor() as pool:                         # torch takes its time to start, so all at once
+        answers = [(name, pool.submit(look)) for name, look in looks]
+    for name, answer in answers:
+        ok, saw, todo = answer.result()
         print(f"{'ok     ' if ok else 'MISSING'}  {name}: {saw}", flush=True)
         if not ok:
             missing.append((name, todo))

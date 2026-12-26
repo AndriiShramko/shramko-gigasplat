@@ -35,12 +35,12 @@ generated world. Code, numbers, method and our own diagrams are here.
 ### The guide named the trainer, and the agent took another one
 
 **Problem.** An agent that worked by our guide was to train a scene on a computer without Spirula Studio. Another trainer was installed there, so it took that one and wrote a converter for it. The program then refused: its command line needs a
-licence. An hour was lost, and nobody had been asked.
+licence. The converter was for nothing, and nobody had been asked.
 
 **What we found.** The guide said which trainer we tested. It did not say what to do when that trainer is missing, and its table offered "another trainer" to everybody who "knows it already". The same with gsplat: it was installed, it could be
 imported, and it could not draw, because ready-made files exist for Python 3.10 only. We knew that since 21 December, but it stood in a working note that no guide mentions.
 
-**Result.** `scripts/scene/check_tools.py` runs before the first step. It starts the trainer, asks for the card, draws one splat, and says for each missing thing the file, its size and its address. On that computer it found both gaps in 20 seconds.
+**Result.** `scripts/scene/check_tools.py` runs before the first step. It starts the trainer, asks for the card, draws one splat, and says for each missing thing the file, its size and its address. On that computer it found both gaps in half a minute.
 
 **What follows.** A guide that names a tool must also say where to get it and what not to do without it. A tool counts as there when it has done something, not when it can be imported.
 
