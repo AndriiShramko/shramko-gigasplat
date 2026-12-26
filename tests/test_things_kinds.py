@@ -314,6 +314,19 @@ def test_an_arch_alone_gets_a_ring(card, tmp_path):  # noqa: F811
     assert all(r["closed"] >= 85 for r in table.values()), table
 
 
+def test_the_most_wanted_thing_comes_without_the_others(card, tmp_path, capsys):  # noqa: F811
+    """A street has dozens of things and a plan holds a few: those that cannot be among them are not looked at, and the plan stays the same."""
+    import plan_rings
+    w = Drawn(world("street"), tmp_path / "street")
+    every = find_and_plan(w)
+    out = w.folder / "short"
+    assert plan_rings.main([str(w.folder), "--things", str(w.folder / "things"), "--out", str(out), "--best", "1"]) == 0
+    first, rows = read(out / "rings.json")["groups"], read(out / "table.json")
+    top = every[3]["groups"][0]["thing"]
+    assert first and first == [g for g in every[3]["groups"] if g["thing"] == top]
+    assert len(rows) == len(every[0]) and sum("not looked at" in r.get("why", "") for r in rows) >= 1
+
+
 def test_a_leaf_without_depth_is_not_looked_through(card):  # noqa: F811
     """A picture that knows no depth says neither "here is a surface" nor "here is none"; one pixel beside a surface still knows it, and so does marked sky."""
     import torch
