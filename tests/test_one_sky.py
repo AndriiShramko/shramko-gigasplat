@@ -216,3 +216,59 @@ def test_up_is_found_when_z_is_up():
     frames = [dict(file_path=f"{i}.png", M=turn @ camera(50 * i, 10), w=W, h=H, fl_x=F, fl_y=F, cx=W / 2, cy=H / 2, walk=i == 0) for i in range(5)]
     A = sky_io.level(Path("."), frames)["A"]
     assert np.allclose(A[2], [0, 0, 1], atol=1e-6) and np.allclose(A[0], [0, 1, 0], atol=1e-6) and np.allclose(A[1], [-1, 0, 0], atol=1e-6)
+
+
+def test_how_far_the_sky_stands(capsys):
+    import sky_splats
+    assert sky_splats.radius_for(dict(walk=0.5, far=4)) == 100                   # a room
+    assert sky_splats.radius_for(dict(walk=30, far=60)) == 2000                  # a wood: not more, or a viewer leaves the sky out
+    assert sky_splats.radius_for(dict(walk=0, far=0)) == 2000                    # nothing known
+    assert sky_splats.radius_for(dict(walk=30, far=60), 700) == 700
+    assert sky_splats.radius_for(dict(walk=900, far=4000)) == 6000 and "far limit" in capsys.readouterr().out         # never inside the scene
+
+
+# --- on the graphics card ------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def card():
+    pytest.importorskip("gsplat", reason="gsplat is not installed; sky_splats.py and put_sky.py need it and an NVIDIA card")
+    import torch
+    if not torch.cuda.is_available():
+        pytest.skip("torch finds no NVIDIA card; sky_splats.py and put_sky.py need one")
+    yield
+    torch.cuda.empty_cache()                                   # the card is shared with other programs
+
+
+def test_the_old_sky_goes_and_the_ground_stays(night, tmp_path, card):
+    import put_sky
+    import sky_splats
+    from gigasplat.geometry.ply import read_ply, write_ply
+    from gigasplat.geometry.splats import Splats
+    folder, _ = night
+    marks = ["--marks", str(folder / "marks")]
+    assert sky_picture.main([str(folder), *marks, "--out", str(tmp_path / "sky.png")]) == 0
+    assert sky_splats.main([str(tmp_path / "sky.png"), "--scene", str(folder), "--out", str(tmp_path / "sky.ply"), "--n", "60000", "--steps", "300", "--radius", "500"]) == 0
+    sheet = np.asarray(Image.open(tmp_path / "sky.jpg"), float) / 255
+    assert np.abs(sheet[:, :900] - sheet[:, 900:]).mean() < 0.03
+    far = np.linalg.norm(read_ply(tmp_path / "sky.ply").pos - [0.33, 0, 0], axis=1)
+    assert 495 < far.min() and far.max() < 530
+
+    rng = np.random.default_rng(0)                             # a trained scene: ground under the cameras, and grey scraps of an old sky in the air
+    g = np.stack(np.meshgrid(np.arange(-30, 30, 0.25), np.arange(-30, 30, 0.25)), -1).reshape(-1, 2)
+    d = rng.normal(size=(60_000, 3))
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    d = d[d[:, 1] > 0.17]
+    pos = np.concatenate([np.stack([g[:, 0], np.full(len(g), -1.0), g[:, 1]], 1), d * rng.uniform(5, 30, (len(d), 1))]).astype(np.float32)
+    thing = np.arange(len(pos)) < len(g)
+    rgb = np.where(thing[:, None], [0.2, 0.25, 0.1], [0.45, 0.45, 0.45])
+    size = np.where(thing[:, None], np.log([0.2, 0.02, 0.2]), np.log(0.3)).astype(np.float32)
+    old = Splats(pos, size, np.tile(np.array([[1, 0, 0, 0]], np.float32), (len(pos), 1)), np.where(thing, 3.0, 0.0).astype(np.float32),
+                 ((rgb - 0.5) / 0.28209479).astype(np.float32), np.zeros((len(pos), 9), np.float32), 1)
+    write_ply(tmp_path / "scene.ply", old)
+    out = tmp_path / "new.ply"
+    assert put_sky.main([str(folder), str(tmp_path / "scene.ply"), str(tmp_path / "sky.ply"), *marks, "--out", str(out), "--steps", "60"]) == 0
+    new = read_ply(out)
+    near = np.linalg.norm(new.pos, axis=1) < 100
+    assert new.sh_degree == 1 and (~near).sum() == len(far)
+    assert (near & (new.pos[:, 1] > 0)).sum() < 0.05 * len(d)
+    assert (near & (new.pos[:, 1] < 0)).sum() > 0.95 * len(g)

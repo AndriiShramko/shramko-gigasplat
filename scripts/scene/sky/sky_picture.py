@@ -7,7 +7,7 @@ Every request of a generator draws its own stars and its own small clouds. A tra
 the sky is light, where the Milky Way or the evening glow lies. So:
 
 - The tone is the mean of all requests.
-- The drawing (stars, clouds) of every direction comes from one source only. The person's own photos go first, then the request that adds most. Fine lines change
+- The drawing (stars, clouds) of every direction comes from one source only. The person's own photos go first, in their order, then the request that adds most. Fine lines change
   the source at a sharp border, soft shapes slowly, so no seam is seen and no star is there twice.
 - Where the drawing begins is measured, not assumed: the script compares the requests at 2, 4, 8, 16 and 32 degrees and takes as tone only what they agree
   about. By night this may be 2 degrees, with clouds that every request drew elsewhere it is 16 or more. --tone sets it by hand.
@@ -41,6 +41,7 @@ SCALES = (2.0, 4.0, 8.0, 16.0, 32.0)                           # degrees: where 
 LEAST = 0.002                                                  # a source that adds less than this share of the picture is not used
 BACK = 0.4                                                     # degrees: a step back from leaves and roofs
 DROP = 0.15                                                    # a fine line may be so much darker than its ground, in every colour; darker is a wire that was left over
+NARROW = 1.6                                                   # degrees: a gap narrower than this is closed by what is round it
 TILE = 512
 
 
@@ -96,6 +97,8 @@ def paint(scene, A, frames, w, dev, less=1):
 class Source:
     """One source ``k`` times smaller: colour times weight, weight, and its sky made soft by some degrees."""
 
+    bad = None                                                 # where it shows a thing instead of the sky, see strangers()
+
     def __init__(self, p, m, k=CELL):
         self.q, self.c = F.avg_pool2d((p * m)[None], k)[0], F.avg_pool2d(m[None], k)[0]
 
@@ -103,6 +106,36 @@ class Source:
         both = sky.blur(torch.cat([self.q, self.c]), degrees)
         c = both[3:].clamp(0, 1)
         return both[:3] / c.clamp_min(1e-3) * (c > 1e-3), c
+
+
+def strangers(X, lat):
+    """Large bright or dark things that one source took for sky, a roof or the cap of a mushroom: there its colour is far from that of most others.
+    Takes them out of the sources and returns {name: 1 where the source is not to be believed}. With fewer than three sources nobody can tell. When the
+    sources draw their clouds in different places they all differ much, and so more is allowed."""
+    names, h, w = list(X), *next(iter(X.values())).c.shape[1:]
+    T = torch.full((len(X), 3, h, w), float("nan"), device=lat.device)
+    for i, n in enumerate(names):
+        t, c = X[n].soft(2.0)
+        T[i] = torch.where((c > 0.5) & (lat > 3)[None, :, None], t, T[i])
+    many = (~torch.isnan(T[:, 0])).sum(0) >= 3
+    if not many.any():
+        return {}
+    middle = torch.cat([T[:, :, r:r + 32].nanmedian(0).values for r in range(0, h, 32)], 1)
+    away = T - middle
+    away = (away - away.flatten(2).nanmedian(2).values[:, :, None, None]).abs().mean(1)
+    away = torch.where(many[None], away, torch.full_like(away, float("nan")))
+    limit = max(0.1, 5 * float(away.nanmedian()))
+    r = max(1, round(2 * w / 360))
+    out = {}
+    for i, n in enumerate(names):
+        bad = (torch.nan_to_num(away[i]) > limit).float()
+        if bad.any():
+            bad = F.max_pool2d(F.pad(bad[None, None], (r, r, 0, 0), mode="circular"), 2 * r + 1, 1, (r, 0))[0]
+            out[n] = float((bad * X[n].c).sum() / X[n].c.sum())
+            X[n].q, X[n].c, X[n].bad = X[n].q * (1 - bad), X[n].c * (1 - bad), bad
+    if out:
+        print("not like the sky of the others, so taken out: " + ", ".join(f"{100 * out[n]:.0f} % of {n}" for n in sorted(out, key=out.get)[::-1][:6]))
+    return out
 
 
 def agreement(sources, area, high):
@@ -142,6 +175,14 @@ def fill(x, n, start=0.05):
     return x
 
 
+def points(fine):
+    """1 where a fine drawing has a point of light (a star, a lamp), 0 where it has a cloud or nothing."""
+    v = fine.mean(0)[None, None]
+    k = 2 * max(1, round(0.2 * v.shape[-1] / 360)) + 1
+    ground = F.max_pool2d(-F.max_pool2d(-v, k, 1, k // 2), k, 1, k // 2)
+    return F.max_pool2d(((v - ground - 0.04) / 0.04).clamp(0, 1), 5, 1, 2)[0]
+
+
 class Drawing:
     """All that is finer than the tone, put together from one source after the other."""
 
@@ -149,17 +190,23 @@ class Drawing:
         self.scales = [FINE, *[s for s in SCALES if s <= tone]] if tone > FINE else [FINE]
         if self.scales[-1] < tone:
             self.scales.append(tone)
-        self.fine, self.have = torch.zeros(3, h, w, device=dev), torch.zeros(1, h, w, device=dev)
+        self.fine = torch.zeros(3, h, w, device=dev)
+        self.have, self.even = torch.zeros(1, h, w, device=dev), torch.zeros(1, h, w, device=dev)
         small = (h // CELL, w // CELL)
         self.sum = [torch.zeros(3, *small, device=dev) for _ in self.scales[1:]]
         self.n = [torch.zeros(1, *small, device=dev) for _ in self.scales[1:]]
 
-    def add(self, fine, take, bands, known):
-        """``take``: where this source gives the drawing; its soft shapes fade out over their own size round that place (``known``: where it has any)."""
-        take = take * (1 - self.have)
-        self.fine += fine * take
-        self.have += take
-        small = F.avg_pool2d(take[None], CELL)[0]
+    def add(self, fine, m, bands, known):
+        """``m``: where this source is good. Points of light change the source at a sharp border: a star is whole or not there. The rest of the fine drawing
+        fades over FINE degrees, and the soft shapes over their own size (``known``: where the source has any)."""
+        c = sky.larger(sky.blur(F.avg_pool2d(m[None], CELL)[0], FINE))
+        sharp = m * (c > 0.6) * (1 - self.have)
+        slow = m * ((c - 0.5) * 2).clamp(0, 1) * (1 - self.even)
+        p = points(fine)
+        self.fine += fine * (p * sharp + (1 - p) * slow)
+        self.have += sharp
+        self.even += slow
+        small = F.avg_pool2d(sharp[None], CELL)[0]
         for i, (s, b) in enumerate(zip(self.scales, bands)):
             weight = sky.blur(small, s) * known[i]
             self.sum[i] += b * weight
@@ -173,31 +220,33 @@ def drawing_of(p, m, scales):
     """What Drawing.add wants to know of a round picture: the fine part, where it is good, the soft shapes and where these are known."""
     x = Source(p, m)
     grounds = [x.soft(s) for s in scales]
-    ground, c = sky.larger(grounds[0][0]), sky.larger(grounds[0][1])
+    ground = sky.larger(grounds[0][0])
     d = p - ground
     light = ground.max(0, keepdim=True).values
     drop = light - p.max(0, keepdim=True).values
-    d = d * torch.where(drop > DROP * light, DROP * light / drop.clamp_min(1e-4), torch.ones_like(drop))
+    d = d * torch.where(drop > DROP * light, DROP * light / drop.clamp_min(1e-4), torch.ones_like(drop)) * m
+    d = d - sky.larger(Source(d, m).soft(FINE)[0])             # its mean stays 0, or skies with more stars would get another tone
     bands = [a - b for (a, _), (b, _) in zip(grounds, grounds[1:])]
-    return d * m, m * (c > 0.6), bands, [(c * 3).clamp(0, 1) for _, c in grounds[:-1]]
+    return d * m, m, bands, [(c * 3).clamp(0, 1) for _, c in grounds[:-1]]
 
 
-def bodies(shape, w):
-    """The moon and the sun of a drawing: compact spots with much more light than the other spots have. These must not be copied to another place.
-    ``shape``: how much lighter than the tone the drawing is, at the small size."""
-    lab, n = ndimage.label(shape > 0.12)
-    out = np.zeros(shape.shape, bool)
+def bodies(fine):
+    """Where the moon and the sun of a drawing are, at the small size: round spots of half a degree to four degrees with much more light than the usual star or
+    scrap of cloud. These must not be copied to another place."""
+    w, h, k = fine.shape[2], fine.shape[1], CELL // 2
+    v = F.avg_pool2d(fine[None], k)[0].mean(0).cpu().numpy()
+    lab, n = ndimage.label(v > 0.1)
+    out = np.zeros((h // CELL, w // CELL), bool)
     if not n:
         return out
-    degree = w / CELL / 360
-    light = ndimage.sum(shape, lab, np.arange(1, n + 1))
-    usual = np.quantile(light, 0.8) if n > 3 else 0
+    light = ndimage.sum(v, lab, np.arange(1, n + 1))
+    usual = np.median(light) if n > 3 else 0
     for i, (a, b) in enumerate(ndimage.find_objects(lab)):
-        lat = 90 - (a.start + a.stop) / 2 / degree
-        size = max(a.stop - a.start, (b.stop - b.start) * math.cos(math.radians(min(lat, 88)))) / degree
-        if light[i] > 5 * usual and size < 4:
-            out[a, b] |= lab[a, b] == i + 1
-    return ndimage.binary_dilation(out, iterations=max(1, round(degree)))
+        lat = 90 - (a.start + a.stop) / 2 * k * 360 / w
+        high, wide = (a.stop - a.start) * k * 360 / w, (b.stop - b.start) * k * 360 / w * math.cos(math.radians(min(lat, 88)))
+        if light[i] > 5 * usual and 0.4 < min(high, wide) and max(high, wide) < min(4, 4 * min(high, wide)):
+            out[a.start * k // CELL:a.stop * k // CELL + 1, b.start * k // CELL:b.stop * k // CELL + 1] = True
+    return ndimage.binary_dilation(out, iterations=max(1, round(2 * w / CELL / 360)))
 
 
 def turned(rng):
@@ -212,19 +261,21 @@ def turned(rng):
 
 
 def fill_holes(D, area, w, dev, most=10):
-    """Puts turned copies of the finished drawing where nobody looked."""
+    """Puts turned copies of the finished drawing where nobody looked. A narrow gap, where a twig was, gets no copy: the soft shapes round it close it."""
     rng, h = np.random.default_rng(0), D.fine.shape[1]
     small = sky.directions(w // CELL, 0, h // CELL, 0, w // CELL, dev)
     lat = torch.rad2deg(torch.asin(small[..., 2].clamp(-1, 1)))
     seen = F.avg_pool2d(D.have[None], CELL)[0]
-    bands = D.bands()
-    shape = (sum(b.mean(0) for b in bands) if bands else 0) + F.avg_pool2d(D.fine[None], CELL)[0].mean(0)
-    good = (seen > 0.9) & ~torch.tensor(bodies(shape.cpu().numpy(), w), device=dev) & (lat > 10)
-    good = good.float()
-    fine, turns = D.fine.clone(), [torch.tensor(turned(rng), dtype=torch.float32, device=dev) for _ in range(40)]
+    good = ((seen > 0.9) & ~torch.tensor(bodies(D.fine), device=dev) & (lat > 10)).float()
+    r = max(1, round(NARROW / 2 * w / CELL / 360))
+    closed = F.max_pool2d((seen > 0.5).float()[None], 2 * r + 1, 1, r)
+    wide = 1 - (-F.max_pool2d(-closed, 2 * r + 1, 1, r))[0]
+    allowed = sky.larger(wide) > 0.5
+    fine, bands = D.fine.clone(), D.bands()
+    turns = [torch.tensor(turned(rng), dtype=torch.float32, device=dev) for _ in range(40)]
     for _ in range(most):
-        hole = (F.avg_pool2d(D.have[None], CELL)[0] < 0.5) & (lat > 4)
-        gain = [float(((sky.look_up(good, small @ R)[0] > 0.9) * hole * area).sum() / area.sum()) for R in turns]
+        hole = (F.avg_pool2d(D.have[None], CELL)[0] < 0.5) & (wide > 0.5) & (lat > 4)
+        gain = [float(((sky.look_up(good, small @ R) > 0.9) * hole * area).sum() / area.sum()) for R in turns]
         i = int(np.argmax(gain))
         if gain[i] < LEAST:
             break
@@ -234,8 +285,7 @@ def fill_holes(D, area, w, dev, most=10):
             d = sky.directions(w, r, min(h, r + 256), 0, w, dev) @ R
             parts.append(torch.cat([sky.look_up(fine, d, mode="bicubic"), (sky.look_up(good, d) > 0.9).float()]))
         x = torch.cat(parts, 1)
-        known = sky.look_up(good, small @ R)
-        D.add(x[:3], x[3:], [sky.look_up(b, small @ R) for b in bands], [known] * len(bands))
+        D.add(x[:3], x[3:] * allowed, [sky.look_up(b, small @ R) for b in bands], [sky.look_up(good, small @ R)] * len(bands))
 
 
 def with_horizon(tone, drawing, w, dev):
@@ -272,6 +322,7 @@ def make(scene, frames, A, w, first=(), leave=(), tone=None, dev="cpu"):
     h, small_h, small_w = sky.rows(w), sky.rows(w) // CELL, w // CELL
     lat = sky.heights(small_w, small_h, dev)
     area = torch.cos(torch.deg2rad(lat))[:, None].expand(-1, small_w)
+    strangers(X, lat)
     if tone is None:
         tone = where_tone_begins(agreement(X.values(), area, (lat > 10)[:, None])) if len(X) > 1 else 8.0
     S, N, own = 0, 0, {}
@@ -288,22 +339,24 @@ def make(scene, frames, A, w, first=(), leave=(), tone=None, dev="cpu"):
     D = Drawing(h, w, tone, dev)
     left, order, seen = {n: ((x.soft(FINE)[1] > 0.6) & (x.c > 0.5)).cpu() for n, x in X.items() if n not in leave}, [], torch.zeros(1, small_h, small_w, dtype=torch.bool)
     weight = (area / area.sum()).cpu()
+    order_of = [*first, *(n for n in left if n.startswith("photo ") and n not in first)]
     while left:
         def rank(n):
-            place = 2 * len(first) - first.index(n) if n in first else 1 if n.startswith("photo ") else 0
-            return 2 * place + float((left[n] & ~seen).float().mul(weight).sum())
+            return -order_of.index(n) if n in order_of else float((left[n] & ~seen).float().mul(weight).sum()) - len(order_of)
         n = max(left, key=rank)
         mask = left.pop(n)
         gain = float((mask & ~seen).float().mul(weight).sum())
-        if gain < LEAST:
-            if n in first or n.startswith("photo "):
-                continue
+        if n in order_of and gain < LEAST / 10:
+            continue
+        if n not in order_of and gain < LEAST:
             break
         p, m = paint(scene, A, groups[n], w, dev)
+        if X[n].bad is not None:
+            m = m * (sky.larger(X[n].bad) < 0.5)
         D.add(*drawing_of(p, m, D.scales))
         del p, m
         seen |= mask
-        order.append(f"{n} {100 * gain:.0f} %")
+        order.append(f"{n} ({100 * gain:.1f} %)")
     hole = float(((lat > 4)[:, None] * (F.avg_pool2d(D.have[None], CELL)[0, 0] < 0.5) * area).sum() / ((lat > 4)[:, None] * area).sum())
     print("the drawing comes from: " + ", ".join(order))
     print(f"nobody looked at {100 * hole:.0f} % of the sky" + ("; turned pieces of the same sky go there" if hole > LEAST else ""))
@@ -329,7 +382,8 @@ def main(argv=None):
     frames = sky.pictures(a.scene, a.marks, a.own)
     lev = sky.level(a.scene, frames)
     print(f"up is {np.round(lev['A'][2], 3).tolist()}, from {lev['how']}")
-    w = a.w or int(np.clip(2 * math.pi * 1.3 * np.median([f["fl_x"] for f in frames]), 2048, 8192))
+    fine = max(np.median([f["fl_x"] for f in frames if f["walk"] == own] or [0]) for own in (True, False))
+    w = a.w or int(np.clip(2 * math.pi * 1.3 * fine, 2048, 8192))
     w = max(1, w // sky.WHOLE) * sky.WHOLE
     x = make(a.scene, frames, lev["A"], w, a.first, a.leave, a.tone, sky.device())
     sky.save_round(a.out, x)

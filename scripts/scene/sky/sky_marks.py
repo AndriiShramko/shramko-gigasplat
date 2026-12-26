@@ -115,7 +115,7 @@ def main(argv=None):
     ap.add_argument("--marks", type=Path, required=True, help="folder with a sky mark for each picture")
     ap.add_argument("--out", type=Path, required=True, help="folder for the better marks")
     ap.add_argument("--dark", type=float, default=0.30)
-    ap.add_argument("--unsure", type=float, default=0.30, help="a picture whose best mark is under this share of 255 is left out")
+    ap.add_argument("--unsure", type=float, default=0.12, help="a picture whose best mark is under this share of 255 is left out")
     ap.add_argument("--sheet", type=Path)
     ap.add_argument("--show", nargs="*", default=[])
     ap.add_argument("--own", nargs="*", default=[], help="names of the person's own pictures, when views.json does not say it")
