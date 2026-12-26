@@ -1083,6 +1083,8 @@
       "Jeden rysunek kory, kamienia i ziemi prowadzimy od pierwszego zdjęcia na zewnątrz, ale nigdy po wodzie, szkle i niebie.",
       "Ostatni krok naprawia widoki wytrenowanej sceny otwartym modelem do badań, a potem trening idzie dalej."
     ],
+    "newUse": "Każdy z tych kroków to program, którego możesz już użyć na dowolnej scenie: pokój, przedmiot, ulica albo las. Uruchomi je Twój agent.",
+    "newBtn": "Programy na GitHubie",
     "honestTitle": "Nasz nowy las i nasz wcześniejszy",
     "better": "Lepiej: kora i ziemia za brzegiem pierwszego zdjęcia są ostrzejsze, tak samo 16 rzeczy z pierścieniami kamer.",
     "worse": "Nadal słabo: korony tuż nad dużym drzewem, jego pień z bliska, ciemna woda z przodu i górny brzeg pierwszego zdjęcia, gdy patrzysz w górę z jego miejsca. Słabe miejsca są też na liście miejsc w oknie porównania.",

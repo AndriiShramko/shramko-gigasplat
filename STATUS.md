@@ -87,7 +87,7 @@ training; all of them passed when run again. Expected failures are listed in [kn
 | `quality-study` | What makes a generated world sharp or blurry | merged, study started |
 | `view-planning-v2`, `view-planning-v2b`, `view-planning-budget` | Design notes and prototypes of earlier planners | merged, ideas used in `growth-planner` |
 | `live-e1` | Experiment E1 on the Egypt image, prepared with an estimate | merged, not run |
-| local training | Spirula Studio on generated frames (D41) | in use; how to do it is in [`train.md`](skills/splat-scene/references/train.md), our measuring scripts have no public branch |
+| local training | Spirula Studio on generated frames (D41) | in use; how to do it is in [`train.md`](skills/splat-scene/references/train.md), scenes are compared with [`step_aside.py`](scripts/scene/growth/step_aside.py) |
 | `scene-tools` | From downloaded views to a training folder, votes and masks, the cut of floaters | merged: `scripts/scene/` |
 
 ## Next
@@ -97,7 +97,7 @@ In this order:
 - [x] 1. A closed scene of "test 2" along the whole path (D36).
 - [x] 2. Whole surfaces beside the path: the world is grown ring by ring from the photos (D43).
 - [ ] 2b. Far things that agree between rings: trees at the horizon still change their depth from ring to ring.
-- [ ] 2c. One sky behind a scene as a script of the package; how it is done stands in [check-and-clean.md](skills/splat-scene/references/check-and-clean.md#one-sky).
+- [x] 2c. One sky behind a scene ([scripts/scene/sky](scripts/scene/sky/README.md)), marks of water, glass and mirrors, and one drawing led from the first photo outwards ([scripts/scene/even](scripts/scene/even/README.md)).
 - [ ] 2d. The ring plan on a second scene of another kind (a room, one object, an open field).
 - [x] 3. Refined reconstruction of "test 2" from the best 512 frames.
 - [x] 4. Merge of the finished lanes into `main`, with the whole default test suite.

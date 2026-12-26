@@ -576,7 +576,7 @@ export function comparePage(ctx) {
 <p class="row-btns"><a class="btn btn-hot btn-big" href="/scenes/compare/index.html?lang=${lang}" data-track="cta_click" data-where="compare-open">${esc(P.open)} →</a></p><p class="small">${esc(size)}</p>
 <img class="compare-shot" src="/img/compare/poster-1600.webp" srcset="/img/compare/poster-900.webp 900w, /img/compare/poster-1600.webp 1600w" sizes="(max-width: 860px) 94vw, 780px" width="1600" height="600" alt="${esc(P.posterAlt)}">
 <section class="doc-sec"><h2>${esc(P.windowsTitle)}</h2><ol class="next">${P.windows.map((w) => `<li><strong>${esc(w.t)}.</strong> ${esc(w.p)}</li>`).join('')}</ol></section>
-<section class="doc-sec"><h2>${esc(P.newTitle)}</h2><ol class="next">${P.new.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></section>
+<section class="doc-sec"><h2>${esc(P.newTitle)}</h2><ol class="next">${P.new.map((x) => `<li>${esc(x)}</li>`).join('')}</ol><p>${esc(P.newUse)} ${a(ctx.links.repo + '/tree/main/scripts/scene', esc(P.newBtn), ' data-track="repo_click" data-where="compare-steps"')}</p></section>
 <section class="doc-sec"><h2>${esc(P.honestTitle)}</h2><p>${esc(P.better)}</p><p>${esc(P.worse)}</p></section>
 <section class="doc-sec"><h2>${esc(P.howTitle)}</h2>${P.how.map((p) => `<p>${esc(p)}</p>`).join('')}</section>
 <section class="doc-sec"><h2>${esc(P.tryTitle)}</h2><p>${esc(P.tryText)}</p><p>${esc(P.giveText)}</p><p class="row-btns"><a class="btn btn-hot" href="/${lang}/#connect" data-track="cta_click" data-where="compare-try">${esc(P.tryBtn)}</a> ${a(ctx.links.contributing, esc(P.giveBtn), ' class="btn" data-track="repo_click" data-where="compare-give"')}</p></section>

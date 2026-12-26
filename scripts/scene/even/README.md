@@ -31,7 +31,7 @@ It needs the depth of every picture, numpy, scipy, Pillow and torch. A graphics 
 | one dark value for all pictures (what our published forest had) | 41.8 | 0 |
 | the dark places each picture really has (now) | **31.3** | **0** |
 
-The forest in the comparison was made with the middle row. The last one is newer and has not been trained with yet.
+The forest in the comparison was made with the middle row. The last one is newer; only small trials were trained with it, no whole scene yet.
 
 ## Water, glass, mirrors and sky
 

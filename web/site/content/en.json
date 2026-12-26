@@ -1103,6 +1103,8 @@
       "One drawing of bark, stone and ground is led from the first photo outwards, but never over water, glass or sky.",
       "The last step repairs looks of the trained scene with an open model for research, and the training goes on from there."
     ],
+    "newUse": "Each of these steps is a program that you can use now, on any scene: a room, a thing, a street or a forest. Your agent runs them for you.",
+    "newBtn": "The programs on GitHub",
     "honestTitle": "Our new forest against our earlier one",
     "better": "Better: the bark and the ground beyond the border of the first photo are crisper, and so are the 16 things with rings around them.",
     "worse": "Still weak: the crowns right above the big tree, its trunk from close up, the dark water in front, and the upper border of the first photo when you look up from its place. The list of places in the viewer has weak spots too.",

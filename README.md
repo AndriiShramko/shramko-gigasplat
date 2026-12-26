@@ -145,19 +145,22 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | Planner of large wide requests along a walked path | **run on real generations**: one scene twice, 928 views in eleven wide requests, then 800 views in 25 rings |
 | Checks of every generated view against its neighbours | **run on real generations**, calibrated with planted defects |
 | Draft reconstruction with per-frame masks | **run on real generations**: 524,288 splats |
-| Local training (Spirula Studio) on generated frames * | **run on real generations**: one scene on an 8 GB laptop GPU |
+| Local training (Spirula Studio) on generated frames ([the commands](skills/splat-scene/references/train.md)) | **run on real generations**: one scene on an 8 GB laptop GPU |
 | Cause of the rising failure rate | **found**: requests do not know of each other; each one is now a ring of 32 views that is shown the rings before it ([journal](docs/journal.md)) |
 | How many splats a scene needs: a ladder that trains with more and more and measures ([splat_ladder.py](scripts/qa/splat_ladder.py)) | **built**, used on our scene |
 | Last step: crisp looks by an open repair model, for research and evaluation, one switch to leave it out ([repair](scripts/scene/repair/README.md)) | **measured** on one whole scene |
 | First request to all sides and one light for all pictures ([look_round.py](scripts/scene/growth/look_round.py), [even](scripts/scene/even/README.md)) | **measured** on one scene, tested on a drawn one |
-| Cutting rubbish out of the air with a second scene as the judge * | **run on real generations**: one scene |
+| Marks of water, glass, mirrors and sky, then one drawing led from the first photo outwards ([mark_surfaces.py, carry_drawing.py](scripts/scene/even/README.md)) | **run** on one whole scene, measured on small trials, tested on drawn scenes |
+| One sky behind the scene: a round picture of all requests, its splats, the exchange ([sky](scripts/scene/sky/README.md)) | **run** on one whole scene, tested on a drawn night |
+| Comparing trained scenes on the walk and beside it ([step_aside.py](scripts/scene/growth/step_aside.py)) | **built**, tested on drawn scenes |
+| Cutting rubbish out of the air with a second scene as the judge ([cut_floaters.py](scripts/scene/cut_floaters.py)) | **run on real generations**: one scene |
 | Refined reconstruction | one run: 512 frames, 2,000,000 splats |
-| Pieces trained apart and joined * | two pieces on the laptop, no visible seam; World Labs chunks past about 2 million splats: not done yet |
+| Pieces trained apart and joined ([how](skills/splat-scene/references/train.md)) | two pieces on the laptop, no visible seam; World Labs chunks past about 2 million splats: not done yet |
 | Two scenes side by side under one camera ([compare.html](skills/splat-scene/assets/compare.html)) | **built**, tried with small test scenes |
 | Web page with clicks on a splat viewer | later |
 | Local trainer backend for 200–500M splats (own or rented GPU) | later |
 
-The rows marked * run from our own working scripts, which are not in the repository; the tools that turn views into a training folder, vote and cut are in `scripts/scene/`; the [lane table](STATUS.md#lanes) says what is merged. The runs on the test scene used free credits, so their
+Every step from the first request to the finished scene is a script in `scripts/scene/` or a command in the [guide](skills/splat-scene/SKILL.md); the [lane table](STATUS.md#lanes) says what is merged. The runs on the test scene used free credits, so their
 outputs are not published here ([why](docs/warnings.md#4-free-credits-make-non-commercial-outputs)).
 
 ## How the planner will work

@@ -1083,6 +1083,8 @@
       "Un solo dibujo de corteza, piedra y suelo se lleva desde la primera foto hacia fuera, pero nunca sobre agua, cristal o cielo.",
       "El último paso repara vistas de la escena entrenada con un modelo abierto para investigación, y el entrenamiento sigue desde ahí."
     ],
+    "newUse": "Cada uno de estos pasos es un programa que ya puedes usar con cualquier escena: una habitación, un objeto, una calle o un bosque. Tu agente los ejecuta por ti.",
+    "newBtn": "Los programas en GitHub",
     "honestTitle": "Nuestro bosque nuevo frente al anterior",
     "better": "Mejor: la corteza y el suelo más allá del borde de la primera foto son más nítidos, y también los 16 objetos con anillos de cámaras.",
     "worse": "Todavía flojo: las copas justo encima del árbol grande, su tronco de cerca, el agua oscura de delante y el borde superior de la primera foto si miras hacia arriba desde su sitio. La lista de lugares del visor incluye también puntos débiles.",

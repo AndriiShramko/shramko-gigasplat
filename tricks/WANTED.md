@@ -19,11 +19,6 @@ COLMAP and the folder of pictures; name the missing ones in groups of neighbours
 Day and evening, or two exposures, in one set make a scene flicker. Compare the brightness and the colour of neighbouring photos and name the places where the set jumps.
 **Test:** ten drawn pictures, the last four darker: exactly one jump, at the right place. A slow change gives none.
 
-### solid-or-crumbs
-Our measure for "crumbled": which share of the neighbouring pixels of a depth picture lies on one surface ([the description](../skills/splat-scene/references/check-and-clean.md#look-and-measure)). We computed it inside other programs; make
-it a small one that takes one or two `.npy` depth files and prints the share.
-**Test:** a tilted plane gives nearly 100 %, the same plane with noise a low share, a plane behind an edge loses only the edge.
-
 ### who-looked-back
 At the end of one walk the scene is weak when you turn around, because only one ring looked that way. Read the cameras of a scene (`transforms.json`) and print for places along the walk from how many cameras each of eight directions was
 seen; mark the thin ones.
