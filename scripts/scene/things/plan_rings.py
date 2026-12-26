@@ -172,11 +172,12 @@ def plan(scene, things, out, only=None, step=shapes.STEP, best=8, least=0.0, per
             rows.append(dict(thing=t["n"], why="not looked at: even with no side shown it would come after the others", worth=-2.0))
             continue
         mine = room.name == t["n"]
+        high = room.lo[2] + (shapes.tip(np.argwhere(z["name"] == t["n"]), (t["at"][2] - room.lo[2]) / room.c, (t["top"] - room.lo[2]) / room.c - 0.5) + 0.5) * room.c
         eye = s["path"][np.linalg.norm(s["path"][:, :2] - t["at"][:2], axis=1).argmin()][2]
         alien = set(trust.get(t["n"], {}).get("other", []))
         good = [i for i, f in enumerate(F) if f["file_path"] not in alien]
         close, rest, visitors = [], [], []
-        for part in shapes.storeys(t["at"][2], t["top"], t["wide"], room.fill, s["reach"]):
+        for part in shapes.storeys(t["at"][2], high, t["wide"], room.fill, s["reach"]):
             a, b = rings(room, t, part, eye, mine, step, per)
             if len(a) >= FEWEST:
                 close.append(a)

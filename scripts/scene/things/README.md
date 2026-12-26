@@ -67,7 +67,10 @@ python scripts/scene/things/thing_score.py scene --things things --thing 5 --par
 - **Closed, in steps of 15 degrees**, every camera facing the thing, at the height from which a visitor sees it. A gap stays only where no camera can stand.
 - **The first request is the whole ring** and every second place of the ring 22 degrees higher. So the service decides once what the hidden side looks like.
 - **A thing too tall for one frame is cut into storeys, and every storey gets its closed ring before any gets its second request.** What stands over the visitor's eyes, a
-  statue's head, a crown, a gable, a lamp under the ceiling, is asked for from below, from where people stand.
+  statue's head, a crown, a gable, a lamp under the ceiling, is asked for from below, from where people stand. A thing too wide for one frame is not cut for that: its
+  width decides how far the camera stands, and more storeys would show the same again.
+- **What a thing holds up belongs into the frame:** a mast, a spire, a raised arm. An end counts when it goes up from the body without a gap and the whole is no taller than 1.4 times the body. A pole much taller than what
+  it stands on is not framed as a whole; look at `rings.jpg` whether it matters to you.
 - **Then the rings climb:** the rest of the second ring, the rings 44 and 66 degrees higher than the first as long as they look down by no more than 62 degrees, and a
   lower ring when the ground allows. The first request goes along as context.
 - A request has at most 32 views.
@@ -133,6 +136,9 @@ The whole chain ran on a second real scene, a street between tall statues, with 
 **Tall things, measured on a real street between statues.** The first version asked for one storey after the other and valued looks from the air at every storey. After ten rounds along the street and eleven requests round its things the lowest
 sixth of the twelve largest things was shown from 14 of 24 directions on average, the highest sixth from 7, some heads from 3. Good shares for the whole thing had hidden that. Now a storey over the visitor's eyes is valued from below, and the
 table tells the thirds apart. Eight requests planned that way went to the tops of five things; four of them rose from 3 to 8 directions of 24 to 15 to 20. The test draws a column seven times as tall as the visitor; rooms, objects, streets and gardens, also turned and enlarged, are planned as before.
+
+**Wide things, measured on the same street, planned but not sent.** Round three statues with their arms out: 24 requests for 6,400 credits showed 93 to 98 % of their sides when every one was cut into four storeys, 10 requests for 2,750 credits show 91 to 95 % now.
+The head of a raised trident is in 46 % of the views round its statue, before in 38 %.
 
 Known limits. A flat, upright, long thing counts as a wall when nobody has seen the ground behind it: a hedge photographed from the front only is grey on `things.jpg` and gets no
 ring; plan it with `growth/`. An arch or a hedge that stands free, with ground seen behind it, is a thing.

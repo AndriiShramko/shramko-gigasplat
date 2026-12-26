@@ -53,7 +53,11 @@ Then we asked how well every height of the things was shown.
 - The sky step found no sky: the network had named the deep behind the houses water. `far_water.py` puts such water into the sky where no depth is known or the other pictures look through it. The marked sky grew from 1.8 to 13.2 % of the pictures, and 50 sources gave one surface of the water with one sun.
 - The first sky bit the prongs off both tridents. The marks spared only things darker than the sky, and under water stone is lighter than it. `sky_marks.py` now also keeps a lit thing when its colour is not that of the sky, the network doubts it, and it is held by something that stands.
   Domes, towers and chains became things as well; 3.9 % of the marked sky went. A star or a cloud is held by nothing and stays sky.
-- Weak still: the dark inside of the arcades at the start of the street, and the street behind the first photo, which got two rounds and no rings.
+- One of these tridents falls to crumbs when you look at it from behind the statue, before the sky step as well. From that side 9 pictures hold its head and 41 cut it off above. The planner had taken the top of a thing without its highest hundredths, 14.8 units; the trident ends at 18.1.
+  The same rule would cut a mast, a spire, a raised arm or a floor lamp.
+- Looking for that, we found that a thing wider than one frame was always cut into four storeys, although all four rings then stand at the same distance and show the same. Both are corrected now. Planned again for the three largest wide things, on the pictures we have: 10 requests for 2,750 credits show 91 to 95 % of their sides,
+  before it was 24 requests for 6,400 credits and 93 to 98 %. The trident's head is in 46 % of the views round its statue, before in 38 %. These plans were not sent.
+- Weak still: the head of that trident from behind, the dark inside of the arcades at the start of the street, and the street behind the first photo, which got two rounds and no rings.
 
 **What follows.** The plan needs no list of kinds of places. It needs a question for every height, and a budget that it spends by itself: `plan_rings.py` now has both, and the guide asks eight questions of every plan.
 The rounds were placed by hand; `look_round.py --along` places them itself now, close together where things stand close, on every branch of the walk. On this walk it plans 13 rounds where we had put 10. That plan was not sent.

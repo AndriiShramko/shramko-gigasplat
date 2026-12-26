@@ -14,6 +14,7 @@ JOIN = 0.6                                                     # two crowds are 
 STEP, RISE, TOP = 15, 22, 62                                   # degrees: between neighbours of a ring, between rings, the steepest look down on a thing
 FILL_W, FILL_H = 0.8, 0.85                                     # share of half the frame that a thing may fill, across and upwards
 FARTHEST, CLOSE = 1.25, 0.2                                    # of reach: how far a camera stands from the middle of its thing at most, and at least from its side
+TALLER = 1.4                                                   # a thin end that a thing holds up belongs into its frame when the whole is no taller than so many times its body
 LIMIT, LEAST = 0.10, 60                                        # share of looks that may contradict in one drawing; looks two pictures must share before they are compared
 
 
@@ -225,10 +226,26 @@ def stand_off(wide, high, fill, reach):
     return float(np.clip(distance(wide, high, fill), CLOSE * reach + wide / 2, FARTHEST * reach + wide / 4))
 
 
+def tip(p, low, top):
+    """How high the thin end reaches that a thing holds up: a mast, a spire, a raised arm with what it holds. ``p``: the cubes of the thing, (right, on, up);
+    ``low``, ``top``: the foot and the top of its body, in cubes. The top of the body leaves out the highest hundredths, so that a crumb does not move it; an end
+    counts when it goes up from there cube by cube. One that fits into the border the frame leaves free is in the picture anyway, and one much taller than the body
+    (a pole on a house) would make the body small in it: then ``top`` stays."""
+    k = int(np.floor(top))
+    now, high = p[p[:, 2] == k][:, :2], k
+    while len(now):
+        over = p[p[:, 2] == high + 1][:, :2]
+        now = over[(np.abs(over[:, None] - now[None]).max(2) <= 1).any(1)] if len(over) else over
+        high += bool(len(now))
+    free = (1 / FILL_H - 1) / 2
+    return float(high) if top + free * (top - low) < high <= low + TALLER * (top - low) else float(top)
+
+
 def storeys(low, top, wide, fill, reach):
-    """The heights rings aim at, (from, to): the whole thing, or up to four storeys when it is too tall for one frame."""
+    """The heights rings aim at, (from, to): the whole thing, or up to four storeys when it is too tall for one frame. A thing that is too wide for one frame
+    is not cut into storeys for that: they would all show the same."""
     n = 1
-    while distance(wide, (top - low) / n, fill) > FARTHEST * reach and n < 4:
+    while distance(wide, (top - low) / n, fill) > max(FARTHEST * reach, distance(wide, 0, fill)) and n < 4:
         n += 1
     cut = np.linspace(low, top, n + 1)
     return [(float(cut[i]), float(cut[i + 1])) for i in range(n)]
