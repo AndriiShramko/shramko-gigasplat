@@ -10,7 +10,7 @@ spirula train 3dgs --disable-viewer 1 --data SCENE-LIT --output-dir-prefix runs 
 python scripts/scene/even/carry_drawing.py SCENE-LIT --out SCENE-ONE --ply runs/trial/trial.ply --marks MARKS --sheet one.jpg
 ```
 
-The fourth line is a trial training of some minutes ([other trainers](../../../skills/splat-scene/references/train.md)). Only its depth is used: all pictures are laid over each other by one form. `SCENE-ONE` is the folder that the trainer takes. SCENE is what `atlas_to_scene.py` and `vote.py` made.
+The fourth line is a trial training of about four minutes; more steps make the drawing lie more exactly, see [below](#one-drawing) ([other trainers](../../../skills/splat-scene/references/train.md)). Only its depth is used, one form for all pictures. `SCENE-ONE` is the folder that the trainer takes. SCENE is what `atlas_to_scene.py` and `vote.py` made.
 
 ## One light
 
@@ -56,7 +56,19 @@ Nothing is led over marked surfaces, over places without depth, over loose leave
 - `--own-depth` stands instead of `--ply` when the depth of the pictures is exact: a drawn scene, a scan. Not for the depth of a generator, see below.
 - Do you have a scene that was trained in full on the same pictures? Give that one to `--ply`: the better the scene, the more exact the drawing lies.
 
-@@NUMBERS@@
+**How exact it lies depends on `--ply`.** We asked how well the fine lines of two pictures agree where both see the same place (1 = the same lines, 0 = nothing in common), in our forest, with 150 pictures. The judge is the depth of the scene trained in full:
+
+| Pictures | Two pictures of one request | Of two requests | A generated one and a photo |
+|---|---|---|---|
+| as they came | .38 | .42 | .35 |
+| led by a trial of 4 minutes (the command above) | .36 | .44 | .41 |
+| led by the scene trained in full on these pictures | .45 | .52 | .65 |
+
+The last row judges itself a little, because the same depth led and judged. So we also trained three small scenes, 143 pictures each and all else equal, and compared their fine lines with those of the person's photos: .49 as the pictures came, .51 led by the
+trial of 4 minutes, .52 led by the full scene. That is a small gain, and the sharpness between the generated pictures stayed the same or fell by a few percent. Expect a calmer border round the photos, not a new scene. With the depth that the generator sent the lines agreed worse
+than before (.42 became .34), therefore `--ply`.
+
+Speed on a laptop with an RTX 3070: 1.4 seconds for a picture for the marks, 1.2 seconds for the drawing. A scene of 2,462 pictures takes about an hour and fifty minutes for both.
 
 ## Tests
 
