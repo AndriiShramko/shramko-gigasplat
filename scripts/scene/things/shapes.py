@@ -240,6 +240,34 @@ def heights(eye, middle, d):
     return first, [first + i * RISE for i in (1, 2, 3) if first + i * RISE <= TOP], first - RISE
 
 
+def visits(first):
+    """Degrees above a storey from which people look at it: level with it and from three heights over it. A storey over their heads (``first`` is negative)
+    they see from below: the face of a giant is not looked at from the air."""
+    return [e + min(0.0, first) for e in (0, 11, 33, 50)]
+
+
+def buy(credits, wanted, first, more):
+    """Which requests to buy when the credits do not reach for all, the best one first. ``wanted``: for each thing (its weight, new sides of each request,
+    views of each request). The requests of one thing keep their order, because the later ones hold on to the earlier. Returns [(thing, request), ...]."""
+    took, order = [0] * len(wanted), []
+    while True:
+        best = None
+        for n, (weight, new, views) in enumerate(wanted):
+            cost = gain = 0.0
+            for i in range(took[n], len(new)):                 # a poor request may be the way to a rich one behind it
+                cost, gain = cost + first + more * (views[i] - 1), gain + weight * new[i]
+                if cost > credits:
+                    break
+                if gain > 0 and (best is None or gain / cost > best[0]):
+                    best = gain / cost, n
+        if best is None:
+            return order
+        n = best[1]
+        credits -= first + more * (wanted[n][2][took[n]] - 1)
+        order.append((n, took[n]))
+        took[n] += 1
+
+
 def sides(el, step=STEP):
     """The places round a thing on a ring over the first one: the higher, the fewer, because the ring gets shorter."""
     return 360 / max(6, round(360 / step * 0.67 * np.cos(np.radians(el))))

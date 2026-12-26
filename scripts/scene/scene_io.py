@@ -15,6 +15,7 @@ from PIL import Image
 
 DEPTH_STEP = 0.0025                                            # scene units per step of a 16-bit depth picture
 INTRINSICS = ("fl_x", "fl_y", "cx", "cy", "w", "h")
+FIRST, NEXT = 50, 10                                           # credits for a generated view with depth, the first and each further one of a request (rate card of 22 December 2026)
 
 
 def die(message):
