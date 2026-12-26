@@ -339,7 +339,7 @@ def main(argv=None):
     write_cut(a.ply, a.out, ~gone)
     steps = max(1200, 4 * len(frames))                         # about four looks at every picture; with one look new places stay dull
     print(f"{a.out} written, {int((~gone).sum())} splats. Now the repair with fixed positions; add the depth, mask and camera flags of your own training:")
-    print(f"spirula train 3dgs --data {a.scene.as_posix()} --output-dir-prefix runs --output-dir-name repaired --init-ply {a.out.as_posix()} --means-lr 0 --means-lr-final 0 "
+    print(f"spirula train 3dgs --disable-viewer 1 --data {a.scene.as_posix()} --output-dir-prefix runs --output-dir-name repaired --init-ply {a.out.as_posix()} --means-lr 0 --means-lr-final 0 "
           f"--noise-lr 0 --noise-lr-final 0 --refine-start-iter 999999 --floater-suppression strong --num-iterations {steps}")
     print("Then look at the scene before and after from the same places, also from a few steps beside the walk: did a thing become thinner, or vanish? Scores do not show it")
     return 0

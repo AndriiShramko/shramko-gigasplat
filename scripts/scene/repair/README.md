@@ -5,7 +5,7 @@ an open model clean them, and puts them in the place of the added pictures. All 
 
 ```text
 python scripts/scene/repair/repair_looks.py scene scene.ply --out scene-repaired
-spirula train 3dgs --data scene-repaired --init-ply scene.ply --num-iterations 10000
+spirula train 3dgs --disable-viewer 1 --data scene-repaired --init-ply scene.ply --num-iterations 10000
 ```
 
 **On by default, for research and evaluation.** The model is [Difix3D+](https://github.com/nv-tlabs/Difix3D) by NVIDIA, and its

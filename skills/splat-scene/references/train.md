@@ -38,10 +38,12 @@ write a converter of your own, make the same check. Run on our one scene.
 [Spirula Studio](https://github.com/harry7557558/spirula-studio): GPL-3.0, one program without Python, Windows, Linux, macOS on Apple Silicon, cards of NVIDIA, AMD, Intel and Apple through Vulkan (docs). We ran version 2026.12.15 on Windows with an 8 GB
 NVIDIA laptop card: 635 pictures of 1280 x 720, 4 million splats, 10,000 steps, 16 minutes. Costs nothing but electricity.
 
+**Always with `--disable-viewer 1`.** Without it the program does not end after the last step: it keeps a web page of the scene open for the whole network (port 7007), holds the graphics card, and a script waits for it for ever.
+
 A trial first (half size, a few minutes), then the full run. The scene comes out as `runs/trial/trial.ply`:
 
 ```text
-spirula train 3dgs --data scene --output-dir-prefix runs --output-dir-name trial --train-resolution-divisor 2 --cap-max 1000000 --num-iterations 3000
+spirula train 3dgs --disable-viewer 1 --data scene --output-dir-prefix runs --output-dir-name trial --train-resolution-divisor 2 --cap-max 1000000 --num-iterations 3000
 ```
 
 For generated views with depth and masks these flags gave our best run: `--sh-degree 1 --cap-max 8000000 --num-iterations 24000 --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --depth-distortion-reg 0.1
@@ -129,7 +131,7 @@ It needs a training command, a command that prints the scores as one line of JSO
 
 ```text
 python scripts/qa/splat_ladder.py --out runs/ladder --start 1000000 --max 16000000 --higher psnr
-    --train "spirula train 3dgs --data scene --output-dir-prefix runs/ladder --output-dir-name {name} --cap-max {cap} --eval-mode interval --eval-interval 20 --eval-lpips 0"
+    --train "spirula train 3dgs --disable-viewer 1 --data scene --output-dir-prefix runs/ladder --output-dir-name {name} --cap-max {cap} --eval-mode interval --eval-interval 20 --eval-lpips 0"
     --file "runs/ladder/{name}/{name}.ply"
     --score "python -c \"import json; print(json.dumps(json.load(open('runs/ladder/{name}/metrics.json'))))\""
 ```

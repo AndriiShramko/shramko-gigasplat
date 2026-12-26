@@ -54,6 +54,6 @@ environment alone. This is not a trick: change the script itself.
 ## Hard, for people who know the field (`level: pro`)
 
 ### dark-water
-The reflections in water differ from request to request, so water at the feet of the visitor is blurred. Find the pixels that are water or a mirror, where frames agree about the place but not about the colour, and write a mask, so that one
-request decides there.
-**Test:** two views of a floor with a mirror in the middle, drawn by the test: the mask covers the mirror and not the floor.
+The reflections in water differ from request to request, so water at the feet of the visitor is blurred. `scripts/scene/even/mark_surfaces.py` marks water and mirrors
+in every picture; what is missing is the choice: one request decides about a surface, the masks of the others are closed there.
+**Test:** two pictures of a floor with a mirror in the middle and other reflections in each, drawn by the test, with their marks: at the mirror the mask of one is closed and that of the other open, on the floor both are open.

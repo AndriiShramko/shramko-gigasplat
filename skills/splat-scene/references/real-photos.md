@@ -53,7 +53,7 @@ the search for cameras uses the masks too.
 ## 5. Train and look
 
 ```text
-spirula train 3dgs --data scene --train-resolution-divisor 2 --cap-max 1000000 --output-dir-prefix runs --output-dir-name first --eval-mode interval --eval-interval 20 --eval-lpips 0
+spirula train 3dgs --disable-viewer 1 --data scene --train-resolution-divisor 2 --cap-max 1000000 --output-dir-prefix runs --output-dir-name first --eval-mode interval --eval-interval 20 --eval-lpips 0
 ```
 
 The scene is then `runs/first/first.ply`. The last three flags keep every twentieth picture out of the training and score the scene on them (`metrics.json` in the run folder). Without `--eval-lpips 0` the program first downloads about 800 MB for one more score.

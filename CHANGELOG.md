@@ -4,13 +4,19 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### One drawing, marks and one sky (2026-12-26)
+
+- `scripts/scene/even/mark_surfaces.py`: marks of water, glass, mirrors, screens and sky in every picture, by an open network and a vote of the pictures (`vote_marks.py`). `get_recogniser.py` fetches the network once, checked by SHA-256. Its weights are for non-commercial use; `GIGASPLAT_MARKS=off` and marks of your own instead.
+- `scripts/scene/even/carry_drawing.py`: one drawing of bark, plaster, stone and ground for the whole scene, led outward from the person's photos by the depth of a short trial training.
+- `scripts/scene/sky/`: one sky for all pictures, as splats far behind the scene.
+- The skill `splat-scene` has the commands for all of them. The tasks `one-drawing-outward`, `not-solid` and `one-sky-panorama` are done and off the list.
+
 ### The first forest can be compared (2026-12-26)
 
 - The page has a comparison: one forest made in three ways, three windows, one camera.
 - `scripts/scene/growth/look_round.py`: the first request from one photo looks to all sides, 31 views, so that the border of the photo does not become a seam.
 - `scripts/scene/even/one_light.py`: all generated pictures in the light of the person's photos, with a limit that keeps dark places from turning black.
 - The skill `splat-scene` teaches both, the second ring 22° higher, the order "one light, one drawing, training, repair", and to look from the first photo's place past its border.
-- Two new wanted tasks: `one-drawing-outward` and `not-solid`.
 
 ### Crisp looks at the end (2026-12-25)
 

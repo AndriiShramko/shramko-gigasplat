@@ -6,8 +6,8 @@
 A generator draws bark, plaster, gravel and grass anew in every request. The shapes agree, the fine lines do not; the training averages them, and a sharp frame
 stays visible round every photo. Here every place of a surface gets the drawing of the first picture that saw it, counted from the person's own photos. Each later
 picture gets that drawing laid over it by depth and adds its own only where nobody has drawn yet. Where the earlier picture saw the place from farther away, its
-colours and large lines are taken and the fine lines of the new picture are kept, if the shapes of both agree; from then on these are the drawing. Next comes always the picture of which most
-is drawn already, so every step into the unseen is small.
+colours and large lines are taken and the fine lines of the new picture are kept, if the shapes of both agree; from then on these are the drawing. Next comes
+always the picture of which most is drawn already, so every step into the unseen is small.
 
 Nothing is led over water, glass, mirrors, screens and sky (--marks), over places without depth, over crumbs and loose leaves (their depth jumps from pixel to
 pixel), nor where the large lines of two pictures differ: that is another thing, not another drawing.
@@ -51,8 +51,11 @@ except ImportError as e:
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 SAME = 0.025                                                   # two depths are one surface when they differ by less than this share
 STEEP = 8.3                                                    # a surface may lean so much away from the camera (tangent, 83 degrees); a greater step of depth is an edge
-ALIKE = 0.5                                                    # so well must the shapes agree before a picture from far away may change one from near
-NOTHING = 0.006                                                # weaker shapes than this (colours 0 to 1) are none
+COLOUR = (0.035, 0.15)                                         # so much may the colours of a place differ (0 to 1): a fixed part and a share of its light
+# Is it one thing, only drawn anew? Then its shapes agree at least so well, or there are only shapes weaker than this. First for a picture that saw the place about as finely,
+# then for one from farther away, whose large lines go under our own fine ones.
+ANEW, WEAK = 0.5, 0.02
+ALIKE, NOTHING = 0.5, 0.006
 MARKED = 0.35                                                  # from here on a mark counts
 FINER = (0.92, 0.6, 0.36, 0.22)                                # rounds: first pictures that saw the place as finely as this one, then coarser and coarser ones
 
@@ -85,11 +88,11 @@ def blur(x, k):
     return T.avg_pool2d(T.pad(x.permute(2, 0, 1)[None], (k, k, k, k), mode="replicate"), 2 * k + 1, 1)[0].permute(1, 2, 0)
 
 
-def alike(a, b, m):
-    """How well the shapes of 7 to 25 pixels in two pictures agree round every place (correlation, -1 to 1). Where neither has any, there is nothing to quarrel about: 1."""
+def shapes(a, b, m):
+    """The shapes of 7 to 25 pixels in two pictures, round every place: how well they agree (correlation, -1 to 1) and how strong the stronger ones are (colours 0 to 1)."""
     a, b = ((blur(x.mean(-1, keepdim=True), 3) - blur(x.mean(-1, keepdim=True), 12)) * m for x in (a, b))
     ab, aa, bb = blur(a * b, 12), blur(a * a, 12), blur(b * b, 12)
-    return torch.where(torch.maximum(aa, bb) < NOTHING ** 2 * blur(m, 12), torch.ones_like(ab), ab / (aa * bb).sqrt().clamp_min(1e-9))[..., 0]
+    return (ab / (aa * bb).sqrt().clamp_min(1e-9))[..., 0], (torch.maximum(aa, bb) / blur(m, 12).clamp_min(1e-3)).sqrt()[..., 0]
 
 
 def flat(z, focal):
@@ -248,9 +251,10 @@ def lead_into(S, t, sources, solid):
             m = ok.float()[..., None]
             weight = blur(m, 9).clamp_min(1e-3)
             mine = blur(im * m, 9) / weight
-            ok = ok & ((blur(L * m, 9) / weight - mine).abs().mean(-1) < 0.035 + 0.3 * mine.mean(-1))          # the same thing, only drawn anew?
+            ok = ok & ((blur(L * m, 9) / weight - mine).abs().mean(-1) < COLOUR[0] + COLOUR[1] * mine.mean(-1))          # the same thing, only drawn anew?
+            agree, strong = shapes(L, im, m)
+            ok = ok & torch.where(size > 0.6, (agree > ANEW) | (strong < WEAK), (agree > ALIKE) | (strong < NOTHING))      # and not another thing at the same place
             if least < 0.9:                                                                                   # coarser: its large lines, our own fine ones
-                ok = ok & ((size > 0.6) | (alike(L, im, m) > ALIKE))                                          # but not the shapes of one fern under the lines of another
                 L = L + torch.where((size > 0.6)[..., None], finer * ((1 - size) * 2.5).clamp(0, 1)[..., None], fine)
             base = torch.where(ok[..., None], L, base)
             got = torch.where(ok, torch.ones_like(got), got)

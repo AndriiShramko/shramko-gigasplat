@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -218,15 +220,16 @@ def apply_to_scene(scene, out, F, light):
     if out.resolve() == scene.resolve():
         io.die("--apply must be a new folder: the scene itself stays as it is")
     (out / "images_lit").mkdir(parents=True, exist_ok=True)
-    new = {}
-    for f in F:
-        if f["walk"]:
-            continue
+    new = {n: f"images_lit/{Path(n).stem}.jpg" for f in F if not f["walk"] for n in f["names"]}
+
+    def write(f):
         x = np.asarray(Image.open(scene / f["file_path"]).convert("RGB"), np.float32) / 255
-        y = even.apply_light(x, light[f["file_path"]])
+        y = Image.fromarray((even.apply_light(x, light[f["file_path"]]) * 255 + 0.5).astype(np.uint8))
         for n in f["names"]:
-            new[n] = f"images_lit/{Path(n).stem}.jpg"
-            Image.fromarray((y * 255 + 0.5).astype(np.uint8)).save(out / new[n], quality=95, subsampling=0)
+            y.save(out / new[n], quality=95, subsampling=0)
+
+    with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+        list(pool.map(write, [f for f in F if not f["walk"]]))
     even.write_scene(scene, out, new)
 
 

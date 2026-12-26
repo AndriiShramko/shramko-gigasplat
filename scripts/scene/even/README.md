@@ -1,15 +1,16 @@
 # One light and one drawing for all pictures of a scene
 
-Three steps, in this order, before the training. Any scene, a room, a thing on a table, a street or a forest. Each step leaves your scene as it is and writes a new folder, each shows a sheet to look at, and a stopped run goes on where it stood.
+Three steps, in this order, before the training that counts. Any scene: a room, a thing on a table, a street or a forest. Each step leaves your scene as it is and writes a new folder, and a stopped run goes on where it stood. Look at the two sheets.
 
 ```
 python scripts/scene/even/one_light.py     SCENE     --out light.json --apply SCENE-LIT
 python scripts/scene/even/get_recogniser.py                                                     # once
 python scripts/scene/even/mark_surfaces.py SCENE-LIT --out MARKS --sheet marks.jpg
-python scripts/scene/even/carry_drawing.py SCENE-LIT --out SCENE-ONE --marks MARKS --sheet one.jpg
+spirula train 3dgs --disable-viewer 1 --data SCENE-LIT --output-dir-prefix runs --output-dir-name trial --train-resolution-divisor 2 --cap-max 1000000 --num-iterations 3000 --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --calib-correction off
+python scripts/scene/even/carry_drawing.py SCENE-LIT --out SCENE-ONE --ply runs/trial/trial.ply --marks MARKS --sheet one.jpg
 ```
 
-`SCENE-ONE` is the folder that the trainer takes. SCENE is what `atlas_to_scene.py` and `vote.py` made.
+The fourth line is a trial training of some minutes ([other trainers](../../../skills/splat-scene/references/train.md)). Only its depth is used: all pictures are laid over each other by one form. `SCENE-ONE` is the folder that the trainer takes. SCENE is what `atlas_to_scene.py` and `vote.py` made.
 
 ## One light
 
@@ -43,12 +44,13 @@ There every camera sees something else, so no drawing may be led over them. `mar
 ## One drawing
 
 Every request draws bark, plaster, gravel and grass anew. The shapes agree, the fine lines do not; the training averages them, and a sharp frame stays visible round every photo. `carry_drawing.py` gives each place of a surface the drawing of the first picture that saw it, counted from the person's own photos.
-Next comes always the picture of which most is drawn already, so every step into the unseen is small. Where the earlier picture saw the place from farther away, only its colours and large lines are taken.
+Next comes always the picture of which most is drawn already, so every step into the unseen is small. Where the earlier picture saw the place from farther away, only its colours and large lines are taken, and only if both pictures drew the same shapes there.
 
 Nothing is led over marked surfaces, over places without depth, over loose leaves and crumbs, nor where the large lines of two pictures differ: that is another thing, not another drawing. Masks of `vote.py` are opened where the common drawing was led.
 
 - `--only 300` first, look at the sheet, then again without it.
-- `--ply FIRST.ply` lays the pictures by the depth of a scene trained once from them. Needs an NVIDIA card and gsplat.
+- `--ply` needs an NVIDIA card with [gsplat](https://github.com/nerfstudio-project/gsplat).
+- `--own-depth` stands instead of `--ply` when the depth of the pictures is exact: a drawn scene, a scan. Not for the depth of a generator, see the table.
 
 @@NUMBERS@@
 

@@ -26,7 +26,7 @@ from the same places and at the same picture size.
 | fog before the camera | splats in free air, no depth used | depth maps on, a small penalty for half-transparent splats, masks |
 | double trunks, double edges | views of different requests disagree; with real photos: wrong cameras, or something moved | vote and mask; better context in the next request; check the cameras |
 | half of a trunk sharp, the other half crumbled, with a straight edge between | the edge is the border of a picture of the walk: inside it the person's frames decide, outside several generated drawings of the same trunk are averaged | new views, asked ring by ring with the earlier ones in the context: [generated-views.md](generated-views.md); no cleaning repairs it |
-| the border of the first photo stands in the scene as a frame: lighter or darker outside, or crisp inside and soft outside | every request has its own light and its own drawing, or the photo came too often in the training | one request that looks to all sides first, then [one light and one drawing](generated-views.md#one-light-and-one-drawing-before-the-training); each photo 4 to 8 times, not 50 |
+| the border of the first photo stands in the scene as a frame: lighter or darker outside, or crisp inside and soft outside | every request has its own light and its own drawing, or the photo came too often in the training | one request that looks to all sides first, then [one light and one drawing](generated-views.md#one-light-and-one-drawing-before-the-training); each photo at most 6 times in the training, not 50 |
 | crowns, corners or trunks far from the photos went black after the light was evened | the solved shift goes on growing with the distance | the limit for dark places in `one_light.py` (`--low`); do not switch it off |
 | a surface with a hole in its depth taken for sky | a missing depth is not open sky | mark the sky from the picture; where the depth is missing, say "not known" |
 | good on the path, crumbling one step aside, although many cameras stand there | the same: the requests drew different things | the same |
@@ -53,14 +53,16 @@ pictures. Of our 512 chosen frames 38 stood inside something. The votes had trus
 Look ten degrees above and below the edge of the photos before you show a scene: a browser window is often taller than a photo, and the scores do not see that part. With a generated night sky the small stars differ from request to request, so they are averaged
 to grey, and the depth the service gives for sky is not to be trusted. What worked for us, in this order:
 
-1. **Mark the sky in every frame from the picture,** with a segmentation network. Take back what is clearly darker than the sky around it (twigs), and marks that the other frames contradict.
-2. **Make one picture of the sky,** longitude by latitude: the tone is the mean of all requests, the stars of each direction come from one request only, the person's own photos first. Near the horizon keep only the tone.
-3. **Fit it as splats on a sphere far behind the scene,** about half a million, no view-dependent colour. Keep the radius inside the far limit of the viewer (ours is 2,000 units, the viewer draws to 3,000).
-4. **Weigh the paint, not the place:** draw every frame once with `picture x sky mark` as the loss; the gradient by the colour of a splat is the paint it puts on sky. Remove splats that paint more than half on sky.
-5. **Adapt the rest gently:** only opacity, colour and size, positions fixed, no new splats, against the frames with the one sky put in, with a small price for cover before the sky. 13 minutes for 8 million splats on a laptop.
+1. **Mark the sky in every picture.** `mark_surfaces.py` has done it already ([one light and one drawing](generated-views.md#one-light-and-one-drawing-before-the-training)). `sky_marks.py` makes the marks even, takes back what is clearly darker than the sky around it (twigs)
+   and adds small bright bodies in it, such as a moon.
+2. **One picture of the sky,** longitude by latitude (`sky_picture.py`): the tone is the mean of all requests, the stars and clouds of each direction come from one picture only, the person's own photos first. Near the horizon only the tone stays. **Look at this picture before you go on.**
+3. **Splats on a sphere far behind the scene** (`sky_splats.py`), no view-dependent colour. Keep the radius inside the far limit of the viewer (ours is 2,000 units, the viewer draws to 3,000).
+4. **The old sky out, the one sky in** (`put_sky.py`, needs an NVIDIA card). It weighs the paint, not the place: every picture is drawn once, and splats that paint more than half on sky go. The rest is fitted gently: only opacity, colour and size, positions fixed, no new splats.
+   13 minutes for 8 million splats on a laptop.
+
+The commands and their options: [`scripts/scene/sky/`](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/sky/README.md).
 
 Going on with the normal training on such frames made our scene worse: caps of mushrooms became speckled. White dots in a night sky are stars, not noise: compare with the photo before you clean them away.
-These scripts are not in the repository yet; the steps are written so that you can build them with gsplat.
 
 ## Rubbish in the air
 

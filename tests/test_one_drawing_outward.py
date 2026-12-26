@@ -27,7 +27,7 @@ AT = (0.0, 0.7, 1.4)
 def lines(x, y, kind):
     """Large lines all requests agree on, and the fine ones each draws its own way."""
     large = 0.45 + 0.12 * np.sin(1.1 * x) * np.cos(0.9 * y)
-    turn = {0: (17.0, 5.0), 1: (-6.0, 16.0), 2: (11.0, -13.0)}[kind]
+    turn = {0: (45.0, 13.0), 1: (-16.0, 42.0), 2: (29.0, -34.0)}[kind]
     return large + 0.07 * np.sign(np.sin(turn[0] * x + turn[1] * y))
 
 
@@ -37,7 +37,7 @@ def view(i, kind):
     wall = dy * 5 > FLOOR
     z = np.where(wall, 5.0, FLOOR / np.minimum(dy, -1e-6))
     x, y = dx * z + AT[i], dy * z
-    water = 0.35 + 0.1 * np.sin(9 * x + 2.5 * kind) * np.cos(7 * z + kind)
+    water = 0.35 + 0.1 * np.sin(9 * x + 0.8 * kind) * np.cos(7 * z + 0.4 * kind)              # the reflection moves a little from camera to camera
     a = np.where(wall, lines(x, y, kind), water)
     return np.stack([a, a * 0.9 + 0.03, a * 0.8 + 0.05], -1), z.astype(np.float32), wall
 
@@ -110,7 +110,7 @@ def test_without_marks_the_water_gets_a_foreign_reflection(scene, tmp_path, caps
     assert carry_drawing.main([str(scene), "--own-depth", "--out", str(out)]) == 0
     assert "no --marks" in capsys.readouterr().out
     led = np.asarray(Image.open(out / "drawn/v1.png")) > 0
-    assert led[~view(1, 1)[2]].mean() > 0.1
+    assert led[~view(1, 1)[2]].mean() > 0.3
 
 
 @pytest.mark.parametrize("same", [True, False])
@@ -140,6 +140,32 @@ def test_a_far_picture_changes_a_near_one_only_when_both_drew_the_same_shapes(tm
         assert new.std() > 0.9 * old.std()                                          # and the fine lines are still there
     else:
         assert led.mean() < 0.1 and abs(new - old).mean() < 0.012
+
+
+def test_leaves_of_another_drawing_do_not_get_onto_the_wall(tmp_path):
+    """Both see the same pale wall from the same distance. The photo has a climbing plant on its left half, the added picture has none: there the wall stays clean, on the right half the
+    plaster of the photo is taken over."""
+    folder, frames, views = tmp_path / "scene", [], []
+    for d in ("images", "depth"):
+        (folder / d).mkdir(parents=True)
+    v, u = np.mgrid[0:H, 0:W] + 0.5
+    for i, at in enumerate((0.0, 0.3)):
+        x, y = (u - W / 2) / F * 5 + at, -(v - H / 2) / F * 5
+        a = np.stack([0.74 + 0.03 * np.sign(np.sin((45 - 80 * i) * x + (13 + 30 * i) * y))] * 3, -1)
+        if i == 0:
+            a[(np.sin(9 * x) * np.sin(9 * y) > 0.35) & (x < 0)] = (0.2, 0.42, 0.15)
+        Image.fromarray((a * 255 + 0.5).astype(np.uint8)).save(folder / f"images/v{i}.png")
+        np.save(folder / f"depth/v{i}.npy", np.full((H, W), 5, np.float32))
+        M = np.eye(4)
+        M[0, 3] = at
+        frames.append(dict(file_path=f"images/v{i}.png", depth_file_path=f"depth/v{i}.npy", transform_matrix=M.tolist(), w=W, h=H, fl_x=F, fl_y=F, cx=W / 2, cy=H / 2))
+        views.append(dict(file=f"images/v{i}.png", walk=i == 0))
+    (folder / "transforms.json").write_text(json.dumps(dict(frames=frames)), encoding="utf-8")
+    (folder / "views.json").write_text(json.dumps(dict(frames=views)), encoding="utf-8")
+    assert carry_drawing.main([str(folder), "--own-depth", "--out", str(tmp_path / "one")]) == 0
+    new, led = read(tmp_path / "one/images_one/v1.jpg"), np.asarray(Image.open(tmp_path / "one/drawn/v1.png")) > 0
+    left, right = np.s_[20:-20, 20:130], np.s_[20:-20, 180:-30]
+    assert (new[left][..., 0] < 0.5).mean() < 0.01 and led[right].mean() > 0.9
 
 
 def test_the_vote_gives_four_right_marks_of_five(tmp_path):

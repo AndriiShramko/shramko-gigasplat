@@ -267,7 +267,7 @@ def repair(scene, ply, out, most=800, own=(), as_is=False, clean=None):
         print(f"{changed} pictures replaced, {dropped} left as they were because the cleaned look made things up; fine drawing {np.mean(crisp, 0)[0]:.1f} -> {np.mean(crisp, 0)[1]:.1f}")
         print(f"look at {out / 'repair.jpg'}: old picture, look of the scene, cleaned look (red: left out)")
     print(f"{len(mine)} own and {len(added)} added pictures in {out}. Now go on from the trained scene for about a quarter of its steps, for example with Spirula:\n"
-          f"  spirula train 3dgs --data {out} --init-ply {ply} --num-iterations 10000")
+          f"  spirula train 3dgs --disable-viewer 1 --data {out} --init-ply {ply} --num-iterations 10000")
     return dict(replaced=changed, dropped=dropped, added=len(added))
 
 

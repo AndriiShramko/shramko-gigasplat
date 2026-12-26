@@ -13,7 +13,7 @@ trainer stopped at 3.1 million with half-size pictures and went on past 4 millio
 Your trainer and your scoring command are given as templates; {cap} is the number of splats, {name} the name of the step:
 
   python scripts/qa/splat_ladder.py --out work/ladder --start 1000000 --max 16000000 \\
-      --train "spirula train 3dgs --data DIR --output-dir-prefix work/ladder --output-dir-name {name} --cap-max {cap} ..." \\
+      --train "spirula train 3dgs --disable-viewer 1 --data DIR --output-dir-prefix work/ladder --output-dir-name {name} --cap-max {cap} ..." \\
       --file "work/ladder/{name}/{name}.ply" --score "python my_score.py {name}" --lower lpips_walk lpips_kept --higher psnr_kept
 
 The scoring command prints one line of JSON with the numbers, the last such line counts. Score pictures the scene was NOT trained on; the scores of trained pictures always grow.
