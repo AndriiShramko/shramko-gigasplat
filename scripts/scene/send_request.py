@@ -15,6 +15,7 @@ WORK          a folder outside the repository. It keeps known.json (every known 
 
 Before anything is sent the body is held against the service's own description of a request, the frames are counted (32 views at most, 90 frames of context), and the price is worked out
 from the rate card of 22 December 2026: 50 credits for the first view with depth, 10 for each further one. --budget is the cap for everything this WORK folder has ever sent.
+Requests round things that stand far apart need not wait for each other: start them some seconds apart, each picks its context from the same scene; build the scene when all are home.
 The confidence maps of generated views never go along: twice they were refused and the whole ring with them. A request that was sent is never sent again under the same name.
 The key is read from the environment (WLT_API_KEY, or the variable named by --key-var), and is never printed or written.
 """
@@ -192,7 +193,7 @@ def main(argv=None, client=None):
     if not key and client is None:
         io.die(f"no key in the environment variable {a.key_var}")
     new = send(a.work, a.name, body, known, cost, a.budget, key, client)
-    io.write_json(a.work / "known.json", known + new)
+    io.write_json(a.work / "known.json", io.read_json(a.work / "known.json") + new)      # read again: another request may have come home meanwhile
     return 0
 
 

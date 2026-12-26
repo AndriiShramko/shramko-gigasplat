@@ -104,3 +104,19 @@ def test_what_the_service_would_refuse_is_said_before(ready, tmp_path):
     with pytest.raises(SystemExit):
         s.main(line(t, "r9", "--context", "r7_01"), client())
     assert not mock.posts_by_task["atlasGenerate"]
+
+
+def test_two_requests_at_once_lose_no_views(ready, monkeypatch):
+    """r2 is sent and comes home while r1 is still on its way: both are known afterwards."""
+    t, mock, client = ready
+    fetch = s.fetch
+
+    def slow(c, response, folder, name):
+        if name == "r1":
+            s.main(line(t, "r2", "--budget", "200", "--paid-send", "--seed", "2"), client())
+        return fetch(c, response, folder, name)
+
+    monkeypatch.setattr(s, "fetch", slow)
+    s.main(line(t, "r1", "--budget", "200", "--paid-send"), client())
+    names = [k["name"] for k in json.loads((t / "w/known.json").read_text())]
+    assert sorted(names) == ["000", "001", *[f"r{r}_0{i}" for r in (1, 2) for i in range(3)]]
