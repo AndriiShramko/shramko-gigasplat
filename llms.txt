@@ -49,6 +49,7 @@ Key facts about the planner and the project:
 
 - [Skill: make a splat scene](https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/SKILL.md): start here to make a scene; it names further files that are read when needed
 - [Why it is done this way](https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/references/why.md)
+- [What works, what does not, what to work on next](https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/references/what-works.md)
 - [From one photo: path, cameras, requests](https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/references/generated-views.md)
 - [From a video or real photos](https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/references/real-photos.md)
 - [Three ways to train, formats, how many splats](https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/skills/splat-scene/references/train.md)
