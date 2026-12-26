@@ -36,8 +36,8 @@ CROWD = 40                                                    # so many known po
 def floor_at(X, p, r):
     """Height of the floor at a place: the lowest level where many points lie."""
     away = abs(X[:, :2] - p[:2]).max(1)
-    for r in (r, 2 * r, 4 * r):                                # few pictures look in there: then a wider piece of floor
-        z = X[away < r, 2]
+    for wide in (1, 2, 4):                                     # few pictures look in there: then a wider piece of floor
+        z = X[away < wide * r, 2]
         if len(z) >= 30:
             break
     else:
