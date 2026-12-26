@@ -30,6 +30,22 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 ---
 
+## 26 December 2026: Behind the columns there was fog, and the trident had two shapes
+
+The street looked good from the middle. Behind its columns there was nothing to walk through, and the trident of the first statue was whole from the front and shreds from behind.
+
+**What we tried, and what came of it**
+
+- **Seven requests that go in and walk through** (206 views, 2,340 credits). Inside, walls, ceiling, lanterns and the backs of the columns fit each other at the first try. `walk_behind.py` now plans such a request for any scene.
+- **The training did not take them.** 120 of these pictures among 918: 30,000 steps gave each picture about 33, and the passages stayed fog, even seen from the very cameras of the new pictures. The same pictures alone were learnt in 5,000 steps, one minute.
+- **So the training now begins with the new pictures' own points** (`start_points.py`), the old fog in their way is taken out, and the new pictures come three times as often. The passages stood before the first step and stayed.
+- **The trident: one closed ring, 30 views in one request, 340 credits.** Older pictures had drawn it at two depths, one for the front and one for the back. In the ring it is one thing from every side. The vote of the pictures threw 7 of the 30 out, because the many old drawings outvote the few right ones: a ring round a thing that was wrong counts as a whole.
+- **Every surface taught by its four best pictures only, the rest masked: no.** From nothing the scene did not grow (641,000 splats instead of 4 million), and a trained scene lost its edges: thin things turned to crumbs.
+- **All 798 pictures cleaned by DualDiff3D**, drawn from the trained scene with the bought picture as the pattern. The pictures agree better, 65 % of the places instead of 49 % (200 pairs, better in 177, worse in 16). A scene trained on them from nothing was no sharper: 43 % of the fine drawing of pictures it had never seen, before 47 %.
+  Trained on from there, with the new places, it reached 52 %.
+
+**What follows.** Look where a visitor will walk, not only where the cameras stood. A new place needs its own start in the training. A thing that is broken needs one ring in one request, not more single views.
+
 ## 26 December 2026: The street is soft because its pictures quarrel, and one of our own steps made it worse
 
 **The problem.** The street between giants had 798 good pictures and came out soft: loose surfaces, edges without a line, a trident that fell to shreds when seen from behind. More pictures had not helped.

@@ -4,6 +4,11 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### Walk behind the columns (2026-12-26)
+
+- `scripts/scene/growth/walk_behind.py`: draws a scene from above with a grid and plans the cameras for a passage that is only seen from outside, such as an arcade, a side aisle or a corridor.
+- `scripts/scene/start_points.py`: new pictures of a new place join a trained scene with their own points, and fog that hung there goes. Without it, a few new pictures among many old ones stay fog.
+
 ### Measure whether the pictures quarrel (2026-12-26)
 
 - `scripts/scene/even/same_drawing.py`: how many places two pictures of a scene draw alike, by the angle between their cameras, and whether a step that changes pictures made it better or worse.
