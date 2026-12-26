@@ -161,10 +161,16 @@ def plan(scene, things, out, only=None, step=shapes.STEP, best=8, least=0.0, per
         f.unlink()
     room = Room(F, D, s, z, fov, width, height)
     rows, groups = [], []
-    for t in T:
-        if only and t["n"] not in only:
+
+    def fills(t):                                              # how large the thing stands before a visitor on the walk
+        return t["wide"] * (t["top"] - t["at"][2]) / max(t["aside"], 0.3 * s["reach"]) ** 2
+
+    for t in sorted((t for t in T if not only or t["n"] in only), key=lambda t: -(100 + t["apart"]) * fills(t)):
+        ahead = sorted((g[0] for g in groups), reverse=True)[:best]
+        if not only and len(ahead) == best and (100 + t["apart"]) * fills(t) <= ahead[-1]:
+            rows.append(dict(thing=t["n"], why="not looked at: even with no side shown it would come after the others", worth=-2.0))
             continue
-        mine, high = room.name == t["n"], t["top"] - t["at"][2]
+        mine = room.name == t["n"]
         eye = s["path"][np.linalg.norm(s["path"][:, :2] - t["at"][:2], axis=1).argmin()][2]
         alien = set(trust.get(t["n"], {}).get("other", []))
         good = [i for i, f in enumerate(F) if f["file_path"] not in alien]
@@ -192,9 +198,10 @@ def plan(scene, things, out, only=None, step=shapes.STEP, best=8, least=0.0, per
             use.append(r)
             course.append(round(share(now), 1))
         closed = len([v for v in asked[0] if v["el"] == asked[0][0]["el"]]) * step / 360
-        fills = t["wide"] * high / max(t["aside"], 0.3 * s["reach"]) ** 2
-        rows.append(dict(thing=t["n"], before=round(share(was), 1), after=course, contradict=t["apart"], views=[len(r) for r in use], closed=round(100 * min(1, closed)), worth=round((100 - share(was) + t["apart"]) * fills, 1)))
-        groups.append((rows[-1]["worth"], t["n"], use, alien))
+        rows.append(dict(thing=t["n"], before=round(share(was), 1), after=course, contradict=t["apart"], views=[len(r) for r in use], closed=round(100 * min(1, closed)), worth=round((100 - share(was) + t["apart"]) * fills(t), 1)))
+        print(f"thing {t['n']}: {share(was):.0f} % of its sides shown, {len(use)} requests; {time.time() - t0:.0f} s", flush=True)
+        if use:
+            groups.append((rows[-1]["worth"], t["n"], use, alien))
     groups = [dict(thing=n, part=i, leave_out=sorted(alien), views=[dict(pos=v["pos"].round(6).tolist(), az=v["az"], el=round(v["el"], 1), share=v["share"], c2w_world=pose(room, v).round(7).tolist()) for v in r])
               for _, n, use, alien in sorted(groups, key=lambda g: -g[0])[:best] for i, r in enumerate(use)]
     (out / "rings.json").write_text(json.dumps(dict(fov=fov, width=width, height=height, A=s["A"].tolist(), reach=s["reach"], groups=groups)), encoding="utf-8")
@@ -252,7 +259,7 @@ def main(argv=None):
     ap.add_argument("--things", type=Path, required=True, help="the folder of find_things.py, with trust.json of thing_trust.py")
     ap.add_argument("--out", type=Path, required=True, help="folder for the plan")
     ap.add_argument("--only", type=int, nargs="*", help="numbers of things")
-    ap.add_argument("--best", type=int, default=8, help="plan requests for so many things, the most wanted first (default 8); the table has all")
+    ap.add_argument("--best", type=int, default=8, help="plan requests for so many things, the most wanted first (default 8); things that cannot be among them are not looked at")
     ap.add_argument("--least", type=float, default=0.0, help="leave out a request that shows fewer new sides than so many points (default 0; 8 is a good number)")
     ap.add_argument("--step", type=float, default=shapes.STEP, help="degrees between two cameras of the first ring (default 15)")
     ap.add_argument("--per", type=int, default=32, help="most views of one request (default 32, what the service draws in one step)")

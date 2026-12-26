@@ -30,6 +30,8 @@ python scripts/scene/growth/pick_context.py scene --model things/things.npz --pl
    drawing, and writes `trust.json` with those and the others.
 3. `plan_rings.py` prints a table: for each thing the share of its sides that is shown now and after each request, and whether its first ring closes.
    **Look at `rings.jpg`**, from above and from the side: a ring with a hole, or cameras in one layer only, is not ready. The most wanted things come first.
+   The planner begins with the things that stand largest before the walk and stops when no other can get into the plan (`--best`, 8 things); the table says which
+   ones it did not look at, `--only` asks for them.
    It writes `request-N-cameras.json`, the list for `targetCameras` of `atlasGenerate`.
 4. `pick_context.py` names the known pictures that go along with request N. Those that drew another thing stay at home.
 

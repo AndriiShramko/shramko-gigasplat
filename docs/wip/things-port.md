@@ -22,7 +22,7 @@ Branch `guide-growth`. Files: `scripts/scene/things/**`, `tests/test_things_kind
 
 - `RESULT_FULL_SCENE` in `scripts/scene/things/README.md`.
 - A flat thing that stands alone (arch, hedge) counts as a wall in `shapes.shell`; the rule was ported as it is.
-- `plan_rings.py` asks every picture for every thing: slow with more than a thousand pictures and dozens of things.
+- `plan_rings.py` asks every picture for a thing: 15 to 40 s each with 300 pictures. It begins with the largest before the walk and leaves out those that cannot get into the plan.
 
 ## Cost notes
 

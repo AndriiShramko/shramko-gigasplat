@@ -20,8 +20,6 @@ PROMPT = """Read https://raw.githubusercontent.com/AndriiShramko/shramko-gigaspl
 Speak my language. First ask me what I want to make, what I already have (a photo, a video, a scan, or only an idea) and what computer I work on. Then explain in short steps how it works and why it is done this way, and lead me from step to step until I have a scene I can open and walk through.
 Show me my choices with their price and limits: train the scene on my own graphics card (with Spirula Studio, the trainer this guide is tested with), or send the views to World Labs through its API.
 Spend nothing before I say yes to a number of credits. Never ask me to paste a key or a password into this chat."""
-# Files that steer agents change in a pull request of their own, the README and the site in another: between the two the agent files may still hold the older words.
-OLDER = PROMPT.replace("(with Spirula Studio, the trainer this guide is tested with)", "(Spirula Studio or another trainer)")
 
 
 def text(path):
@@ -35,8 +33,7 @@ def anchors(path):
 
 def test_one_prompt_word_for_word():
     for f in FRONT:
-        words = [PROMPT, OLDER] if f in STEERING else [PROMPT]
-        assert sum(text(f).count("```text\n" + p + "\n```") for p in words) == 1, f"{f.name}: the prompt is missing or differs"
+        assert text(f).count("```text\n" + PROMPT + "\n```") == 1, f"{f.name}: the prompt is missing or differs"
         first_lines = re.findall(r"^Read https?://\S*SKILL\.md.*$", text(f), re.M)
         assert first_lines == [PROMPT.splitlines()[0]], f"{f.name}: a second version of the prompt"
 
