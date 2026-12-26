@@ -38,6 +38,18 @@ write a converter of your own, make the same check. Run on our one scene.
 [Spirula Studio](https://github.com/harry7557558/spirula-studio): GPL-3.0, one program without Python, Windows, Linux, macOS on Apple Silicon, cards of NVIDIA, AMD, Intel and Apple through Vulkan (docs). We ran version 2026.12.15 on Windows with an 8 GB
 NVIDIA laptop card: 635 pictures of 1280 x 720, 4 million splats, 10,000 steps, 16 minutes. Costs nothing but electricity.
 
+**Is it here?** `spirula --version` answers, or `python scripts/scene/check_tools.py --spirula PLACE`. If not, get it; that is one download and no installation. Tell the person the file and its size, wait for the yes, load it from the
+[release 2026.12.15](https://github.com/harry7557558/spirula-studio/releases/tag/v2026.12.15), check it with `check_tools.py --file DOWNLOAD`, unpack it into a folder of its own and call the program by its full path:
+
+| Computer | File | Size |
+|---|---|---|
+| Windows | `spirula-2026.12.15-windows-vulkan-x86_64.zip` | 89 MB |
+| Linux, Intel or AMD processor | `spirula-2026.12.15-ubuntu-vulkan-x86_64.zip` | 83 MB |
+| Linux, ARM processor | `spirula-2026.12.15-ubuntu-vulkan-arm64.zip` | 81 MB |
+| Mac, Apple Silicon | `spirula-2026.12.15-macos-vulkan-arm64.dmg` | 89 MB |
+
+Another trainer that is already installed is no replacement: the settings below, the depth, the masks and the checks were tried with this one only.
+
 **Always with `--disable-viewer 1`.** Without it the program does not end after the last step: it keeps a web page of the scene open for the whole network (port 7007), holds the graphics card, and a script waits for it for ever.
 
 A trial first (half size, a few minutes), then the full run. The scene comes out as `runs/trial/trial.ply`:
@@ -97,9 +109,10 @@ Look at `repair.jpg` before you train on. Numbers, limits and the guard against 
 | [gsplat](https://github.com/nerfstudio-project/gsplat) | Apache-2.0, free | Python with CUDA, so NVIDIA; Linux, Windows | a library for people who program; its example trainer reads COLMAP folders |
 | [Nerfstudio](https://github.com/nerfstudio-project/nerfstudio) | Apache-2.0, free | Python, NVIDIA; Linux recommended, [Windows less tested](https://docs.nerf.studio/quickstart/installation.html) | many methods, more to install |
 | [LichtFeld Studio](https://github.com/MrNeRF/LichtFeld-Studio) | GPL-3.0; source free, ready Windows program through paid access | NVIDIA, GTX 16 or RTX 20 series and newer | also an editor for splats |
-| [Postshot](https://www.jawset.com/) | closed; the free plan is non-commercial and does not export PLY or SPZ | Windows, NVIDIA RTX 2060 or better | a window for everything; read plans and prices on its site |
+| [Postshot](https://www.jawset.com/) | closed; the free plan is non-commercial and does not export PLY or SPZ | Windows, NVIDIA RTX 2060 or better | a window for everything; read plans and prices on its site. Its command line refused to train without a Studio licence (version 1.1.69) |
 
-None of these was tested by us with our views. Choose one when the person knows it already, or when Spirula does not run on their computer.
+None of these was tested by us with our views. Take one only when the person asks for it by name, or when Spirula was started on their computer and failed; then say what is lost (the depth, the masks, our settings) before you begin. That one of them is installed and Spirula is not is no
+reason: an agent of ours did that, wrote a converter for nothing and had to begin again.
 
 ## (c) World Labs API: `posedImages2Splats`
 
