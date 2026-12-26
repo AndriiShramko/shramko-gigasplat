@@ -6,7 +6,8 @@
 Every request of a generator paints the same place a little lighter, paler or with more haze. Averaged by the training this gives a visible frame round
 the first photo. Here every added picture gets one gain and one shift per colour, solved for all pictures together from the points they share (the depth
 says what is the same point). The person's own photos are never touched and hold the solution. Pairs are compared by mean and spread, both ways alike,
-so pictures that disagree in fine drawing do not lose contrast.
+so pictures that disagree in fine drawing do not lose contrast. Only looks from a like distance are compared: in fog, dust or water a wall is paler from
+far away, and that is the air, not the light.
 
 --apply NEW_SCENE   a copy of the scene with the added pictures in the new light (carry_drawing.py takes light.json by itself)
 --low, --high       a dark place (0.1 of white, or the darkest twentieth of a paler picture) stays above --low and below --high after the correction. Far from the
@@ -35,6 +36,7 @@ from even_io import io  # noqa: E402
 Q = 8                                                           # pictures are compared this many times smaller
 POINTS, PULLS = 26_000, (0, 0.01, 0.04)                         # places looked at; pulls to the middle that are tried
 SHARED = 120                                                    # two pictures are a pair when they share so many places
+LIKE = 1.5                                                      # looks at one place are compared when their distances differ by less than so many times
 
 
 def no_black(G, B, at=0.1, low=0.055, high=0.16):
@@ -99,23 +101,40 @@ def shared_points(F, L, Z, own, seed, device):
     return V, C, far
 
 
+def by_distance(V, far):
+    """V cut into steps of distance, twice, half a step apart: two pictures that see a place in the same step see it through about as much air."""
+    out = []
+    for half in (0, 0.5):
+        step = np.where(V, np.floor(np.log(np.maximum(far, 1e-6)) / np.log(LIKE) + half), np.inf)
+        out += [step == s for s in np.unique(step[V])]
+    return out
+
+
 def solve(F, L, Z, own, seed=0, device="cpu"):
     """Gains and shifts for every pull of PULLS, and what was seen: (out, V, C, far), out = [(pull, G, B)]."""
     import torch
     n = len(F)
     V, C, far = shared_points(F, L, Z, own, seed, device)
-    v = torch.tensor(V, device=device, dtype=torch.float32)
-    N = (v @ v.T).cpu().numpy()
+    steps = by_distance(V, far)
+
+    def together(x):
+        s = 0
+        for k in steps:
+            v = torch.tensor(k, device=device, dtype=torch.float32)
+            s = s + (v if x is None else v * torch.tensor(x, device=device, dtype=torch.float32)) @ v.T
+        return s.cpu().numpy() / 2
+    N = together(None)
     G, B = np.zeros((n, 3)), np.zeros((n, 3))
     I, J = np.nonzero(np.triu(N, 1) >= SHARED)
     keep = ~(own[I] & own[J])
     I, J = I[keep], J[keep]
     if not len(I):
         io.die("no two pictures share enough of the scene to compare their light")
+    if alone := int((~own & ~np.isin(np.arange(n), np.r_[I, J])).sum()):
+        print(f"{alone} added pictures share too little from a like distance with any other; they keep about the light of the middle")
 
     def sums(x):
-        x = torch.tensor(x * V, device=device, dtype=torch.float32)
-        return (x @ v.T).cpu().numpy() / np.maximum(N, 1)
+        return together(x) / np.maximum(N, 1)
     free, m = np.cumsum(~own) - 1, int((~own).sum())
 
     def fit(pull, weight, t, hold):
@@ -157,23 +176,24 @@ def report(own, G, B, V, C, far, first=True):
     """Prints how the added pictures differ from the own photos at the same places; returns one number for how much is left."""
     D = C * G[:, None].astype(np.float32) + B[:, None].astype(np.float32)
     D[~V] = 0
-    seen = V[own].any(0)
-    W = np.where(seen, (D[own] * V[own][..., None]).sum(0).T / np.maximum(V[own].sum(0), 1), 0).T @ even.LIGHT
+    steps = by_distance(V, far)
+    light = [(C[own] @ even.LIGHT * k[own]).sum(0) / np.maximum(k[own].sum(0), 1) for k in steps]                      # what the own photos show from that distance
     for nm, X in ((("before", C), ("after", D)) if first else (("after", D),)):
         r, dark, bright, near, away, contrast = [], [], [], [], [], []
         for i in np.nonzero(~own)[0]:
-            j = np.nonzero(V[i] & seen)[0]
+            both = [(np.nonzero(k[i] & k[own].any(0))[0], w) for k, w in zip(steps, light)]
+            j, W = np.concatenate([a for a, _ in both]), np.concatenate([w[a] for a, w in both])
             if len(j) < SHARED:
                 continue
             x = X[i, j] @ even.LIGHT
-            e = (x - W[j]) * 255
+            e = (x - W) * 255
             r.append(np.median(e))
-            dark.append(np.median(e[W[j] <= np.quantile(W[j], 0.3)]))
-            bright.append(np.median(e[W[j] >= np.quantile(W[j], 0.9)]))
+            dark.append(np.median(e[W <= np.quantile(W, 0.3)]))
+            bright.append(np.median(e[W >= np.quantile(W, 0.9)]))
             q = np.quantile(far[i, j], [0.3, 0.7])
             near.append(np.median(e[far[i, j] <= q[0]]))
             away.append(np.median(e[far[i, j] >= q[1]]))
-            contrast.append(x.std() / W[j].std())
+            contrast.append(x.std() / W.std())
         if not r:
             return 0.0
         print(f"{nm:6s}: {len(r)} pictures against the own photos: lighter by {np.median(r):5.1f} (middle 80 %: {np.quantile(r, .1):.1f} .. {np.quantile(r, .9):.1f}), "

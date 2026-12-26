@@ -30,6 +30,18 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 ---
 
+## 26 December 2026: Fog taken for light
+
+**The problem.** The second real scene is a street under water between giant statues. `one_light.py`, made for the forest, turned the sharp near pictures grey and flat.
+
+**What we tried.** The script compares the same place in two pictures and gives each picture a gain and a shift. Under water the same wall is paler from 30 units than from 5, and the script took that for the light of the request. Now it
+compares only looks from a like distance, within 1.5 times, in steps that overlap.
+
+**The result.** 161 pictures of six requests: the middle gain went from 0.72 to 1.03, the contrast against the walk is 1.00, the middle difference of light fell from 8.1 to 0.3 of 255. About six pictures are still a little too pale. In a drawn foggy street
+the old rule pressed the gain of half the pictures to its limit of 0.6, the new one keeps all between 0.81 and 1.24.
+
+**What follows.** A rule learnt in clear air may be wrong in fog. With a camera that only goes forward the new rule fails like the old one, because each picture stands nearer than the last: rounds need looks back.
+
 ## 26 December 2026
 
 ### The guide named the trainer, and the agent took another one

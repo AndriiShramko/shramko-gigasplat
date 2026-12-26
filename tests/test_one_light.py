@@ -71,3 +71,33 @@ def test_dark_places_keep_their_drawing():
     dark = np.linspace(0.02, 0.12, 6)[:, None] * np.ones(3)
     y = even_io.apply_light(dark.astype(np.float32), dict(gain=[1.2] * 3, shift=[-0.15] * 3)).mean(1)
     assert (np.diff(y) > 0).all() and y[0] > 0
+
+
+def test_fog_is_not_the_light_of_a_request(tmp_path):
+    """A wall beside a street, in fog. From each place one picture looks ahead and one back, all in the same light. The next place sees the wall from nearer and
+    so with more contrast: that is the air. The looks back see it from as far as the place before, and the pictures must stay as they are."""
+    (tmp_path / "images").mkdir()
+    (tmp_path / "depth").mkdir()
+    v, u = np.mgrid[0:H, 0:W] + 0.5
+    ray = np.stack([(u - W / 2) / F, -(v - H / 2) / F, -np.ones((H, W))], -1)
+    frames, views = [], []
+    for x in (0.0, 4.0, 8.0, 12.0, 16.0):
+        for turn in (-55, 55):                                                                                      # ahead is +x, the wall stands at z = -2
+            c, s = np.cos(np.radians(turn)), np.sin(np.radians(turn))
+            M = np.eye(4)
+            M[:3, :3], M[0, 3] = [[c, 0, s], [0, 1, 0], [-s, 0, c]], x
+            d = ray @ M[:3, :3].T
+            far = np.where(d[..., 2] < -0.05, -2 / np.minimum(d[..., 2], -0.05), 60)                                  # the ray meets the wall there, or only fog
+            clear = np.exp(-far * np.linalg.norm(ray, axis=-1) / 7)[..., None]
+            pic = wall(x + far * d[..., 0], far * d[..., 1]) * clear + np.array([0.1, 0.2, 0.3]) * (1 - clear)
+            name = f"v{len(frames)}"
+            Image.fromarray((pic.clip(0, 1) * 255 + 0.5).astype(np.uint8)).save(tmp_path / f"images/{name}.png")
+            np.save(tmp_path / f"depth/{name}.npy", np.where(far < 25, far, np.nan).astype(np.float32))
+            frames.append(dict(file_path=f"images/{name}.png", depth_file_path=f"depth/{name}.npy", transform_matrix=M.tolist(), w=W, h=H, fl_x=F, fl_y=F, cx=W / 2, cy=H / 2))
+            views.append(dict(file=f"images/{name}.png", walk=len(views) == 0))
+    (tmp_path / "transforms.json").write_text(json.dumps(dict(frames=frames)), encoding="utf-8")
+    (tmp_path / "views.json").write_text(json.dumps(dict(frames=views)), encoding="utf-8")
+    _, light = one_light.fit_light(tmp_path)
+    gain = np.array([np.mean(light[f["file_path"]]["gain"]) for f in frames])
+    print("gains:", np.round(gain, 2))
+    assert gain.min() > 0.75 and gain.max() < 1.3
