@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-"""Cut out the splats that hang in the air, with a cleaner scene of the same place as the judge.
+"""Cut out the splats that hang in the air. The judge is the pictures themselves, or a cleaner scene of the same place.
 
+  python scripts/scene/cut_floaters.py SCENE.ply --scene scene/ --out cut.ply [--sky MARKS] [--outline 38 --around X Y Z R]
   python scripts/scene/cut_floaters.py SCENE.ply --judge CLEAN.ply --scene scene/ --out cut.ply [--measure]
+
+Without --judge the frames alone decide, by their depth. --sky and --outline work in both ways:
+
+--sky MARKS          folder with one mark for each picture (000.png, 255 = sky) in which thin things are spared (sky/sky_marks.py). What hangs before the sky goes, and so do the splats
+                     that paint the sky: they are what veils a street and hangs round a mast. Put one common sky behind the scene afterwards (sky/README.md).
+--outline N ..       these requests are one closed ring round a thin thing: a trident, a mast, a railing. Within R of X Y Z (scene coordinates) their word is final: what two of
+--around X Y Z R     their pictures see outside the outline of the thing goes, whatever older pictures drew there. The pictures of the ring must have depth.
+
+With a judge:
 
 SCENE.ply  the sharp scene with scraps in the air.
 CLEAN.ply  the judge: another scene from the same cameras that may be softer but knows where the air is free, for example a draft or refined run
@@ -263,12 +273,95 @@ def write_cut(src, dst, keep):
             f.write(r[a:a + 500_000][keep[a:a + 500_000]].tobytes())
 
 
+def by_marks(a, X, frames, close, pool):
+    """The splats that more pictures see before their sky than on a surface."""
+    if not a.sky:
+        return np.zeros(len(X), bool)
+    F = [frames[g[0]] for g in io.groups(frames, a.scene)]
+    F = [f for f in F if (a.sky / f"{Path(f['file_path']).stem}.png").is_file()]
+    if not F:
+        io.die(f"no mark in {a.sky} has the name of a picture of the scene")
+    step = a.depth_step or io.notes_of(a.scene).get("depth_step", io.DEPTH_STEP)
+
+    def ask(f):
+        w, h, k = io.small(f, a.width)
+        m = io.pick(np.asarray(Image.open(a.sky / f"{Path(f['file_path']).stem}.png").convert("L")), w, h) > 127
+        sky = io.around((~m).astype(np.float32))[1] <= 0       # beside a thing nothing is called sky
+        u, v, d = io.project(X, k.astype(np.float32), f["M"])
+        j = np.flatnonzero((d > 1e-4) & (u >= 1) & (u < w - 1) & (v >= 1) & (v < h - 1))
+        v, u, d = v[j].astype(int), u[j].astype(int), d[j]
+        against, on = sky[v, u], np.zeros(len(j), bool)
+        if f.get("depth_file_path") and (a.scene / f["depth_file_path"]).is_file():
+            z = io.pick(io.read_depth(a.scene / f["depth_file_path"], step), w, h)[v, u]
+            on = ~against & (z > 0) & (abs(d - z) < SAME * z)
+        said = against | on
+        return j[said], against[said], 1 / np.maximum(((X[j[said]] - f["M"][:3, 3].astype(np.float32)) ** 2).sum(1), close)
+
+    no, yes, saw = tally(len(X), F, ask, pool, 2 * a.workers)
+    gone = (no > yes) & (saw >= SAW)
+    print(f"{gone.sum()} splats hang before the sky or paint it ({len(F)} marks)", flush=True)
+    return gone
+
+
+def by_outline(a, X, frames, gone):
+    """Within the ball only the ring has a word: outside the outline in two of its pictures means gone, inside it means kept."""
+    of = {n["file"]: n.get("request") for n in io.notes_of(a.scene)["frames"]}
+    F = [f for f in with_depth(a.scene, frames) if of.get(f["file_path"]) in a.outline]
+    if len(F) < 8:
+        io.die(f"requests {a.outline} have {len(F)} pictures with depth in the scene; a ring needs at least 8 from all sides")
+    step = a.depth_step or io.notes_of(a.scene).get("depth_step", io.DEPTH_STEP)
+    ball = np.flatnonzero(((X - np.float32(a.around[:3])) ** 2).sum(1) < a.around[3] ** 2)
+    outside = np.zeros(len(ball), np.int32)
+    for f in F:                                                # in full size: a prong is a few pixels wide
+        z = io.read_depth(a.scene / f["depth_file_path"], step)
+        near = z
+        for _ in range(3):
+            near = io.around(near)[0]                          # 0: nothing stands within three pixels
+        u, v, d = io.project(X[ball], [f["fl_x"], f["fl_y"], f["cx"], f["cy"]], f["M"])
+        j = np.flatnonzero((d > 1e-4) & (u >= 0) & (u < z.shape[1]) & (v >= 0) & (v < z.shape[0]))
+        t = near[v[j].astype(int), u[j].astype(int)]
+        outside[j] += (t <= 0) | (d[j] < 0.9 * t)
+    gone = gone.copy()
+    gone[ball] = outside >= 2                                  # also what older pictures would cut stays when the ring shows it
+    print(f"the ring ({len(F)} pictures) cuts {(outside >= 2).sum()} of the {len(ball)} splats round the thing", flush=True)
+    return gone
+
+
+def by_frames(a, frames, t0):
+    """No judge: a splat goes when more frames look through it than see it on a surface."""
+    F = with_depth(a.scene, frames)
+    if len(F) < SAW:
+        io.die(f"only {len(F)} pictures have depth; a splat goes only when at least {SAW} see through it. Give a cleaner scene as --judge")
+    S, step = Splats(a.ply, shapes=False), a.depth_step or io.notes_of(a.scene).get("depth_step", io.DEPTH_STEP)
+    print(f"{len(S)} splats, {len(F)} pictures with depth", flush=True)
+    some = [z[z > 0] for _, z in (frame_depth(a.scene, f, step, 80) for f in F[::max(1, len(F) // 40)])]
+    close = (0.1 * float(np.median(np.concatenate(some)))) ** 2
+    with ThreadPoolExecutor(a.workers) as pool:
+        no, yes, saw = tally(len(S), F, lambda f: vote(S.pos, *frame_depth(a.scene, f, step, a.width), close), pool, 2 * a.workers)
+        gone, opaque = (no > yes) & (saw >= SAW), S.alpha > 0.5
+        fits = float((yes > no)[opaque & (no + yes > 0)].mean()) if (opaque & (no + yes > 0)).any() else 0.0
+        print(f"{gone.sum()} splats hang in free air; the pictures confirm {fits:.0%} of the opaque ones ({time.time() - t0:.0f} s)", flush=True)
+        gone |= by_marks(a, S.pos, frames, close, pool)
+    if a.around:
+        gone = by_outline(a, S.pos, frames, gone)
+    if (gone.mean() > a.most or fits < 0.5) and not a.force:
+        print(f"REFUSED, nothing written: {gone.mean():.0%} of the splats would go and the pictures confirm {fits:.0%}. Do scene and pictures lie in the same place? Is the depth step right (--depth-step)? --force writes anyway")
+        return 1
+    write_cut(a.ply, a.out, ~gone)
+    print(f"{a.out} written, {int((~gone).sum())} splats, {int(gone.sum())} are gone ({time.time() - t0:.0f} s). Look at it before and after from the same places"
+          + ("; it has no sky of its own any more: put one behind it (sky/README.md)" if a.sky else ""))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("ply", type=Path, metavar="SCENE.ply")
-    ap.add_argument("--judge", type=Path, required=True, metavar="CLEAN.ply")
+    ap.add_argument("--judge", type=Path, metavar="CLEAN.ply", help="a cleaner scene of the same place; without it the frames decide by their depth")
     ap.add_argument("--scene", type=Path, required=True, help="folder with transforms.json")
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--sky", type=Path, metavar="MARKS", help="folder with the sky marks: what hangs before the sky goes too")
+    ap.add_argument("--outline", type=int, nargs="+", default=[], metavar="N", help="requests that are one closed ring round a thin thing")
+    ap.add_argument("--around", type=float, nargs=4, metavar=("X", "Y", "Z", "R"), help="where the thing of --outline stands, and how far it reaches")
     ap.add_argument("--measure", action="store_true", help="print the share of the drawn colour that hangs in the air")
     ap.add_argument("--judge-alone", action="store_true", help="do not ask the frames: what the judge lacks is cut too, also when every frame shows it")
     ap.add_argument("--depth-step", type=float, help="scene units per step of a 16-bit depth of the frames (default: from views.json, else 0.0025)")
@@ -280,12 +373,18 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if not (a.out or a.measure):
         io.die("nothing to do: give --out FILE.ply, or --measure, or both")
+    if not a.judge and (a.measure or a.judge_alone):
+        io.die("--measure and --judge-alone need a --judge")
+    if bool(a.outline) != bool(a.around):
+        io.die("--outline and --around belong together: which requests, and round which place")
     if a.ply.suffix.lower() != ".ply":
         io.die(f"{a.ply}: the scene to cut must be a .ply")
-    if a.out and a.out.exists() and a.out.resolve() in (a.ply.resolve(), a.judge.resolve()):
+    if a.out and a.out.exists() and a.out.resolve() in (a.ply.resolve(), a.judge and a.judge.resolve()):
         io.die("--out must not be the scene or the judge itself")
     t0 = time.time()
     frames = io.frames_of(a.scene)
+    if not a.judge:
+        return by_frames(a, frames, t0)
     cams = choose(frames, a.cameras, a.width)
     J, S = Splats(a.judge), Splats(a.ply, shapes=a.measure)
     print(f"{len(S)} splats, judge {len(J)}, {len(cams)} cameras", flush=True)
@@ -314,7 +413,10 @@ def main(argv=None):
             print(f"the judge alone would cut {gone.sum()} splats ({gone.mean():.1%}). {(gone & real).sum()} of them are kept: the frames show them, the judge does not "
                   f"({len(F)} frames with depth, which is {unit:.2f} times the distance of the judge; {time.time() - t0:.0f} s)", flush=True)
             gone &= ~real
-        elif not a.judge_alone:
+        gone |= by_marks(a, S.pos, frames, close, pool)
+        if a.around:
+            gone = by_outline(a, S.pos, frames, gone)
+        if not F and not a.judge_alone:
             print("NOTE no frame of this folder has a depth file, so the judge decides alone: a thing that it lacks is cut, also when every frame shows it", flush=True)
         silent = (no + yes) == 0
         fits = float((yes > no)[opaque & ~silent].mean()) if (opaque & ~silent).any() else 0.0

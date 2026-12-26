@@ -16,6 +16,7 @@ we have tried no other trainer with them, even if one happens to be installed al
 | [`growth/look_round.py`](growth/look_round.py) | the first request of a scene made from one photo: to all sides at once; with `--along` such a round at every step of the walk |
 | [`things/`](things/README.md) | finds the things of the scene and plans closed rings of cameras round them |
 | [`growth/`](growth/README.md) | finds what a visitor would see and no picture has shown, and plans cameras for it |
+| [`growth/even_cover.py`](growth/README.md#even-over-the-whole-scene) | how much of what a walker sees is known from near, and the smallest set of new cameras for the rest. No card |
 | [`growth/walk_behind.py`](growth/README.md#behind-a-row-of-columns) | cameras for a passage that is only seen from outside: behind columns, a side aisle, a corridor. No card |
 
 | [`send_request.py`](send_request.py) | writes a planned request with the known pictures that go along, checks it and tells its price. It sends only with `--paid-send`, and never above `--budget` for all requests of the folder together |
@@ -73,7 +74,7 @@ for the light, the marks and the drawing, and the trainings come on top.
 |---|---|
 | [`growth/step_aside.py`](growth/step_aside.py) | compares scenes on the walk **and beside it**, where weak places show first (card) |
 | [`things/thing_score.py`](things/thing_score.py) | how well one thing is shown in pictures the training never saw (card) |
-| [`cut_floaters.py`](cut_floaters.py) | cuts scraps out of the air, with a cleaner scene as the judge |
+| [`cut_floaters.py`](cut_floaters.py) | cuts scraps out of the air. The judge: the depth of the pictures, sky marks (`--sky`), a closed ring round a thin thing (`--outline`), or a cleaner scene. No card |
 
 ## Found something better?
 

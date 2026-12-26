@@ -44,6 +44,10 @@ The street looked good from the middle. Behind its columns there was nothing to 
 - **All 798 pictures cleaned by DualDiff3D**, drawn from the trained scene with the bought picture as the pattern. The pictures agree better, 65 % of the places instead of 49 % (200 pairs, better in 177, worse in 16). A scene trained on them from nothing was no sharper: 43 % of the fine drawing of pictures it had never seen, before 47 %.
   Trained on from there, with the new places, it reached 52 %.
 
+- **The last dirt was the sky.** The trainer paints the sky of every picture with splats in the air. They veiled the street and hung round the prongs like shreds. `cut_floaters.py` now lets the pictures judge: 217,000 of 8.9 million splats went,
+  one common sky came behind, and the trident stood clean from the front and from behind. On pictures it had never seen the scene did not change (20.8 dB, 53 % of the fine drawing): numbers do not show this, eyes do.
+- **More steps on top made it worse:** 8,000 further steps, detail 53 % to 50 %, specks on the columns.
+
 **What follows.** Look where a visitor will walk, not only where the cameras stood. A new place needs its own start in the training. A thing that is broken needs one ring in one request, not more single views.
 
 ## 26 December 2026: The street is soft because its pictures quarrel, and one of our own steps made it worse

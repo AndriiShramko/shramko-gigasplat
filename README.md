@@ -153,7 +153,7 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 | Marks of water, glass, mirrors and sky, then one drawing led from the first photo outwards ([mark_surfaces.py, carry_drawing.py](scripts/scene/even/README.md)) | **run** on one whole scene, measured on small trials, tested on drawn scenes |
 | One sky behind the scene: a round picture of all requests, its splats, the exchange ([sky](scripts/scene/sky/README.md)) | **run** on one whole scene, tested on a drawn night |
 | Comparing trained scenes on the walk and beside it ([step_aside.py](scripts/scene/growth/step_aside.py)) | **run** on real scenes, tested on drawn ones |
-| Cutting rubbish out of the air with a second scene as the judge ([cut_floaters.py](scripts/scene/cut_floaters.py)) | **run on real generations**: one scene |
+| Cutting rubbish out of the air, judged by the pictures or by a second scene ([cut_floaters.py](scripts/scene/cut_floaters.py)) | **run on real generations**: two scenes |
 | Refined reconstruction | one run: 512 frames, 2,000,000 splats |
 | Pieces trained apart and joined ([how](skills/splat-scene/references/train.md)) | two pieces on the laptop, no visible seam; World Labs chunks past about 2 million splats: not done yet |
 | Two scenes side by side under one camera ([compare.html](skills/splat-scene/assets/compare.html)) | **built**, tried with small test scenes |

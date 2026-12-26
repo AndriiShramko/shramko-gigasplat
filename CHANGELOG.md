@@ -4,6 +4,11 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### Even cameras, and pictures as judges of the air (2026-12-26)
+
+- `scripts/scene/growth/even_cover.py`: how much of what a walking person sees is known from near, and the smallest set of new cameras for the rest, even over the whole scene. No graphics card, no trained scene.
+- `scripts/scene/cut_floaters.py` needs no second scene any more: the depth of the pictures decides. `--sky` takes away what hangs before the sky or paints it, `--outline` cuts a thin thing to the outline that a closed ring shows.
+
 ### Walk behind the columns (2026-12-26)
 
 - `scripts/scene/growth/walk_behind.py`: draws a scene from above with a grid and plans the cameras for a passage that is only seen from outside, such as an arcade, a side aisle or a corridor.
