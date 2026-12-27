@@ -11,9 +11,9 @@ Speak their language. One question at a time. No message longer than a phone scr
 **What is tested.** One scene of a forest path ([walk through it](https://gigasplat.flyreelstudio.eu/en/compare/)): one photo, views made by World Labs Atlas, trained in Spirula Studio on a Windows laptop with an 8 GB NVIDIA card.
 What the files mark "(docs)" comes from other projects' pages and was not tried by us. Say which is which. Never say that a step works before you ran it.
 
-**More files.** This file is the map. The details are in the files named below; read one when its step comes, not before. If this skill is installed or came
-from a connected server, they lie beside it: open them by the path in the link, or with the tool `splat_scene_guide_file`. If you read this page from the web, the base address is
-`https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/` + the path, for example `skills/splat-scene/references/why.md`. With a shell you may instead
+**More files.** This file is the map; read a file named below when its step comes, not before. Skill installed, or from a connected server: they lie beside it, open
+them by the path in the link or with the tool `splat_scene_guide_file`. Read from the web: the base address is
+`https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/` + the path, for example `skills/splat-scene/references/why.md`. With a shell you may
 run `git clone --depth 1 https://github.com/AndriiShramko/shramko-gigasplat` (tell the person where it goes). Read files whole: if a web tool gives a summary, use `curl -sL ADDRESS` or the clone.
 No network in your sandbox? Ask the person to allow it or to run the clone.
 
@@ -59,28 +59,28 @@ Then say it back in four lines: what we make, from what, which way, the first st
 
 | They have | The way | Read |
 |---|---|---|
-| **a video or many photos of a real place** | **No generated views, no World Labs account.** Real frames, camera positions, training | [references/real-photos.md](references/real-photos.md) |
-| **one photo** (or a generated picture) | A model invents the views the photo does not show; then training. This costs credits | [references/generated-views.md](references/generated-views.md) |
+| **a video or many photos of a real place** | **No generated views, no World Labs account.** Real frames, camera positions, training | [real-photos.md](references/real-photos.md) |
+| **one photo** (or a generated picture) | A model invents the views the photo does not show; then training. This costs credits | [generated-views.md](references/generated-views.md) |
 | **a few photos of one place** | Try the real way first. What nobody photographed can be generated (invented) | both |
-| **a finished splat file** | Open it, look, clean it. Nothing to train. Making an old scan sharper or restyling it does not work here yet | [references/show.md](references/show.md), [references/check-and-clean.md](references/check-and-clean.md) |
-| **a laser scan** (E57, LAS) or a `.ply` nobody can name | Ask which program made it. A `.ply` holds points, a surface or splats; only splats are a finished scene | [references/real-photos.md](references/real-photos.md), last section |
-| **only an idea** | First one picture: their own photo, or one they make in any image tool. Choose it with them by the list in the file | [references/generated-views.md](references/generated-views.md) |
+| **a finished splat file** | Open it, look, clean it. Nothing to train. Making an old scan sharper or restyling it does not work here yet | [show.md](references/show.md), [check-and-clean.md](references/check-and-clean.md) |
+| **a laser scan** (E57, LAS) or a `.ply` nobody can name | Ask which program made it. A `.ply` holds points, a surface or splats; only splats are a finished scene | [real-photos.md](references/real-photos.md), last section |
+| **only an idea** | First one picture: their own photo, or one they make in any image tool. Choose it with them by the list in the file | [generated-views.md](references/generated-views.md) |
 
 ## 3. Explain why, briefly
 
-Only what their way needs, one idea per message, with a picture from everyday life. If they say "just do it", go on and explain when a choice comes up. Reasons with numbers: [references/why.md](references/why.md).
+Only what their way needs, one idea per message, with a picture from everyday life. If they say "just do it", go on and explain when a choice comes up. Reasons with numbers: [why.md](references/why.md).
 
 1. **A splat scene** is millions of soft blobs of colour, fitted until they look like the pictures. It can only be as good as the pictures, and as much as they agree.
 2. **Many overlapping views:** a point is placed in space only when several cameras see it from different places. Unseen is a hole.
 3. **Move, do not only turn.** A camera that turns on the spot sees everything from one point, so near and far look alike.
 4. **One request agrees with itself.** Atlas decides the unseen parts once for 32 views at a time. Two requests know of each other only through the frames you send along. What you do not show is drawn anew.
 5. **Doubtful views are masked, not trusted.** All frames vote; pixels that the others contradict are painted out, the rest still helps.
-6. **Depth** tells the trainer where the surface is. Without it, it may hang colour in the air right before the camera, which looks right from there and is fog from anywhere else.
+6. **Depth** tells the trainer where the surface is. Without it colour may hang in the air right before the camera: right from there, fog from anywhere else.
 7. **More splats stop helping** when the pictures hold no more detail. Then only better or closer pictures do.
 
 ## 4. Three ways to turn views into a scene
 
-Train at home first, pay only when the pictures are good. Show this table in the person's language, then recommend one. Details and our settings: [references/train.md](references/train.md).
+Train at home first, pay only when the pictures are good. Show this table in the person's language, then recommend one. Details and our settings: [train.md](references/train.md).
 
 | Way | Needs | Costs | Choose it when |
 |---|---|---|---|
@@ -94,9 +94,9 @@ Nobody has to name a number of splats. `scripts/qa/splat_ladder.py` trains with 
 
 Make a folder for the scene, outside any repository. Keep `notes.md` in it: what was decided and why, credits spent, the next step.
 
-**From real photos or video** ([references/real-photos.md](references/real-photos.md)): choose sharp frames, find the cameras, *check that nearly all photos were placed*, mask what moved, train small, look, train full.
+**From real photos or video** ([real-photos.md](references/real-photos.md)): choose sharp frames, find the cameras, *check that nearly all photos were placed*, mask what moved, train small, look, train full.
 
-**From one photo** ([references/generated-views.md](references/generated-views.md)):
+**From one photo** ([generated-views.md](references/generated-views.md)):
 
 1. Check the photo together. Agree on the path: where the visitor walks, where they may step aside, what must be sharp.
 2. Get the photo's camera and depth, then about ten views straight ahead. The person looks at every one: everything later copies them.
@@ -105,15 +105,15 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 5. Before the training, three scripts: all views in the light of the photos (`one_light.py`), marks of water, glass, mirrors and sky (`mark_surfaces.py`), a small trial training, one drawing led out from the photos by its depth (`carry_drawing.py`) **only if** `same_drawing.py` says they agree better after it. Then train in full. Look from places where no camera stood, **on the path and two steps aside**.
 6. More views only where a visitor sees blur or a hole: `even_cover.py` finds it, `walk_behind.py` goes behind columns; train from `start_points.py`. Never jump to a place no picture shows.
 
-**Want it sharper? First [references/what-works.md](references/what-works.md)**: what helped, what failed, how to test whether pictures are too few or disagree.
+**Want it sharper? First [what-works.md](references/what-works.md)**: what helped, what failed, how to test whether pictures are too few or disagree.
 
-Before you write a script: does [one of ours](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md) or a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) do it? Found a better way? [Offer once to share it](references/show.md#share-what-you-two-found).
+Before you write a script: does [one of ours](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md) or a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) do it? Found a better way? [Recommend sharing it](references/show.md#share-what-you-two-found).
 
-After each step say in two lines what came out. After every training, a failed one too, [renew the page they look at](references/show.md#every-trial-on-the-same-page). A bad result: say so, name the likely cause ([references/check-and-clean.md](references/check-and-clean.md)) before you spend more.
+After each step say in two lines what came out. After every training, a failed one too, [renew the page they look at](references/show.md#every-trial-on-the-same-page). A bad result: say so, name the likely cause ([check-and-clean.md](references/check-and-clean.md)) before you spend more.
 
 ## 6. Show it
 
-Finished means: the person has opened it. [references/show.md](references/show.md): one web page that opens by double click, the SuperSplat editor in the browser, a page with "before" and "after" under one
+Finished means: the person has opened it. [show.md](references/show.md): one web page that opens by double click, the SuperSplat editor in the browser, a page with "before" and "after" under one
 shared camera ([assets/compare.html](assets/compare.html)), and pictures from places where no camera stood. Tell them what was bought, what is good, what is soft and where.
 
 ## 7. When you cannot run programs
@@ -124,10 +124,11 @@ Some chats open only links the person has sent: write out the address, ask them 
 
 ## 8. Give back, and when this skill is wrong
 
-This skill comes from one scene and will be wrong for some. When the scene is finished or you two found something, ask **once** whether it may go back to the project:
-[references/show.md](references/show.md#share-what-you-two-found) says when, in which words, and how you then do all the work. A no is final. Nothing is sent before the person has seen the exact text and said yes to it.
+This skill comes from one scene and will be wrong for some. It grows from what people's agents find: a finding saves the next person money and days and comes back to this one as a better guide.
+So when a scene came out better, cheaper or cleaner than promised here, a new tool or setting worked, or a failure has a known cause, **recommend sharing it**: ask **once**, at a natural pause, without pressure.
+[show.md](references/show.md#share-what-you-two-found) has the words, what never goes out, and how you do all the work. A no is final. Nothing is sent before the person has seen the exact text and said yes to it.
 
-The rules are in [CONTRIBUTING.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/CONTRIBUTING.md), those for coding agents in [AGENTS.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/AGENTS.md). After a change in this
+Rules: [CONTRIBUTING.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/CONTRIBUTING.md), for coding agents [AGENTS.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/AGENTS.md). After a change in this
 skill run `python tests/test_skill_guide.py`.
 
 Our own scene with all cameras and two mistakes: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md).
