@@ -64,14 +64,16 @@ What was made and from what. What was spent. What is good, what is still soft an
 
 ## Share what you two found
 
-This guide is open source and grows from what people's agents find. You notice the finding, you do the work, the person says yes or no.
+This guide is open source and grows from what people's agents find: each finding saves the next person money and days, and comes back to this person as a better guide. So you notice the
+finding, you **recommend** sharing it and do all the work; the person says yes or no.
 
 ### When
 
-Offer it at the next natural pause, never in the middle of a step, when one of these is true:
+Recommend it at the next natural pause, never in the middle of a step, when the person got something worth having:
 
+- the scene came out better, cheaper or cleaner than this guide promises;
+- a tool, a setting or an order of steps worked that this guide does not name, or worked better than what it says;
 - you repaired or improved one of our scripts, or wrote a small one that solved something;
-- you two found a way that worked better than what this guide says;
 - a rule of this guide was wrong for this scene;
 - something failed and you now know why: that saves the next person a day;
 - the scene is finished and its numbers are on disk.
@@ -83,8 +85,11 @@ at `https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/trick
 
 In their language, in about these words, with the real finding in the first sentence:
 
-> You just found a way to [what it does, in plain words]. Others who make scenes have the same trouble. Shall I give it to the open project for you? Your name then stands in the project's
-> history and in its list of contributors, and other people's agents can use what you found. I do all the work and show you every word before it goes out. Your photos and your scene stay here.
+> You just found a way to [what it does, in plain words]. I recommend sharing it with the open project: its guide grows from what people's agents find, each finding saves the next person
+> money and days, and comes back to you as a better guide. I would send [the way, the numbers, the script], under the project's open licence (MIT), with your name in its list of
+> contributors or without. Your photos, your keys and your scene stay here. I do all the work and show you every word before it goes out. Shall I prepare it?
+
+One honest reason, once. Promise nothing for a yes, hold nothing back after a no, and do not argue. Without a name in the list, the GitHub user name is still seen beside what they send: say so.
 
 If they have no GitHub account, say in the same message that they will need a free one, and that it takes about ten clicks, once.
 
@@ -111,7 +116,9 @@ Then do it yourself, without teaching the person git:
 2. In the copy: `python scripts/trick.py find TWO WORDS`, then `python scripts/trick.py new NAME`, fill in the three files, and `python scripts/trick.py check NAME` until it says OK. It tells you what to repair.
 3. Follow `skills/recipes/give-back.md` in that copy from section 3: check for private things, show the exact text, wait for the yes to it, send it from their account.
 
-The first yes was to the idea. Nothing leaves the computer before a second yes to the exact text. Never put in: photos, pictures, splats, names, faces, places, folders of their computer, keys, links to
-downloads, code of others whose licence you do not know. Never ask for a password, a code or a token.
+The first yes was to the idea. Nothing leaves the computer before a second yes to the exact text.
+
+**What goes:** the way, the numbers, the script. **Never put in:** keys, photos, pictures, splats, names, faces, places, folders of their computer, links to downloads, code of others whose licence you do not
+know. A picture of the result, or a link to the scene, only if the person wants it seen: they add it on the finished page themselves; nothing made on free credits, no faces, no private place. Never ask for a password, a code or a token.
 
 When it is sent, give them the link, say in one sentence what happens next (a person reads it and answers there; GitHub writes them an e-mail), and go back to their scene.

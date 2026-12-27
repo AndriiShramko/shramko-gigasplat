@@ -42,7 +42,8 @@ Can it be code? Then make it code: a script with a test keeps working for others
 - Reasons, tables and the story go into the description of the pull request, not into the skill.
 - Never write a step that downloads or runs something from a stranger, sends data away, spends credits, reads keys, or skips a question to the person. We refuse those.
 
-Never put in anywhere: the photo, pictures or splats, names, faces, places, paths on their computer, keys, ids of worlds or operations, download links.
+Never put in anywhere: the photo, pictures or splats, names, faces, places, paths on their computer, keys, ids of worlds or operations, download links. The one exception, a picture the person
+wants seen, they add themselves: [the rule](../splat-scene/references/show.md#after-the-yes).
 
 ## 3. Prepare a clean copy and check it
 
