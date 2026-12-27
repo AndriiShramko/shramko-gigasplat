@@ -82,15 +82,15 @@ the statues are gone, and thin things stay whole. Bought pictures that were kept
 
 - **Measure apart, against bought pictures:** texture kept inside things, dirt inside them, dirt at their outlines. Take these before and after every trial.
 - **Throw out failed generations first** (waves, fog, no edges; one scene: 58 of 1,122, and more spoilt in places). They teach at full weight. Find pictures with far fewer fine edges on things than the median (under about a third), then check them on a contact sheet.
-- **Let the finer pixel teach.** Where a bought picture's pixel is finer than the cleaned frame's, mask the cleaned frame there. With the failed pictures out, this gave the least dirt and won back part of the texture. Tried once, both changes together: which did how much is unknown.
-- **Look for cameras that stand inside a thing** (many splats right at the eye, where other cameras have none). The picture generator draws the view as if the thing were not there. Drop them; better, check a camera before you buy its view.
+- **Let the finer pixel teach.** Mask a bought picture only where a cleaned frame sees the same place with a finer pixel; everywhere else the bought picture goes on teaching. With the failed pictures out, this gave the least dirt and won back part of the texture. Tried once, both changes together: which did how much is unknown.
+- **Look for cameras that stand inside a thing** (many splats right at the eye, where other cameras have none). The picture generator draws the view as if the thing were not there. Drop them (not measured yet); better, check a camera before you buy its view.
 - **After clearing wide splats along walks, look at places away from them.** One trial also cut a real column that nobody was watching.
 - **Watch the card's memory with a cleaner such as WorldVerse-AR.** When its share plus open windows fill the card, it crawls: full load, low power. A smaller share or fewer frames brought the speed back.
 
 Tried once, no cure:
 
 - Training only the opacity (positions, sizes, colours frozen) kept a little more texture and did not remove the dirt.
-- One chosen picture per surface for the fine drawing, the others blurred: sharper on its own places, but more dirt and worse kept-out frames overall. My guess at the cause, not tested: generated pictures agree on coarse detail, hardly on the finest (one scene: 15 % under 1 pixel, 63 % at 8 to 16 pixels).
+- One chosen picture per surface for the fine drawing, the others blurred: sharper on its own places, but more dirt and worse kept-out frames overall. A guess at the cause, not tested: generated pictures agree on coarse detail, hardly on the finest (one scene: 15 % under 1 pixel, 63 % at 8 to 16 pixels).
 
 ## Does not work
 
