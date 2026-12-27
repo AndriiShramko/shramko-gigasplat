@@ -20,6 +20,7 @@ The generated pictures stand in the right place: the shift between two of them i
 - 250 of the 890 views we bought carry 93 % of the surface. **We bought three to four times too many**, and 290 of them were taken from only ten spots. More views of a surface that is already shown make it softer, not sharper.
 - So plan cameras evenly along everything a person can walk along, behind columns and round corners too, and stop at a surface once a near view has shown it from the front.
 - `even_cover.py` measures it: 1,021 pictures had shown only 58 % of what a walking person sees from near. **Count on two thirds of what it promises:** 134 good views of 160 bought promised 11 % more and brought 7 %. The first request brings most, the fifth 2 %.
+- **How many looks a wall needs:** texture kept was 97 % when one picture alone taught it, 61 % with 16 looks that disagree and 82 % with 125. One picture alone keeps its drawing; what costs is disagreement. Not checked: where between these counts it turns.
 
 ### More pictures, or pictures that agree? Ask this first
 
@@ -91,6 +92,38 @@ Tried once, no cure:
 
 - Training only the opacity (positions, sizes, colours frozen) kept a little more texture and did not remove the dirt.
 - One chosen picture per surface for the fine drawing, the others blurred: sharper on its own places, but more dirt and worse kept-out frames overall. A guess at the cause, not tested: generated pictures agree on coarse detail, hardly on the finest (one scene: 15 % under 1 pixel, 63 % at 8 to 16 pixels).
+
+## When a scene is dirty: build it anew
+
+Measured on one large hall with rows of columns. Read the numbers as the size of the effect there, not as limits for your scene.
+
+**Build anew, do not go on from a dirty scene.** The same cleaned frames, the same 35 frames kept out of the training:
+
+| Trial | dB | LPIPS (lower is better) | Texture kept | Points with matter hanging in front |
+|---|---|---|---|---|
+| go on from the old splats | 28.25 | .352 | 50 % | 62 % |
+| go on from them, doubtful pictures taken out | 28.39 | | 51 % | 58 % |
+| **built from nothing** | **28.78** | **.297** | **59 %** | **34 %** |
+
+- So it is the old splats, not the pictures, that keep what hangs.
+- The catch: where no clean frame looks, the new part breaks into coloured shards. Freeze the rest of the scene and give pictures there; settings of the trainer alone do not cure it.
+
+**For the inside of a hall use only pictures taken inside,** both as context for new views and as teachers. Pictures taken from outside through dark openings draw a false curtain behind the first row of columns.
+
+**Judge a bought request by its depth before you train on it.** Lay its depth over the depth of pictures of the same place that you know are good. A request of 32 views asked with inside pictures only agreed within 10 % on 94 % of the points: 30 views
+good, 2 to mask. In the same hall only 7 of 58 earlier pictures agreed.
+
+**Bought inside views made places readable that had broken** in the newly built hall: bought views kept out of the training reached 19.3 dB, the others 16.4 to 18.1. They did not cure a hole in a ceiling where the clearing of what hangs had taken a roof
+away.
+
+### The woven grid on generated walls
+
+Generated walls that nobody has seen from near can carry a fine grid of lines, like cloth. It is copied from picture to picture through the context, and a video cleaner keeps and strengthens it (WorldVerse-AR: from 1.4 to 2.9 % of the area over 587
+frames).
+
+- **Do not leave the woven pictures out of the context:** the place then is unknown to the request and is invented anew. Clean them and send the cleaned ones. `ungrid.py` does it ([with the cleaning programs](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/clean/README.md)).
+- The same six views asked again with cleaned context: woven area 15.2 % before, **2.3 %** after. Fine dots are left.
+- Not checked: whether a training on the cleaned pictures shows the difference in the scene.
 
 ## Does not work
 
