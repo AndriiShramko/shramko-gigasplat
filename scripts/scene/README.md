@@ -18,7 +18,6 @@ we have tried no other trainer with them, even if one happens to be installed al
 | [`growth/`](growth/README.md) | finds what a visitor would see and no picture has shown, and plans cameras for it |
 | [`growth/even_cover.py`](growth/README.md#even-over-the-whole-scene) | how much of what a walker sees is known from near, and the smallest set of new cameras for the rest. No card |
 | [`growth/walk_behind.py`](growth/README.md#behind-a-row-of-columns) | cameras for a passage that is only seen from outside: behind columns, a side aisle, a corridor. No card |
-
 | [`send_request.py`](send_request.py) | writes a planned request with the known pictures that go along, checks it and tells its price. It sends only with `--paid-send`, and never above `--budget` for all requests of the folder together |
 
 Generating pictures costs credits at the service; everything below costs nothing but time.
@@ -42,6 +41,7 @@ Do you have cameras of your own? The programs of step 3 read a `transforms.json`
 | [`even/mark_surfaces.py`](even/README.md#water-glass-mirrors-and-sky) | marks water, glass, mirrors, screens and sky (card) |
 | [`even/carry_drawing.py`](even/README.md#one-drawing) | leads the drawing of bark, plaster and gravel from the first photo outwards, never over the marks (card) |
 | [`even/same_drawing.py`](even/README.md#does-the-one-drawing-help-here) | says how much the pictures quarrel about the fine lines, and whether the step before made it better or worse (card) |
+| [`clean/`](clean/README.md) | after the training, with a card of 24 GB: a model cleans whole drives of the camera through the scene, and the training goes on with them. The largest gain we measured on a whole scene |
 | [`repair/`](repair/README.md) | after the training: an open model gives the crispness back (card; for research, can be switched off) |
 | [`sky/`](sky/README.md) | last: one clean sky behind the scene (card; leave it out in a room); under water the deep is that sky, `far_water.py` marks it |
 
