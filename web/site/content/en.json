@@ -673,7 +673,7 @@
       },
       {
         "t": "Cleans noisy views with WorldVerse-AR",
-        "d": "An open model (Apache-2.0) redraws views of your scene cleanly, and the training goes on with them. It needs one card with 24 GB and about 100 GB of the computer’s memory. Nothing is sent anywhere.",
+        "d": "An open model (Apache-2.0) redraws views of your scene cleanly, and the training goes on with them. It needs one card with 24 GB and 128 GB of the computer’s memory. Nothing is sent anywhere.",
         "say": "Clean the whole scene and show me what changed.",
         "why": "The largest gain we have measured on a whole scene: the specks go, thin things stay whole."
       },

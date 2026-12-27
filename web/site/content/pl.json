@@ -672,7 +672,7 @@
       },
       {
         "t": "Czyści zaszumione widoki z WorldVerse-AR",
-        "d": "Otwarty model (Apache-2.0) rysuje widoki twojej sceny na czysto, a trening idzie dalej już na nich. Potrzebuje jednej karty z 24 GB i około 100 GB pamięci komputera. Nic nie jest nigdzie wysyłane.",
+        "d": "Otwarty model (Apache-2.0) rysuje widoki twojej sceny na czysto, a trening idzie dalej już na nich. Potrzebuje jednej karty z 24 GB i 128 GB pamięci komputera. Nic nie jest nigdzie wysyłane.",
         "say": "Wyczyść całą scenę i pokaż mi, co się zmieniło.",
         "why": "Największy zysk, jaki zmierzyliśmy na całej scenie: drobinki znikają, cienkie rzeczy zostają całe."
       },

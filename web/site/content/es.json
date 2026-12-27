@@ -672,7 +672,7 @@
       },
       {
         "t": "Limpia vistas con ruido con WorldVerse-AR",
-        "d": "Un modelo abierto (Apache-2.0) vuelve a dibujar limpias las vistas de tu escena, y el entrenamiento sigue con ellas. Necesita una tarjeta de 24 GB y unos 100 GB de memoria del ordenador. No se envía nada a ninguna parte.",
+        "d": "Un modelo abierto (Apache-2.0) vuelve a dibujar limpias las vistas de tu escena, y el entrenamiento sigue con ellas. Necesita una tarjeta de 24 GB y 128 GB de memoria del ordenador. No se envía nada a ninguna parte.",
         "say": "Limpia la escena entera y enséñame qué ha cambiado.",
         "why": "La mayor mejora que hemos medido en una escena entera: las motas se van y las cosas finas quedan enteras."
       },
