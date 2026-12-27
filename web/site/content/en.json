@@ -19,6 +19,8 @@
     "compare": "Compare",
     "prompt": "Connect",
     "how": "How it works",
+    "tools": "What your agent can do",
+    "status": "Where we stand",
     "different": "What is different",
     "ways": "Three ways",
     "story": "One real scene",
@@ -26,7 +28,7 @@
     "detail": "Detail control",
     "who": "Who it is for",
     "request": "Request a world",
-    "build": "Build it with us",
+    "build": "How you can help",
     "faq": "Questions",
     "language": "Language",
     "home": "Home"
@@ -40,7 +42,7 @@
     "sub": "Make a 3D splat scene by talking to your own AI agent. Connect our know-how to it with one button: the agent guides you, from a photo, a video, a scan or only an idea to a scene you can walk around in.",
     "promptTitle": "Or copy this and paste it into your agent",
     "agents": "For **Claude Code, Codex, Cursor, Gemini CLI** and any other agent that can read a link. Best is one that can run programs on your computer: a plain chat can explain and plan, but it cannot build the scene.",
-    "status": "26 December 2026: the first forest is open. Walk through it, made in three ways, and compare.",
+    "status": "27 December 2026: your agent now also learns how to clean a whole scene on your own card. What works and what does not yet: see below.",
     "cta": "Or request a world from us",
     "repo": "See the code on GitHub",
     "by": "Andrii Shramko, author",
@@ -160,45 +162,7 @@
         "t": "Talk",
         "d": "It answers in your language and asks what you want to make. You decide, it explains and does the work."
       }
-    ],
-    "thenTitle": "What your agent does then",
-    "then": [
-      {
-        "t": "Asks",
-        "d": "What do you want to make, what do you already have, and what computer do you work on?"
-      },
-      {
-        "t": "Explains why",
-        "d": "How a scene is made and why every step is done this way, in short pieces."
-      },
-      {
-        "t": "Plans the cameras",
-        "d": "Where to stand and where to look. You see the plan as a picture."
-      },
-      {
-        "t": "Shows the price",
-        "d": "What the next step costs. It is told to spend nothing before you say yes."
-      },
-      {
-        "t": "Makes the views",
-        "d": "World Labs Atlas draws what your photo does not show. Enough photos of a real place need no invented views."
-      },
-      {
-        "t": "Judges and cleans",
-        "d": "Every view is compared with the others. What they contradict is masked and does not reach the scene."
-      },
-      {
-        "t": "Trains the scene",
-        "d": "A trainer turns the pictures into splats: millions of small soft dots of colour."
-      },
-      {
-        "t": "Shows it to you",
-        "d": "You open the scene, walk through it and say what should be better."
-      }
-    ],
-    "link": "Read what your agent reads: the skill on GitHub",
-    "planAlt": "Camera plan of the test scene on a dark background: hundreds of small coloured camera marks along a walk, to both sides of it and above it.",
-    "planCaption": "A real plan. Every mark is a camera: 656 views around one walk. Your agent shows you such a picture before anything is paid."
+    ]
   },
   "different": {
     "title": "What is different here",
@@ -295,9 +259,9 @@
   "risks": {
     "title": "What can go wrong, honestly",
     "items": [
-      "**It is new.** One scene, a forest path made from one photo, went this way from start to end. Rooms, streets, buildings, videos and scans are not tested yet.",
+      "**It is new.** Two scenes were made this way so far, each from one picture: a forest path and a street with statues. Rooms, single things, videos and scans are not measured yet.",
       "**An agent makes mistakes.** Look at the plan and the price yourself before you say yes.",
-      "**Training needs power.** You need a graphics card or a paid service. We have trained on one NVIDIA laptop card only.",
+      "**Training needs power.** You need a graphics card or a paid service. We have trained on NVIDIA cards only.",
       "**Free credits are not for business.** What you make with free World Labs credits is for personal, non-commercial use only, and their terms forbid getting around usage quotas.",
       "**World Labs is a paid service of another company.** You use your own account and key; there is no shared key. Never paste a key into a chat.",
       "**Generated views are invented.** A model draws what no photo shows: never use it as measurement, survey or evidence.",
@@ -491,12 +455,6 @@
         "Judge the scene from where a visitor may stand, on the path and a few steps beside it, not only from your own frames."
       ]
     },
-    "skill": {
-      "title": "Let your agent explain it",
-      "text": "Everything above is in the instructions your agent reads. Copy the prompt and ask it why any of these steps is done this way.",
-      "note": "The skill is new, and its scripts still carry traces of this one scene. Tell us where it fails.",
-      "link": "Read the skill on GitHub"
-    },
     "more": "The whole story with all numbers on GitHub (in English)",
     "lead": "One photo, ten more frames of a walk straight ahead, and a world grown around them, ring by ring.",
     "made": {
@@ -634,6 +592,7 @@
     "title": "You say where the detail goes",
     "intro": "Detail is measured as surface per image pixel (GSD). 2 mm per pixel is enough to read letters about 2 cm tall; 10 cm per pixel is a calm background. You pick a shape and a few numbers; the planner turns them into camera distances, view counts, splat counts and credits before anything is paid.",
     "unit": "mm per pixel",
+    "examples": "Three examples: a point, a path, a drone flight",
     "items": [
       {
         "id": "focus",
@@ -675,34 +634,129 @@
     }
   },
   "tools": {
-    "title": "The tools behind it, and what is still planned",
-    "steps": [
+    "title": "What your agent can do once it is connected",
+    "intro": "It learns these ways and programs from us. You do not have to know them: say the blue sentence, or just say what you want. A program that is missing on your computer it gets from its makers, after your yes.",
+    "labels": {
+      "say": "Say",
+      "why": "Why it helps"
+    },
+    "items": [
       {
-        "t": "Detail field",
-        "d": "A focus point, a path or a uniform level, as a few numbers in YAML. The free estimate reads them before anything is paid."
+        "t": "Finds the places for the cameras",
+        "d": "Closed rings round things, a walk behind a row of columns, and the fewest cameras that cover the whole scene evenly.",
+        "say": "Where are pictures missing in my scene? Show me a plan of the cameras.",
+        "why": "A side that no picture shows stays a hole or is invented. More pictures of a wall that is already shown make it softer, not sharper."
       },
       {
-        "t": "Draft, then a pyramid",
-        "d": "A light draft reconstruction comes first; it has run once on real generations. Planned: each next level halves the detail size only where the field asks for it."
+        "t": "Orders views from World Labs Atlas",
+        "d": "Its API draws what your photo does not show, each view with its depth. You see the price before every request. Enough photos of a real place need no invented views.",
+        "say": "What will the next request cost? Send nothing before I say yes.",
+        "why": "The depth tells the training where a surface is. Without it colour can hang in the air like fog."
       },
       {
-        "t": "Cameras and batches",
-        "d": "A request is one ring: 32 looks around one place. The next ring stands a small step further and is shown the ones before it, so the world is drawn once. The plan is shown in Blender, and every view that comes back is checked before the next request."
+        "t": "Finds failed pictures before the training",
+        "d": "All pictures vote on each other, and what the others contradict is masked. Pictures that are broken as a whole, with fog or waves, are taken out.",
+        "say": "Check all pictures before the training and show me the ones that failed.",
+        "why": "A failed picture teaches as much as a good one. In one scene there were 58 among 1,122."
       },
       {
-        "t": "Chunks and merge",
-        "d": "Tested on a mock, planned for real generations: chunks are reconstructed in one coordinate frame and merged with a feathered seam into a tiled PLY master."
+        "t": "Gives all pictures one light",
+        "d": "It evens out the light, marks water, glass, mirrors and sky, and measures how well the pictures agree.",
+        "say": "Bring all pictures to one light and tell me how well they agree.",
+        "why": "In our test, pictures that agree perfectly gave nearly twice the fine detail. Four times as many cameras gave nothing."
       },
       {
-        "t": "Formats you can stream",
-        "d": "Export to SPZ, streamed SOG and RAD is tested offline. Planned: levels of detail on real worlds, for the web and headsets."
+        "t": "Trains with Spirula Studio",
+        "d": "A free, open-source program turns the pictures into splats, millions of small soft dots of colour, on your own graphics card.",
+        "say": "Train my scene on my own card, a small trial first.",
+        "why": "A new try costs no credits. So you can look, repair and train again."
+      },
+      {
+        "t": "Cleans noisy views with WorldVerse-AR",
+        "d": "An open model (Apache-2.0) redraws views of your scene cleanly, and the training goes on with them. It needs one card with 24 GB and about 100 GB of the computer’s memory. Nothing is sent anywhere.",
+        "say": "Clean the whole scene and show me what changed.",
+        "why": "The largest gain we have measured on a whole scene: the specks go, thin things stay whole."
+      },
+      {
+        "t": "Cuts away what hangs in the air",
+        "d": "The depth of the pictures decides which scraps go. Then one clean sky is put behind the scene.",
+        "say": "Remove what hangs in the air, but keep the thin things.",
+        "why": "In our street 2.4% of the splats went, and the veil over it went with them. The cut takes minutes and needs no graphics card."
+      },
+      {
+        "t": "Shows two scenes side by side",
+        "d": "One page, two scenes, one camera: turn one, and the other turns too.",
+        "say": "Show me before and after from the same place, the weak places too.",
+        "why": "Seen from two different places, the better place wins, not the better scene."
+      },
+      {
+        "t": "Knows what does not help",
+        "d": "A list with numbers: what worked, what brought nothing, what is still open.",
+        "say": "Before you suggest anything, look up what was already tried.",
+        "why": "Your credits and your days do not go into a try that has already failed."
       }
     ],
-    "money": "**Money safety.** Planning and the cost estimate are free and offline. Every paid call goes through a journal with an idempotency key and a hard budget cap, so a crash or a retry never pays twice."
+    "money": "**Your money.** Planning is free. Our program sends a paid request only on a separate command, and never goes over the sum you named.",
+    "programs": "All programs, in the order of use",
+    "skill": "Read what your agent reads",
+    "planAlt": "Camera plan of the test scene on a dark background: hundreds of small coloured camera marks along a walk, to both sides of it and above it.",
+    "planCaption": "A real plan. Every mark is a camera: 656 views around one walk. Your agent shows you such a picture before anything is paid."
   },
   "status": {
-    "title": "What exists today",
-    "intro": "An honest table, kept the same as the repository. “Tested offline” means on a mock of the World Labs API. “Real generations” means one test scene so far.",
+    "title": "Where we stand, honestly",
+    "intro": "Measured on two scenes, each grown from one picture: a forest path and a street with statues.",
+    "columns": [
+      {
+        "t": "Works",
+        "items": [
+          "A scene from one photo, trained on a laptop with 8 GB of video memory. [Walk through the forest](/en/compare/).",
+          "An open model cleans views on your own card: about 22 seconds for a view of 1280 × 720 on an RTX 4090.",
+          "Passages behind columns: one request for each, and all seven fitted together inside at the first try."
+        ]
+      },
+      {
+        "t": "Nearly works",
+        "items": [
+          "Whole scenes that are clean and sharp at once. The specks go, but the training still loses part of the fine texture.",
+          "What we found: a picture must be shown to the scene many more times than we did. 12,000 steps for 800 pictures were too few."
+        ]
+      },
+      {
+        "t": "Not yet",
+        "items": [
+          "Halls that are clean from every side. Near columns stay blurred, and scraps hang where few cameras look.",
+          "A world in one click. You talk, look and decide, step by step.",
+          "Cleaning rooms, single things and nature, or on a card with less than 24 GB: not tried."
+        ]
+      }
+    ],
+    "goalTitle": "Our goal",
+    "goal": "Anyone, through their own agent, gets a world of excellent quality for the least possible money.",
+    "planTitle": "The next steps towards it",
+    "plan": [
+      {
+        "t": "Clean a second time",
+        "d": "Draw new, larger views from the cleaned scene and clean them again. Does it get cleaner, or does the drawing drift away?"
+      },
+      {
+        "t": "Pay for fewer views",
+        "d": "Plan a scene evenly from the first request on. How few views are enough?"
+      },
+      {
+        "t": "Make new views agree",
+        "d": "Send cleaned views of the scene along with the next request. Do the new ones fit better then?"
+      },
+      {
+        "t": "Clear the space before your eyes",
+        "d": "Near columns are blurred, and scraps hang in front of them. Can a depth model tell what does not belong there?"
+      },
+      {
+        "t": "Whole things from a few pictures",
+        "d": "A model of the statue or the chair first, for the backs that no picture shows."
+      }
+    ],
+    "planNote": "Take one, try it, tell us. A “no” with a number is as welcome as a “yes”.",
+    "planLink": "The whole list with numbers",
     "caption": "State of the parts, 23 December 2026",
     "cols": [
       "Part",
@@ -874,12 +928,28 @@
     ]
   },
   "build": {
-    "title": "Build it with us",
-    "lead": "The goal is 100 people who write code for this project. You do not have to be a programmer: if you pay for an AI coding agent, it can do the technical part with you.",
+    "title": "How you can help: connect your agent",
+    "lead": "The guide grows from what people’s agents find. Each finding saves the next person money and days, and comes back to you as a better guide.",
+    "loop": [
+      {
+        "t": "Make a scene",
+        "d": "Your own, with your agent and our guide."
+      },
+      {
+        "t": "Let the agent measure",
+        "d": "What was tried, what it cost and what came out, seen from the same place before and after."
+      },
+      {
+        "t": "Share what you two found",
+        "d": "The agent offers to write it up and send it to our GitHub under the MIT licence, with your name in the list of contributors or without. You read every word first, and a no is fine. Your photos, your keys and your scene stay with you."
+      }
+    ],
     "start": "Start here",
     "startText": "the issue with the first steps and the tasks that are open now.",
+    "tasks": "Small tasks to begin with",
+    "tasksText": "no graphics card and no credits needed.",
     "agentTitle": "No programming, with an AI agent",
-    "agentText": "Claude Code, Codex, Cursor, Copilot, Gemini or a plain chat. Copy this prompt into your agent; it reads the project and walks you through one task.",
+    "agentText": "The goal is 100 people who write code for this project, and you do not have to be a programmer. Copy this prompt into Claude Code, Codex, Cursor, Copilot, Gemini or a plain chat: it reads the project and walks you through one task.",
     "promptNote": "The prompt is in English on purpose: your agent will answer in your language.",
     "copy": "Copy the contributor prompt",
     "proTitle": "Programmers",
@@ -926,7 +996,7 @@
       },
       {
         "q": "Does it work for a room, a house or a street?",
-        "a": "The rules are the same for every place: find the things, go round each of them, look at the result, then ask for the next views. Finished so far is one forest. In a room we made only the first request, and we checked the camera plans on a drawn room, a drawn object and a drawn street. So start small, look at the first views together with your agent, and tell us what went wrong."
+        "a": "The rules are the same for every place: find the things, go round each of them, look at the result, then ask for the next views. So far we have worked on a forest path and on a street with statues, and the street is not clean from every side yet. In a room we made only the first request, and we checked the camera plans on a drawn room and a drawn object. So start small, look at the first views together with your agent, and tell us what went wrong."
       },
       {
         "q": "Which agent do I need?",
@@ -959,10 +1029,6 @@
       {
         "q": "Can I restyle my existing 3DGS scan?",
         "a": "That is the restyle mode in the design: depth from your scan at planned cameras, new views in the new style, reconstruction. The request code is tested on a mock; there is no real run yet. Whether the old colours help or drag the old look back is a planned experiment, not a guess."
-      },
-      {
-        "q": "I am not a programmer. How can I help?",
-        "a": "Copy the prompt from “Build it with us” into your AI agent. Look for issues labelled “level: 20$-chat”: research with sources, presets, docs and translations need no code."
       },
       {
         "q": "Is this a World Labs product?",
