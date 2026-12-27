@@ -39,9 +39,9 @@ them from nothing, train on the real ones with the same settings, and each time 
 
 | What | Measured | Needs |
 |---|---|---|
+| **A model cleans whole drives of the camera, drawn from the trained scene, and the training goes on with those frames.** [WorldVerse-AR](https://github.com/YuxueYang1204/WorldVerse) (December 2026, Apache-2.0), [our programs](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/clean/README.md) | the best cleaner we tried, and the first that made the whole scene better: [see below](#cleaning-a-whole-scene) | a card of 24 GB for itself (15 GB for a drive of 23 frames), about 100 GB of the computer's memory; 22 s a frame at 1280 × 720 or 10 s at 832 × 480 on an RTX 4090 |
 | [DualDiff3D](https://github.com/Akaneqwq/DualDiff3D) cleans drawn looks of the trained scene; the bought picture of the same camera is its pattern | fine drawing 65 % of that of the bought pictures before, 75 % after (5 pictures); a trident that was only shreds from behind came back whole; shapes stay in place | 15.3 GB of video memory at 1280 × 704, 1.2 s a picture on an RTX 4090. At 1024 × 576 only 69 %. Parts of its code are for non-commercial use: read its licence |
 | [Difix3D+](https://github.com/nv-tlabs/Difix3D) does the same ([our script](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/repair/README.md)) | stones a little crisper, thin things worse: one prong of the trident was lost (13 places, by eye) | 8.2 GB, 1.2 s a picture. Research and evaluation only |
-
 | **One request that goes in and walks behind the columns** ([`walk_behind.py`](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/growth/README.md#behind-a-row-of-columns)) | seven passages, 206 views, fit together inside at the first try. Cameras of the open street had shown slices of them | 10 credits a view, 50 for the first |
 | **The smallest set of cameras for what is missing** ([`even_cover.py`](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/growth/README.md#even-over-the-whole-scene)) | see above; 160 views, sharp and in the style of the place. At the far end, where hardly anything was known, the service made up rocks that float in the water | a processor, one or two minutes |
 | **The training begins with the new pictures' own points** ([`start_points.py`](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md)), and they come three times as often | without it 120 new pictures among 918 stayed fog after 30,000 steps; with it the passages stood before the first step and stayed | a processor |
@@ -54,6 +54,29 @@ nearly known.
 **DualDiff3D cleans each frame by itself.** Along ten drives of the camera only 77 % of the places kept the same drawing from one frame to a later one (the undrawn scene: 98 %), so a scene trained on them averages the drawings to mush again. Use it for a single picture you want to show, not as the cure for a whole scene.
 
 **How near a picture came decides how sharp a place is.** Fine drawing against the bought pictures, by how far the view stands compared with the nearest picture of that place: 76 % where a picture came nearer, 57 % at the same distance, 52 % up to twice, 41 % up to four times, 28 % beyond. More pictures from the same distance make a place a little softer. So plan by the nearest look at each place, not by the count.
+
+### Cleaning a whole scene
+
+Pictures drawn from one scene agree perfectly, only they are dirty. So draw drives of the camera from the trained scene, let a model clean each drive **as a whole**, with bought pictures as its pattern, and train on. Compared at seven places
+whose bought picture was kept out (it is the judge):
+
+| Cleaner | dB to the kept-out picture | LPIPS (lower is better) | Contrast (bought picture: 1) | Colour off by | Same drawing along a drive |
+|---|---|---|---|---|---|
+| none, the scene as it is | 20.9 | .445 | .80 | 12.5 | 98 % |
+| SeedVR2 3B, 7B | 20.2, 20.3 | .457, .454 | .92, .91 | 12.8 | 92 %, 91 % |
+| DualDiff3D | 20.7 | .411 | .94 | 11.4 | 77 % |
+| **WorldVerse-AR** | **21.4** | **.391** | .93 | **9.5** | 88 % |
+
+Two different drives draw one place alike, too: 93 % of the places (13 pairs of drives).
+
+After 32 drives (493 frames at 832 × 480) and 10,000 more steps from the trained scene, nine minutes: frames of the drives that no training saw went from 23.2 to 28.1 dB and from LPIPS .38 to .27. For the eye the black and white specks on the street and
+the statues are gone, and thin things stay whole. Bought pictures that were kept out hardly moved (20.0 to 20.3 dB): they have their own drawing. What it took:
+
+1. **Plan the drives from what a walker sees**, along every way people will go. Drives from bought camera to bought camera left the left colonnade at 14 % of what a walker sees there; 16 drives planned from walkers brought 55 %.
+2. **Mask the bought pictures where a cleaned frame shows the same place** from the same side and as near, and keep the rest. On the cleaned frames alone the scene forgets every place no drive goes through, and dirt grows there again.
+3. **Stop early.** 20,000 steps with the cleaned frames four times in a round were sharper along the drives (28.9 against 27.9 dB), but in the colonnade, where few drives go, dark veils and shards hung right before the eyes. Letting splats split on top was a draw.
+4. **Move the cameras with the model's cut.** It does not squeeze a frame into another shape, it cuts the middle out: whoever compares or trains with the full camera teaches a shifted world.
+5. A place that no drive shows stays as bad as it was. Name it to the person, and plan the next drives there.
 
 ## Does not work
 
@@ -78,6 +101,8 @@ nearly known.
 | Picking the better of two trained scenes place by place, by the mistake in the pictures | cleans ceilings, leaves the shards: the pictures do not see them, so they do not count as mistakes |
 | Another loss, because the pictures disagree: [Wasserstein Distortion](https://github.com/balle-lab/wasserstein-distortion), which compares the character of a surface, and LPIPS as in CAT3D. Same start, 281 pictures, 4,000 steps each | hardly anything: 19.3 and 19.1 dB against 19.1 with the plain loss, fine drawing 36 % and 36 % against 35 %. The paper's gain was shown on photos, which agree. **The pictures must agree first** |
 | Cleaning the frames of the scene with [SeedVR2](https://github.com/ByteDance-Seed/SeedVR), 3B and 7B (2025) | it moves **away** from the bought pictures: 18.5 dB and 18.6 dB against 19.1 of the untouched scene (ten places, pictures the scene never saw). It takes splat noise for texture and sharpens it, and all pictures get one hard, foreign contrast. Trap: a *folder* of frames is cleaned frame by frame, and then only 46 to 61 % of the places agree; as one clip 67 to 82 % |
+| Judging two trials on the kept-out frames of one of them | the other trial had trained on half of them and looked 1 dB better than it was. Score only on frames that **neither** saw |
+| Newer networks that make splats in seconds: [InfiniSplat v2 and v3 (SplatAnything)](https://github.com/zju3dv/InfiniSplat), autumn 2026 | not tried: both carry parts under a Tencent licence that does not apply in the EU, the United Kingdom and South Korea, whatever the label of the weights says. Read the licence files in the folder, not only the label |
 | [ReSplat](https://github.com/cvg/resplat), a network that makes splats in seconds, 16 pictures at 960 × 512 | 19.5 dB and a blur on 13 pictures of the same request that it had not seen; our cameras stand too far apart for it |
 
 ## How to judge a trial
@@ -87,6 +112,8 @@ nearly known.
   Ten places over the whole scene, weak ones too, take a few minutes. We were pleased by three good places once; all ten said no.
 - **Ask first what is broken, then repair.** We repaired single columns, a trident and a ceiling for a day before we ran the test [above](#more-pictures-or-pictures-that-agree-ask-this-first), which says that the whole scene has one cause. When the whole scene is noisy, do not work on places.
 - **Show the person every trial, the failed ones too,** on the same page, right after the training and before you have studied it yourself. They see at a glance what no score says. ([How](show.md#every-trial-on-the-same-page))
+- **One job at a time on the card.** Two that do not fit together do not fail, they crawl: the card shows 100 % and draws a third of its power.
+- **A large model may take the memory of the whole computer.** Windows then makes its page file larger, and drive C: ran full to the last 140 MB within minutes. Before a long run watch one round of it: the memory it asks for, the card, and the free space of the drive with the page file.
 - Same places, same number of steps, weak places first. 12,000 steps on 800 pictures are too few to judge a scene: it did not even reach its own pictures (20 to 23 dB).
 - Pictures kept out for judging have their own drawing, so they punish a sharp scene. Beside dB always give the share of fine drawing (a picture minus its own blur) and look with your eyes.
 
@@ -94,12 +121,13 @@ nearly known.
 
 Take one, try it, tell us. A no with a number is as welcome as a yes.
 
-1. **Cleaned looks back into the scene.** All old pictures cleaned and trained from nothing: no gain. Open: only looks from free cameras that the scene nearly knows, at the end, from the trained scene.
+1. **A second round of cleaned drives**, drawn from the scene that the first round made better, at 1280 × 720. Does it get cleaner, or does the drawing drift away from the bought pictures?
 2. **How few views are enough from the start?** `even_cover.py` finds what is missing in a scene that has pictures already. A scene planned with it from the first request on would show how few are enough. Rooms, single things and nature are not measured at all.
 3. **Do new views agree better when cleaned looks of the scene go along as context**, instead of the views of earlier requests?
 4. **One clean surface for all pictures** (a mesh or a fused depth) to paint by, instead of the depth of a soft scene.
 5. **Whole objects from a few pictures** as a mesh first, for the backs of statues and furniture. Check the licence for your country: some of these models are not offered in the EU.
-6. **A model that cleans a whole drive of the camera at once and keeps the look of the bought pictures.** Drawn frames of a scene agree perfectly, so a model that sees many of them together can keep them agreeing. Search for models of the last months, this field changes every few weeks, and check the licence. Tried so far: SeedVR2 and DualDiff3D (both no, see above). Next in line: [WorldVerse](https://github.com/YuxueYang1204/WorldVerse) (December 2026, takes many bought pictures and the drawn scene together) and [FixAnything](https://github.com/kvuong2711/fix-anything).
+6. **The space right before a walker's eyes.** Near columns stay blurred, and scraps hang where few drives look. A depth from a model for many pictures with known cameras could say what hangs in front of a surface.
+   Other cleaners of whole drives that we have not tried: [FixAnything](https://github.com/kvuong2711/fix-anything) and the slower WorldVerse with 35 steps, which may invent what no picture shows. Search for models of the last months, this field changes every few weeks, and check the licence.
 7. **What the service makes up beyond the known place** (floating rocks, a second city). Can a plan or a word in the prompt prevent it, or only a mask afterwards?
 
 ## Add what you found
