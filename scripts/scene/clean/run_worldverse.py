@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import copy
 import dataclasses
+import gc
 import importlib
 import json
 import os
@@ -128,6 +129,14 @@ def invented(torch, model):
     wp.read_manifest, wp.read_denoiser = ck.read_manifest, denoiser
 
 
+def all_off(pipe):
+    """After a run that broke in the middle: every block and every part back into the computer's memory."""
+    for b in (*pipe.dit.blocks, *pipe.control_branch.control_blocks):
+        for p, d in b.store:
+            p.data = d
+    pipe.load_models_to_device([])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("packs", nargs="+", type=Path, metavar="PACK")
@@ -181,6 +190,7 @@ def main(argv=None):
         inference_options.configure_inference(pipe, dict(resident_models=False, kv_cache=True, condition_cache=False, fp8_dit=False, fused_norm_rope=False,
                                                          lightvae_lite=False, fused_sp_qkv=False), dev)
     print(f"model read in {time.time() - t:.0f} s", flush=True)
+    failed = []
     for p in todo:
         to = a.out / p.name
         to.mkdir(parents=True, exist_ok=True)
@@ -195,10 +205,22 @@ def main(argv=None):
                 Image.fromarray((x.float().clamp(0, 1) * 255).round().byte().permute(1, 2, 0).cpu().numpy()).save(to / f"{start + i:03d}.png")
 
         torch.cuda.reset_peak_memory_stats()
-        with torch.no_grad():
-            pipe(**k, negative_prompt="", num_inference_steps=int(cfg.num_inference_steps), cfg_scale=float(cfg.cfg_scale), shift=float(cfg.shift), seed=a.seed, stream_output=save)
+        try:
+            with torch.no_grad():
+                pipe(**k, negative_prompt="", num_inference_steps=int(cfg.num_inference_steps), cfg_scale=float(cfg.cfg_scale), shift=float(cfg.shift), seed=a.seed, stream_output=save)
+        except torch.OutOfMemoryError:
+            failed.append(p.name)
+        if failed and failed[-1] == p.name:                    # outside of the except: only here are the tensors of the broken run free
+            print(f"{p.name}: {n} frames do not fit on the card. Going on with the next one", flush=True)
+            del k, scene
+            all_off(pipe)
+            gc.collect()
+            torch.cuda.empty_cache()
+            continue
         print(f"{p.name}: {n} frames {width}x{height}, {time.time() - t:.0f} s, at most {torch.cuda.max_memory_allocated() / 1e9:.1f} GB of the card", flush=True)
-    return 0
+    if failed:
+        print(f"{len(failed)} drives did not fit: {', '.join(failed)}. Let nothing else work on the card, or plan shorter drives (plan_drives.py --frames 16)")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
