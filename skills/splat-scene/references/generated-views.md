@@ -176,6 +176,7 @@ credits = sum(50 + 10 * (len(r) - 1) for r in requests)                       # 
 - **Only sharp frames that agree go along.** Leave out a view that shows a thing in another place, and a doubtful one. **Never a render of your own trained scene:** we sent some as hints for the shape, and the new views copied the smear. The same
   request with sharp generated views instead gave one crisp tree from all sides.
 - **Judge each ring before you ask for the next** (sections 6 and 7). When it shows another world, stop, and find out what it had not been shown.
+- **Inside a hall, or with a fine cloth-like grid on the walls,** read [when a scene is dirty](what-works.md#when-a-scene-is-dirty-build-it-anew) first: which pictures go along, how to judge the answer by its depth, and how to clean the grid.
 - All new views have one size: 1280x720, 960x720, 528x704 or 720x1280, and the context has the same shape. Ask for depth (`returnDepth: true`). Reuse the returned `promptUsed` with `enhancePrompt: false`, so that all requests hear the same words.
 - **No confidence maps of generated views in the context.** The field is optional. Two of our rings were made, charged by the rate card and then held back (code 403, `CONTENT_POLICY`), in a harmless forest. Each time one grey confidence map
   of an earlier ring in the context was closed as well. Since we send picture, depth and camera only, all rings came whole and agree as well as before.
