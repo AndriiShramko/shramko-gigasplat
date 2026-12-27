@@ -7,7 +7,7 @@ import { SHARED, diffContent, diffNumbers, numbers } from '../tools/parity.mjs';
 const load = (name) => JSON.parse(readFileSync(new URL(`../content/${name}.json`, import.meta.url), 'utf8'));
 const en = load('en');
 const OTHERS = ['es', 'pl', 'ru'];
-const FACTS = ['hero', 'how', 'different', 'ways', 'risks', 'story', 'learnt', 'detail', 'tools', 'status', 'faq'];
+const FACTS = ['hero', 'how', 'different', 'ways', 'risks', 'story', 'learnt', 'detail', 'tools', 'status', 'build', 'faq'];
 const { rows } = load('batches');
 
 for (const lang of OTHERS) {
@@ -44,6 +44,14 @@ test('negative control: a wrong number in a translation is found', () => {
 test('every status row has a kind, in every language', () => {
     assert.ok(SHARED.includes('status.kinds'));
     for (const c of [en, ...OTHERS.map(load)]) assert.equal(c.status.rows.length, en.status.kinds.length);
+});
+
+test('what the agent can do: every tool says what it is for, what to say and why it helps', () => {
+    for (const c of [en, ...OTHERS.map(load)]) {
+        assert.equal(c.tools.items.length, 9);
+        for (const x of c.tools.items) for (const k of ['t', 'd', 'say', 'why']) assert.ok(x[k].length > 10, `${x.t}: ${k}`);
+        assert.deepEqual([c.status.columns.length, c.status.plan.length, c.build.loop.length], [3, 5, 3]);
+    }
 });
 
 test('batch numbers add up and follow the rate card', () => {

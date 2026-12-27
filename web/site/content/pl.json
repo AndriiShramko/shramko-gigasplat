@@ -18,6 +18,8 @@
     "compare": "Porównaj",
     "prompt": "Podłącz",
     "how": "Jak to działa",
+    "tools": "Co umie agent",
+    "status": "Gdzie jesteśmy",
     "different": "Czym się różni",
     "ways": "Trzy drogi",
     "story": "Prawdziwa scena",
@@ -25,7 +27,7 @@
     "detail": "Sterowanie szczegółem",
     "who": "Dla kogo",
     "request": "Zamów świat",
-    "build": "Buduj z nami",
+    "build": "Jak pomóc",
     "faq": "Pytania",
     "language": "Język",
     "home": "Strona główna"
@@ -39,7 +41,7 @@
     "sub": "Stwórz scenę 3D ze splatów w rozmowie z własnym agentem AI. Podłącz do niego naszą wiedzę jednym przyciskiem: agent poprowadzi cię od zdjęcia, filmu, skanu albo samego pomysłu do sceny, po której można chodzić.",
     "promptTitle": "Albo skopiuj to i wklej swojemu agentowi",
     "agents": "Dla **Claude Code, Codex, Cursor, Gemini CLI** i każdego innego agenta, który potrafi otworzyć link. Najlepiej takiego, który może uruchamiać programy na twoim komputerze: zwykły czat wyjaśni i zaplanuje, ale sceny nie zbuduje.",
-    "status": "26 grudnia 2026: pierwszy las jest otwarty. Przejdź się po nim, powstał na trzy sposoby, i porównaj.",
+    "status": "27 grudnia 2026: twój agent uczy się teraz także czyścić całą scenę na twojej karcie graficznej. Co już działa, a co jeszcze nie, piszemy niżej.",
     "cta": "Albo zamów świat u nas",
     "repo": "Zobacz kod na GitHubie",
     "by": "Andrii Shramko, autor",
@@ -159,45 +161,7 @@
         "t": "Rozmawiaj",
         "d": "Odpowie w twoim języku i zapyta, co chcesz zrobić. Ty decydujesz, on wyjaśnia i wykonuje pracę."
       }
-    ],
-    "thenTitle": "Co agent zrobi potem",
-    "then": [
-      {
-        "t": "Zapyta",
-        "d": "Co chcesz zrobić, co już masz i na jakim komputerze pracujesz?"
-      },
-      {
-        "t": "Wyjaśni dlaczego",
-        "d": "Jak powstaje scena i dlaczego każdy krok wygląda właśnie tak, w krótkich częściach."
-      },
-      {
-        "t": "Rozstawi kamery",
-        "d": "Gdzie stanąć i dokąd patrzeć. Plan zobaczysz na obrazku."
-      },
-      {
-        "t": "Pokaże cenę",
-        "d": "Ile kosztuje następny krok. Ma w instrukcji, że nie wydaje niczego, dopóki się nie zgodzisz."
-      },
-      {
-        "t": "Przygotuje widoki",
-        "d": "World Labs Atlas dorysuje to, czego nie ma na zdjęciu. Jeśli masz dość zdjęć prawdziwego miejsca, niczego nie trzeba wymyślać."
-      },
-      {
-        "t": "Sprawdzi i oczyści",
-        "d": "Każdy widok jest porównywany z pozostałymi. To, czemu one przeczą, zostaje zamaskowane i nie trafia do sceny."
-      },
-      {
-        "t": "Wytrenuje scenę",
-        "d": "Program do treningu zamieni obrazy w splaty: miliony małych, miękkich, kolorowych punktów."
-      },
-      {
-        "t": "Pokaże ci wynik",
-        "d": "Otworzysz scenę, przejdziesz się po niej i powiesz, co poprawić."
-      }
-    ],
-    "link": "Przeczytaj to, co czyta agent: skill na GitHubie",
-    "planAlt": "Plan kamer sceny testowej na ciemnym tle: setki małych kolorowych znaczków kamer wzdłuż spaceru, po obu jego stronach i nad nim.",
-    "planCaption": "Prawdziwy plan. Każdy znaczek to kamera: 656 widoków wokół jednego spaceru. Taki obrazek agent pokaże ci, zanim cokolwiek zostanie opłacone."
+    ]
   },
   "different": {
     "title": "Czym to się różni",
@@ -294,9 +258,9 @@
   "risks": {
     "title": "Co może pójść nie tak, uczciwie",
     "items": [
-      "**To nowość.** Od początku do końca powstała tak jedna scena: leśna ścieżka z jednego zdjęcia. Pokoje, ulice, budynki, filmy i skany nie są jeszcze sprawdzone.",
+      "**To nowość.** Powstały tak na razie dwie sceny, każda z jednego obrazu: leśna ścieżka i ulica z posągami. Pokoje, pojedyncze rzeczy, filmy i skany nie są jeszcze zmierzone.",
       "**Agent się myli.** Zanim się zgodzisz, sam spójrz na plan i cenę.",
-      "**Trening wymaga mocy.** Potrzebna jest karta graficzna albo płatna usługa. Trenowaliśmy tylko na jednej laptopowej karcie NVIDIA.",
+      "**Trening wymaga mocy.** Potrzebna jest karta graficzna albo płatna usługa. Trenowaliśmy tylko na kartach NVIDIA.",
       "**Darmowe kredyty nie są dla biznesu.** To, co powstanie na darmowych kredytach World Labs, jest tylko do użytku osobistego, niekomercyjnego, a regulamin zabrania obchodzenia limitów.",
       "**World Labs to płatna usługa innej firmy.** Używasz własnego konta i klucza, wspólnego klucza nie ma. Nigdy nie wklejaj klucza do czatu.",
       "**Wygenerowane widoki są wymyślone.** Model rysuje to, czego nie ma na żadnym zdjęciu: to nie pomiar, nie geodezja i nie dowód.",
@@ -490,12 +454,6 @@
         "Oceniaj scenę stamtąd, gdzie może stać widz: na ścieżce i kilka kroków obok, a nie tylko z własnych klatek."
       ]
     },
-    "skill": {
-      "title": "Niech wyjaśni ci to twój agent",
-      "text": "Wszystko, co powyżej, jest w instrukcjach, które czyta agent. Skopiuj prompt i zapytaj go, dlaczego dowolny z tych kroków wygląda właśnie tak.",
-      "note": "Skill jest nowy, a w skryptach wciąż są ślady tej jednej sceny. Napisz nam, gdzie zawodzi.",
-      "link": "Przeczytaj skill na GitHubie"
-    },
     "more": "Cała historia ze wszystkimi liczbami na GitHub (po angielsku)",
     "lead": "Jedno zdjęcie, jeszcze dziesięć klatek spaceru prosto przed siebie i świat, który wyrósł wokół nich, pierścień po pierścieniu.",
     "made": {
@@ -633,6 +591,7 @@
     "title": "Ty decydujesz, gdzie trafia szczegół",
     "intro": "Szczegół mierzy się jako powierzchnię na piksel obrazu (GSD). 2 mm na piksel wystarczą, by przeczytać litery wysokości około 2 cm; 10 cm na piksel to spokojne tło. Wybierasz kształt i kilka liczb; planer zamienia je na odległości kamer, liczbę widoków, liczbę splatów i kredyty, zanim cokolwiek zostanie opłacone.",
     "unit": "mm na piksel",
+    "examples": "Trzy przykłady: punkt, ścieżka, lot drona",
     "items": [
       {
         "id": "focus",
@@ -674,34 +633,129 @@
     }
   },
   "tools": {
-    "title": "Jakie narzędzia są w środku i co jest dopiero w planach",
-    "steps": [
+    "title": "Co potrafi twój agent, gdy go podłączysz",
+    "intro": "Tych sposobów i programów uczy się od nas. Nie musisz ich znać: powiedz niebieskie zdanie albo po prostu powiedz, czego chcesz. Jeśli na komputerze brakuje programu, agent weźmie go od autorów, gdy się zgodzisz.",
+    "labels": {
+      "say": "Powiedz",
+      "why": "Co to daje"
+    },
+    "items": [
       {
-        "t": "Pole szczegółu",
-        "d": "Punkt skupienia, trasa albo równy poziom, zapisane kilkoma liczbami w YAML. Darmowa wycena czyta je, zanim cokolwiek zostanie opłacone."
+        "t": "Znajduje miejsca dla kamer",
+        "d": "Zamknięte pierścienie wokół rzeczy, przejście za rzędem kolumn i jak najmniej kamer, które równo pokrywają całą scenę.",
+        "say": "Gdzie w mojej scenie brakuje obrazów? Pokaż plan kamer.",
+        "why": "Strona, której nie ma na żadnym obrazie, zostaje dziurą albo jest zmyślona. A kolejne obrazy ściany, którą już widać, robią ją bardziej miękką, nie ostrzejszą."
       },
       {
-        "t": "Szkic i piramida",
-        "d": "Najpierw lekka rekonstrukcja szkicowa; raz działała już na prawdziwych generacjach. W planach: każdy kolejny poziom zmniejsza rozmiar szczegółu o połowę tylko tam, gdzie wymaga tego pole."
+        "t": "Zamawia widoki w World Labs Atlas",
+        "d": "Ich API dorysowuje to, czego nie ma na twoim zdjęciu, a każdy widok ma swoją głębię. Cenę widzisz przed każdym zapytaniem. Jeśli masz dość zdjęć prawdziwego miejsca, niczego nie trzeba wymyślać.",
+        "say": "Ile będzie kosztować następne zapytanie? Nic nie wysyłaj, dopóki nie powiem „tak”.",
+        "why": "Głębia mówi treningowi, gdzie jest powierzchnia. Bez niej kolor może zawisnąć w powietrzu jak mgła."
       },
       {
-        "t": "Kamery i partie",
-        "d": "Jedno zapytanie to pierścień: 32 spojrzenia wokół jednego miejsca. Następny pierścień stoi mały krok dalej i widzi wcześniejsze, więc świat jest rysowany raz. Plan widać w Blenderze, a każdy widok, który wraca, jest sprawdzany przed następnym zapytaniem."
+        "t": "Znajduje nieudane obrazy przed treningiem",
+        "d": "Wszystkie obrazy głosują nad sobą nawzajem, a to, czemu inne przeczą, zostaje zamaskowane. Obrazy zepsute w całości, z mgłą albo falami, odpadają.",
+        "say": "Sprawdź wszystkie obrazy przed treningiem i pokaż mi te nieudane.",
+        "why": "Nieudany obraz uczy scenę tak samo mocno jak dobry. W jednej scenie było ich 58 na 1 122."
       },
       {
-        "t": "Fragmenty i łączenie",
-        "d": "Sprawdzone na symulatorze, w planach na prawdziwych generacjach: fragmenty są rekonstruowane w jednym układzie współrzędnych i łączone z płynnym szwem w kafelkowy master PLY."
+        "t": "Daje wszystkim obrazom jedno światło",
+        "d": "Wyrównuje światło, zaznacza wodę, szkło, lustra i niebo i mierzy, jak bardzo obrazy są ze sobą zgodne.",
+        "say": "Sprowadź wszystkie obrazy do jednego światła i powiedz, jak bardzo są zgodne.",
+        "why": "W naszej próbie w pełni zgodne obrazy dały prawie dwa razy więcej drobnych szczegółów. Cztery razy więcej kamer nie dało nic."
       },
       {
-        "t": "Formaty do streamingu",
-        "d": "Eksport do SPZ, SOG do streamingu i RAD jest sprawdzony offline. W planach: poziomy szczegółu na prawdziwych światach, dla sieci i gogli."
+        "t": "Trenuje scenę w Spirula Studio",
+        "d": "Darmowy, otwarty program zamienia obrazy w splaty, miliony małych, miękkich, kolorowych punktów, na twojej karcie graficznej.",
+        "say": "Wytrenuj moją scenę na mojej karcie, najpierw małą próbę.",
+        "why": "Nowa próba nie kosztuje kredytów. Możesz więc obejrzeć, poprawić i trenować jeszcze raz."
+      },
+      {
+        "t": "Czyści zaszumione widoki z WorldVerse-AR",
+        "d": "Otwarty model (Apache-2.0) rysuje widoki twojej sceny na czysto, a trening idzie dalej już na nich. Potrzebuje jednej karty z 24 GB i 128 GB pamięci komputera. Nic nie jest nigdzie wysyłane.",
+        "say": "Wyczyść całą scenę i pokaż mi, co się zmieniło.",
+        "why": "Największy zysk, jaki zmierzyliśmy na całej scenie: drobinki znikają, cienkie rzeczy zostają całe."
+      },
+      {
+        "t": "Wycina to, co wisi w powietrzu",
+        "d": "O tym, które strzępy znikną, decyduje głębia obrazów. Potem za sceną staje jedno czyste niebo.",
+        "say": "Usuń to, co wisi w powietrzu, ale zachowaj cienkie rzeczy.",
+        "why": "Z naszej ulicy zniknęło 2,4% splatów, a razem z nimi woal, który nad nią wisiał. Wycinanie trwa kilka minut i nie wymaga karty graficznej."
+      },
+      {
+        "t": "Pokazuje dwie sceny obok siebie",
+        "d": "Jedna strona, dwie sceny, jedna kamera: obracasz jedną, a druga obraca się razem z nią.",
+        "say": "Pokaż mi „przed” i „po” z tego samego miejsca, słabe miejsca też.",
+        "why": "Gdy patrzysz z dwóch różnych miejsc, wygrywa lepsze miejsce, a nie lepsza scena."
+      },
+      {
+        "t": "Wie, co nie pomaga",
+        "d": "Lista z liczbami: co zadziałało, co nic nie dało i co jest jeszcze otwarte.",
+        "say": "Zanim coś zaproponujesz, sprawdź, czego już próbowano.",
+        "why": "Twoje kredyty i twoje dni nie pójdą na próbę, która już raz się nie udała."
       }
     ],
-    "money": "**Bezpieczeństwo pieniędzy.** Planowanie i wycena kosztu są darmowe i offline. Każde płatne wywołanie przechodzi przez dziennik z kluczem idempotencji i twardym limitem budżetu, więc awaria czy ponowienie nigdy nie zapłaci dwa razy."
+    "money": "**Twoje pieniądze.** Planowanie jest darmowe. Nasz program wysyła płatne zapytanie tylko na osobne polecenie i nigdy nie przekracza kwoty, którą podasz.",
+    "programs": "Wszystkie programy po kolei",
+    "skill": "Przeczytaj to, co czyta agent",
+    "planAlt": "Plan kamer sceny testowej na ciemnym tle: setki małych kolorowych znaczków kamer wzdłuż spaceru, po obu jego stronach i nad nim.",
+    "planCaption": "Prawdziwy plan. Każdy znaczek to kamera: 656 widoków wokół jednego spaceru. Taki obrazek agent pokaże ci, zanim cokolwiek zostanie opłacone."
   },
   "status": {
-    "title": "Co istnieje dziś",
-    "intro": "Uczciwa tabela, taka sama jak w repozytorium. „Sprawdzone offline” znaczy: na symulatorze API World Labs. „Prawdziwe generacje” to na razie jedna scena testowa.",
+    "title": "Gdzie jesteśmy, uczciwie",
+    "intro": "Zmierzone na dwóch scenach, każda wyrosła z jednego obrazu: leśna ścieżka i ulica z posągami.",
+    "columns": [
+      {
+        "t": "Działa",
+        "items": [
+          "Scena z jednego zdjęcia, wytrenowana na laptopie z 8 GB pamięci wideo. [Przejdź się po lesie](/pl/compare/).",
+          "Otwarty model czyści widoki na twojej karcie: około 22 sekund na widok 1280 × 720 na RTX 4090.",
+          "Przejścia za kolumnami: jedno zapytanie na każde i wszystkie siedem pasowało w środku do siebie za pierwszym razem."
+        ]
+      },
+      {
+        "t": "Prawie działa",
+        "items": [
+          "Całe sceny, które są jednocześnie czyste i ostre. Drobinki znikają, ale trening wciąż gubi część drobnej faktury.",
+          "Co ustaliliśmy: każdy obraz trzeba pokazać scenie dużo więcej razy, niż my to robiliśmy. 12 000 kroków na 800 obrazów to było za mało."
+        ]
+      },
+      {
+        "t": "Jeszcze nie",
+        "items": [
+          "Sale czyste z każdej strony. Bliskie kolumny są nadal rozmyte, a tam, gdzie patrzy mało kamer, wiszą strzępy.",
+          "Świat jednym kliknięciem. Rozmawiasz, patrzysz i decydujesz, krok po kroku.",
+          "Czyszczenie pokoi, pojedynczych rzeczy i przyrody albo na karcie poniżej 24 GB: nie próbowaliśmy."
+        ]
+      }
+    ],
+    "goalTitle": "Nasz cel",
+    "goal": "Każdy, przez własnego agenta, dostaje świat znakomitej jakości za najmniejsze możliwe pieniądze.",
+    "planTitle": "Następne kroki do niego",
+    "plan": [
+      {
+        "t": "Wyczyścić drugi raz",
+        "d": "Narysować z wyczyszczonej sceny nowe, większe widoki i wyczyścić je jeszcze raz. Będzie czyściej czy rysunek odpłynie?"
+      },
+      {
+        "t": "Płacić za mniej widoków",
+        "d": "Zaplanować scenę równo od pierwszego zapytania. Jak mało widoków wystarczy?"
+      },
+      {
+        "t": "Sprawić, żeby nowe widoki się zgadzały",
+        "d": "Wysłać z następnym zapytaniem wyczyszczone widoki sceny. Czy nowe będą wtedy lepiej pasować?"
+      },
+      {
+        "t": "Oczyścić miejsce przed oczami",
+        "d": "Bliskie kolumny są rozmyte, a przed nimi wiszą strzępy. Czy model głębi powie, co tam nie pasuje?"
+      },
+      {
+        "t": "Całe rzeczy z kilku obrazów",
+        "d": "Najpierw model posągu albo krzesła, żeby miały tył, którego nie ma na żadnym obrazie."
+      }
+    ],
+    "planNote": "Weź jeden krok, spróbuj i napisz nam. „Nie” z liczbą jest tak samo cenne jak „tak”.",
+    "planLink": "Cała lista z liczbami",
     "caption": "Stan części, 23 grudnia 2026",
     "cols": [
       "Część",
@@ -854,12 +908,28 @@
     ]
   },
   "build": {
-    "title": "Buduj z nami",
-    "lead": "Cel to 100 osób, które piszą kod dla tego projektu. Nie musisz być programistą: jeśli płacisz za agenta AI do kodowania, zrobi z tobą techniczną część.",
+    "title": "Jak pomóc: podłącz swojego agenta",
+    "lead": "Przewodnik rośnie z tego, co znajdują agenci różnych ludzi. Każde odkrycie oszczędza następnej osobie pieniędzy i dni, a do ciebie wraca jako lepszy przewodnik.",
+    "loop": [
+      {
+        "t": "Zrób scenę",
+        "d": "Swoją, ze swoim agentem i naszym przewodnikiem."
+      },
+      {
+        "t": "Niech agent zmierzy",
+        "d": "Czego próbowaliście, ile to kosztowało i co wyszło: „przed” i „po” z tego samego miejsca."
+      },
+      {
+        "t": "Podziel się tym, co znaleźliście",
+        "d": "Agent zaproponuje, że to opisze i wyśle na nasz GitHub na licencji MIT, z twoim imieniem na liście współtwórców albo bez niego. Najpierw przeczytasz każde słowo i możesz odmówić. Twoje zdjęcia, klucze i scena zostają u ciebie."
+      }
+    ],
     "start": "Zacznij tutaj",
     "startText": "issue z pierwszymi krokami i zadaniami otwartymi teraz.",
+    "tasks": "Małe zadania na początek",
+    "tasksText": "bez karty graficznej i bez kredytów.",
     "agentTitle": "Bez programowania, z agentem AI",
-    "agentText": "Claude Code, Codex, Cursor, Copilot, Gemini albo zwykły czat. Skopiuj ten prompt do swojego agenta; przeczyta projekt i przeprowadzi cię przez jedno zadanie.",
+    "agentText": "Cel to 100 osób, które piszą kod dla tego projektu, i nie musisz być programistą. Skopiuj ten prompt do Claude Code, Codex, Cursor, Copilot, Gemini albo zwykłego czatu: przeczyta projekt i przeprowadzi cię przez jedno zadanie.",
     "promptNote": "Prompt jest celowo po angielsku: agent odpowie ci w twoim języku.",
     "copy": "Skopiuj prompt dla współtwórcy",
     "proTitle": "Programiści",
@@ -906,7 +976,7 @@
       },
       {
         "q": "Czy uda się pokój, dom albo ulica?",
-        "a": "Zasady są te same dla każdego miejsca: znaleźć rzeczy, obejść każdą z nich, obejrzeć wynik i dopiero wtedy prosić o następne widoki. Gotowy jest na razie jeden las. W pokoju zrobiliśmy tylko pierwsze zapytanie, a plany kamer sprawdziliśmy na narysowanym pokoju, przedmiocie i ulicy. Zacznij więc od małego kroku, obejrzyj pierwsze widoki razem z agentem i napisz nam, co poszło nie tak."
+        "a": "Zasady są te same dla każdego miejsca: znaleźć rzeczy, obejść każdą z nich, obejrzeć wynik i dopiero wtedy prosić o następne widoki. Na razie pracowaliśmy nad leśną ścieżką i nad ulicą z posągami, a ulica nie jest jeszcze czysta z każdej strony. W pokoju zrobiliśmy tylko pierwsze zapytanie, a plany kamer sprawdziliśmy na narysowanym pokoju i przedmiocie. Zacznij więc od małego kroku, obejrzyj pierwsze widoki razem z agentem i napisz nam, co poszło nie tak."
       },
       {
         "q": "Jakiego agenta potrzebuję?",
@@ -939,10 +1009,6 @@
       {
         "q": "Czy mogę zrobić restyle mojego skanu 3DGS?",
         "a": "To tryb restyle w projekcie: głębia z twojego skanu w zaplanowanych kamerach, nowe widoki w nowym stylu, potem rekonstrukcja. Kod zapytań jest sprawdzony na symulatorze; prawdziwego uruchomienia jeszcze nie było. Czy stare kolory pomagają, czy przeciągają dawny wygląd, pokaże zaplanowany eksperyment, a nie założenie."
-      },
-      {
-        "q": "Nie jestem programistą. Jak mogę pomóc?",
-        "a": "Skopiuj prompt z sekcji „Buduj z nami” do swojego agenta AI. Szukaj issue z etykietą „level: 20$-chat”: badania ze źródłami, presety, dokumentacja i tłumaczenia nie wymagają kodu."
       },
       {
         "q": "Czy to produkt World Labs?",
