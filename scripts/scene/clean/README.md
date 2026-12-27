@@ -18,6 +18,7 @@ trained on it in a short trial, the whole run with it is not measured yet.
 | [`plan_drives.py`](plan_drives.py) | drives planned from what a **walker** sees on the walk and on every way you name; each takes the bought pictures along that show most of it | an NVIDIA card with gsplat, alone on it |
 | [`run_worldverse.py`](run_worldverse.py) | [WorldVerse-AR](https://github.com/YuxueYang1204/WorldVerse) (December 2026, Apache-2.0) on **one card of 24 GB**: its blocks wait in the computer's memory and come to the card one after another | see below |
 | [`mix_frames.py`](mix_frames.py) | cleaned frames and bought pictures in one folder; a bought picture is masked where a cleaned frame shows the same place | a processor |
+| [`ungrid.py`](ungrid.py) | finds and removes the **fine woven grid** (like cloth) on generated pictures, before they go along as context or into training: `python scripts/scene/clean/ungrid.py PICTURES --out CLEAN`; pictures under 3 % woven area are copied unchanged. Six views asked again with cleaned context: 15.2 % woven area became 2.3 % | a processor |
 
 ## What you need for the model
 
