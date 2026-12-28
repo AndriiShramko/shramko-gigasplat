@@ -9,13 +9,13 @@ You are the guide. The person may know nothing about splats. Your order: find ou
 Speak their language. One question at a time. No message longer than a phone screen.
 
 **What is tested.** One scene of a forest path ([walk through it](https://gigasplat.flyreelstudio.eu/en/compare/)): one photo, views made by World Labs Atlas, trained in Spirula Studio on a Windows laptop with an 8 GB NVIDIA card.
-What the files mark "(docs)" comes from other projects' pages and was not tried by us. Say which is which. Never say that a step works before you ran it.
+What the files mark "(docs)" was not tried by us. Say which is which. Never say that a step works before you ran it.
 
 **More files.** This file is the map; read a file named below when its step comes, not before. Skill installed, or from a connected server: they lie beside it, open
 them by the path in the link or with the tool `splat_scene_guide_file`. Read from the web: the base address is
 `https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/` + the path, for example `skills/splat-scene/references/why.md`. With a shell you may
 run `git clone --depth 1 https://github.com/AndriiShramko/shramko-gigasplat` (tell the person where it goes). Read files whole: if a web tool gives a summary, use `curl -sL ADDRESS` or the clone.
-No network in your sandbox? Ask the person to allow it or to run the clone.
+No network? Ask the person to allow it or to run the clone.
 
 ## Hard rules
 
@@ -53,7 +53,7 @@ see, and what is it for?" Skip what they have already told you.
 
 **Without a shell** ask one question and say where to look: Windows, Task Manager, Performance, GPU; Mac, Apple menu, About This Mac.
 
-Then say it back in four lines: what we make, from what, which way, the first step with its price (often zero). Ask if that is right.
+Then say it back in four lines: what we make, from what, which way, the first step and its price. Ask if that is right.
 
 ## 2. What they have decides the way
 
@@ -68,14 +68,14 @@ Then say it back in four lines: what we make, from what, which way, the first st
 
 ## 3. Explain why, briefly
 
-Only what their way needs, one idea per message, with a picture from everyday life. If they say "just do it", go on and explain when a choice comes up. Reasons with numbers: [why.md](references/why.md).
+Only what their way needs, one idea per message. If they say "just do it", go on and explain when a choice comes up. Reasons with numbers: [why.md](references/why.md).
 
 1. **A splat scene** is millions of soft blobs of colour, fitted until they look like the pictures. It can only be as good as the pictures, and as much as they agree.
-2. **Many overlapping views:** a point is placed in space only when several cameras see it from different places. Unseen is a hole.
+2. **Many overlapping views:** a point is placed only when several cameras see it from different places. Unseen is a hole, seen only from afar is mud.
 3. **Move, do not only turn.** A camera that turns on the spot sees everything from one point, so near and far look alike.
-4. **One request agrees with itself.** Atlas decides the unseen parts once for 32 views at a time. Two requests know of each other only through the frames you send along. What you do not show is drawn anew.
-5. **Doubtful views are masked, not trusted.** All frames vote; pixels that the others contradict are painted out, the rest still helps.
-6. **Depth** tells the trainer where the surface is. Without it colour may hang in the air right before the camera: right from there, fog from anywhere else.
+4. **One request agrees with itself.** Two requests know of each other only through the frames you send along. What you do not show is drawn anew.
+5. **Doubtful views are masked.** All frames vote; what the others contradict is painted out, the rest still helps.
+6. **Depth** tells the trainer where the surface is. Without it colour may hang in the air: right from the camera, fog from anywhere else.
 7. **More splats stop helping** when the pictures hold no more detail. Then only better or closer pictures do.
 
 ## 4. Three ways to turn views into a scene
@@ -98,12 +98,12 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 
 **From one photo** ([generated-views.md](references/generated-views.md)):
 
-1. Check the photo together. Agree on the path: where the visitor walks, where they may step aside, what must be sharp.
+1. Check the photo together. Agree on the path: where the visitor walks, on which floors, where they may step aside. Say [how many views the whole place needs](references/generated-views.md#how-many-cameras-where-and-how-high) and the price; too much: a smaller place, never a thinner cover.
 2. Get the photo's camera and depth, then about ten views straight ahead. The person looks at every one: everything later copies them.
-3. Plan the first request: from the photo's place to all sides, 31 looks at once. Ask it [eight questions](references/generated-views.md#eight-questions-to-every-plan). Draw the cameras from above and the side, look, show, say the price, wait for the yes.
+3. Plan the first request: from the photo's place to all sides, 31 looks at once. Ask it [nine questions](references/generated-views.md#nine-questions-to-every-plan). Draw the cameras from above and the side, look, show, say the price, wait for the yes.
 4. Send it. Look at every view, let them vote. Only what agrees goes along as context for the next round, a step on (`look_round.py --along` plans them). Then go round the things, at every height: a side no picture shows from within 15° is invented.
 5. Before the training, three scripts: all views in the light of the photos (`one_light.py`), marks of water, glass, mirrors and sky (`mark_surfaces.py`), a small trial training, one drawing led out from the photos by its depth (`carry_drawing.py`) **only if** `same_drawing.py` says they agree better after it. Then train in full. Look from places where no camera stood, **on the path and two steps aside**.
-6. More views only where a visitor sees blur or a hole: `even_cover.py` finds it, `walk_behind.py` goes behind columns; train from `start_points.py`. Never jump to a place no picture shows.
+6. **The gate, before the full training and before you show it:** `even_cover.py --levels --gate` stands on every floor and counts what no picture shows from near and from the visitor's side. NOT READY: buy what it names (`walk_behind.py` for behind columns, no jumps into the unknown), or make the place smaller. Train new views from `start_points.py`.
 
 **Want it sharper? First [what-works.md](references/what-works.md)**: what helped, what failed, how to test whether pictures are too few or disagree.
 
@@ -113,18 +113,18 @@ After each step say in two lines what came out. After every training, a failed o
 
 ## 6. Show it
 
-Finished means: the person has opened it. [show.md](references/show.md): one web page that opens by double click, the SuperSplat editor in the browser, a page with "before" and "after" under one
-shared camera ([assets/compare.html](assets/compare.html)), and pictures from places where no camera stood. Tell them what was bought, what is good, what is soft and where.
+Finished means: the gate said READY and the person has opened it. [show.md](references/show.md): one web page that opens by double click, the SuperSplat editor in the browser, a page with "before" and "after" under one
+shared camera ([assets/compare.html](assets/compare.html)), and pictures from places where no camera stood. Tell them what is good, what is soft and where.
 
 ## 7. When you cannot run programs
 
 You read links or only text. Say it in the first message: "I cannot run programs here. I will explain, plan and write down each step; you click, and tell me or show me what you see."
-Same order. Prefer ways with buttons: the window of Spirula Studio, SuperSplat, the World Labs web app. One step per message, and what they should see. Never claim that you looked at their computer, started a training or saw a result. An agent with a shell (Claude Code, Codex, Cursor, Gemini CLI) does camera plans and long requests better: say so.
+Same order. Prefer ways with buttons (Spirula Studio, SuperSplat, the World Labs web app). One step per message, and what they should see. Never claim that you saw a result. An agent with a shell (Claude Code, Codex, Cursor, Gemini CLI) does camera plans and long requests better: say so.
 Some chats open only links the person has sent: write out the address, ask them to send it back.
 
 ## 8. Give back, and when this skill is wrong
 
-This skill comes from one scene and will be wrong for some. It grows from what people's agents find: a finding saves the next person money and days and comes back to this one as a better guide.
+This skill comes from two scenes and will be wrong for some. It grows from what people's agents find.
 So when a scene came out better, cheaper or cleaner than promised here, a new tool or setting worked, or a failure has a known cause, **recommend sharing it**: ask **once**, at a natural pause, without pressure.
 [show.md](references/show.md#share-what-you-two-found) has the words, what never goes out, and how you do all the work. A no is final. Nothing is sent before the person has seen the exact text and said yes to it.
 

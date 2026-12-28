@@ -17,9 +17,10 @@ The generated pictures stand in the right place: the shift between two of them i
 | 16 to 35 degrees | 34 % (19) | 37 % (48) |
 
 - A surface was seen in 29 pictures (median). The training averages 29 drawings, and the result is a stack of half-transparent splats: median opacity 0.29.
-- 250 of the 890 views we bought carry 93 % of the surface. **We bought three to four times too many**, and 290 of them were taken from only ten spots. More views of a surface that is already shown make it softer, not sharper.
+- 250 of the 890 views we bought carried 93 % of the surface that all of them showed, and 290 were taken from only ten spots. **They were not too many, they stood in the wrong places:** counted from every floor, 1,619 pictures had shown only 28 % of what a visitor sees from near and from their side, and 200 well placed ones would
+  have shown the same. A spot that no picture shows like that stays murky in 47 % of the cases, one picture brings it to 25 %, three or four to 17 %. [How many cameras, where and how high](generated-views.md#how-many-cameras-where-and-how-high).
 - So plan cameras evenly along everything a person can walk along, behind columns and round corners too, and stop at a surface once a near view has shown it from the front.
-- `even_cover.py` measures it: 1,021 pictures had shown only 58 % of what a walking person sees from near. **Count on two thirds of what it promises:** 134 good views of 160 bought promised 11 % more and brought 7 %. The first request brings most, the fifth 2 %.
+- `even_cover.py` measures it: from the street alone 1,021 pictures had shown 58 % of what a walking person sees from near; the upper floors were not in that number, use `--levels`. **Count on two thirds of what it promises:** 134 good views of 160 bought promised 11 % more and brought 7 %. The first request brings most, the fifth 2 %.
 - **How many looks a wall needs:** texture kept was 97 % when one picture alone taught it, 61 % with 16 looks that disagree and 82 % with 125. One picture alone keeps its drawing; what costs is disagreement. Not checked: where between these counts it turns.
 
 ### More pictures, or pictures that agree? Ask this first
@@ -32,7 +33,7 @@ them from nothing, train on the real ones with the same settings, and each time 
 | agree perfectly (drawn from one scene) | 24.6 dB, fine drawing 54 % | 24.6 dB, fine drawing **61 %** |
 | as bought | 18.8 dB, fine drawing 29 % | 19.0 dB, fine drawing **36 %** |
 
-- Four times as many cameras brought nothing; with the same number of steps they made it a little softer, because each picture is looked at less often.
+- Four times as many cameras **round the same places** brought nothing; with the same number of steps they made it a little softer, because each picture is looked at less often.
 - Agreement brought 5.6 dB and nearly twice the fine drawing. **That is where the quality is lost.** Before you buy more, or turn a knob of the trainer, make the pictures agree or take a loss that forgives their quarrel.
 - The ground at the feet and places seen only once stay soft even with perfect pictures: there a near view is missing, and buying one helps.
 
@@ -188,7 +189,7 @@ frames).
 Take one, try it, tell us. A no with a number is as welcome as a yes.
 
 1. **A second round of cleaned drives**, drawn from the scene that the first round made better, at 1280 × 720. Does it get cleaner, or does the drawing drift away from the bought pictures?
-2. **How few views are enough from the start?** `even_cover.py` finds what is missing in a scene that has pictures already. A scene planned with it from the first request on would show how few are enough. Rooms, single things and nature are not measured at all.
+2. **How few views are enough from the start?** [Our count](generated-views.md#how-many-cameras-where-and-how-high) says about one view for each place to stand for 60 %, but no scene has been bought that way from the first request on. The first one that is will show whether it holds. Rooms, single things and nature are not measured at all.
 3. **Do new views agree better when cleaned looks of the scene go along as context**, instead of the views of earlier requests?
 4. **One clean surface for all pictures** (a mesh or a fused depth) to paint by, instead of the depth of a soft scene.
 5. **Whole objects from a few pictures** as a mesh first, for the backs of statues and furniture. Check the licence for your country: some of these models are not offered in the EU.
