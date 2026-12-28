@@ -115,3 +115,20 @@ def test_the_runner_skips_what_is_done_and_refuses_what_is_no_pack(place):
     assert r.returncode == 0 and "1 of 1 frames are there" in r.stdout
     r = subprocess.run([*call, str(tmp / "scene")], capture_output=True, text=True)
     assert r.returncode == 2 and "no pack" in r.stderr
+
+
+def test_the_runner_looks_at_memory_and_card_before_it_starts():
+    import run_worldverse as run
+    assert run.in_the_way(0, 0) == ""
+    assert "memory are free" in run.in_the_way(1e9, 0)
+    assert "other programs" in run.in_the_way(0, 12)
+
+
+def test_the_windows_build_of_sageattention_changes_only_what_it_knows():
+    import sage_windows as sage
+    linux = ('CXX_FLAGS = ["-g", "-O3", "-std=c++17"]\nNVCC_FLAGS = [\n        "-Xptxas=-v",\n]\n    CXX_FLAGS += [f"-D_GLIBCXX_USE_CXX11_ABI={ABI}"]\n'
+             '    NVCC_FLAGS += [f"-D_GLIBCXX_USE_CXX11_ABI={ABI}"]\nrest\n')
+    out = sage.for_windows(linux)
+    assert "/std:c++17" in out and "-O3" not in out and "GLIBCXX" not in out and "-allow-unsupported-compiler" in out and out.endswith("rest\n")
+    with pytest.raises(ValueError, match="has changed"):
+        sage.for_windows(out)
