@@ -116,6 +116,22 @@ good, 2 to mask. In the same hall only 7 of 58 earlier pictures agreed.
 **Bought inside views made places readable that had broken** in the newly built hall: bought views kept out of the training reached 19.3 dB, the others 16.4 to 18.1. They did not cure a hole in a ceiling where the clearing of what hangs had taken a roof
 away.
 
+### A whole large scene anew: one training, and only what is seen may move
+
+Measured on a street 130 units long, 2,093 pictures, 9 to 12 million new splats, a training loop of our own with gsplat. A small scene hides these faults: there every splat is in nearly every picture.
+
+- **Update only the splats the present picture sees** (step of the optimizer, thinning of opacity and size, random moves), each with its own count of looks. Plain Adam moves all splats at every step. In the large scene the error fell for 1,000 steps and
+  then rose; by step 5,000 a third of the splats left the scene every 100 steps, and the picture was fog (12 dB). With the change three short trials all went down evenly.
+- **Good start points beat random moves.** 9 million points from the depth of the pictures that stay where they are: 23.8 dB after 2,500 steps. The same with random moves and re-seeding (MCMC): 23.3 dB, and 1.6 times as slow.
+- **Do not build it piece by piece with frozen neighbours, unless you cut every piece to its box.** In 16 pieces 1 to 17 % of the new splats walked out of their piece and lay as large blurs over the neighbours, and the next piece took them for finished
+  scene. Nobody measured the whole after each piece; at the end it was 6 to 9 dB worse than the scene before. Cutting them off afterwards brought back only a part.
+- **A pixel without depth is not sky.** We let such pixels teach nothing. Laid over the pictures they were often columns, ground and statues. Call sky only what is far *and* outside the scene, and look at the mask on ten pictures before you train.
+- **Look after the first fifth of a long training,** at the kept-out pictures and at eight fixed places, and let the program stop itself when it is far below the scene before. That cost us 20 minutes instead of two hours.
+- **What it gave, against the scene before:** matter hanging in front of the surface at 29 % of the points instead of 66 %, surfaces 2.0 % off instead of 4.1 % (one hall). But the stone was softer: only 4.6 of the 12 million splats were still alive.
+- **A second stage brings the detail back:** go on from the finished scene, and every 500 steps cut in two the 3 % of the splats that the pictures pull at hardest (`absgrad` in gsplat); the second half goes to the place of a dead one. 10.1 million alive.
+  On three sets of kept-out pictures LPIPS went from .278, .312, .425 to **.265, .303, .403**, fine drawing kept to 90, 99, 76 % (the scene before: 88, 87, 68 %); hanging matter 32 %.
+- **What stays open:** in dB the new scene is still 0.7 to 3 below the scene before. The kept-out pictures were once drawn over that old scene, which favours it; by how much is not measured.
+
 ### The woven grid on generated walls
 
 Generated walls that nobody has seen from near can carry a fine grid of lines, like cloth. It is copied from picture to picture through the context, and a video cleaner keeps and strengthens it (WorldVerse-AR: from 1.4 to 2.9 % of the area over 587
