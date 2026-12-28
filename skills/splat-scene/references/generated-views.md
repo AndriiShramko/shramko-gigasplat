@@ -85,6 +85,7 @@ Rules for every scene, a room, an object, a street or a valley:
 6. **Even.** Before you pay, colour the map by the number of pictures. Red ground beside a crowd of cameras means a bad plan, not a small one.
 7. **Count again after every second request** with the views that passed the vote, and plan the next from what is still open. Our plans kept about two thirds of what they promised.
 8. **The gate.** `python scripts/scene/growth/even_cover.py SCENE --out cover --levels --gate` stands on every floor and prints READY, or NOT READY with the floor, the height and the number of requests that are missing. Not ready: buy them, or make the place smaller, or say plainly which part is a sketch. Never call it finished.
+   Run it after every batch: it knows only the shape that the pictures have shown so far, so a room nobody has looked into is missing from the count, not from the scene. A tiny roof may hold it shut; look where the level is before you pay for it. Its mark, 80 % of what cameras can show, is our choice and not yet proven by a finished scene.
 9. **Cleaning comes after the cover.** A model such as WorldVerse makes a half known place crisp, and it does the more the more looks it gives. Where nothing was shown it paints the murk again.
 
 ### Nine questions to every plan
