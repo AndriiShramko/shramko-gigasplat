@@ -67,6 +67,24 @@ It says how much of what a walking person sees is known from near, and what ever
 had been shown again and again, and most of one end never from near. The first request promises 8 %, the fifth 2 %.
 **Expect two thirds of the promise:** for 134 views that we bought the plan said +11 % and the pictures gave +7 %, because they show some places otherwise than the known points. **Stop where the gain gets small.** `map.jpg` shows the known looks green, the others red, the new cameras blue.
 
+**Before the full training, and before you show a scene to anybody, run the gate:**
+
+```text
+python scripts/scene/growth/even_cover.py scene --out cover --levels --gate
+```
+
+The last line says `READY` or `NOT READY`, with the worst level, the worst height there and the number of requests that are missing. The exit code is 1 when the scene is not ready.
+
+- `--levels` asks from every known floor, not only from that of the walk: galleries, terraces, stairs, a lower court. Without it a gallery that no picture was taken from is not noticed.
+- `--gate` wants 80 % of what cameras in free air can show at all (the ceiling), on every level apart. `--gate 0.7` sets another share.
+- With one of the two a spot is known only when a picture stands at most 1.5 times as far as the visitor and within 37 degrees of his look. Without them it is 1.6 times and 60 degrees, as before:
+  do not compare the numbers of the two.
+- The table says how many pictures show a spot (0, 1, 2, 3 and more), for every level and every height of the surfaces. Then come the views, requests and credits for 50, 70 and 85 %, and the whole bill
+  from nothing. "Count on" is the honest number: a third of every promise gets lost.
+- `cover.json` has all numbers. Every level has a map of its own.
+- With `--requests N` the cameras come from all levels. After new views let them vote and run the gate again: what they show for the first time counts from then on.
+- It cannot count what no picture has shown yet. A room behind a closed door is not missing for it. Look at the maps, too.
+
 Send every second band first, let the views vote, then the bands between. Look at every view that goes out of the scene: there the service makes things up. Those views stay out.
 
 ## Behind a row of columns

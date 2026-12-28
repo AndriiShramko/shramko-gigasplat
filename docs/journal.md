@@ -30,6 +30,23 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 ---
 
+## 28 December 2026: 1,619 pictures, and most of the city had never been shown from near
+
+**The problem.** The street with the giants stayed murky after days of cleaning and training, in most places at once. "Every surface is in dozens of pictures" was true and did not help.
+
+**What we tried.** We stood at 1,012 places where a visitor can be, on every floor, looked to all sides, and asked for 40,000 spots how many of the 1,619 good pictures show them from near (at most 1.5 times as far as the visitor) and from a like side
+(within about 35°). A spot is murky when the trained scene has several surfaces along one ray there.
+
+| Pictures that show a spot like that | none | 1 | 2 | 3 to 4 | 5 to 8 |
+|---|---|---|---|---|---|
+| share of the spots | 72 % | 15 % | 6 % | 5 % | 2 % |
+| of these murky | 47 % | 25 % | 21 % | 17 % | 13 % |
+
+**The result.** Only 28 % had been shown. Three quarters of the spots were in more than 33 pictures at any distance, and a third of those were murky. By the same count 200 well placed views would have shown the 28 %, 1,000 would show 61 % and 1,600 72 %; cameras in free air can show 87 % at most.
+This is a count on one scene, not a scene bought that way.
+
+**What follows.** We had counted pictures and not looked where they stand. `even_cover.py --levels --gate` now counts for any scene, floor by floor, and says NOT READY before anybody trains in full or shows the scene. The whole bill comes first; when the money is short, the place gets smaller and not the cover thinner.
+
 ## 26 December 2026: Behind the columns there was fog, and the trident had two shapes
 
 The street looked good from the middle. Behind its columns there was nothing to walk through, and the trident of the first statue was whole from the front and shreds from behind.

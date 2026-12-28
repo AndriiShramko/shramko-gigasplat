@@ -4,6 +4,10 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### A gate before a scene is shown (2026-12-28)
+
+- `scripts/scene/growth/even_cover.py --levels --gate`: stands on every known floor, counts how many pictures show each spot from near and from the visitor's side, says how many views the rest needs, and ends with READY or NOT READY and an exit code. Writes `cover.json`. Without the two options it plans as before.
+
 ### An honest forecast (2026-12-26)
 
 - `scripts/scene/growth/even_cover.py` lets the pictures vote on the known points first. A stray point near a camera stood in the plan as a wall: the forecast promised twice what the bought pictures gave. Now they give two thirds of it.

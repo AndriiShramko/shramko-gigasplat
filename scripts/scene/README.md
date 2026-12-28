@@ -16,7 +16,7 @@ we have tried no other trainer with them, even if one happens to be installed al
 | [`growth/look_round.py`](growth/look_round.py) | the first request of a scene made from one photo: to all sides at once; with `--along` such a round at every step of the walk |
 | [`things/`](things/README.md) | finds the things of the scene and plans closed rings of cameras round them |
 | [`growth/`](growth/README.md) | finds what a visitor would see and no picture has shown, and plans cameras for it |
-| [`growth/even_cover.py`](growth/README.md#even-over-the-whole-scene) | how much of what a walker sees is known from near, and the smallest set of new cameras for the rest. No card |
+| [`growth/even_cover.py`](growth/README.md#even-over-the-whole-scene) | how much of what a walker sees is known from near, and the smallest set of new cameras for the rest. With `--levels --gate`: is the scene ready to train and to show, on every floor? No card |
 | [`growth/walk_behind.py`](growth/README.md#behind-a-row-of-columns) | cameras for a passage that is only seen from outside: behind columns, a side aisle, a corridor. No card |
 | [`send_request.py`](send_request.py) | writes a planned request with the known pictures that go along, checks it and tells its price. It sends only with `--paid-send`, and never above `--budget` for all requests of the folder together |
 
