@@ -108,7 +108,8 @@ Measured on one large hall with rows of columns. Read the numbers as the size of
 - So it is the old splats, not the pictures, that keep what hangs.
 - The catch: where no clean frame looks, the new part breaks into coloured shards. Freeze the rest of the scene and give pictures there; settings of the trainer alone do not cure it.
 
-**For the inside of a hall use only pictures taken inside,** both as context for new views and as teachers. Pictures taken from outside through dark openings draw a false curtain behind the first row of columns.
+**Judge every pixel by its depth, not a picture by where it was taken.** We first wrote here "for the inside of a hall use only pictures taken inside". That was too wide. Pictures taken from the street do draw a false curtain behind the first row of
+columns, but the columns, the front and everything before them are right, and a person also looks in from the street. Mask only the pixels that most other pictures look through. As context for new views of the inside, inside pictures stay the better choice.
 
 **Judge a bought request by its depth before you train on it.** Lay its depth over the depth of pictures of the same place that you know are good. A request of 32 views asked with inside pictures only agreed within 10 % on 94 % of the points: 30 views
 good, 2 to mask. In the same hall only 7 of 58 earlier pictures agreed.
@@ -127,6 +128,8 @@ Measured on a street 130 units long, 2,093 pictures, 9 to 12 million new splats,
   scene. Nobody measured the whole after each piece; at the end it was 6 to 9 dB worse than the scene before. Cutting them off afterwards brought back only a part.
 - **A pixel without depth is not sky.** We let such pixels teach nothing. Laid over the pictures they were often columns, ground and statues. Call sky only what is far *and* outside the scene, and look at the mask on ten pictures before you train.
 - **Look after the first fifth of a long training,** at the kept-out pictures and at eight fixed places, and let the program stop itself when it is far below the scene before. That cost us 20 minutes instead of two hours.
+- **Our own mistake in this run: the first pictures were left out.** Of 1,122 bought pictures 577 good ones taught nothing, and of all their pixels only 27 % taught; frames redrawn from the older, softer scene took their place. The person saw at once what our
+  numbers hid: statues and fronts were worse than before, over the whole scene. Before a training count how much of each kind of picture teaches, and judge on places drawn by lot, not on a few fixed ones.
 - **What it gave, against the scene before:** matter hanging in front of the surface at 29 % of the points instead of 66 %, surfaces 2.0 % off instead of 4.1 % (one hall). But the stone was softer: only 4.6 of the 12 million splats were still alive.
 - **A second stage brings the detail back:** go on from the finished scene, and every 500 steps cut in two the 3 % of the splats that the pictures pull at hardest (`absgrad` in gsplat); the second half goes to the place of a dead one. 10.1 million alive.
   On three sets of kept-out pictures LPIPS went from .278, .312, .425 to **.265, .303, .403**, fine drawing kept to 90, 99, 76 % (the scene before: 88, 87, 68 %); hanging matter 32 %.
