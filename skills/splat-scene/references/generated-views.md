@@ -58,7 +58,37 @@ Look at every frame together. Redo now what they do not like. Everything later c
 differently. How often a surface came back drawn anew, in our 928 older views (camera at a like distance, within 5° of the frame that shows it): shown in the walk 2 %, shown in another context frame 5 %, not shown at all 16 %. From 30 to 45° aside: 24,
 38 and 45 %. Part of these last three is the error of the measure itself.
 
-### Eight questions to every plan
+### How many cameras, where and how high
+
+**Most bad scenes have too few cameras in the right places, and nobody counted.** We made the same mistake in two scenes, and both times found it only after days of cleaning and training. So count before you train in full and before you show anything.
+
+A surface is **shown** when a picture stands about as near as the visitor will (up to 1.5 times as far) and looks from a like side (within about 35°). A picture from farther away or from aside does not count, however many there are. Measured in a street 100 units long with halls,
+upper floors and statues, 1,619 good pictures, 40,000 spots that a visitor sees from 1,012 places to stand:
+
+| Pictures that show a spot from near and a like side | none | 1 | 2 | 3 to 4 | 5 to 8 |
+|---|---|---|---|---|---|
+| share of all spots | 72 % | 15 % | 6 % | 5 % | 2 % |
+| of these still murky after the training | 47 % | 25 % | 21 % | 17 % | 13 % |
+
+- **Many pictures, badly spread, are no cover.** Three quarters of the spots were somewhere in more than 33 pictures, and a third of those were murky all the same. 1,619 pictures had shown 28 %. By our count 200 well placed ones would have shown as much.
+- **What a whole place needs,** by the same count, placed well from the start: 200 views show 28 %, 400 show 41 %, 600 show 49 %, 1,000 show 61 %, 1,600 show 72 %; no camera in free air can show more than 87 %. That is about one view for each place to stand (a grid as wide as the eyes are high, on every floor) for 60 %, and 1.6 for 70 %. Some
+  views fail the vote: buy half as many again. It is one scene, so take it as the size of the bill and let `even_cover.py` count yours.
+- **The upper parts are what is forgotten.** What lies high up was shown to 18 %, the rest to 32 to 36 %.
+
+Rules for every scene, a room, an object, a street or a valley:
+
+1. **Say the whole bill first.** Before the first request: how many places to stand on all floors, how many views, how many requests, what they cost. The person decides then. Money too short? **Make the place smaller, not the cover thinner.** Ten good metres are a scene, a hundred murky ones are not.
+2. **Grow like a slime mould in a maze.** From the photo outwards, along every way, branch and passage, on every floor. Each new view sees at least half of what is known already from within 15°. No jumps.
+3. **Every height where a person can be, and every height they look at.** Eyes on each floor, stairs and gallery; for tall things the foot, the middle and the top; undersides of arches and ceilings from below; ledges and roofs only where someone can look down on them.
+4. **As near as the visitor comes.** A far view of the whole street gives the shape. The wall beside the path needs its own near view, from the side people see it.
+5. **Two or three such pictures for each surface, then go on.** The first one halves the murk, the next ones help a little, ten more only bring other drawings of the same stones.
+6. **Even.** Before you pay, colour the map by the number of pictures. Red ground beside a crowd of cameras means a bad plan, not a small one.
+7. **Count again after every second request** with the views that passed the vote, and plan the next from what is still open. Our plans kept about two thirds of what they promised.
+8. **The gate.** `python scripts/scene/growth/even_cover.py SCENE --out cover --levels --gate` stands on every floor and prints READY, or NOT READY with the floor, the height and the number of requests that are missing. Not ready: buy them, or make the place smaller, or say plainly which part is a sketch. Never call it finished.
+   Run it after every batch: it knows only the shape that the pictures have shown so far, so a room nobody has looked into is missing from the count, not from the scene. A tiny roof may hold it shut; look where the level is before you pay for it. Its mark, 80 % of what cameras can show, is our choice and not yet proven by a finished scene.
+9. **Cleaning comes after the cover.** A model such as WorldVerse makes a half known place crisp, and it does the more the more looks it gives. Where nothing was shown it paints the murk again.
+
+### Nine questions to every plan
 
 They are the same for a room, an object, a street or a valley. The answers come from the pictures and their depth, not from the name of the place. A plan that has no answer to one of them is not ready to be paid for.
 
@@ -69,7 +99,8 @@ They are the same for a room, an object, a street or a valley. The answers come 
 5. **Does it fit into the frame?** The whole thing with what it holds up (a mast, a spire, a raised arm), or a whole storey of it. A camera too close gives texture without form. Storeys are for height only: a thing too wide for one frame gets no more rings for that.
 6. **Is the way free?** The camera stands in proven free air and sees past the other things.
 7. **Is half of it known?** At least half of what a camera will see was shown before from within 15°.
-8. **What first, for this money?** The path, then the requests that show most new sides for their price: `plan_rings.py --credits N` picks and orders them.
+8. **Is it enough for the whole place?** Count it, on every floor: [how many cameras](#how-many-cameras-where-and-how-high).
+9. **What first, for this money?** The path, then the requests that show most new sides for their price: `plan_rings.py --credits N` picks and orders them.
 
 **Measure the scene first: its reach.** A room, a table and a valley need the same plan at another size. The *reach* is the depth that a quarter of what the first photos show is nearer than (10 units in our forest). Every length below is a
 share of it, so there is no list of scene kinds to choose from. The free places and the sides that nobody has shown decide where cameras go.
@@ -202,7 +233,7 @@ How these pieces work in a room is not tested with paid requests yet; the rules 
 Two plans that rings and rounds do not give. Both are free and need no graphics card:
 
 - **A passage that is only seen from outside** (behind columns, a side aisle, a corridor): `python scripts/scene/growth/walk_behind.py SCENE --out aisle` draws a map with a grid. Read the corners of the passage from it and give them with `--way=X,Y --way=X,Y --wall left`. One request goes in from the open side and walks through.
-- **What is still missing for a walking person:** `python scripts/scene/growth/even_cover.py SCENE --out even` says how much is known from near and what each next request would add; `--requests N` plans them. Stop where the gain gets small. Send every second band first, let the views vote, then the bands between.
+- **What is still missing for a walking person:** `python scripts/scene/growth/even_cover.py SCENE --out even` says how much is known from near and what each next request would add; `--requests N` plans them, `--levels` stands on every floor, `--gate` says whether the scene is ready to be shown ([the rules](#how-many-cameras-where-and-how-high)). Send every second band first, let the views vote, then the bands between.
 
 Then `pick_context.py` as for every request. Leave out new views that look out of the known place when they show what does not belong there. **Before the training: `python scripts/scene/start_points.py SCENE --requests N .. --base TRAINED.ply --out start.ply --times 3`.** Without it new places stay fog.
 
