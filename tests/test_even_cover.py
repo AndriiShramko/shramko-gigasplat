@@ -165,6 +165,10 @@ def test_a_wall_and_a_tree_are_no_floor():
     assert np.allclose(over(np.concatenate([floor, wall])), 3, atol=0.1) and over(wall) == [] and over(wall[wall[:, 2] < 3.6]) == [] and over(tree) == []
 
 
+def test_the_floor_of_the_walk_has_no_minus():
+    assert [even_cover.signed(h) for h in (-0.04, 0.0, -1.26)] == ["+0.0", "+0.0", "-1.3"]
+
+
 def test_the_bill_goes_by_the_rate_card():
     b = even_cover.bill(33)
     assert (b["requests"], b["credits"]) == (2, 2 * 50 + 31 * 10) and b["count_on"]["views"] == 50

@@ -334,7 +334,7 @@ def judge(S, eyes, times, gives, level, on, heights, order, fresh, gate):
     res = {"all": table(times, can, np.ones(len(S), bool)), "heights": {k: table(times, can, w) for k, w in parts.items()}, "levels": []}
     for i, h in enumerate(heights):
         here = level == i
-        res["levels"].append({"height": round(float(h), 2) + 0.0, "places": int((on == i).sum()), **table(times, can, here), "heights": {k: table(times, can, w & here) for k, w in parts.items()}})
+        res["levels"].append({"height": round(float(h), 2), "places": int((on == i).sum()), **table(times, can, here), "heights": {k: table(times, can, w & here) for k, w in parts.items()}})
 
     def of_levels(which):
         return np.bincount(level[which], minlength=len(heights))
@@ -360,12 +360,17 @@ def judge(S, eyes, times, gives, level, on, heights, order, fresh, gate):
     return res
 
 
+def signed(h):
+    """The name of a level; the floor of the walk is +0.0, never -0.0."""
+    return f"{round(float(h), 1) + 0.0:+.1f}"
+
+
 def tell(res, levels):
     """The numbers as a table and as sentences."""
     if levels:
-        print("levels, over the floor of the walk in heights of the eyes: " + ", ".join(f"{t['height']:+.1f} ({t['places']} places)" for t in res["levels"]))
+        print("levels, over the floor of the walk in heights of the eyes: " + ", ".join(f"{signed(t['height'])} ({t['places']} places)" for t in res["levels"]))
     print(f"{'pictures that show it, near and from a like side':<50}" + "".join(f"{x:>6}" for x in ("0", "1", "2", "3+")) + "   can be shown")
-    rows = [("everything", res["all"])] + [(f"seen from level {t['height']:+.1f}", t) for t in res["levels"] if levels]
+    rows = [("everything", res["all"])] + [(f"seen from level {signed(t['height'])}", t) for t in res["levels"] if levels]
     rows += [(k if k.startswith("over") else f"{k} of the height", t) for k, t in res["heights"].items()]
     for name, t in rows:
         print(f"  {name:<48}" + "".join(f"{x:>6.0%}" for x in t["shown_by"].values()) + f"{t['ceiling']:>10.0%}")
@@ -381,8 +386,8 @@ def verdict(res, levels):
     if not levels:
         text += " (only the floor of the walk was asked, --levels asks all)"
     if g["ready"]:
-        return f"READY: {text}; {g['wanted']:.0%} are wanted, the worst level {g['worst_level']:+.1f} has {g['worst_level_of_ceiling']:.0%}"
-    return (f"NOT READY: {text}; {g['wanted']:.0%} are wanted on every level. Worst: level {g['worst_level']:+.1f} with {g['worst_level_of_ceiling']:.0%}, "
+        return f"READY: {text}; {g['wanted']:.0%} are wanted, the worst level {signed(g['worst_level'])} has {g['worst_level_of_ceiling']:.0%}"
+    return (f"NOT READY: {text}; {g['wanted']:.0%} are wanted on every level. Worst: level {signed(g['worst_level'])} with {g['worst_level_of_ceiling']:.0%}, "
             f"there {g['worst_height']}{'' if g['worst_height'].startswith('over') else ' of the height'} with {g['worst_height_of_ceiling']:.0%}. Missing: {in_words(g['missing']['count_on'])}")
 
 
@@ -452,7 +457,7 @@ def run(scene, out, requests=0, within=None, step=None, eye=None, turn=(-np.inf,
     for old in out.glob("map[+-]*.jpg"):
         old.unlink()
     for n in range(len(heights)):
-        path = out / ("map.jpg" if n == walk else f"map{heights[n]:+.1f}.jpg")
+        path = out / ("map.jpg" if n == walk else f"map{signed(heights[n])}.jpg")
         lo, scale = chart(path, X, s, e, float(np.median(P[on == n, 2])) - e)
         im = Image.open(path)
         dr = ImageDraw.Draw(im)
