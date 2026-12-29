@@ -79,6 +79,12 @@ for the light, the marks and the drawing, and the trainings come on top.
 | [`cut_floaters.py`](cut_floaters.py) | cuts scraps out of the air. The judge: the depth of the pictures, sky marks (`--sky`), a closed ring round a thin thing (`--outline`), or a cleaner scene. No card |
 | [`cut_by_depth.py`](cut_by_depth.py) | for a scene that is good already and still has a veil: every picture votes with its own depth, does it look through a splat or have its surface there. Checks the scale first and takes the margin from your pictures. Finer than the one above. A short training must follow. No card |
 
+## 5. Hand it over
+
+| Program | What it does |
+|---|---|
+| [`levels/`](levels/README.md) | the four files of a finished scene: the full `.ply`, a small `.sog`, levels of detail for superspl.at and weak phones, and the pictures with their cameras in the layout of COLMAP, to train on in any program. Every level is joined from the one above and trained shortly (card), then packed and checked (processor) |
+
 ## Found something better?
 
 Most of this was measured on one forest and on small trials; the guides say where it fails. A better way, or a scene where a step does harm, is a welcome pull request: [`tricks/`](../../tricks/README.md) shows how one is written and checked.

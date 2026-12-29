@@ -41,6 +41,7 @@ def write_json(path, data):
 def frames_of(scene, name="transforms.json"):
     """The frames of a scene, each with its own intrinsics and ``M``, the 4 x 4 camera-to-world matrix."""
     top = read_json(Path(scene) / name)
+    top = {"frames": top} if isinstance(top, list) else top    # a plain list of frames is as good
     out = []
     for f in top.get("frames", []):
         f = {**{k: top[k] for k in INTRINSICS if k in top}, **f}
