@@ -4,6 +4,11 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### Which cameras were good, and one rule for what is known (2026-12-29)
+
+- `scripts/scene/growth/what_came.py`: after every batch of requests a table of all views, whole, with a mask or lost, and what they had in common. Any scene, no graphics card.
+- `scripts/scene/growth/even_cover.py`: a spot is known from at most 1.5 times as far and within 37 degrees, with and without switches (`--old-rule` counts as before). A camera is planned only when it knows half of what it will see. The forecast counts the share of your views that came home whole, two thirds at most.
+
 ### The last veil, cut by the votes of the depth maps (2026-12-29)
 
 - `scripts/scene/cut_by_depth.py`: every picture says of every splat whether it looks through it or has its surface there. First it checks that scene and pictures have one scale, then it takes the margin from the pictures themselves. A look from near weighs more, and what is far from every camera (sky, backdrop) stays. No graphics card. A short training must follow.

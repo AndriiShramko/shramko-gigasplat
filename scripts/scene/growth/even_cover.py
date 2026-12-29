@@ -8,12 +8,11 @@
 Rings give every side of a thing, and rounds show the walk; between them a scene has places that ten pictures show and places that none does. Here the walker is asked: from a grid of
 places on the floor, wherever one can stand, he looks to all sides. A spot he sees is known when a picture shows it from near enough and from a side like his own. The other spots are
 the demand. Cameras are then taken from the same places one by one, each where it shows most of what is still missing, and the table says what each request brings.
-The pictures brought about two thirds of the promise in our one test: they show some places otherwise than the known points; "count on" has this in it. **Stop where the gain gets
-small**: one more picture of a known surface makes it softer, not sharper. The cameras of a request stand in one band across the walk, so its views fit each other.
+A part of every promise gets lost, because some views do not come home whole. "Count on" has this in it: it takes the share of the generated views that votes.json trusts, two thirds at
+most. **Stop where the gain gets small**: one more picture of a known surface makes it softer, not sharper. The cameras of a request stand in one band across the walk, so its views fit each other.
 
-What counts as known:
-  without --levels and --gate   a picture not more than 1.6 times as far as the walker and within 60 degrees of his look. Older numbers were made with this
-  with --levels or --gate       not more than 1.5 times as far and within 37 degrees. This is stricter: the share is lower for the same pictures
+A spot is known when a picture shows it from at most 1.5 times as far as the walker and within 37 degrees of his look. A camera is planned only when at least half of what it will see is
+known, from pictures or from a camera planned before it: the plan creeps, it does not jump. --old-rule: 1.6 times as far and 60 degrees, only to compare with numbers of before 29 December 2026.
 
 --levels       places on every known floor, not only that of the walk: galleries, terraces, stairs, a lower court. A floor counts when it is as wide as three places, the head has free room
                and a picture has looked through the air there. Each level gets its own numbers and its own map
@@ -26,8 +25,8 @@ What counts as known:
 
 SCENE is the folder that atlas_to_scene.py made; needs numpy and Pillow, no graphics card. Writes map.jpg (green: known, red: not; blue: the new cameras), cover.json with all numbers,
 and for --requests growth.json and request-N-cameras.json.
-Free: nothing is sent. A place where nothing is known yet is not in the plan: no camera jumps into the unknown. When the new views are there, let them vote, and run it again: what they
-show for the first time counts from then on. "From nothing" is the whole bill, had no picture been taken yet. It knows only the shape that the pictures have shown so far.
+Free: nothing is sent. When it says that a part "needs a jump", send what is planned, let the views vote, and run it again: what they show for the first time counts from then on, and the
+next plan goes on from their edge. "From nothing" is the whole bill, had no picture been taken yet. It knows only the shape that the pictures have shown so far.
 Look at every new view that goes out of the scene: there the service makes things up. Afterwards the training begins with the new pictures: scripts/scene/start_points.py.
 """
 from __future__ import annotations
@@ -48,10 +47,11 @@ from walk_behind import EYE, chart, floor_at, look  # noqa: E402
 
 FOV, MOST = 85.0, 32                                          # degrees; views of a request
 SIDES, TILT = 5, (-12, 16)                                    # looks from one place, and how far down and up they go
-RULE = (1.6, 0.5)                                             # a picture knows a spot from so many times the distance, within 60 degrees (cosine)
-STRICT = (1.5, 0.8)                                           # the same with --levels or --gate: within 37 degrees
+RULE = (1.5, 0.8)                                             # a picture knows a spot from so many times the distance, within 37 degrees (cosine)
+OLD_RULE = (1.6, 0.5)                                         # --old-rule: within 60 degrees
+HOLD = 0.5                                                    # so much of what a new camera sees has to be known before
 GATE = 0.8                                                    # a scene is ready when the pictures show so much of what cameras in free air can show
-KEPT = 0.67                                                   # so much of a promise came true with bought views
+KEPT, JUDGED = 0.67, 32                                       # so much of a promise comes true at most; with so many judged views the scene's own share counts, when it is lower
 WANTED = (0.5, 0.7, 0.85)                                     # shares that the forecast names
 W, H, SPOTS = 96, 54, 200                                     # size of a small look, spots asked in each
 MANY = 1_000_000                                              # known points that are asked; more only take time
@@ -282,12 +282,47 @@ def choose(gives, left):
             heapq.heappush(heap, (-len(new), i))
 
 
-def bill(views):
+def grow(gives, known, own, looks):
+    """The same, but only cameras that see at least HOLD of what is known by then. own: the camera that every spot was found by, looks: how many cameras there are.
+    Gives (number of the camera, the spots it adds); it ends when all that is left needs a jump."""
+    known, most = known.copy(), np.array([len(g) for g in gives])                           # most: never less than what a camera still adds
+    seen = np.maximum(np.bincount(own, minlength=looks), 1)
+    share = np.bincount(own, known, looks) / seen
+    while True:
+        order = np.where(share >= HOLD, most, 0)
+        best, new = None, None
+        while True:
+            i = int(order.argmax())
+            if best is not None and most[best] >= order[i]:
+                break
+            if not order[i]:
+                return
+            x = gives[i][~known[gives[i]]]
+            most[i] = order[i] = len(x)
+            if best is None or len(x) > most[best]:
+                best, new = i, x
+            order[i] = 0
+        if not len(new):
+            continue
+        known[new] = True
+        most[best] = 0
+        share = np.bincount(own, known, looks) / seen
+        yield best, new
+
+
+def kept(scene):
+    """The part of a promise that comes true: the share of generated views that came home whole, never more than KEPT."""
+    votes = Path(scene) / "votes.json"
+    v = [x["trusted"] for x in io.read_json(votes).get("views", []) if not x.get("walk")] if votes.is_file() else []
+    return min(KEPT, max(sum(v) / len(v), 0.1)) if len(v) >= JUDGED else KEPT
+
+
+def bill(views, part=KEPT):
     """What so many views cost, and how many to count on, as a part of every promise gets lost."""
     def cost(n):
         r = -(-n // MOST)
         return dict(views=n, requests=r, credits=r * io.FIRST + (n - r) * io.NEXT)
-    return {**cost(views), "count_on": cost(int(np.ceil(views / KEPT)))}
+    return {**cost(views), "count_on": cost(int(np.ceil(views / part)))}
 
 
 def in_words(c):
@@ -318,7 +353,7 @@ def bands(V, chosen, n):
     return out
 
 
-def judge(S, eyes, times, gives, level, on, heights, order, fresh, gate):
+def judge(S, eyes, times, gives, level, on, heights, order, fresh, gate, part=KEPT):
     """All numbers of cover.json. S: the spots, eyes: height of the eyes that look at each, times: how many pictures show it, gives: what every new
     camera would show, level: from which level a spot is looked at, on: the level of every place, order: the new cameras in the order of the choice,
     [(camera, new spots)], fresh: the same as if there were no picture yet."""
@@ -350,13 +385,13 @@ def judge(S, eyes, times, gives, level, on, heights, order, fresh, gate):
     res["need"] = []
     for share in WANTED:
         m = enough(order, of_levels(known), share, 0)
-        res["need"].append(dict(share=share, reached=m == 0, **({} if m is None else bill(m)), **({"ceiling": res["all"]["ceiling"]} if m is None else {})))
+        res["need"].append(dict(share=share, reached=m == 0, **({} if m is None else bill(m, part)), **({"ceiling": res["all"]["ceiling"]} if m is None else {})))
     worst = min(res["levels"], key=of_ceiling)
     where = min((k for k, v in worst["heights"].items() if v["spots"] >= 0.02 * worst["spots"]), key=lambda k: of_ceiling(worst["heights"][k]))
     res["gate"] = dict(wanted=gate, ready=bool(of_ceiling(worst) >= gate and of_ceiling(res["all"]) >= gate), of_ceiling=of_ceiling(res["all"]), worst_level=worst["height"],
                        worst_level_of_ceiling=of_ceiling(worst), worst_height=where, worst_height_of_ceiling=of_ceiling(worst["heights"][where]),
-                       missing=bill(enough(order, of_levels(known), 0, gate * of_levels(can))))
-    res["from_nothing"] = bill(enough(fresh, 0, 0, gate * of_levels(could)))
+                       missing=bill(enough(order, of_levels(known), 0, gate * of_levels(can)), part))
+    res["from_nothing"] = bill(enough(fresh, 0, 0, gate * of_levels(could)), part)
     return res
 
 
@@ -391,7 +426,7 @@ def verdict(res, levels):
             f"there {g['worst_height']}{'' if g['worst_height'].startswith('over') else ' of the height'} with {g['worst_height_of_ceiling']:.0%}. Missing: {in_words(g['missing']['count_on'])}")
 
 
-def run(scene, out, requests=0, within=None, step=None, eye=None, turn=(-np.inf, np.inf), levels=False, gate=None):
+def run(scene, out, requests=0, within=None, step=None, eye=None, turn=(-np.inf, np.inf), levels=False, gate=None, old_rule=False):
     F, D = frames(scene)
     s = measure(F, D)
     A, r, X, out = s["A"], s["reach"], points(F, D), Path(out)
@@ -401,7 +436,7 @@ def run(scene, out, requests=0, within=None, step=None, eye=None, turn=(-np.inf,
     X = (confirmed(X, F, D) @ A).astype(np.float32)
     under = [p[2] - f for p in s["path"] if (f := floor_at(X, p, 0.1 * r)) is not None]
     e = eye or min(float(np.median(under)) if under and np.median(under) > 0.02 * r else EYE * r, EYE * r)
-    step, rng, rule = step or 1.5 * e, np.random.default_rng(0), STRICT if levels or gate else RULE
+    step, rng, rule = step or 1.5 * e, np.random.default_rng(0), OLD_RULE if old_rule else RULE
     turned = [(np.block([[A.T @ g["M"][:3, :3], (A.T @ g["M"][:3, 3])[:, None]], [np.zeros((1, 3)), np.ones((1, 1))]]), g["k"]) for g in F]
     G = cells(s, step, within or r, turn)
     P, cell = places(X, s, e, step, G)
@@ -441,14 +476,18 @@ def run(scene, out, requests=0, within=None, step=None, eye=None, turn=(-np.inf,
     known = times > 0
     order, fresh, now = list(choose(gives, ~known)), list(choose(gives, np.ones(len(S), bool))), known.mean()
     res = dict(rule=dict(times_as_far=rule[0], cosine=rule[1]), eye=e, step=step, reach=r, pictures=len(F), places=len(P), looks=len(V),
-               **judge(S, P[O // SIDES, 2], times, gives, on[O // SIDES], on, heights, order, fresh, gate or GATE))
+               **judge(S, P[O // SIDES, 2], times, gives, on[O // SIDES], on, heights, order, fresh, gate or GATE, part := kept(scene)))
     print(f"{len(P)} places, {len(V)} looks: {now:.0%} of what a walker sees is known from near; new cameras could bring {res['all']['ceiling']:.0%}")
-    chosen, then = [i for i, _ in order[:MOST * (requests or 10)]], now
-    for n, (_, new) in enumerate(order[:len(chosen)], 1):
+    grown = list(grow(gives, known, O, len(V)))
+    res.update(kept=part, needs_a_jump=round(sum(len(x) for _, x in order) / len(S) - sum(len(x) for _, x in grown) / len(S), 3))
+    chosen, then = [i for i, _ in grown[:MOST * (requests or 10)]], now
+    for n, (_, new) in enumerate(grown[:len(chosen)], 1):
         then += len(new) / len(S)
         if n % MOST == 0 or n == len(chosen):
             print(f"  request {-(-n // MOST)}: {then:.0%} known (+{then - now:.0%})")
             now = then
+    print(f"count on {part:.0%} of this" + ("" if part == KEPT else ", the share of your views that came home whole")
+          + (f"; {res['needs_a_jump']:.0%} of all spots still need a jump, plan again from what comes home" if res["needs_a_jump"] >= 0.01 else ""))
     tell(res, levels)
     io.write_json(out / "cover.json", res)
     share = 1 - np.bincount(O, known, len(V)) / np.maximum(np.bincount(O, minlength=len(V)), 1)
@@ -480,7 +519,7 @@ def run(scene, out, requests=0, within=None, step=None, eye=None, turn=(-np.inf,
             old.unlink()
         for n, g in enumerate(plan["groups"], 1):
             io.write_json(out / f"request-{n}-cameras.json", [request_camera(v["c2w_world"], FOV, 1280, 720) for v in g["views"]])
-        print(f"{len(parts)} requests of {', '.join(str(len(w)) for w in parts)} views. Send every second band first, let the views vote, then the bands between them: they hold on to both sides")
+        print(f"{len(parts)} requests of {', '.join(str(len(w)) for w in parts)} views. Bands side by side wait for each other: send every second one, let the views vote, then plan again")
         print(f"next: python scripts/scene/growth/pick_context.py SCENE --model scene.ply --plan {out / 'growth.json'} --group 1")
     if gate:
         print(verdict(res, levels))
@@ -497,11 +536,12 @@ def main(argv=None):
     ap.add_argument("--eye", type=float)
     ap.add_argument("--across", type=float, nargs=2, default=(-np.inf, np.inf), metavar=("A", "B"))
     ap.add_argument("--levels", action="store_true")
+    ap.add_argument("--old-rule", action="store_true", help="count as before 29 December 2026: 1.6 times as far, 60 degrees")
     ap.add_argument("--gate", type=float, nargs="?", const=GATE, metavar="SHARE")
     a = ap.parse_args(argv)
     if a.gate is not None and not 0 < a.gate <= 1:
         ap.error("--gate is a share, more than 0 and at most 1")
-    run(a.scene, a.out, a.requests, a.within, a.step, a.eye, a.across, a.levels, a.gate)
+    run(a.scene, a.out, a.requests, a.within, a.step, a.eye, a.across, a.levels, a.gate, a.old_rule)
     return 0 if a.gate is None or io.read_json(Path(a.out) / "cover.json")["gate"]["ready"] else 1
 
 
