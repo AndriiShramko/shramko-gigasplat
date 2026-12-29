@@ -13,6 +13,7 @@ we have tried no other trainer with them, even if one happens to be installed al
 
 | Program | What it does |
 |---|---|
+| [`first_folder.py`](first_folder.py) | the beginning: writes the request that measures the person's photo, makes the first scene folder from the answer (and from a short walk), and plans that walk. No card, nothing is sent |
 | [`growth/look_round.py`](growth/look_round.py) | the first request of a scene made from one photo: to all sides at once; with `--along` such a round at every step of the walk |
 | [`things/`](things/README.md) | finds the things of the scene and plans closed rings of cameras round them |
 | [`growth/`](growth/README.md) | finds what a visitor would see and no picture has shown, and plans cameras for it |
@@ -27,7 +28,7 @@ Generating pictures costs credits at the service; everything below costs nothing
 | Program | What it does |
 |---|---|
 | [`atlas_to_scene.py`](atlas_to_scene.py) | requests and their downloaded views become one scene folder |
-| [`vote.py`](vote.py) | all pictures vote on every picture: what does not fit the others is left out |
+| [`vote.py`](vote.py) | all pictures vote on every picture: what does not fit the others is masked. `--verdicts` takes out a view that looks bad to you although the others trust it |
 | [`growth/what_came.py`](growth/README.md#after-every-round-which-cameras-were-good) | after every round of requests: which views came home whole, and what they had in common, so that the next plan is better than the last. No card |
 | [`near_depth.py`](near_depth.py) | keeps the depth only where it can be trusted, near by |
 | [`start_points.py`](start_points.py) | new pictures of a new place in a scene that is trained already: the training begins with their own points, so the place does not stay fog. No card |
