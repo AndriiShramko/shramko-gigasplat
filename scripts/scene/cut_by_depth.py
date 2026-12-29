@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cut the splats that hang in the air, by the votes of the depth maps of the scene's own pictures.
 
-  python scripts/scene/cut_by_depth.py good.ply --scene SCENE --out cut.ply [--margin auto|0.05] [--witnesses 3] [--times 4] [--dry]
+  python scripts/scene/cut_by_depth.py good.ply --scene SCENE --out cut.ply [--margin auto|0.05] [--witnesses 3] [--times 4] [--reach 1] [--dry]
 
 good.ply   a finished scene that is good already, with a veil or streaks in the air.
 SCENE      the folder with transforms.json, the pictures and a depth for each of them (depth_file_path; 16-bit PNG or .npy, 0 = not known), the same
@@ -16,15 +16,18 @@ SCENE      the folder with transforms.json, the pictures and a depth for each of
      through   its surface lies more than the margin behind the splat, also in the two pixels around, so that the rim of a thin thing is not called air
      here      its surface lies within the margin of the splat
      no voice  its surface lies before the splat; or the pixel has no depth, or is black in the mask (mask_path)
-   A splat goes when at least --witnesses pictures look through it, and they are more than --times as many as those that have a surface there.
+   A splat goes when at least --witnesses pictures look through it, and their voices weigh more than --times as much as the voices of those that have a
+   surface there. A voice weighs 1 / distance: the margin is a share of the distance, so a picture from near knows the place better than one from far.
    A picture that is in the folder several times has one voice.
+   Only what stands where people look around is cut: a splat farther than --reach times the middle depth of the pictures from every camera stays. Far away
+   the pictures know the distance badly and contradict each other, and there stand the sky and the backdrop.
 4. The splats that stay are written with everything they had. --dry counts and writes nothing.
 
 The cut alone costs sharpness. A short training must follow, about 4,000 steps from the new file.
 The other one, cut_floaters.py, is for thick scraps, the sky, and a thin thing with a ring of pictures round it. This one is finer: it takes what
-hangs close before a surface, and little else: about one splat of a hundred in a scene with much haze, one of a thousand in a cleaner one.
+hangs close before a surface, and little else: about one splat of a hundred in a scene with much haze, three of a thousand in a cleaner one.
 
-No graphics card is used. 13.8 million splats and 2,327 pictures took 7 minutes and 4 GB of memory with --workers 8.
+No graphics card is used. 13.8 million splats and 2,327 pictures took about 4 minutes and 4 GB of memory with --workers 8.
 Needs numpy and Pillow. Exit code 0: done; 1: refused; 2: wrong input.
 """
 from __future__ import annotations
@@ -49,6 +52,7 @@ FITS = (0.95, 1.05)                                            # depth of the sc
 MARGINS = (0.02, 0.03, 0.05, 0.07, 0.10, 0.15, 0.20)
 WRONG = 0.025                                                  # the share of the pairs that may look through a true surface
 FAR = 5.0                                                      # surfaces farther than so many times the middle depth do not count for the margin: sky
+CLOSE = 0.05                                                   # nearer than this share of the middle depth of a picture, its voice weighs no more
 JUMP = 3                                                       # near and far depth of a pixel differ by more than so many margins: two surfaces, not a slanted one
 BLOCK = 16_384                                                 # splats that are asked together
 MANY = 1e8                                                     # splats x pictures from which on several processes share the work
@@ -57,43 +61,50 @@ DRAWN = 160                                                    # width of the dr
 
 
 class Look:
-    """One picture as a witness: its depth, and the nearest and the farthest depth within two pixels."""
+    """One picture as a witness. ``seen``, a row each: its depth, the nearest and the farthest depth within one pixel, the same within two."""
 
     def __init__(self, f, scene, step, width):
         path = scene / f["depth_file_path"]
         own = np.load(path, mmap_mode="r").squeeze().shape[1] if path.suffix == ".npy" else Image.open(path).size[0]
         (self.w, self.h, self.k, self.M), self.z = cf.frame_depth(scene, f, step, min(width, own))
+        self.look()
+
+    def look(self):
         near, far = io.around(self.z)
         self.near, self.far = io.around(near)[0], io.around(far)[1]
+        self.seen = np.stack([self.z, near, far, self.near, self.far]).reshape(5, -1)
+        known = self.z[self.z > 0]
+        self.least = CLOSE * float(np.median(known)) if len(known) else 1.0
 
     def at(self, X):
-        """The places of X with a known depth in this picture: (their numbers, their distance, depth of the pixel, nearest, farthest around it)."""
+        """The places of X with a known depth in this picture: (their numbers, their distance, the five rows of ``seen`` there)."""
         u, v, d = io.project(X, self.k.astype(np.float32), self.M)
         j = np.flatnonzero((d > 0) & (u >= 0) & (u < self.w) & (v >= 0) & (v < self.h))
         p = v[j].astype(np.int32) * self.w + u[j].astype(np.int32)
-        z = self.z.ravel()[p]
-        ok = z > 0
+        ok = self.seen[0, p] > 0
         j, p = j[ok], p[ok]
-        return j, d[j], z[ok], self.near.ravel()[p], self.far.ravel()[p]
+        return j, d[j], self.seen[:, p]
 
     def says(self, X, m):
-        """The voice about the places of X: (their numbers, it looks through, it has its surface there). Both false: hidden behind the surface."""
-        j, d, z, near, far = self.at(X)
-        return j, through(d, near, m), here(d, z, near, far, m)
+        """The voice about the places of X: (their numbers, its weight, it looks through, it has its surface there). Both false: hidden behind the surface."""
+        j, d, seen = self.at(X)
+        return j, 1 / np.maximum(d, self.least), through(d, seen, m), here(d, seen, m)
 
 
-def through(d, near, m):
-    return near > d * (1 + m)
+def through(d, seen, m):
+    return seen[3] > d * (1 + m)
 
 
-def here(d, z, near, far, m):
+def here(d, seen, m):
+    """On a slanted surface: between the nearest and the farthest depth around the pixel. Where two surfaces meet in the picture: at one of them."""
+    z, near1, far1, near, far = seen
     beside = lambda s: (d * (1 + m) >= s) & (d <= s * (1 + m))  # noqa: E731
-    slanted = (far <= near * (1 + JUMP * m)) & (d * (1 + m) >= near) & (d <= far * (1 + m))
-    return slanted | beside(z) | beside(near) | beside(far)
+    return np.where(far > near * (1 + JUMP * m), beside(z) | beside(near) | beside(far), (d * (1 + m) >= near1) & (d <= far1 * (1 + m)))
 
 
-def hangs(through_, here_, witnesses, times):
-    return (through_ >= witnesses) & (through_ > times * here_.astype(np.float64))
+def hangs(pictures, through_, here_, witnesses, times):
+    """``pictures`` look through a splat, their voices weigh ``through_``; those of the pictures that have a surface there weigh ``here_``."""
+    return (pictures >= witnesses) & (through_ > times * here_.astype(np.float64))
 
 
 class Blocks:
@@ -205,23 +216,40 @@ def agreement(F, look, pool, most=400, points=300):
         X, of = X[ok], of[ok]
 
     def ask(i):
-        j, d, _, near, _ = look(some[i]).at(X)
+        j, d, seen = look(some[i]).at(X)
         other = of[j] != i
-        return [int((through(d, near, m) & other).sum()) for m in MARGINS] + [int(other.sum())]
+        return [int((through(d, seen, m) & other).sum()) for m in MARGINS] + [int(other.sum())]
 
     n = np.sum(list(pool.map(ask, range(len(some)))), 0)
     return n[:-1] / max(n[-1], 1), int(n[-1])
 
 
 def count(B, F, where, m):
-    """How many of the pictures F look through each splat, and how many have their surface there, in the order of the blocks."""
-    out = np.zeros((2, len(B.X)), np.uint16)
+    """How many of the pictures F look through each splat, what their voices weigh, and the voices of those with a surface there, in the order of the blocks."""
+    n, no, yes = np.zeros(len(B.X), np.uint16), *np.zeros((2, len(B.X)), np.float32)
     for f in F:
         L = Look(f, *where)
         for a, b in B.not_hidden(L, m):
-            j, *said = L.says(B.X[a:b], m)
-            for n, s in zip(out, said):
-                n[a + j[s]] += 1
+            j, w, off, on = L.says(B.X[a:b], m)
+            n[a + j[off]] += 1
+            no[a + j[off]] += w[off]
+            yes[a + j[on]] += w[on]
+    return n, no, yes
+
+
+def middle_depth(F, scene, step):
+    """The middle of the middle depths of about 100 pictures: how far one usually sees in this scene."""
+    z = [cf.frame_depth(scene, f, step, DRAWN)[1] for f in spread(F, 100)]
+    z = [np.median(a[a > 0]) for a in z if (a > 0).any()]
+    return float(np.median(z)) if z else 0.0
+
+
+def near_a_camera(X, F, reach):
+    """For each place whether a camera stands closer than ``reach``."""
+    cams, out = np.unique(np.array([f["M"][:3, 3] for f in F]), axis=0), np.zeros(len(X), bool)
+    for a in range(0, len(X), 4096):
+        x = X[a:a + 4096].astype(np.float64)
+        out[a:a + 4096] = (((x[:, None] - cams) ** 2).sum(2) < reach ** 2).any(1)
     return out
 
 
@@ -233,11 +261,11 @@ def child(places, balls, F, where, m):
 
 
 def votes(B, F, where, m, workers=1):
-    """How many pictures look through each splat, and how many have their surface there, in the order of the file."""
+    """The three numbers of ``count`` in the order of the file."""
     if workers < 2 or len(F) * len(B.X) < MANY:
-        no, yes = count(B, F, where, m)
+        said = count(B, F, where, m)
     else:
-        no, yes = np.zeros((2, len(B.X)), np.uint16)
+        said = np.zeros(len(B.X), np.uint16), *np.zeros((2, len(B.X)), np.float32)
         parts, t0, last, asked = max(workers, len(F) // 50), time.time(), time.time(), 0
         os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")     # for the processes that start now: each uses one core
         with tempfile.TemporaryDirectory() as folder:
@@ -245,14 +273,17 @@ def votes(B, F, where, m, workers=1):
             with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as pool:
                 jobs = {pool.submit(child, Path(folder) / "places.npy", (B.ends, B.middle, B.radius), F[i::parts], where, m): len(F[i::parts]) for i in range(parts)}
                 for job in as_completed(jobs):
-                    n, y = job.result()
-                    no, yes, asked = no + n, yes + y, asked + jobs.pop(job)        # popped, so that its votes leave the memory
+                    for total, part in zip(said, job.result()):
+                        total += part
+                    asked += jobs.pop(job)                     # popped, so that its votes leave the memory
                     if time.time() - last > 30:
                         last = time.time()
                         print(f"  {asked} of {len(F)} pictures asked, about {(last - t0) * (len(F) - asked) / asked:.0f} s to go", flush=True)
-    out = np.zeros((2, len(B.X)), np.uint16)
-    out[0, B.order], out[1, B.order] = no, yes
-    out[:, B.lost] = 0
+    out = []
+    for total in said:
+        out.append(np.empty_like(total))
+        out[-1][B.order] = total
+        out[-1][B.lost] = 0
     return out
 
 
@@ -263,7 +294,8 @@ def main(argv=None):
     ap.add_argument("--out", type=Path)
     ap.add_argument("--margin", default="auto", help="auto (default: from the pictures), or a share of the distance such as 0.05")
     ap.add_argument("--witnesses", type=int, default=3, help="at least so many pictures must look through a splat (default 3)")
-    ap.add_argument("--times", type=float, default=4.0, help="and more than so many times as many as have a surface there (default 4); less cuts more")
+    ap.add_argument("--times", type=float, default=4.0, help="and their voices must weigh more than so many times those with a surface there (default 4); less cuts more")
+    ap.add_argument("--reach", type=float, default=1.0, help="cut only what is nearer to a camera than so many times the middle depth of the pictures (default 1)")
     ap.add_argument("--dry", action="store_true", help="count, but write nothing")
     ap.add_argument("--depth-step", type=float, help="scene units per step of a 16-bit depth of the pictures (default: from views.json, else 0.0025)")
     ap.add_argument("--width", type=int, default=1280, help="a wider depth is read at this width (default 1280)")
@@ -276,8 +308,8 @@ def main(argv=None):
         margin = -1.0
     if margin is not None and not 0 < margin < 1:
         io.die(f"--margin {a.margin}: give auto, or a share of the distance between 0 and 1, such as 0.05")
-    if a.witnesses < 1 or a.times < 0:
-        io.die("--witnesses must be at least 1 and --times not below 0")
+    if a.witnesses < 1 or a.times < 0 or not a.reach > 0:
+        io.die("--witnesses must be at least 1, --times not below 0 and --reach above 0")
     if not (a.out or a.dry):
         io.die("nothing to do: give --out FILE.ply, or --dry")
     if a.ply.suffix.lower() != ".ply":
@@ -326,8 +358,12 @@ def main(argv=None):
             return 1
         margin = MARGINS[good[0]]
     print(f"margin {margin:.0%} of the distance, {a.witnesses} witnesses, {a.times:g} times", flush=True)
-    no, yes = votes(B, F, where, margin, a.workers)
-    gone, silent = hangs(no, yes, a.witnesses, a.times), (no == 0) & (yes == 0)
+    n, no, yes = votes(B, F, where, margin, a.workers)
+    gone, silent = hangs(n, no, yes, a.witnesses, a.times), (no == 0) & (yes == 0)
+    j, reach = np.flatnonzero(gone[B.order]), a.reach * middle_depth(F, a.scene, step)
+    far = B.order[j[~near_a_camera(B.X[j], F, reach)]]
+    gone[far] = False
+    print(f"{len(far)} more hang by the votes, but no camera is within {reach:.3g} of them ({a.reach:g} times the middle depth): they stay (--reach)")
     print(f"splats before {len(gone)}, cut {gone.sum()} ({gone.mean():.2%}), kept {(~gone).sum()}; no picture had a voice about {silent.sum()} ({silent.mean():.1%}), "
           f"they stay ({time.time() - t0:.0f} s)", flush=True)
     if a.dry:

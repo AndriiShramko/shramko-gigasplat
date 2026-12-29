@@ -175,15 +175,54 @@ def test_how_votes_are_counted():
     L = tool.Look.__new__(tool.Look)
     L.w, L.h, L.k, L.M, L.z = 100, 100, np.array([50.0] * 4), np.eye(4), np.full((100, 100), 4.0, np.float32)
     L.z[:, 50], L.z[:20] = 2.0, 0
-    near, far = tool.io.around(L.z)
-    L.near, L.far = tool.io.around(near)[0], tool.io.around(far)[1]
+    L.look()
     place = lambda u, v, d: [(u + 0.5 - 50) / 50 * d, -(v + 0.5 - 50) / 50 * d, -d]  # noqa: E731
     X = np.array([place(30, 50, 2.0), place(30, 50, 3.7), place(30, 50, 3.9), place(30, 50, 4.1), place(30, 50, 4.3), place(52, 50, 2.0), place(52, 50, 3.0),
                   place(53, 50, 2.0), place(30, 5, 2.0), place(30, 50, -2.0), place(130, 50, 2.0)], np.float32)
-    said = {int(n): "through" if t else "here" if s else "hidden" for n, t, s in zip(*L.says(X, 0.05))}
+    said = {int(n): "through" if t else "here" if s else "hidden" for n, _, t, s in zip(*L.says(X, 0.05))}
     assert said == {0: "through", 1: "through", 2: "here", 3: "here", 4: "hidden", 5: "here", 6: "hidden", 7: "through"}
-    no, yes = np.array([2, 3, 4, 5, 200], np.uint16), np.array([0, 0, 1, 1, 50], np.uint16)
-    assert tool.hangs(no, yes, 3, 4).tolist() == [False, True, False, True, False]
+    assert np.allclose(L.says(X, 0.05)[1][:3], [1 / 2, 1 / 3.7, 1 / 3.9]), "a look from near weighs more"
+    assert np.allclose(L.says(X[:1] * 0.01, 0.05)[1], 1 / 0.2), "but not without an end: 0.05 of the middle depth"
+    n, no, yes = np.array([2, 3, 4, 5, 200], np.uint16), np.array([2, 3, 4, 5, 200], np.float32), np.array([0, 0, 1, 1, 50], np.float32)
+    assert tool.hangs(n, no, yes, 3, 4).tolist() == [False, True, False, True, False]
+
+
+def test_only_the_slant_right_at_the_pixel_counts():
+    """A floor seen at a low angle: the depth two rows on is far behind, a splat that hangs over the floor must not pass for a part of it."""
+    L = tool.Look.__new__(tool.Look)
+    L.w, L.h, L.k, L.M = 100, 100, np.array([50.0] * 4), np.eye(4)
+    L.z = np.tile((4.0 * 1.03 ** np.arange(100))[::-1, None], (1, 100)).astype(np.float32)          # 3 % farther with every row upwards
+    L.look()
+    d = L.z[50, 30]
+    X = np.array([[(30.5 - 50) / 50 * q, -(50.5 - 50) / 50 * q, -q] for q in (d, 1.075 * d, 0.9 * d, 1.1 * d)], np.float32)
+    assert L.says(X, 0.05)[3].tolist() == [True, True, False, False]
+
+
+def test_one_look_from_near_outweighs_many_from_far(tmp_path):
+    """The same place in the air, three pictures look through it and one has a surface there. Only the distances differ."""
+    F = []
+    for name, d, z in (("a", 1.0, 9.0), ("b", 1.0, 9.0), ("c", 1.0, 9.0), ("near", 1.0, 1.0), ("far", 8.0, 8.0)):
+        np.save(tmp_path / f"{name}.npy", np.full((20, 20), z, np.float32))
+        M = np.eye(4)
+        M[2, 3] = d                                            # looks along -z from so far away at the origin
+        F.append(dict(file_path=f"{name}.png", depth_file_path=f"{name}.npy", w=20, h=20, fl_x=20.0, fl_y=20.0, cx=10.0, cy=10.0, M=M))
+    B = tool.Blocks(np.zeros((1, 3), np.float32))
+    cut = lambda F: bool(tool.hangs(*tool.votes(B, F, (tmp_path, 1.0, 1280), 0.05), 3, 4)[0])  # noqa: E731
+    assert not cut(F[:4]) and cut([*F[:3], F[4]])
+
+
+def test_what_is_far_from_every_camera_stays(plain, capsys):
+    """Far away the pictures know the distance badly, and the sky and the backdrop stand there: only what is near to a camera is cut."""
+    d, part = plain
+    assert run(d, "--margin", "0.05", "--reach", "0.3", out="reach.ply") == 0
+    said, k = capsys.readouterr().out, stays(d, "reach.ply")
+    reach = float(said.split("no camera is within ")[1].split()[0])
+    z = [sw.shoot(*at, boxes=(sw.POLE,))[1] for at in RING]
+    assert reach == pytest.approx(0.3 * np.median([np.median(a) for a in z]), rel=0.03)
+    X = np.stack([records(d / "good.ply")[c] for c in "xyz"], 1)[part["air"]]
+    far = np.min([np.linalg.norm(X - at[:3], axis=1) for at in RING], 0) - reach
+    assert (far > 0.02).sum() > 30 and k[part["air"]][far > 0.02].all()
+    assert (far < -0.02).sum() > 30 and k[part["air"]][far < -0.02].mean() < 0.05
 
 
 def test_the_margin_comes_from_the_pictures(tmp_path, capsys):
@@ -213,8 +252,8 @@ def test_blocks_change_nothing(plain, monkeypatch):
     got = tool.votes(B, F, where, 0.05)
     assert np.mean([len(B.not_hidden(tool.Look(f, *where), 0.05)) for f in F]) < 0.6 * len(B.ends)
     monkeypatch.setattr(tool.Blocks, "not_hidden", lambda self, L, m: self.ends)
-    assert np.array_equal(got, tool.votes(B, F, where, 0.05))
-    assert got[:, 7].sum() == 0 and got.max() >= 5
+    assert all(np.array_equal(a, b) for a, b in zip(got, tool.votes(B, F, where, 0.05)))
+    assert sum(a[7] for a in got) == 0 and got[0].max() >= 5
 
 
 def test_several_processes_count_the_same(plain, monkeypatch):
@@ -224,7 +263,8 @@ def test_several_processes_count_the_same(plain, monkeypatch):
     monkeypatch.setattr(big, "MANY", 0)
     X, F, where = np.stack([records(d / "good.ply")[c] for c in "xyz"], 1), big.io.frames_of(d / "scene"), (d / "scene", 0.0025, 1280)
     B = big.Blocks(X)
-    assert np.array_equal(big.votes(B, F, where, 0.05, workers=2), big.votes(B, F, where, 0.05, workers=1))
+    many, one = (big.votes(B, F, where, 0.05, workers=n) for n in (2, 1))
+    assert np.array_equal(many[0], one[0]) and all(np.allclose(a, b, rtol=1e-5) for a, b in zip(many[1:], one[1:])) and one[2].max() > 0
 
 
 def test_every_field_stays_and_dry_writes_nothing(plain, capsys):
@@ -247,7 +287,7 @@ def test_every_field_stays_and_dry_writes_nothing(plain, capsys):
 def test_clear_errors(plain, capsys):
     d, _ = plain
     for args, word in (([], "nothing to do"), (["--out", str(d / "good.ply")], "must not be the scene"), (["--dry", "--margin", "wide"], "give auto"),
-                       (["--dry", "--margin", "5"], "between 0 and 1"), (["--dry", "--witnesses", "0"], "at least 1")):
+                       (["--dry", "--margin", "5"], "between 0 and 1"), (["--dry", "--witnesses", "0"], "at least 1"), (["--dry", "--reach", "0"], "above 0")):
         with pytest.raises(SystemExit) as e:
             tool.main([str(d / "good.ply"), "--scene", str(d / "scene"), *args])
         assert e.value.code == 2 and word in capsys.readouterr().err

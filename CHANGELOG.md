@@ -6,7 +6,7 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ### The last veil, cut by the votes of the depth maps (2026-12-29)
 
-- `scripts/scene/cut_by_depth.py`: every picture says of every splat whether it looks through it or has its surface there. First it checks that scene and pictures have one scale, then it takes the margin from the pictures themselves. No graphics card. A short training must follow.
+- `scripts/scene/cut_by_depth.py`: every picture says of every splat whether it looks through it or has its surface there. First it checks that scene and pictures have one scale, then it takes the margin from the pictures themselves. A look from near weighs more, and what is far from every camera (sky, backdrop) stays. No graphics card. A short training must follow.
 - `cut_floaters.py`: the drawing of a scene does its large products one at a time. Three at once crashed numpy on a scene of 13.8 million splats.
 
 ### A gate before a scene is shown (2026-12-28)
