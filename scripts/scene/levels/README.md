@@ -86,7 +86,7 @@ README.txt     what lies where
 - **The points come from the finished scene, not from matching pictures.** They are solid splats, spread evenly as seen from the cameras. A picture has seen a point when the depth drawn from the scene at its camera agrees within 1 % and no mask hides it. Programs that cut a large
   scene into parts need these tracks. The error in `points3D.bin` is 0 by definition: it says nothing about how exact the cameras are.
 - Pictures are named by `name` in `transforms.json`, because files of two requests may be called alike. Two pictures with one name are refused.
-- Pictures you kept back from the training go in too: `--held FILE` with their names, and `--held-from FILE` with their cameras when `DATA` does not know them. `test.txt` lists them. Leave them out when you train anew, and measure with them.
+- Pictures you kept back from the training go in too, and `test.txt` lists them. `transforms_kept_out.json` in `DATA` is taken by itself; for another list, `--held FILE` has their names and `--held-from FILE` their cameras. Leave them out when you train anew, and measure with them.
 - **This archive holds the pictures themselves.** Before you publish it, read the terms of the service they came from, and look for people's faces.
 - Is only this file missing? `python scripts/scene/levels/colmap_out.py SCENE.ply DATA --turn 0,0,180 --out FOLDER/NAME-colmap.zip`. To check any such archive: `colmap_check.py NAME-colmap.zip NAME.ply`.
 - A scene from real photos has a COLMAP folder already. Give it as `DATA`: the archive has the same layout, turned with the scene, and with points of the finished scene.

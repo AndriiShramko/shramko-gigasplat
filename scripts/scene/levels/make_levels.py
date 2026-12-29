@@ -239,7 +239,7 @@ def colmap(state, a, F):
     ply = names_of(a)["ply"]
     if not ply.is_file():
         io.die(f"{ply} is not there yet, and the cameras are checked against it: run the part 'pack' first")
-    anew(state, a, "colmap_way", dict(turn=list(a.turn), points=[a.points, a.per_picture, a.least, a.agree], held=[fingerprint(p) for p in (a.held, a.held_from) if p]), ("colmap",))
+    anew(state, a, "colmap_way", dict(turn=list(a.turn), points=[a.points, a.per_picture, a.least, a.agree], held=[fingerprint(p) for p in (a.held, a.held_from, a.data / colmap_out.KEPT) if p and p.is_file()]), ("colmap",))
     good = packed(state, a, "colmap", lambda part: colmap_out.build(Path(state["scene"]), F, part, a.name, a.turn, a, state.get("distance"), say), lambda p: colmap_out.proof(p, ply, a, say),
                   lambda p: colmap_check.check(p, ply, a.cores)[0])
     return 0 if good else 1

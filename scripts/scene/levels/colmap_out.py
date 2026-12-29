@@ -13,7 +13,7 @@ In the archive:
   images/NAME.jpg          every picture once, byte for byte, under its own ``name`` in transforms.json (files of two requests may be called alike)
   masks/NAME.jpg.png       only for pictures that hide something: white = use, black = do not
   sparse/0/cameras.bin, images.bin, points3D.bin   cameras (PINHOLE), poses, and points with their tracks
-  test.txt                 the pictures the scene was not trained on (--held), one name in a line
+  test.txt                 the pictures the scene was not trained on (transforms_kept_out.json in DATA, or --held), one name in a line
   README.txt               what lies where
 
 The world of the archive is the world of the turned NAME.ply: a training that begins from both needs nothing else.
@@ -50,6 +50,7 @@ from level_files import io  # noqa: E402
 SOLID = 0.5                                                    # opacity from which a splat is a place and not haze
 MORE = 3                                                       # so many times the wanted points are looked at: many splats lie inside of things, where no picture sees them
 WIDE = 640                                                     # the depth is drawn about so wide
+KEPT = "transforms_kept_out.json"                              # what atlas_to_scene.py --keep-out keeps back from the training, beside transforms.json
 FULL = 0.7                                                     # so much of a pixel must be covered before its depth counts
 BAD = set('\\:*?"<>|')
 
@@ -78,15 +79,17 @@ def listed(file):
 
 def gather(data, held=None, held_from=None):
     """Every picture once: (name in the archive, file, mask, sky mark, camera to world, (fx, fy, cx, cy), w, h, held back or not)."""
-    def read(folder, name=None):
-        F = io.frames_of(folder, name) if name else files.frames_of(folder)
-        return [dict(f, name=n, file=Path(folder) / f["file_path"], mask=Path(folder) / f["mask_path"] if f.get("mask_path") else None, sky=Path(folder) / f["sky_path"] if f.get("sky_path") else None)
-                for f, n in zip(F, names_of(F))]
-    F = [dict(f, held=False) for f in read(data)]
+    def read(folder, F):
+        return [dict(f, file=Path(folder) / f["file_path"], mask=Path(folder) / f["mask_path"] if f.get("mask_path") else None, sky=Path(folder) / f["sky_path"] if f.get("sky_path") else None) for f in F]
+    held = held or (Path(data) / KEPT if (Path(data) / KEPT).is_file() else None)
+    names = listed(held) if held else []
+    source = Path(held_from or held) if held_from or names is None else None
+    F = read(data, files.frames_of(data))
+    more = read(source.parent, io.frames_of(source.parent, source.name)) if source else []
+    for f, n in zip(F + more, names_of(F + more)):             # both lists together, or two pictures without a name could get the same one
+        f.update(name=n, held=False)
     if held:
-        names = listed(held)
-        source = Path(held_from or held)
-        more = {f["name"]: f for f in read(source.parent, source.name)} if held_from or names is None else {}
+        more = {f["name"]: f for f in more}
         names = list(more) if names is None else names
         have = {f["name"] for f in F}
         lost = [n for n in names if n not in have and n not in more]
@@ -331,7 +334,8 @@ def proof(part, ply, a, say=print):
 
 
 def add_options(g):
-    g.add_argument("--held", type=Path, help="the pictures the scene was not trained on: a list of names (JSON or one in a line), or a file of frames with their cameras. They go in too and are listed in test.txt")
+    g.add_argument("--held", type=Path, help="the pictures the scene was not trained on: a list of names (JSON or one in a line), or a file of frames with their cameras. They go in too and are listed in test.txt. "
+                   "transforms_kept_out.json in DATA is taken by itself")
     g.add_argument("--held-from", type=Path, help="where the cameras of those names are, when DATA does not know them: a transforms.json or a list of frames")
     g.add_argument("--points", type=int, default=300_000, help="about so many points: enough to begin a training from, and few enough for programs that hold all tracks in memory")
     g.add_argument("--per-picture", type=int, default=2000, help="looks at points kept in one picture, about as many as COLMAP finds itself; 0 = all, which can make the archive a gigabyte larger")

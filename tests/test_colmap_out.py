@@ -205,6 +205,11 @@ def test_doubled_names_and_mirrored_cameras_are_refused(ready, tmp_path, capsys)
         for f in F:
             del f["name"]
     assert [f["name"] for f in colmap_out.gather(frames(ready, tmp_path / "d", nameless))][5:7] == ["r0_005.png", "r1_000.png"]
+    d = frames(ready, tmp_path / "e", nameless)                # pictures kept back by atlas_to_scene.py --keep-out: found by themselves, and named together with the others
+    F = json.loads((d / "transforms.json").read_text(encoding="utf-8"))
+    (d / "transforms.json").write_text(json.dumps(F[:6]), encoding="utf-8")
+    (d / "transforms_kept_out.json").write_text(json.dumps({"frames": F[6:8]}), encoding="utf-8")
+    assert [(f["name"], f["held"]) for f in colmap_out.gather(d)][5:] == [("r0_005.png", False), ("r1_000.png", True), ("r1_001.png", True)]
     (tmp_path / "held.txt").write_text("r1_04\nnobody\n", encoding="utf-8")
     with pytest.raises(SystemExit):
         colmap_out.gather(ready / "data", tmp_path / "held.txt", ready / "home.json")
