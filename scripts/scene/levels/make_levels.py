@@ -1,28 +1,29 @@
 #!/usr/bin/env python3
-"""Make the three files that a finished scene hands over: the scene itself, the scene packed small, and an archive with levels of detail for weak phones.
+"""Make the four files that a finished scene hands over: the scene itself, the scene packed small, levels of detail for weak phones, and its pictures and cameras for further training.
 
   python scripts/scene/levels/make_levels.py SCENE.ply DATA --out FOLDER --name NAME --turn 0,0,180
 
 SCENE.ply   the finished scene as it came out of the training: not turned, not resized, not packed. Plain colours only (no f_rest_*).
-DATA        the folder of that training with transforms.json and the pictures. A frame may have mask_path (white = teaches), sky_path (white = sky; or --sky with
+DATA        the folder of that training with the pictures and transforms.json, or images/ and sparse/0/ of COLMAP (real photos; without distortion). A frame may have mask_path (white = teaches), sky_path (white = sky; or --sky with
             one mark per picture, as sky_marks.py writes them) and weight (how often it is taken; 1 when it is not there).
 
 FOLDER/NAME.ply       all splats, every value as trained, only turned
 FOLDER/NAME.sog       the same scene, all splats, packed small: one file for a viewer on a good computer
 FOLDER/NAME-lod.zip   all levels (Streamed SOG, lod-meta.json in the root): superspl.at, also on weak phones
+FOLDER/NAME-colmap.zip   the pictures, their cameras and points with tracks in the layout of COLMAP, in the world of NAME.ply: to train on, or anew in another program
 
 How a level is made: neighbouring splats of the level above are joined until half as many are left, then all of them are trained shortly at that size. Half of the looks
 are the pictures, with the scene itself painted in where a picture teaches nothing; half are looks of the scene from free cameras between the pictures. So every level looks
 like the scene also where nobody took a picture, and nothing jumps when a viewer changes the level.
 
-Three parts, one after the other: read (processor), train (NVIDIA card with gsplat), pack (processor, splat-transform). --only runs one of them, for a card that others
+Four parts, one after the other: read (processor), train (NVIDIA card with gsplat), pack (processor, splat-transform), colmap (card, some minutes). --only runs one of them, for a card that others
 use too; --minutes gives the card back after so many minutes. The same command goes on where it stopped: a level that is there is not made again.
 
 --turn is for the hand-over only and has no default, because only you know which way your scene lies: SuperSplat and superspl.at show a file turned by half a circle round z.
 0,0,180 for a scene whose up is +y (most scenes made with this guide), 0,0,0 for +y down (often COLMAP), -90,0,0 for +z up (many scans). The program compares it with
-the heads of your cameras and says so when the scene would stand upside down. Never train on from the turned NAME.ply: it no longer fits the cameras. Go on from SCENE.ply.
+the heads of your cameras and says so when the scene would stand upside down. Never train on from the turned NAME.ply with the cameras of DATA: they no longer fit. Go on from SCENE.ply, or from NAME.ply with NAME-colmap.zip, which is turned with it.
 
-Exit code 0: all three files are there and checked; 1: a check failed; 2: wrong input; 3: the time of --minutes is over, call again; 4: the card is too slow or too full, call
+Exit code 0: all four files are there and checked, or the part of --only is done; 1: a check failed; 2: wrong input; 3: the time of --minutes is over, call again; 4: the card is too slow or too full, call
 again later; 9: another run is at work in this folder.
 """
 from __future__ import annotations
@@ -44,6 +45,7 @@ import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import colmap_out  # noqa: E402
 import level_files as files  # noqa: E402
 from level_files import io  # noqa: E402
 
@@ -127,13 +129,13 @@ class Book:
 
     def __init__(self, data, width, sky=None):
         self.data, self.F = Path(data), []
-        for f in io.frames_of(data):
+        for f in files.frames_of(data):
             w, h, k = io.small(f, width) if width else (int(f["w"]), int(f["h"]), np.array([f["fl_x"], f["fl_y"], f["cx"], f["cy"]]))
             mark = Path(sky) / (Path(f["file_path"]).stem + ".png") if sky else self.data / f["sky_path"] if f.get("sky_path") else None
             self.F.append(dict(M=f["M"], k=[float(x) for x in k], w=w, h=h, size=(int(f["w"]), int(f["h"])), file=self.data / f["file_path"], weight=float(f.get("weight", 1.0)),
                                mask=self.data / f["mask_path"] if f.get("mask_path") else None, sky=mark if mark is not None and mark.is_file() else None))
         if min(f["weight"] for f in self.F) < 0 or not sum(f["weight"] for f in self.F):
-            io.die("transforms.json: a weight is how often a picture is taken; it cannot be negative, and not all can be 0")
+            io.die("a weight in transforms.json is how often a picture is taken; it cannot be negative, and not all can be 0")
         self.at = np.cumsum([0, *(f["w"] * f["h"] * 3 for f in self.F)], dtype=np.int64)
         self.bits = np.cumsum([0, *(-(-f["w"] * f["h"] // 8) for f in self.F)], dtype=np.int64)
 
@@ -188,9 +190,9 @@ def read(book, state, a):
     say(f"{len(book.F)} pictures read, {share:.0%} of their area teaches; {time.time() - t:.0f} s")
 
 
-# --- part 3: the three files --------------------------------------------------------------------------------------
+# --- parts 3 and 4: the files -------------------------------------------------------------------------------------
 def names_of(a):
-    return {"archive": a.out / f"{a.name}-lod.zip", "sog": a.out / f"{a.name}.sog", "ply": a.out / f"{a.name}.ply"}
+    return {"archive": a.out / f"{a.name}-lod.zip", "sog": a.out / f"{a.name}.sog", "ply": a.out / f"{a.name}.ply", "colmap": a.out / f"{a.name}-colmap.zip"}
 
 
 def stamp(path):
@@ -199,16 +201,16 @@ def stamp(path):
 
 
 def foreign(state, a):
-    """The first of the three names that is taken by a file this folder did not make: it may be somebody's only scene."""
+    """The first of the names that is taken by a file this folder did not make: it may be somebody's only scene."""
     return next((p for k, p in names_of(a).items() if p.exists() and (state.get("files") or {}).get(k) != stamp(p)), None)
 
 
-def packed(state, a, key, make, check):
-    """One of the three files: made under another name, checked, and only then given its name."""
+def packed(state, a, key, make, check, again=None):
+    """One of the files: made under another name, checked, and only then given its name. ``again``: the check of a file that was there already."""
     out, t = names_of(a)[key], time.time()
     known = state.get("files") or {}
     if out.exists() and known.get(key) == stamp(out):
-        bad = check(out)
+        bad = (again or check)(out)
         say(f"{out} was there{', and is checked again: OK' if not bad else ''}")
     else:
         part = out.with_name(f"{out.stem}.part{out.suffix}")
@@ -223,16 +225,33 @@ def packed(state, a, key, make, check):
     return not bad
 
 
+def anew(state, a, name, way, keys):
+    """Made another way than it is wanted now, turned for instance: these files go and are made again. The levels stay as they are."""
+    if state.get(name) != way:
+        for k in keys:
+            names_of(a)[k].unlink(missing_ok=True)
+        state.put(**{name: way, "files": {k: v for k, v in (state.get("files") or {}).items() if k not in keys}})
+
+
+def colmap(state, a, F):
+    """The fourth file. It is held against NAME.ply, so that one must be there."""
+    import colmap_check
+    ply = names_of(a)["ply"]
+    if not ply.is_file():
+        io.die(f"{ply} is not there yet, and the cameras are checked against it: run the part 'pack' first")
+    anew(state, a, "colmap_way", dict(turn=list(a.turn), points=[a.points, a.per_picture, a.least, a.agree], held=[fingerprint(p) for p in (a.held, a.held_from) if p]), ("colmap",))
+    good = packed(state, a, "colmap", lambda part: colmap_out.build(Path(state["scene"]), F, part, a.name, a.turn, a, state.get("distance"), say), lambda p: colmap_out.proof(p, ply, a, say),
+                  lambda p: colmap_check.check(p, ply, a.cores)[0])
+    return 0 if good else 1
+
+
 def pack(state, a, start):
     counts, turn, work = state["counts"], ",".join(f"{x:g}" for x in a.turn), state.folder
     missing = [k for k in range(1, len(counts)) if not state.ready(k)]
     if missing:
         io.die(f"level {missing[0]} is not made yet: run the part 'train' first")
     way = dict(turn=turn, pieces=[a.piece_splats, a.piece_size, a.piece_smallest])
-    if state.get("way") != way:                                # turned another way: the files are made anew, the levels stay as they are
-        for p in names_of(a).values():
-            p.unlink(missing_ok=True)
-        state.put(way=way, files={})
+    anew(state, a, "way", way, ("archive", "sog", "ply"))
     where = files.extent(state["scene"], a.turn)
     sources = [Path(state["scene"]), *(state.level(k) for k in range(1, len(counts)))]
     near = [work / f"near-{k}.ply" for k in range(len(counts))]
@@ -251,7 +270,8 @@ def pack(state, a, start):
         say(f"neighbours put side by side in {len(counts)} files, {time.time() - t:.0f} s; now the archive, the longest part of the packing")
         shutil.rmtree(streamed, ignore_errors=True)
         inputs = [x for k, p in enumerate(near) for x in (p, "-r", turn, "-l", k)]
-        run(*inputs, "--lod-chunk-count", a.piece_splats, "--lod-chunk-extent", f"{a.piece_size * (state.get('distance') or 5.0):.4g}", "--lod-chunk-min", a.piece_smallest, streamed / "lod-meta.json")
+        large = ("--lod-chunk-extent", f"{a.piece_size * state['distance']:.4g}") if state.get("distance") else ()      # levels from elsewhere: the 16 units of splat-transform
+        run(*inputs, "--lod-chunk-count", a.piece_splats, *large, "--lod-chunk-min", a.piece_smallest, streamed / "lod-meta.json")
         files.zip_up(streamed, part)
         shutil.rmtree(streamed, ignore_errors=True)
 
@@ -289,10 +309,10 @@ def options(argv):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("scene", type=Path)
     p.add_argument("data", type=Path)
-    p.add_argument("--out", type=Path, required=True, help="the folder of the three files; the work lies in FOLDER/NAME-work and may be deleted afterwards")
+    p.add_argument("--out", type=Path, required=True, help="the folder of the four files; the work lies in FOLDER/NAME-work and may be deleted afterwards")
     p.add_argument("--name", help="how the files are called; as the scene when it is left out")
     p.add_argument("--turn", type=three, required=True, help="degrees round x, y, z that make the scene stand upright in the viewer, see above. Write --turn=-90,0,0 when the first is negative")
-    p.add_argument("--only", choices=("read", "train", "pack"), help="only this part")
+    p.add_argument("--only", choices=("read", "train", "pack", "colmap"), help="only this part")
     p.add_argument("--minutes", type=float, default=0, help="no new level is begun when it would end later than this, and the program ends with code 3; 0 = no limit. A level takes 2 to 4 minutes on an RTX 4090")
     p.add_argument("--cores", type=int, default=min(8, max(1, (os.cpu_count() or 2) // 2)), help="threads of the processor for reading and packing; half of what is here and at most 8, so that the computer stays usable")
     g = p.add_argument_group("the levels")
@@ -314,9 +334,11 @@ def options(argv):
     g.add_argument("--node", help="the Node.js (22 or newer) that runs cli.mjs")
     g.add_argument("--node-memory", type=int, default=16_000, help="MB that Node.js may take at most; without this it stops at about 4,000 by itself")
     g.add_argument("--piece-splats", type=int, default=256, help="thousand splats in one piece of the archive. A viewer chooses the level piece by piece, so smaller pieces follow the eye better and make more files")
-    g.add_argument("--piece-size", type=float, default=3.0, help="how large a piece may be, in middle viewing distances of the scene")
+    g.add_argument("--piece-size", type=float, default=2.3, help="how large a piece may be, in middle viewing distances of the scene: 16 units in the scene it was tried on")
     g.add_argument("--piece-smallest", type=int, default=16, help="thousand splats under which a piece is not cut further for its size")
+    colmap_out.add_options(p.add_argument_group("the pictures and cameras (NAME-colmap.zip)"))
     a = p.parse_args(argv)
+    colmap_out.tidy(a, p)
     if not 0.05 <= a.step <= 0.95:
         p.error("--step lies between 0.05 and 0.95")
     if min(a.smallest, a.cores, a.piece_splats, a.piece_smallest, a.node_memory) < 1 or a.free_looks < 0 or a.width < 0 or not a.piece_size > 0:
@@ -331,13 +353,14 @@ def main(argv=None):
     a = options(argv)
     n = files.look_into(a.scene)
     book = Book(a.data, a.width, a.sky)
+    F = colmap_out.gather(a.data, a.held, a.held_from) if a.only in (None, "colmap") else None      # a doubled name is said now, not after hours
     start = files.find_packer(a.splat_transform, a.node) if a.only in (None, "pack") else None
     work = a.out / f"{a.name}-work"
     work.mkdir(parents=True, exist_ok=True)
     run = OneRun(work / "lock")
     try:
         state = State(work)
-        state.same(dict(scene=str(a.scene.resolve()), scene_sum=fingerprint(a.scene), data_sum=fingerprint(a.data / "transforms.json"), counts=files.counts_of(n, a.step, a.smallest), width=a.width,
+        state.same(dict(scene=str(a.scene.resolve()), scene_sum=fingerprint(a.scene), data_sum=fingerprint(files.cameras_file(a.data)), counts=files.counts_of(n, a.step, a.smallest), width=a.width,
                         free_looks=a.free_looks, steps=a.steps))
         taken = foreign(state, a)
         if taken:
@@ -363,9 +386,16 @@ def main(argv=None):
                 (work / x).unlink(missing_ok=True)
         if a.only in (None, "pack"):
             code = pack(state, a, start)
-            if code == 0:
-                say(f"done: {', '.join(str(p) for p in names_of(a).values())}. Train on from {a.scene}, never from the turned {a.name}.ply. {work} may be deleted")
-            return code
+            if code:
+                return code
+        if a.only in (None, "colmap"):
+            code = colmap(state, a, F)
+            if code:
+                return code
+        if a.only in (None, "pack", "colmap"):
+            there = [str(p) for p in names_of(a).values() if p.exists()]
+            say(f"{len(there)} of 4 files are there: {', '.join(there)}. Train on from {a.scene}, or from the turned {a.name}.ply with {a.name}-colmap.zip, never from the turned one with the old cameras. "
+                + (f"{work} may be deleted" if len(there) == 4 else f"Not finished: {', '.join(p.name for p in names_of(a).values() if not p.exists())} is missing"))
         return 0
     finally:
         run.close()

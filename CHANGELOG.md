@@ -4,9 +4,10 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
-### Levels of detail for a finished scene (2026-12-29)
+### The four files of a finished scene (2026-12-29)
 
-- `scripts/scene/levels/make_levels.py`: one command makes the three files a finished scene hands over: the full PLY, the SOG, and an archive with levels of detail (Streamed SOG) for superspl.at and weak phones. Every level is joined from the one above and then trained shortly at its size; thinning alone and growing from few splats were both worse. It goes on where it stopped, reads every file back before it gets its name, and ends with a code other than 0 when a check fails. NVIDIA card with gsplat, and splat-transform. Scenes with colours that change with the direction are refused.
+- `scripts/scene/levels/make_levels.py`: one command makes the four files a finished scene hands over: the full PLY, the SOG, an archive with levels of detail (Streamed SOG) for superspl.at and weak phones, and the pictures with their cameras (COLMAP). Every level is joined from the one above and then trained shortly at its size; thinning alone and growing from few splats were both worse. It goes on where it stopped, reads every file back before it gets its name, and ends with a code other than 0 when a check fails. NVIDIA card with gsplat, and splat-transform. Scenes with colours that change with the direction are refused.
+- `scripts/scene/levels/colmap_out.py`: the fourth file by itself. Pictures under unique names, masks, poses in the world of the turned PLY, and about 300,000 points of the finished scene with real tracks. `colmap_check.py` reads such an archive back, draws the scene from its cameras and says whether turn and axes are right.
 
 ### Which cameras were good, and one rule for what is known (2026-12-29)
 

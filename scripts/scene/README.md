@@ -82,7 +82,7 @@ for the light, the marks and the drawing, and the trainings come on top.
 
 | Program | What it does |
 |---|---|
-| [`levels/`](levels/README.md) | the three files of a finished scene: the full `.ply`, a small `.sog`, and an archive with levels of detail for superspl.at and weak phones. Every level is joined from the one above and trained shortly (card), then packed and checked (processor) |
+| [`levels/`](levels/README.md) | the four files of a finished scene: the full `.ply`, a small `.sog`, levels of detail for superspl.at and weak phones, and the pictures with their cameras in the layout of COLMAP, to train on in any program. Every level is joined from the one above and trained shortly (card), then packed and checked (processor) |
 
 ## Found something better?
 

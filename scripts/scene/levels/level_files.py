@@ -9,6 +9,7 @@ import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import zipfile
@@ -72,6 +73,45 @@ def counts_of(n, step, smallest):
     while len(out) < 2 or out[-1] > smallest:
         out.append(max(1, min(out[-1] - 1, round(out[-1] * step))))
     return out
+
+
+def cameras_file(data):
+    """Where the cameras of a training stand: transforms.json, or the folder of COLMAP that a scene from real photos has."""
+    data = Path(data)
+    there = [p for p in (data / "transforms.json", data / "sparse/0/images.bin", data / "sparse/images.bin") if p.is_file()]
+    return there[0] if there else io.die(f"{data} has neither transforms.json nor sparse/0/images.bin")
+
+
+def frames_of(data):
+    """The pictures of a training and their cameras, as scene_io gives them (camera to world: right, up, back)."""
+    data, at = Path(data), cameras_file(data)
+    return io.frames_of(data) if at.name == "transforms.json" else _from_colmap(data, at.parent)
+
+
+def _from_colmap(data, sparse):
+    numbers = {0: 3, 1: 4, 2: 4, 3: 5, 4: 8, 5: 8, 6: 12, 7: 5, 8: 4, 9: 5, 10: 12}      # of each camera model
+    b, at, cameras = (sparse / "cameras.bin").read_bytes(), 8, {}
+    for _ in range(struct.unpack_from("<Q", b)[0]):
+        i, kind, w, h = struct.unpack_from("<iiQQ", b, at)
+        if kind not in numbers:
+            io.die(f"{sparse / 'cameras.bin'}: unknown camera model {kind}")
+        p = struct.unpack_from(f"<{numbers[kind]}d", b, at + 24)
+        one = kind in (0, 2, 3)                                # one focal length for both directions
+        if kind > 4 or any(abs(x) > 1e-9 for x in p[3 if one else 4:]):
+            io.die("the cameras of COLMAP bend straight lines (camera model with distortion). Straighten the pictures first: colmap image_undistorter")
+        cameras[i] = dict(zip(("fl_x", "fl_y", "cx", "cy"), (p[0], *p[:3]) if one else p[:4]), w=w, h=h)
+        at += 24 + 8 * numbers[kind]
+    b, at, out = (sparse / "images.bin").read_bytes(), 8, []
+    for _ in range(struct.unpack_from("<Q", b)[0]):
+        _, w, x, y, z, *t, camera = struct.unpack_from("<i7di", b, at)
+        end = b.index(b"\0", at + 64)
+        name, at = b[at + 64:end].decode(), end + 9 + 24 * struct.unpack_from("<Q", b, end + 1)[0]
+        R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)], [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)], [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
+        M = np.eye(4)
+        M[:3, :3], M[:3, 3] = R.T * [1.0, -1.0, -1.0], -R.T @ np.array(t)
+        f = dict(cameras[camera], file_path=f"images/{name}", M=M)
+        out.append(dict(f, mask_path=f"masks/{name}.png") if (data / f"masks/{name}.png").is_file() else f)
+    return sorted(out, key=lambda f: f["file_path"]) or io.die(f"{sparse / 'images.bin'} has no pictures")
 
 
 def curve(X, centre, size, shift=(0.0, 0.0, 0.0)):

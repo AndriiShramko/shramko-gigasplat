@@ -47,7 +47,7 @@ drawn over by older far pictures; later requests went to harder places than earl
 | 22 | tested on one scene (SKILL.md, top) / two scenes (section 8); "no real street, no request really sent" (growth README) / sent in two places (guide) | two places; a room only the first round; a single object never | journal | SKILL.md, guide, growth README |
 | 23 | new pictures twice as often / three times as often in the training | two or three times | both were tried once, with few and with fewer new pictures among the old | what-works |
 | 24 | ten looks at each picture / 80 to 130 looks at a ring picture | ten when going on from a finished scene, 80 to 130 for rings in a scene from nothing | what-works; things README | what-works |
-| 25 | hand over a compressed file and keep the `.ply` / three files | three files: full PLY, SOG, archive with levels of detail | decision of the lead | show.md, SKILL.md |
+| 25 | hand over a compressed file and keep the `.ply` / three files | four files: full PLY, SOG, archive with levels of detail, archive with the COLMAP data | decision of the lead | show.md, SKILL.md |
 | 26 | several pages explain where cameras stand (guide, README of growth, three old schemes and four others in the local skill) | section 4 only; the rest points to it | | all; old schemes in the local `history.md` |
 | 27 | a place that failed is asked again at once (local pilot: "a failed view may pass the second time") / find out first why | first the cause: which old pictures quarrel there; leave them out of the context | same known share, same kind of place: 32 of 32 in a new hall, 9 of 32 where one had failed | step 5 |
 

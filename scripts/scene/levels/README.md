@@ -1,6 +1,6 @@
-# Levels of detail: the last step of a scene
+# The four files of a finished scene
 
-A finished scene hands over three files, side by side, the same way up and in the same place. One command makes them, for any scene: a cup, a room, a street, a valley. Nothing is sent anywhere and no credits are spent.
+A finished scene hands over four files, side by side, the same way up and in the same place. One command makes them, for any scene: a cup, a room, a street, a valley. Nothing is sent anywhere and no credits are spent.
 
 ```text
 python scripts/scene/levels/make_levels.py SCENE.ply DATA --out FOLDER --name NAME --turn 0,0,180
@@ -11,15 +11,16 @@ python scripts/scene/levels/make_levels.py SCENE.ply DATA --out FOLDER --name NA
 | `NAME.ply` | all splats, every value as trained, only turned | other programs, the archive |
 | `NAME.sog` | the same scene, all splats, packed small | one file for a viewer on a good computer |
 | `NAME-lod.zip` | the scene in several levels of detail (Streamed SOG, `lod-meta.json` in the root) | [superspl.at](https://superspl.at), also on weak phones |
+| `NAME-colmap.zip` | the pictures, their cameras and points with tracks, in the layout of [COLMAP](https://colmap.github.io/format.html) | to train on, or to train anew in another program, without buying or finding cameras again |
 
-`SCENE.ply` is the scene as it came out of the training, `DATA` the folder of that training with `transforms.json` and the pictures. The same command goes on where it stopped.
+`SCENE.ply` is the scene as it came out of the training, `DATA` the folder of that training: `transforms.json` and the pictures, or, for real photos, `images/` and `sparse/0/` of COLMAP (without distortion). The same command goes on where it stopped.
 
 **You need** an NVIDIA card with [gsplat](https://github.com/nerfstudio-project/gsplat) (`python scripts/scene/check_tools.py` says where to get it), and
 [splat-transform](https://github.com/playcanvas/splat-transform) of PlayCanvas (MIT, Node.js 22 or newer): `npm install -g @playcanvas/splat-transform@3.8.0`, or name an existing one with `--splat-transform` and `--node`.
 
 ## The turn, and the file you train on
 
-SuperSplat and superspl.at show a file turned by half a circle round z, and scenes lie differently in their files. So the three files are turned, and you say how: `--turn` has no default.
+SuperSplat and superspl.at show a file turned by half a circle round z, and scenes lie differently in their files. So the four files are turned, and you say how: `--turn` has no default.
 
 | Up in your scene | `--turn` |
 |---|---|
@@ -27,9 +28,9 @@ SuperSplat and superspl.at show a file turned by half a circle round z, and scen
 | +y points down (often with COLMAP) | `0,0,0` |
 | +z (many scans) | `--turn=-90,0,0` |
 
-The program looks at the heads of your cameras and says so when the scene would lie on its side or stand upside down. Another `--turn` later makes only the three files anew, not the levels.
+The program looks at the heads of your cameras and says so when the scene would lie on its side or stand upside down. Another `--turn` later makes only the four files anew, not the levels.
 
-**A scene is turned only for handing over. Never train on from `NAME.ply`:** it no longer fits the cameras of the pictures. Go on from `SCENE.ply` in its training folder. The program refuses a turned scene, for it does not look like its pictures.
+**A scene is turned only for handing over. Never train on from `NAME.ply` with the old cameras:** they no longer fit. Go on from `SCENE.ply` in its training folder, or from `NAME.ply` with `NAME-colmap.zip`, whose cameras are turned with it. The program refuses a turned scene, for it does not look like its pictures.
 
 ## How a level is made
 
@@ -67,21 +68,42 @@ What else was tried, on the 140,000 splats at a quarter of the width:
 13.4 million splats, 3,730 pictures of 1280 × 720, eight levels, on an RTX 4090 that others used at the same time: the card worked 26 minutes, with 3.8 GB at most; packing and checking took 13 minutes on 8 cores. The archive has 337 MB, the `.sog` 155 MB, the `.ply` 753 MB.
 
 - Speed and memory of the card stand in the log after 20 steps, a few seconds into the training. When a step takes more than `--slow` seconds or the card is nearly full, the program ends with code 4 and loses nothing.
-- **A card that others use too:** run the parts one by one, `--only read` (processor), `--only train` (card), `--only pack` (processor), and give the card back with `--minutes 14`: code 3 means "call me again".
+- **A card that others use too:** run the parts one by one, `--only read` (processor), `--only train` (card), `--only pack` (processor), `--only colmap` (card), and give the card back with `--minutes 14`: code 3 means "call me again".
 - It takes at most `--cores` threads of the processor. Only one run works in a folder; a second one ends with code 9.
 - While it works it needs the unpacked pictures on the disk (3 GB for 1,000 of 1280 × 720) and three times the size of the scene.
+
+## The pictures and cameras: `NAME-colmap.zip`
+
+```text
+images/        every picture once, byte for byte, under its name in transforms.json
+masks/         NAME.jpg.png for pictures that hide something: white = use, black = do not
+sparse/0/      cameras.bin (PINHOLE), images.bin, points3D.bin
+test.txt       the pictures the scene was not trained on
+README.txt     what lies where
+```
+
+- **Its world is the world of `NAME.ply`.** Poses and points are turned with the scene, so another trainer can begin from both as they are.
+- **The points come from the finished scene, not from matching pictures.** They are solid splats, spread evenly as seen from the cameras. A picture has seen a point when the depth drawn from the scene at its camera agrees within 1 % and no mask hides it. Programs that cut a large
+  scene into parts need these tracks. The error in `points3D.bin` is 0 by definition: it says nothing about how exact the cameras are.
+- Pictures are named by `name` in `transforms.json`, because files of two requests may be called alike. Two pictures with one name are refused.
+- Pictures you kept back from the training go in too: `--held FILE` with their names, and `--held-from FILE` with their cameras when `DATA` does not know them. `test.txt` lists them. Leave them out when you train anew, and measure with them.
+- **This archive holds the pictures themselves.** Before you publish it, read the terms of the service they came from, and look for people's faces.
+- Is only this file missing? `python scripts/scene/levels/colmap_out.py SCENE.ply DATA --turn 0,0,180 --out FOLDER/NAME-colmap.zip`. To check any such archive: `colmap_check.py NAME-colmap.zip NAME.ply`.
+- A scene from real photos has a COLMAP folder already. Give it as `DATA`: the archive has the same layout, turned with the scene, and with points of the finished scene.
 
 ## What is checked
 
 A file gets its name only after it was read back: the archive byte by byte, `lod-meta.json` in the root, more than one level, counts that fall and are those of the levels, every unit there and filled as the tree says; the `.sog` whole and with all splats; both lying where the turn puts the scene;
-the `.ply` with colour, opacity and size bit for bit as trained and every place where the turn puts it. A level that its training made worse is not kept. Otherwise the exit code is not 0. The list of codes: `make_levels.py --help`.
+the `.ply` with colour, opacity and size bit for bit as trained and every place where the turn puts it.
+The COLMAP archive is read by a reader of its own (`colmap_check.py`): every picture there and of the size of its camera, both sides of every track, every point on its stored pixel and on a splat of `NAME.ply`. Then `NAME.ply` is drawn from cameras
+of the archive, and must look clearly more like its picture than like the same picture turned or mirrored. A level that its training made worse is not kept. Otherwise the exit code is not 0. The list of codes: `make_levels.py --help`.
 
-Look at all three yourself before you hand them over; the program does not draw them. `splat-transform NAME.sog look.webp --camera-pos X,Y,Z --camera-target X,Y,Z` does, without a browser; after `--turn 0,0,180` a camera stands where `transforms.json` says.
+Look at the scene files yourself before you hand them over; the program does not draw them. `splat-transform NAME.sog look.webp --camera-pos X,Y,Z --camera-target X,Y,Z` does, without a browser; after `--turn 0,0,180` a camera stands where `transforms.json` says.
 
 ## Limits
 
 - **Plain colours only.** A scene whose colours change with the direction (`f_rest_*`) is refused: the levels would lose that. `splat-transform IN.ply -H 0 OUT.ply` makes the colours plain, if that is good enough.
 - The numbers above come from one scene, a street with an open sky. The rules hold no length of that scene: all of them are shares of the middle viewing distance.
-- Not checked: the archive on a phone.
+- Not checked: the levels on a phone, and a training that begins from the COLMAP archive.
 
-Tests: `tests/test_level_files.py` (numpy) and `tests/test_levels_card.py` (torch on a processor); no card, no Node.js.
+Tests: `tests/test_level_files.py` (numpy), `tests/test_levels_card.py` and `tests/test_colmap_out.py` (torch on a processor); no card, no Node.js, no COLMAP.

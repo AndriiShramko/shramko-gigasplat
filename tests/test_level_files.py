@@ -50,7 +50,7 @@ def scene(tmp_path):
 def run(at, *more, scene="best.ply", turn=UPRIGHT):
     """The program's exit code."""
     try:
-        return make_levels.main([str(at / scene), str(at / "data"), "--out", str(at / "out"), "--name", "cup", f"--turn={turn}", "--smallest", "300", "--cores", "2", *more])
+        return make_levels.main([str(at / scene), str(at / "data"), "--out", str(at / "out"), "--name", "cup", f"--turn={turn}", "--smallest", "300", "--cores", "2", *(more or ("--only", "pack"))])
     except SystemExit as e:
         return e.code
 
@@ -141,7 +141,7 @@ def test_three_files_and_a_second_call_makes_none_of_them_again(scene, capsys):
     before = [f.stat().st_mtime_ns for f in out]
     assert files.check_archive(out[2], [1000, 500, 250]) == []
     assert run(scene) == 0 and [f.stat().st_mtime_ns for f in out] == before
-    assert "never from the turned cup.ply" in capsys.readouterr().out
+    assert "3 of 4 files" in (said := capsys.readouterr().out) and "Not finished: cup-colmap.zip is missing" in said
     assert sorted(p.name for p in (scene / "out").iterdir()) == ["cup-lod.zip", "cup-work", "cup.ply", "cup.sog"]
 
 
