@@ -8,6 +8,20 @@ The work is finished when the person has walked through their scene. Do this aft
 - Give the person a file, not an address that begins with `localhost`. Such an address lives only as long as the small server you started for your own check, and then the browser says that the site cannot be reached.
 - Put the file where it will stay, say the path, and open it in their browser yourself as the last step. Look at it there: a page that you saw only in your own window counts as not checked.
 
+## What a finished scene hands over
+
+Three files, side by side, the same way up and in the same place:
+
+| File | What it is | For |
+|---|---|---|
+| `NAME.ply` | the scene in its highest quality: all splats, not compressed | the original, other programs, further training |
+| `NAME.sog` | the same scene, all splats, packed small | one file for a viewer on a good computer |
+| `NAME-lod.zip` | the scene in several levels of detail (Streamed SOG, `lod-meta.json` in the root) | [superspl.at](https://superspl.at), also on weak phones |
+
+How the levels are made: train the best scene first. Every level comes from the one above, joined to half as many splats and then trained shortly at that size, down to 100,000 splats or fewer: the smallest level is always loaded whole. Thinning alone, without that training, looks worse.
+The program for it is not in this repository yet. Until it is, hand over the first two files and say that the third is missing; do not call a thinned scene a finished one.
+Look at all three from the camera of one picture before you hand them over: upright, in place, same colours.
+
 ## One web page that opens by double click
 
 [`splat-transform`](https://github.com/playcanvas/splat-transform) (MIT, by PlayCanvas; needs Node.js) packs a scene and a viewer into one HTML file:
@@ -23,7 +37,7 @@ npx @playcanvas/splat-transform runs/first/first.ply scene.html
 The [SuperSplat editor](https://superspl.at/editor) (MIT, [source](https://github.com/playcanvas/supersplat)) runs in the browser. Drag the `.ply` into the window. The person can walk, select scraps and delete them, and save the file. Publishing from
 there puts the scene online: that is the person's decision, and the rights of the pictures count.
 
-Spirula Studio shows its own results in its window. `spirula export RUN scene.spz` writes other formats: `.ply`, `.compressed.ply`, `.spz`, `.sog`, `.glb`. Send people a `.spz` or `.sog`; keep the `.ply` as the original.
+Spirula Studio shows its own results in its window. `spirula export RUN scene.spz` writes other formats: `.ply`, `.compressed.ply`, `.spz`, `.sog`, `.glb`. Hand over the [three files](#what-a-finished-scene-hands-over); a `.spz` only when their program wants it.
 
 ## Before and after, one camera for both
 

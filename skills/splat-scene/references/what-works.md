@@ -20,7 +20,7 @@ The generated pictures stand in the right place: the shift between two of them i
 - 250 of the 890 views we bought carried 93 % of the surface that all of them showed, and 290 were taken from only ten spots. **They were not too many, they stood in the wrong places:** counted from every floor, 1,619 pictures had shown only 28 % of what a visitor sees from near and from their side, and 200 well placed ones would
   have shown the same. A spot that no picture shows like that stays murky in 47 % of the cases, one picture brings it to 25 %, three or four to 17 %. [How many cameras, where and how high](generated-views.md#how-many-cameras-where-and-how-high).
 - So plan cameras evenly along everything a person can walk along, behind columns and round corners too, and stop at a surface once a near view has shown it from the front.
-- `even_cover.py` measures it: from the street alone 1,021 pictures had shown 58 % of what a walking person sees from near; the upper floors were not in that number, use `--levels`. **Count on two thirds of what it promises:** 134 good views of 160 bought promised 11 % more and brought 7 %. The first request brings most, the fifth 2 %.
+- `even_cover.py` measures it: from the street alone 1,021 pictures had shown 58 % of what a walking person sees from near; the upper floors were not in that number, use `--levels`. **Count on two thirds of what it promises at most:** 134 good views of 160 bought promised 11 % more and brought 7 %; with halls and upper floors in the plan it was a little over half. The first request brings most, the fifth 2 %.
 - **How many looks a wall needs:** texture kept was 97 % when one picture alone taught it, 61 % with 16 looks that disagree and 82 % with 125. One picture alone keeps its drawing; what costs is disagreement. Not checked: where between these counts it turns.
 
 ### More pictures, or pictures that agree? Ask this first
@@ -111,7 +111,7 @@ Measured on one large hall with rows of columns. Read the numbers as the size of
 - The catch: where no clean frame looks, the new part breaks into coloured shards. Freeze the rest of the scene and give pictures there; settings of the trainer alone do not cure it.
 
 **Judge every pixel by its depth, not a picture by where it was taken.** We first wrote here "for the inside of a hall use only pictures taken inside". That was too wide. Pictures taken from the street do draw a false curtain behind the first row of
-columns, but the columns, the front and everything before them are right, and a person also looks in from the street. Mask only the pixels that most other pictures look through. As context for new views of the inside, inside pictures stay the better choice.
+columns, but the columns, the front and everything before them are right, and a person also looks in from the street. Mask only the pixels that most other pictures look through. What goes along as context for the inside: [the rule](generated-views.md#step-4-grow-never-jump).
 
 **Judge a bought request by its depth before you train on it.** Lay its depth over the depth of pictures of the same place that you know are good. A request of 32 views asked with inside pictures only agreed within 10 % on 94 % of the points: 30 views
 good, 2 to mask. In the same hall only 7 of 58 earlier pictures agreed.
@@ -147,11 +147,11 @@ One large street, 3,730 pictures, 13.7 million splats, RTX 4090 (24 GB), a train
 | haze cut from the start (below), 48 new views in, 40,000 more steps, 42 minutes | 23.9 dB, .463 | 24.1 dB, .468 |
 | the same cut once more, 4,000 steps | **24.1 dB, .455** | 24.0 dB, **.466** |
 
-- **A new near view is the strongest repair we know, and it repairs only what it shows.** No setting of the trainer ever did so much at a murky place. So count the places without a near picture ([how](generated-views.md#how-many-cameras-where-and-how-high)) and buy the worst first. Let the new pictures come twice as often in the training.
+- **A new near view is the strongest repair we know, and it repairs only what it shows.** No setting of the trainer ever did so much at a murky place. So count the places without a near picture ([how](generated-views.md#how-many-cameras-where-and-how-high)) and buy the worst first. Let the new pictures come two or three times as often in the training.
 - **Count apart by kind of place:** columns seen from the street, the paving, the upper floors. One number for the whole scene hides the worst. In our street the share without a near picture went from 71 to 51 % at the columns with 50 views, and only from 65 to 59 % on the paving.
 - **How many steps?** The [original program](https://github.com/graphdeco-inria/gaussian-splatting) takes 30,000 for a scene from nothing. Going on from a finished scene with 634 near views among 3,682 pictures: 22.7 dB at the start, 23.2 after 16,000 steps, 23.8 after 52,000, 24.1 after 113,000. The second half of
-  the time brought 0.4 dB. Take about ten looks at every picture (steps divided by pictures), measure at snapshots, and stop when a snapshot brings under 0.2 dB.
-- **Do not wait for the last picture.** Train on what is there, show it, buy the next views from what is still murky.
+  the time brought 0.4 dB. So for going on, not for a scene from nothing, take about ten looks at every picture (steps divided by pictures), measure at snapshots, and stop when a snapshot brings under 0.2 dB.
+- **Do not wait for the last picture** with a small trial training: one after every batch, shown at once, and the next views from what is still murky. The full training waits for [the gate](generated-views.md#step-6-train-look-for-bad-places-buy-them) or for the end of the money.
 
 **Cut what hangs in the air by the votes of the depth maps.** Every generated view brings its own depth. Ask every splat in every picture that sees its place: does the picture look *through* it (its surface lies more than 5 % farther), or does it have its surface there? [`cut_by_depth.py`](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/cut_by_depth.py) does steps 1 to 3 without a graphics card:
 
@@ -231,7 +231,7 @@ frames).
 Take one, try it, tell us. A no with a number is as welcome as a yes.
 
 1. **A second round of cleaned drives**, drawn from the scene that the first round made better, at 1280 × 720. Does it get cleaner, or does the drawing drift away from the bought pictures?
-2. **How few views are enough from the start?** [Our count](generated-views.md#how-many-cameras-where-and-how-high) says about one view for each place to stand for 60 %, but no scene has been bought that way from the first request on. The first one that is will show whether it holds. Rooms, single things and nature are not measured at all.
+2. **How few views are enough from the start?** [Our count](generated-views.md#how-many-cameras-where-and-how-high) says how many a street with halls needs, but no scene has been bought that way from the first request on. The first one that is will show whether it holds. Rooms, single things and nature are not measured at all.
 3. **Do new views agree better when cleaned looks of the scene go along as context**, instead of the views of earlier requests?
 4. **One clean surface for all pictures** (a mesh or a fused depth) to paint by, instead of the depth of a soft scene.
 5. **Whole objects from a few pictures** as a mesh first, for the backs of statues and furniture. Check the licence for your country: some of these models are not offered in the EU.
