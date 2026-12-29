@@ -30,6 +30,7 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
 ## Scene tools for everybody (`scripts/scene/`)
 - `growth/` (README there): where the next cameras stand, by blind sides; `step_aside.py` compares trained scenes on and beside the walk (`tests/test_step_aside.py`, NVIDIA card). `things/` (README there): thing by thing, `find_things.py` -> `thing_trust.py` -> `plan_rings.py` ->
   `../growth/pick_context.py --model things/things.npz` -> `thing_trust.py --ring` -> `one_drawing.py` -> training -> `thing_score.py`. The scale comes from `growth/scene_scale.py`,
+  Very first `first_folder.py` (`ask` = body of the measuring request, `came_back` / `web_walk` = what is read, `write_known` = frames.json, `walk_on` = the short walk; `tests/test_first_folder.py`, no card). `vote.py --verdicts` = your own word on a view.
   Before all of them `growth/look_round.py` (first request to all sides, `tests/test_look_round.py`); before the training `even/one_light.py` -> `even/mark_surfaces.py` (network: `get_recogniser.py`, vote: `vote_marks.py`) -> a trial training -> `even/carry_drawing.py` -> `even/same_drawing.py` (which folder to train on)
   (`even/even_io.py` shared; `tests/test_one_light.py`, `tests/test_one_drawing_outward.py`, `tests/test_same_drawing.py`, no card, no net).
   After every round of requests: `growth/what_came.py` (`properties` = what was known of a view, `tells` / `inside` = does it part good from bad; `tests/test_what_came.py`), no card.

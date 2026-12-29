@@ -6,7 +6,9 @@
 
 WORK          a folder outside the repository. It keeps known.json (every known frame: camera, asset numbers, files), prompt.txt, journal.jsonl (what was sent and what it may have
               cost) and for each request NAME.json (the body) and NAME/ (the views with operation.json, as atlas_to_scene.py reads them)
---walk        frames.json of scripts/web_import/atlas_read.py; its pictures lie in frames/ beside it. The words of the walk's requests become prompt.txt when you give --prompt
+--walk        frames.json of first_folder.py (a photo measured by the service, a walk) or of scripts/web_import/download.py (a walk in the web app); its pictures lie in frames/ beside it.
+              Given again with more frames it takes the place of the one before
+--prompt      a text file, the words every request hears: two or three plain sentences about the place, its light and its style. Kept as prompt.txt
 --context     what goes along besides the walk: request-N-context.json of pick_context.py (names like images/r1_05.jpg), or names with commas. Without it: the walk alone.
               A frame's name is NUMBER for the walk (000) and REQUEST_NUMBER for a view (r1_05)
 --scene       the scene folder that --context was picked from: its views.json tells which view images/072.jpg is.
@@ -48,9 +50,12 @@ def take_walk(work, walk):
     folder, out = Path(walk).parent / "frames", []
     for f in io.read_json(walk)["frames"]:
         name = f"{f['n']:03d}"
-        files = {k: str((folder / (name + end)).resolve()) for k, end in (("image", ".jpg"), ("depth", "-depth.exr"))}
+        picture = next((p for e in (".jpg", ".png", ".webp", ".jpeg") if (p := folder / (name + e)).is_file()), folder / (name + ".jpg"))
+        files = {k: str(p.resolve()) for k, p in (("image", picture), ("depth", folder / (name + "-depth.exr")))}
         if missing := [p for p in files.values() if not Path(p).is_file()]:
-            io.die(f"{missing[0]} is not there; run scripts/web_import/atlas_read.py first")
+            io.die(f"{missing[0]} is not there; scripts/scene/first_folder.py makes this file and its folder")
+        if not (f.get("image") and f.get("depth")):
+            io.die(f"frame {name} has no asset number in {walk}, so it cannot go along")
         out.append(dict(name=name, request="walk", camera=f["camera"], image=f["image"], depth=f["depth"], files=files))
     old = [k for k in known_of(work) if k["request"] != "walk"]
     io.write_json(Path(work) / "known.json", out + old)

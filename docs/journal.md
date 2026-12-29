@@ -30,6 +30,16 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 ---
 
+## 29 December 2026: The first step had no program
+
+**The problem.** A reader who had never seen the project followed the guide for one photo and stopped before the first plan. The service had measured the photo, but nothing turned its answer into the folder that every planner reads. `send_request.py` asked for a file that only the import of the web app wrote.
+
+**What we tried.** `first_folder.py` closes the gap, and a test walks the whole beginning against the free stand-in of the service: photo, short walk, round to all sides, context of the next request.
+
+**The result.** The test found a second stop at once: `scene_scale.py`, the first command of the plan, ended with an error when a scene held one picture. Both of our real scenes began with a walk, so nobody had seen it.
+
+**What follows.** A beginning that was always done by hand is not tested by the scenes that came out of it. Not checked: a real answer of the service in this program, and a paid walk from its cameras.
+
 ## 29 December 2026: A scene for a phone is not grown from few splats
 
 **The problem.** The street has 13.4 million splats. A weak phone draws about a million at most, and superspl.at takes an archive in which the scene lies in several sizes. How are the small ones made: by thinning the large scene, or by keeping the training on its way, at 100,000, 200,000, 400,000 splats?

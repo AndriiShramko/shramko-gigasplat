@@ -87,7 +87,7 @@ of a scene, measured on the crown in kept-out pictures (LPIPS, lower is better):
 | 83 | 0.54 |
 | 129 | 0.47 |
 
-So give every picture of a ring 80 to 130 looks. Looks = steps x pictures per step x times / entries in `transforms.json`. `one_drawing.py --times N` puts the
+So the pictures of a ring come more often than the others (`one_drawing.py --times N`); the steps of the whole training follow [the rule of the guide](../../../skills/splat-scene/references/train.md). Not tried: whether 80 to 130 looks at each ring picture, the best of this small trial, are needed in a whole scene. Looks = steps x pictures per step x times / entries in `transforms.json`. `one_drawing.py --times N` puts the
 pictures of the rings in N times and prints how many looks in all give each of them 100.
 
 ## What was tested

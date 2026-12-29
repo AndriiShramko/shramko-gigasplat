@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """All frames vote on every view of a scene: which pixels to train on, and which views to trust.
 
-  python scripts/scene/vote.py scene [--walk "images/00*.jpg" ...]
+  python scripts/scene/vote.py scene [--walk "images/00*.jpg" ...] [--verdicts words.json]
 
 scene/ holds transforms.json (cameras of Nerfstudio), pictures, and depth as 16-bit PNG or .npy, 0 = not known. The folder that atlas_to_scene.py
 writes fits; any posed pictures with depth in one common scale do. Every known pixel of a view is a point on a surface. All other frames that can
@@ -13,6 +13,12 @@ A word counts 1 / distance^2; the person's own frames (the walk) count four time
 So an object that only one view has is found. A view that lacks an object is not: the others see something before that place and say nothing.
 
 --walk     patterns of the person's own frames. Not needed after atlas_to_scene.py, which wrote them into views.json.
+--verdicts your own word after you have looked at the pictures, a JSON {"r3_07": "lost", "r5_02": "whole"}: name of a view (views.json), REQUEST/NAME when several
+           requests use the name (3/frames_07_image), or its file. It stands over the vote:
+             lost    a view that looks bad: it leaves the training (transforms.json), has no voice and goes along with no request. Its entry waits in transforms_dropped.json
+             part    it teaches with its mask on, but is not trusted
+             whole   it is trusted, whatever older pictures say; its mask stays
+           Keep the file outside the scene folder and give it every time, for a new folder too: names of views stay the same. Without it all are back.
 Writes into scene/: masks/ (white = use, black = outvoted; the walk is all white), mask_path in transforms.json, points3d.ply without outvoted points
 (only when atlas_to_scene.py made it), and votes.json: for each view its shares, trusted or not, and the reason. A view is trusted when at most 12 % of
 its surface is outvoted and at least 30 % confirmed. Use trusted views as context of the next request; train on all views with their masks.
@@ -35,6 +41,7 @@ import scene_io as io  # noqa: E402
 
 FREE, SAME, COLOUR, WALK = 0.15, 0.10, 0.20, 4.0
 MOST_OUTVOTED, LEAST_CONFIRMED = 0.12, 0.30
+WORDS = ("whole", "part", "lost")
 
 
 class Views:
@@ -117,6 +124,38 @@ def grow(bad, n):
     return np.asarray(Image.fromarray(bad).convert("L").filter(ImageFilter.MaxFilter(2 * n + 1))) > 0 if n else bad
 
 
+def bring_back(scene):
+    """What an earlier run took out of the training stands in transforms.json again, each entry at its old place."""
+    f = scene / "transforms_dropped.json"
+    if f.is_file():
+        gone, top = io.read_json(f), io.read_json(scene / "transforms.json")
+        for i, e in sorted(zip(gone["at"], gone["frames"]), key=lambda x: x[0]):
+            top["frames"].insert(i, e)
+        io.write_json(scene / "transforms.json", top)
+        f.unlink()
+
+
+def words(path, F, about, walk):
+    """number of a view -> the person's or the agent's word on it."""
+    said, out = io.read_json(path) if path else {}, {}
+    of = {}
+    for i, f in enumerate(F):
+        note = about.get(f["file_path"], {})
+        for key in {f["file_path"], *([note["name"], f"{note.get('request', 0)}/{note['name']}"] if note.get("name") else [])}:
+            of.setdefault(key, []).append(i)
+    for name, word in said.items():
+        if word not in WORDS:
+            io.die(f"--verdicts: '{word}' is none of {', '.join(WORDS)}")
+        if name not in of:
+            io.die(f"--verdicts: no view has the name {name}; the names stand in views.json")
+        if len(of[name]) > 1:
+            io.die(f"--verdicts: {len(of[name])} views have the name {name}; say REQUEST/NAME, for example {about[F[of[name][0]]['file_path']].get('request', 0)}/{name}")
+        if of[name][0] in walk:
+            io.die(f"--verdicts: {name} is the person's own frame; make the folder without it when it is bad")
+        out[of[name][0]] = word
+    return out
+
+
 def verdict(outvoted, confirmed, known, asked, most_outvoted, least_confirmed):
     if known == 0:
         return False, "no depth is known, so nothing can be compared"
@@ -139,9 +178,11 @@ def main(argv=None):
     ap.add_argument("--min-confirmed", type=float, default=LEAST_CONFIRMED, help="for a trusted view (default 0.30)")
     ap.add_argument("--grow", type=int, default=1, help="black areas grow by so many small pixels (default 1)")
     ap.add_argument("--depth-step", type=float, help="scene units per step of a 16-bit depth (default: from views.json, else 0.0025)")
+    ap.add_argument("--verdicts", type=Path, metavar="JSON", help="your own word on single views: whole, part or lost")
     ap.add_argument("--workers", type=int, default=4)
     a = ap.parse_args(argv)
     t0, notes = time.time(), io.notes_of(a.scene)
+    bring_back(a.scene)
     train = io.frames_of(a.scene)
     kept_out = a.scene / "transforms_kept_out.json"
     held = io.frames_of(a.scene, kept_out.name) if kept_out.is_file() and io.read_json(kept_out)["frames"] else []
@@ -153,12 +194,15 @@ def main(argv=None):
     lost = [p for p in a.walk if not any(fnmatch(f["file_path"], p) for f in F)]
     if lost:
         io.die(f"--walk {lost[0]}: no file_path in transforms.json is like this; the first one is {F[0]['file_path']}")
+    own = words(a.verdicts, F, about, walk)
+    gone = {i for i, w in own.items() if w == "lost" and i < n}
+    voters = [i for i in range(n) if i not in gone]
     step = a.depth_step or notes.get("depth_step", io.DEPTH_STEP)
     V = Views(a.scene, F, step, a.width, a.workers)
-    print(f"{n} frames vote, {len(walk)} of them the walk; {len(held)} kept-out views are only judged ({time.time() - t0:.0f} s to read)", flush=True)
+    print(f"{len(voters)} frames vote, {len(walk)} of them the walk; {len(held)} kept-out views are only judged ({time.time() - t0:.0f} s to read)", flush=True)
 
     with ThreadPoolExecutor(a.workers) as pool:
-        votes = list(pool.map(lambda i: V.judge(i, range(n), walk, a.ask), range(len(F))))
+        votes = list(pool.map(lambda i: V.judge(i, voters, walk, a.ask), range(len(F))))
     (a.scene / "masks").mkdir(exist_ok=True)
     rows, xyz, rgb = [], [], []
     for i, (f, (bad, good, asked)) in enumerate(zip(F, votes)):
@@ -166,10 +210,14 @@ def main(argv=None):
         known = int((z > 0).sum())
         out, yes = (float(x.sum() / known) if known else 0.0 for x in (bad, good))
         ok, why = (True, "the person's own frame") if i in walk else verdict(out, yes, known, asked, a.max_outvoted, a.min_confirmed)
+        if i in own:
+            ok, why = own[i] == "whole", f"your word: {own[i]}"
         note = about.get(f["file_path"], {})
         rows.append(dict(file=f["file_path"], **{k: note[k] for k in ("name", "request") if k in note}, walk=i in walk, kept_out=i >= n, trusted=ok, reason=why,
                          outvoted=round(out, 3), confirmed=round(yes, 3), not_known=round(1 - known / z.size, 3), asked=asked))
-        if i >= n:
+        if i in gone:
+            rows[-1]["dropped"] = True
+        if i >= n or i in gone:
             continue
         mask = np.ones(z.shape, bool) if i in walk else ~grow(bad, a.grow)
         rows[-1]["masked"] = round(1 - float(mask.mean()), 3)
@@ -185,7 +233,12 @@ def main(argv=None):
         io.write_points(a.scene / "points3d.ply", *io.thin_out(np.concatenate(xyz), np.concatenate(rgb), notes.get("points", 600_000)))
     top = io.read_json(a.scene / "transforms.json")
     for f, g in zip(top["frames"], train):
-        f["mask_path"] = g["mask_path"]
+        if "mask_path" in g:
+            f["mask_path"] = g["mask_path"]
+    if out := sorted(j for i in gone for j in repeats[i]):
+        io.write_json(a.scene / "transforms_dropped.json", {"at": out, "frames": [top["frames"][j] for j in out]})
+        top["frames"] = [f for j, f in enumerate(top["frames"]) if j not in set(out)]
+        print(f"{len(gone)} views left the training by your word: {', '.join(about.get(F[i]['file_path'], {}).get('name', F[i]['file_path']) for i in sorted(gone))}")
     io.write_json(a.scene / "transforms.json", top)
     judged = [r for r in rows if not r["walk"]]
     io.write_json(a.scene / "votes.json", dict(

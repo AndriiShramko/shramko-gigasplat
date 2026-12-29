@@ -4,6 +4,13 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### From one photo to the first scene folder (2026-12-29)
+
+- `scripts/scene/first_folder.py`: writes the request that measures a photo (2 credits), turns the answer, or a walk, into the first scene folder and the list of known frames for `send_request.py`, and plans a short walk straight ahead as far as the photo shows free air. Nothing is sent. Before, this step had no program.
+- `scripts/scene/growth/scene_scale.py`: a scene with one picture no longer stops with an error.
+- `scripts/scene/vote.py --verdicts`: a view that looks bad to you leaves the training, the vote and the context of later requests; without the word it is back. `what_came.py` counts it as lost.
+- `scripts/qa/cameras_inside.py`: reads the 16-bit depth of a scene folder, and measures its radius from the scene instead of one unit.
+
 ### The four files of a finished scene (2026-12-29)
 
 - `scripts/scene/levels/make_levels.py`: one command makes the four files a finished scene hands over: the full PLY, the SOG, an archive with levels of detail (Streamed SOG) for superspl.at and weak phones, and the pictures with their cameras (COLMAP). Every level is joined from the one above and then trained shortly at its size; thinning alone and growing from few splats were both worse. It goes on where it stopped, reads every file back before it gets its name, and ends with a code other than 0 when a check fails. NVIDIA card with gsplat, and splat-transform. Scenes with colours that change with the direction are refused.

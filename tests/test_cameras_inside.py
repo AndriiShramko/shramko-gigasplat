@@ -43,3 +43,18 @@ def test_command_names_the_camera(tmp_path, capsys):
     assert ci.main([str(tmp_path)]) == 0
     out = capsys.readouterr().out
     assert "camera of in" in out and "free" not in out and "1 of 7 cameras" in out
+
+
+def test_the_radius_follows_the_size_of_the_scene_and_pictures_of_depth_are_read(tmp_path, capsys):
+    """The same room 25 times smaller, with the 16-bit depth of atlas_to_scene.py: the free camera stands 0.2 units from the wall and is still free."""
+    from PIL import Image
+    fs, depth = scene(tmp_path)
+    for f in fs:
+        M = np.array(f["transform_matrix"])
+        M[:3, 3] /= 25
+        f["transform_matrix"], f["depth_file_path"] = M.tolist(), f"{f['file_path']}.png"
+        Image.fromarray(np.round(depth[f["file_path"]] / 25 / 0.0025).astype(np.uint16)).save(tmp_path / f["depth_file_path"])
+    (tmp_path / "transforms.json").write_text(json.dumps({"frames": fs}), encoding="utf-8")
+    assert ci.main([str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "camera of in" in out and "free" not in out and "1 of 7 cameras" in out

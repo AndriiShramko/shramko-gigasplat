@@ -81,7 +81,7 @@ def upright(M, X, P, near):
     rough = M[:, :3, 1].mean(0)
     rough /= np.linalg.norm(rough)
     _, s, Vt = np.linalg.svd(M[:, :3, 0])
-    if s[1] > 0.3 * s[0]:
+    if len(s) > 1 and s[1] > 0.3 * s[0]:                       # a single photo has one side only
         return Vt[2] * np.sign(Vt[2] @ rough), "the level sides of the photos"
     side = Vt[0]                                               # the common right-hand side: up is square to it, one angle is open
     rough = rough - (rough @ side) * side

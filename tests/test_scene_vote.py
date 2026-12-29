@@ -157,3 +157,33 @@ def test_after_atlas_to_scene_the_walk_is_known_and_start_points_are_cleaned(tmp
     assert sum(r["walk"] for r in by.values()) == 3 and len(by) == 7
     left, all_ = on_block()
     assert left <= 0.001 * all_ and all_ > 1000
+
+
+def test_a_bad_view_leaves_by_your_word_and_comes_back_without_it(tmp_path, capsys):
+    sw.posed_scene(tmp_path, shots((sw.POLE,)))
+    notes = [dict(file=f"images/{i:03d}.png", name="same" if i > 6 else f"r1_{i:02d}", request=1 + (i == 8), walk=i == 0) for i in range(len(RING))]
+    (tmp_path / "views.json").write_text(json.dumps({"frames": notes}), encoding="utf-8")
+    before = json.loads((tmp_path / "transforms.json").read_text(encoding="utf-8"))["frames"]
+    word = tmp_path / "words.json"
+    word.write_text(json.dumps({"r1_03": "lost", "images/005.png": "part", "2/same": "lost"}), encoding="utf-8")
+    for _ in range(2):                                          # a second run changes nothing
+        v, by = votes_of(tmp_path, "--verdicts", str(word))
+        now = [f["file_path"] for f in json.loads((tmp_path / "transforms.json").read_text(encoding="utf-8"))["frames"]]
+        assert now == [f"images/{i:03d}.png" for i in (0, 1, 2, 4, 5, 6, 7)] and {"images/003.png", "images/005.png", "images/008.png"} == set(v["not_trusted"])
+        assert by["images/003.png"]["dropped"] and "dropped" not in by["images/005.png"] and by["images/005.png"]["reason"] == "your word: part"
+        assert all(r["asked"] <= 6 for r in v["views"] if not r.get("dropped")), "a view that is out has no voice"
+    v, _ = votes_of(tmp_path)
+    top = json.loads((tmp_path / "transforms.json").read_text(encoding="utf-8"))["frames"]
+    assert [f["file_path"] for f in top] == [f["file_path"] for f in before] and not (tmp_path / "transforms_dropped.json").exists() and not v["not_trusted"]
+    for bad, say in (({"r1_00": "lost"}, "own frame"), ({"same": "lost"}, "REQUEST/NAME"), ({"r9_00": "lost"}, "no view has the name"), ({"r1_01": "bad"}, "none of whole")):
+        word.write_text(json.dumps(bad), encoding="utf-8")
+        with pytest.raises(SystemExit):
+            tool.main([str(tmp_path), "--verdicts", str(word)])
+        assert say in capsys.readouterr().err
+
+
+def test_your_word_makes_a_view_trusted(tmp_path):
+    sw.posed_scene(tmp_path, shots())
+    (tmp_path / "words.json").write_text(json.dumps({f"images/{LIAR:03d}.png": "whole"}), encoding="utf-8")
+    v, _ = votes_of(tmp_path, "--verdicts", str(tmp_path / "words.json"))
+    assert not v["not_trusted"] and mask(tmp_path, LIAR).mean() < 0.95, "its mask stays"

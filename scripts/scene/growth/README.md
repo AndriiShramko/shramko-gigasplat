@@ -49,7 +49,7 @@ python scripts/scene/send_request.py REQUESTS --name r5 --cameras PLAN/request-1
 ```
 
 That is the rehearsal: it writes `REQUESTS/r5.json` and says the price; nothing is sent. The same line with `--paid-send` buys it, once, and puts the views into `REQUESTS/r5`.
-The very first call of a folder also gets `--walk` and `--prompt`; `--help` says what they hold.
+The very first call of a folder also gets `--walk FIRST/frames.json` of [`first_folder.py`](../first_folder.py) and `--prompt`; `--help` says what they hold.
 
 **Requests side by side wait for each other.** Make the scene folder again with the new request, let the frames vote, and ask whether the request showed what it was sent for:
 `python scripts/scene/growth/check_gain.py scene growth --groups 1`. Less than half of the promise means stop. Else run only step 4 for the next group, with the
