@@ -1,4 +1,4 @@
-"""The files of make_levels.py: a scene put in order, the three files a finished scene hands over, and their checks. numpy only, no graphics card.
+"""The files of make_levels.py: a scene put in order, three of the four files a finished scene hands over (colmap_out.py writes the fourth), and their checks. numpy only, no graphics card.
 
 The packing itself does splat-transform of PlayCanvas (MIT). What it wrote is read back here before it gets its name: a file with its final name is a checked one.
 """
