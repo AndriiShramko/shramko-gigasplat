@@ -1,0 +1,83 @@
+{
+  "slug": "las-z-jednego-obrazka",
+  "published": "2026-12-29",
+  "updated": "2026-12-29",
+  "title": "Las z jednego obrazka. Pierwsza wersja rozsypała się krok od ścieżki",
+  "metaTitle": "Jak z jednego obrazka zrobić scenę 3D, po której można chodzić",
+  "description": "Andrii Shramko i jego agent AI wyhodowali las 3D z jednego obrazka. Co się nie udało za pierwszym razem, jak przestawiliśmy kamery, ile to kosztowało i jak to powtórzyć.",
+  "answer": "Tak, z jednego obrazka można zrobić scenę 3D i chodzić po niej w przeglądarce. Twój agent AI ustawia kamery, World Labs Atlas, płatna usługa, dorysowuje strony, których nie widać, a Spirula Studio, darmowy program, robi z tego scenę. Ja, Andrii Shramko, zrobiłem w ten sposób nocny las. Opowiem, co się nie udało, ile to kosztowało i od czego zacząć.",
+  "share": ["Las", "z jednego obrazka"],
+  "cover": {
+    "picture": "/img/articles/drawing-rings-to-forest.webp",
+    "alt": "Rysunek z linii i kropek: od jednej dużej złotej kropki po lewej biegną cienkie linie do kroków na ścieżce, stamtąd do 25 pierścieni kamer, a po prawej stoi las ze złotych i niebieskich kropek.",
+    "caption": "Nasz rysunek: jeden obrazek, kroki po ścieżce, 25 pierścieni kamer i las. Drzewa narysował mały program. Sam las zobaczysz [na spacerze](/pl/compare/): to okno „Nasz nowy las”, na telefonie wybierz go z listy u góry."
+  },
+  "body": [
+    "## Jeden obrazek, a za nim nic",
+    "Zaczęło się od jednego obrazka miejsca, które nie istnieje: bagno nocą, grzyby wysokie jak drzewa, olbrzymia muszla. Nikt tam nie pojedzie i nie sfotografuje drzewa z drugiej strony.",
+    "Brakujące strony trzeba więc dorysować. Robi to World Labs Atlas, płatna usługa. Wysyłasz jej obrazek i położenie nowej kamery, a ona rysuje, co ta kamera by zobaczyła. Jeden taki rysunek nazywam widokiem. Z setek widoków Spirula Studio, program z otwartym kodem na moim laptopie, robi splaty: miękkie kolorowe punkty, każdy z własnym miejscem w przestrzeni. Miliony takich punktów tworzą scenę, po której można chodzić.",
+    "Pierwsze kroki po ścieżce zrobiłem sam, w aplikacji internetowej World Labs: tak powstało 10 kolejnych obrazków. Dalej kamery ustawiał mój agent AI, czyli taka sztuczna inteligencja, która nie tylko rozmawia, ale też uruchamia programy na moim komputerze.",
+    "## Pierwsza wersja: 928 widoków i pół drzewa",
+    "Pierwsza wersja miała 928 widoków w 11 zapytaniach. Zapytanie to jedno zamówienie dla usługi, a wszystko, co w nim jest, powstaje razem. Potem widoki głosowały: czy inne kamery znajdują w tym miejscu to samo? Wiarygodnych okazało się 627, czyli 68%.",
+    "Ze ścieżki wyglądało to dobrze. Krok w bok i połowa pnia była ostra, a druga rozsypała się w okruchy, z prostą granicą pośrodku. Kilka zapytań narysowało ten sam pień, każde po swojemu, bo każdemu pokazano tylko część wcześniejszych rysunków. Trening, w którym punkty uczą się pasować do widoków, wszystko uśrednił. A średnia z kilku rysunków to papka.",
+    "Dokładanie widoków nic nie dało. Pierwszą wersję odłożyliśmy na bok.",
+    {
+      "picture": "/img/scene/step-10.webp",
+      "alt": "Plan z góry: setki szarych i zielonych kamer rozrzuconych po szerokim polu, przez środek biegnie pomarańczowa linia.",
+      "caption": "Pierwsza wersja z góry. Każda mała piramida to kamera, a pomarańczowa linia to ścieżka. Na zielono ostatnie duże zapytanie."
+    },
+    "## Druga wersja: pierścień po pierścieniu",
+    "Agent zaczął od nowa, od tych samych pierwszych kroków, ale tym razem powoli. Jedno zapytanie to jedno miejsce: 32 widoki stamtąd we wszystkie strony, czyli pierścień. Następne miejsce jest mały krok dalej, a jego zapytanie dostaje do wglądu to, co już powstało. Dzięki temu usługa kontynuuje rysunek, zamiast wymyślać nowy.",
+    "Tak powstało 25 pierścieni i 800 widoków. Wiarygodnych było 792, czyli 99%.",
+    {
+      "picture": "/img/scene/step-11.webp",
+      "alt": "Plan z góry: 25 małych pierścieni z kamer wzdłuż pomarańczowej ścieżki i po obu jej stronach, od fioletu do żółci.",
+      "caption": "Druga wersja: 25 pierścieni. Fioletowe powstały pierwsze, żółte na końcu."
+    },
+    "Potem zwróciłem uwagę na jedno drzewo, dwa kroki od ścieżki: lewa połowa ostra, prawa to papka. Pierścienie patrzą na zewnątrz i żadna kamera nie obeszła tego drzewa. Nasz program policzył kamery, a nie kąty między nimi, i uznał, że wystarczy.",
+    "Dlatego potem agent poprowadził kamery dookoła pojedynczych obiektów. Kamery stoją przodem do drzewa i przesuwają się po trochu, aż lewa strona spotka się z prawą: 25 kolejnych zapytań, 800 widoków, 793 wiarygodne.",
+    {
+      "picture": "/img/scene/step-12.webp",
+      "alt": "Plan z góry: pierścienie na szaro, a między nimi mnóstwo kolorowych kamer, które stoją wokół drzew i na nie patrzą.",
+      "caption": "Na szaro pierścienie. W kolorze kamery, które okrążyły obiekty."
+    },
+    "Wynik, około 8 milionów splatów, został wytrenowany na laptopie z 8 GB pamięci graficznej. [Las, po którym możesz się przejść na tej stronie](/pl/compare/), jeszcze trochę dopracowaliśmy: więcej pierścieni wokół pojedynczych obiektów, jedno światło na wszystkich widokach i ostatni krok, który wyostrza to, co było rozmazane.",
+    "## Ile to kosztowało",
+    "Usługa liczy w kredytach: 1000 kredytów = 1 $. Według cennika World Labs z 22 grudnia 2026 roku 25 pierścieni to 9000 kredytów. To same pierścienie: pierwszą wersję, która była przed nimi, i późniejsze okrążanie obiektów trzeba doliczyć osobno. W odpowiedziach usługi nie ma informacji, ile naprawdę pobrała za zapytanie, więc liczę według cennika. Trening na własnej karcie graficznej nie kosztuje kredytów.",
+    "## Co nadal jest słabe",
+    "Podejdź do pnia zupełnie blisko, a się rozmaże. Słabe są korony drzew nad głową i ciemna woda na początku ścieżki. Spójrz stamtąd w górę, a zobaczysz linię, na której kończył się pierwszy obrazek. [Przejdź się po lesie](/pl/compare/) (okno „Nasz nowy las”) i poszukaj kolejnych takich miejsc: wolę usłyszeć o nich od ciebie.",
+    "## Jak to powtórzyć z własnym obrazkiem",
+    {
+      "steps": [
+        "Weź agenta AI, który umie uruchamiać programy na twoim komputerze, na przykład Claude Code albo Codex. Zwykły czat może tylko wytłumaczyć, jak to się robi. Komputer musi mieć kartę graficzną. Brakujące programy agent zainstaluje, gdy się zgodzisz.",
+        "[Podłącz do niego Gigasplat](/pl/#connect). To nasza otwarta wiedza: to, czego się nauczyliśmy, spisane dla agentów i za darmo.",
+        "Daj agentowi swój obrazek i zdanie poniżej. Wybierz taki, na którym coś jest blisko i widać ziemię. Trudne są wielkie niebo, liście i gołe ściany.",
+        "Załóż własne konto w World Labs i zasil je: przy jednym obrazku jest potrzebne, a to płatna usługa. Gdy agent poprosi o dostęp, zaloguj się samodzielnie albo wpisz klucz tam, gdzie wskaże, nigdy na czacie. Agent najpierw poda liczbę kredytów i poczeka na twoje „tak”.",
+        "Obejrzyj wynik także spoza ścieżki i powiedz agentowi, co jest źle."
+      ]
+    },
+    {
+      "prompt": "Chcę zrobić z tego obrazka scenę 3D ze splatów i po niej chodzić."
+    },
+    "Masz wideo albo dużo zdjęć prawdziwego miejsca? Wtedy nie trzeba nic dorysowywać ani zakładać konta w World Labs: scena powstaje z twoich własnych nagrań lub zdjęć. Ta droga też jest opisana i czeka na pierwszą próbę. Jeśli nią pójdziesz, [napisz mi, jak poszło](@issues).",
+    "Las to jeden z przykładów tego, jak teraz pracuję. Więcej o tym piszę w głównym artykule: [Koniec oprogramowania, jakie znamy](@mainArticle)."
+  ],
+  "faq": [
+    {
+      "q": "Czy z jednego zdjęcia naprawdę da się zrobić scenę 3D?",
+      "a": "Tak. Usługa dorysowuje strony, których na zdjęciu nie widać, a program na twoim komputerze robi z nich scenę. Dorysowane strony są wymyślone, więc wychodzi wiarygodne miejsce, a nie wierny zapis prawdziwego."
+    },
+    {
+      "q": "Czy zwykły czat AI zbuduje taką scenę?",
+      "a": "Nie, ale może wszystko objaśnić i zaplanować. Do zbudowania sceny potrzebny jest agent, który uruchamia programy na twoim komputerze, na przykład Claude Code albo Codex."
+    },
+    {
+      "q": "Ile to kosztuje?",
+      "a": "Nasza wiedza jest darmowa. Do widoków potrzebne jest własne konto w World Labs, płatnej usłudze: według jej cennika z 22 grudnia 2026 roku 25 pierścieni mojego lasu to 9000 kredytów (1000 kredytów = 1 $), a pierwszą wersję i późniejsze okrążanie obiektów liczy się osobno. Twój agent może wymagać własnego abonamentu."
+    },
+    {
+      "q": "Jaki komputer jest potrzebny?",
+      "a": "Z kartą graficzną. Mój laptop ma 8 GB pamięci graficznej i to wystarczyło na około 8 milionów splatów. Trenowaliśmy tylko na kartach NVIDIA. Bez karty scenę może złożyć płatna usługa."
+    }
+  ]
+}

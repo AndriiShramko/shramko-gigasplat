@@ -60,6 +60,10 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
   with the loop's batches, `t2_loop_standins.py` = made-up plan and show; mock root: `t2_pn.use_mock_root`. Tests: `tests/test_pilot_t2_loop.py`.
 - The contexts of the operations left: walk-plan `scripts/proto/t2_ops_context.py`. Tests: `tests/test_pilot_t2_pn.py`, `test_pilot_t2_batch.py`.
 
+## The project page (`web/site/`)
+- Texts: `content/<lang>.json`, outside addresses `content/links.json`, structure `templates/pages.mjs`, `node build.mjs`. `tools/parity.mjs` stops a language that differs from English.
+- Articles: one folder per article in `content/articles/`, one file per language, no template change: [how to add one](../web/site/content/articles/README.md). Rules `tools/articles.mjs` (`articleFaults`, `loadArticles`, `brokenLinks`), page `templates/articles.mjs`, tests `tests/articles.test.mjs`, browser `tools/check.mjs --part=articles`, cover from one of our drawings `tools/drawing.mjs`.
+
 ## Runs and pictures
 - Plan + rows: `scripts/proto/s18_run.py mexica|kitchen2|splats1 --out work/... --set key=value` (venv python, under
   `python -m gigasplat.memguard --limit-gb 3 --min-free-gb 2`). Writes tree.json, req.json, summary.json.

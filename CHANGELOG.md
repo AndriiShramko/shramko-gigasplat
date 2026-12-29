@@ -4,6 +4,11 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### Articles on the page (2026-12-29)
+
+- The page has a section with articles in English, Spanish, Polish and Russian. The first one tells how a forest grew out of one picture, what fell apart in the first version, and how to repeat it.
+- The next article is a folder with four text files in `web/site/content/articles/`. The build stops when a language, a picture, a number or a link is missing.
+
 ### From one photo to the first scene folder (2026-12-29)
 
 - `scripts/scene/first_folder.py`: writes the request that measures a photo (2 credits), turns the answer, or a walk, into the first scene folder and the list of known frames for `send_request.py`, and plans a short walk straight ahead as far as the photo shows free air. Nothing is sent. Before, this step had no program.

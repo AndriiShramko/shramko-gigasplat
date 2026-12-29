@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- Source of the share pictures of the articles (1200 x 630), filled in and rendered by `node build.mjs --share`. Not part of dist. -->
+<html lang="{lang}">
+<head>
+<meta charset="utf-8">
+<style>
+{fonts}
+html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #0b0e14; color: #ebe7dd; font-family: 'IBM Plex Sans'; }
+.pic { position: absolute; left: 60px; top: 12px; width: 1080px; height: 396px; object-fit: contain; }
+.kick { position: absolute; left: 60px; top: 44px; margin: 0; font-weight: 600; font-size: 22px; letter-spacing: .12em; text-transform: uppercase; color: #ffc078; text-shadow: 0 0 14px #0b0e14, 0 0 5px #0b0e14; }
+h1 { position: absolute; left: 57px; bottom: 66px; margin: 0; font: 800 60px/1.16 'Unbounded'; letter-spacing: -.02em; white-space: nowrap; text-shadow: 0 0 26px #0b0e14; }
+h1 span { display: table; }
+h1 .two { color: #ffd27f; }
+.foot { position: absolute; left: 60px; bottom: 24px; margin: 0; font-size: 21px; line-height: 1.35; color: #b3b8c4; white-space: nowrap; }
+.foot b { font-weight: 600; color: #ebe7dd; }
+</style>
+</head>
+<body>
+<img class="pic" src="{picture}" alt="">
+<h1><span>{one}</span><span class="two">{two}</span></h1>
+<p class="foot"><b>{address}</b></p>
+</body>
+</html>

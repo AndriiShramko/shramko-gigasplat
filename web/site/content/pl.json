@@ -12,7 +12,9 @@
     "untranslated": "Ta strona nie jest jeszcze przetłumaczona, dlatego widzisz tekst po angielsku.",
     "ogAlt": "To nie kolejna aplikacja. Naucz swojego agenta. Rysunek z kropek: jedno zdanie wchodzi do agenta, a z niego wyrasta las złotych i niebieskich drzew.",
     "accessTitle": "Twój adres: Shramko Gigasplat",
-    "accessDescription": "Potwierdź lub usuń adres e-mail podany na stronie Shramko Gigasplat."
+    "accessDescription": "Potwierdź lub usuń adres e-mail podany na stronie Shramko Gigasplat.",
+    "articlesTitle": "Artykuły: Shramko Gigasplat",
+    "articlesDescription": "Jak z jednego obrazka wyrasta scena 3D z pomocą agenta AI: co się nie udało, ile to kosztowało i co możesz powtórzyć. Andrii Shramko."
   },
   "nav": {
     "compare": "Porównaj",
@@ -30,7 +32,8 @@
     "build": "Jak pomóc",
     "faq": "Pytania",
     "language": "Język",
-    "home": "Strona główna"
+    "home": "Strona główna",
+    "articles": "Artykuły"
   },
   "hero": {
     "kicker": "Shramko Gigasplat · sceny 3D ze splatów · otwarty kod",
@@ -1166,5 +1169,26 @@
       "Klawisze 1, 2 i 3 ustawiają liczbę okien, V układa je obok siebie lub jedno pod drugim.",
       "Przyciski na dole prowadzą do miejsc na trasie i do obiektów. Na telefonie najpierw otwiera się jedno okno: scenę zmienia się na liście nad nim."
     ]
+  },
+  "articles": {
+    "h1": "Artykuły",
+    "lead": "Co wypróbowaliśmy z moim agentem AI, co się nie udało i co możesz powtórzyć ze swoim.",
+    "back": "Artykuły",
+    "read": "Czytaj artykuł",
+    "by": "Autor:",
+    "author": "Andrii Shramko",
+    "published": "Opublikowano",
+    "updated": "Aktualizacja",
+    "credit": "Powstało w World Labs Atlas. Pokaz niekomercyjny. Projekt niezwiązany z World Labs.",
+    "zoom": "Otwórz obrazek w pełnym rozmiarze",
+    "faqTitle": "Pytania i odpowiedzi",
+    "copy": "Skopiuj zdanie",
+    "copied": "Skopiowano. Teraz wklej je swojemu agentowi razem z obrazkiem.",
+    "aboutTitle": "O autorze",
+    "about": "Andrii Shramko skanuje miasta i budynki w 3D, tworzy programy z otwartym kodem i rozwija Shramko Gigasplat, otwartą wiedzę dla agentów AI, które robią sceny 3D ze splatów.",
+    "contactTitle": "Napisz do mnie",
+    "contact": "Udało się, coś nie działa albo masz lepszy sposób? Napisz na LinkedIn lub załóż zgłoszenie na GitHubie. Możemy też porozmawiać: po polsku, angielsku albo rosyjsku.",
+    "issue": "Załóż zgłoszenie na GitHubie",
+    "plain": "Ten artykuł jako zwykły tekst, dla twojego agenta"
   }
 }

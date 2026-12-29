@@ -37,5 +37,8 @@
   "lichtfeld": "https://github.com/MrNeRF/LichtFeld-Studio",
   "gsplat": "https://github.com/nerfstudio-project/gsplat",
   "wlSplats": "https://docs.atlas.worldlabs.ai/scene-to-splats",
-  "wlSkills": "https://docs.atlas.worldlabs.ai/skills-and-plugins"
+  "wlSkills": "https://docs.atlas.worldlabs.ai/skills-and-plugins",
+  "author": "https://shramko.flyreelstudio.eu/{lang}/",
+  "mainArticle": "https://shramko.flyreelstudio.eu/{lang}/articles/software-is-over/?utm_source=gigasplat&utm_medium=article&utm_campaign=software-is-over",
+  "huggingface": "https://huggingface.co/AndriiShramko"
 }

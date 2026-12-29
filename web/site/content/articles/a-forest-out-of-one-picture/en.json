@@ -1,0 +1,83 @@
+{
+  "slug": "a-forest-out-of-one-picture",
+  "published": "2026-12-29",
+  "updated": "2026-12-29",
+  "title": "A forest out of one picture. The first version fell apart one step off the path",
+  "metaTitle": "How to turn one picture into a 3D scene you can walk through",
+  "description": "Andrii Shramko and his AI agent grew a 3D forest out of one picture. What broke in the first version, how the cameras moved, what it cost, how to repeat it.",
+  "answer": "One picture can become a 3D scene you walk through in a browser. Your AI agent places the cameras, the paid service World Labs Atlas draws the sides you cannot see, and the free program Spirula Studio makes the scene. I, Andrii Shramko, made a night forest this way. Here is what broke, what it cost and how to start.",
+  "share": ["A forest out of", "one picture"],
+  "cover": {
+    "picture": "/img/articles/drawing-rings-to-forest.webp",
+    "alt": "A drawing of lines and dots: from one large gold dot on the left fine lines run to the steps of a path, from there to 25 rings of cameras, and on the right stands a forest of gold and blue dots.",
+    "caption": "Our own drawing: one picture, the steps along the path, 25 rings of cameras, a forest. A small program drew the trees. To see the forest itself, [take a walk in it](/en/compare/): it is the window “Our new forest”, on a phone choose it in the list at the top."
+  },
+  "body": [
+    "## One picture, and nothing behind it",
+    "It began with one picture of a place that does not exist: a swamp at night, mushrooms as tall as trees, a giant shell. Nobody can go there and photograph the other side of a tree.",
+    "So World Labs Atlas draws the missing sides: you send it a picture and the place of a new camera, and it draws what that camera would see. That is one view. From hundreds of views the open-source program Spirula Studio makes splats: soft dots of colour, each with its own place in space. Millions of them are a scene you can walk around in.",
+    "I took the first steps along the path myself, in the World Labs web app: that made 10 more pictures. After that my AI agent placed the cameras: an AI that does not just talk but runs programs on my computer.",
+    "## The first version: 928 views and half a tree",
+    "The first version had 928 views in 11 requests. A request is one order to the service, and everything in it is drawn together. Then the views voted: do the other cameras find the same thing in this place? 627 of them, 68%, could be trusted.",
+    "From the path it looked fine. One step to the side, half of a trunk was sharp and half was crumbs, with a straight border between. Several requests had drawn the same trunk, each in its own way, because each had been shown only a part of the earlier drawings. The training, where the dots learn to match the views, averaged them all into mush.",
+    "More views did not cure it.",
+    {
+      "picture": "/img/scene/step-10.webp",
+      "alt": "Plan from above: hundreds of grey and green cameras scattered over a wide field, an orange line through the middle.",
+      "caption": "The first version from above. Each small pyramid is a camera, the orange line is the path. Green: the last large request."
+    },
+    "## The second version: ring by ring",
+    "The agent began again from the same first steps, this time slowly. One request is one place: 32 views from there to all sides, a ring. The next place is a small step further. Its request is shown the earlier pictures, so the service continues the drawing instead of inventing a new one.",
+    "That made 25 rings with 800 views. 792 of them could be trusted, 99%.",
+    {
+      "picture": "/img/scene/step-11.webp",
+      "alt": "Plan from above: 25 small rings of cameras along the orange path and on both sides of it, violet to yellow.",
+      "caption": "The second version: 25 rings. Violet came first, yellow last."
+    },
+    "Then one tree two steps off the path caught my eye: the left half sharp, the right half mush. The rings look outwards, and no camera had ever gone around the tree. Our program had counted cameras, not the angles between them, and called it enough.",
+    "Next the agent went around single objects. The cameras face the tree and move in small steps until the left side meets the right one: 25 more requests, 800 views, 793 trusted.",
+    {
+      "picture": "/img/scene/step-12.webp",
+      "alt": "Plan from above: the rings in grey, between them many coloured cameras that stand around the trees and face them.",
+      "caption": "Grey: the rings. In colour: the cameras that went around the objects."
+    },
+    "The result, about 8 million splats, was trained on a laptop with 8 GB of video memory. [The forest you can walk through on this site](/en/compare/) went a little further: more rings around single objects, one light for all the views, and a last sharpening step.",
+    "## What it cost",
+    "By the World Labs rate card of 22 December 2026 the 25 rings come to 9,000 credits, and 1,000 credits = $1. That is the rings only: the first version before them and the step around the objects after them came on top. The answers of the service do not say what a request really took, so I count by the card. Training on my graphics card costs no credits.",
+    "## What is still weak",
+    "Walk up to a trunk and it blurs. The tree crowns are weak, and so is the dark water at the start of the path. Look up from there, and you see the line where the first picture ended. [Walk through the forest](/en/compare/) (the window “Our new forest”) and find more: I would rather hear it from you.",
+    "## How to repeat it with your own picture",
+    {
+      "steps": [
+        "Take an AI agent that runs programs on your computer, for example Claude Code or Codex. An ordinary chat can only explain. The computer needs a graphics card. The agent installs the missing programs after your yes.",
+        "[Connect Gigasplat to it](/en/#connect): our open know-how for agents, free of charge.",
+        "Give the agent your picture and the sentence below. Choose a picture with things close by and ground you can see. Large skies, leaves and bare walls are hard.",
+        "Open your own World Labs account and top it up: it is a paid service, and one picture needs it. When the agent asks for access, sign in or type the key yourself where it shows you, never into the chat. The agent first names the number of credits and waits for your yes.",
+        "Look at the result from beside the path too, and tell the agent what is bad."
+      ]
+    },
+    {
+      "prompt": "I want to make a 3D splat scene from this picture and walk through it."
+    },
+    "Do you have a video, or many photos of a real place? Then nothing has to be drawn, and you need no World Labs account. That way is written down too and waits for its first try. If you take it, [tell me how it went](@issues).",
+    "How I work now is the story of my main article: [Software as we knew it is over](@mainArticle)."
+  ],
+  "faq": [
+    {
+      "q": "Can one photo really become a 3D scene?",
+      "a": "Yes. A service draws the sides that the photo does not show, and a program on your computer makes the scene. The drawn sides are invented, so it is a believable place and not a record of the real one."
+    },
+    {
+      "q": "Can an ordinary AI chat build the scene?",
+      "a": "No, but it can explain and plan. To build the scene you need an agent that runs programs on your computer, for example Claude Code or Codex."
+    },
+    {
+      "q": "How much does it cost?",
+      "a": "Our know-how is free. The views need your own World Labs account, a paid service: by its rate card of 22 December 2026 the 25 rings of my forest come to 9,000 credits (1,000 credits = $1). The first version before them and the step around the objects after them came on top. Your agent may need its own subscription."
+    },
+    {
+      "q": "What computer do I need?",
+      "a": "One with a graphics card. My laptop has 8 GB of video memory, and that was enough for about 8 million splats. We have trained on NVIDIA cards only. Without a card, the paid service can put the scene together."
+    }
+  ]
+}

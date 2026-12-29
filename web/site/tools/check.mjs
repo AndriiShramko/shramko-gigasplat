@@ -1,12 +1,13 @@
 // Headless check of the built site, served by tools/serve.py (real CSP, API stub) or of the live site.
-// node tools/check.mjs [base] [--live] [--part=layout,home,letter,first,files]   (parts can run side by side)
+// node tools/check.mjs [base] [--live] [--part=layout,articles,home,letter,first,files] [--links]   (parts can run side by side)
+// --links: also ask every outside address of the articles whether it answers
 // --live: every POST carries the header X-Gigasplat-Test: 1 (stored as a test, never sent to Telegram),
 // and /api/e is answered in the browser so our own visits are not counted.
 import puppeteer from 'puppeteer-core';
 
 const args = process.argv.slice(2);
 const LIVE = args.includes('--live');
-const ONLY = args.find((x) => x.startsWith('--part='))?.slice(7).split(',');   // layout, home, letter, first, files; without it: all
+const ONLY = args.find((x) => x.startsWith('--part='))?.slice(7).split(',');   // layout, articles, home, letter, first, files; without it: all
 const part = (name) => !ONLY || ONLY.includes(name);
 const BASE = (args.find((a) => !a.startsWith('--')) || 'http://127.0.0.1:8791').replace(/\/$/, '');
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
@@ -40,9 +41,11 @@ async function open(path, width, opts = {}) {
     return p;
 }
 
-if (part('layout')) {
-// ---------- every language, every width: no sideways scroll, nothing cut ----------
-for (const lang of LANGS) for (const page of ['', 'privacy/', 'access/']) for (const w of WIDTHS) {
+// the pages of the articles, from the sitemap: the next article is checked without a change here
+const articlePages = [...(await (await fetch(`${BASE}/sitemap.xml`)).text()).matchAll(/<loc>https?:\/\/[^/]+(\/(\w\w)\/(?:articles|artykuly)\/([^<]*))<\/loc>/g)].map((m) => ({ path: m[1], lang: m[2], list: !m[3] }));
+
+/** No sideways scroll, nothing cut, the right language, at one width. */
+async function layout(lang, page, w) {
     const p = await open(`/${lang}/${page}`, w);
     const r = await p.evaluate(() => ({
         lang: document.documentElement.lang, noindex: !!document.querySelector('meta[name=robots][content*=noindex]'),
@@ -55,11 +58,63 @@ for (const lang of LANGS) for (const page of ['', 'privacy/', 'access/']) for (c
     ok(`layout /${lang}/${page} @${w}`, bad.length === 0, bad.join(' | '));
     await p.close();
 }
+
+if (part('layout')) {
+// ---------- every language, every width ----------
+for (const lang of LANGS) for (const page of ['', 'privacy/', 'access/']) for (const w of WIDTHS) await layout(lang, page, w);
 {
     const p = await open('/nothing-here', 375, { allow404: true });
     ok('404 page has no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     ok('404 page is noindex', await p.$('meta[name=robots][content*=noindex]') !== null);
     await p.close();
+}
+}
+
+if (part('articles')) {
+// ---------- the articles: layout, markup, pictures, links ----------
+for (const lang of LANGS) ok(`${lang}: the section and an article are in the sitemap`, articlePages.some((x) => x.lang === lang && x.list) && articlePages.some((x) => x.lang === lang && !x.list));
+const outside = new Set();
+for (const { path, lang, list } of articlePages) {
+    for (const w of [...WIDTHS, 390]) await layout(lang, path.slice(4), w);
+    const p = await open(path, 375);
+    const r = await p.evaluate(() => {
+        const graph = JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)['@graph'], q = (s) => document.querySelector(s);
+        const of = (t) => graph.find((x) => x['@type'] === t), flat = (s) => s.replace(/\s+/g, ' ').trim();
+        return {
+            types: graph.map((x) => x['@type']), author: (of('BlogPosting') ?? of('Blog')).author['@id'], person: of('Person')['@id'], dates: [...document.querySelectorAll('time')].map((t) => t.dateTime),
+            modified: of('BlogPosting')?.dateModified, asked: of('FAQPage')?.mainEntity.map((x) => [flat(x.name), flat(x.acceptedAnswer.text)]), seen: [...document.querySelectorAll('.faq details')].map((d) => [flat(d.querySelector('summary').textContent), flat(d.querySelector('p').textContent)]),
+            canonical: q('link[rel=canonical]').href, langs: [...document.querySelectorAll('link[rel=alternate][hreflang]')].map((l) => [l.hreflang, new URL(l.href).pathname]), image: q('meta[property="og:image"]').content, words: q('.lead').textContent.trim().split(/\s+/).length,
+            shots: [...document.querySelectorAll('.art-shot')].map((f) => ({ href: f.querySelector('a').getAttribute('href'), blank: f.querySelector('a').target === '_blank', wide: +f.querySelector('img').getAttribute('width') })),
+            pictures: [...document.querySelectorAll('main img')].map((i) => i.getAttribute('src')), forest: [...document.querySelectorAll('main a[href$="/compare/"]')].map((a) => { const cap = a.closest('figcaption'), line = cap ? cap.querySelector('.credit') : a.closest('p')?.nextElementSibling; return line?.matches('.credit') && /World Labs Atlas\..+World Labs/.test(line.textContent); }),
+            out: [...document.querySelectorAll('main a[href^="http"]')].map((a) => a.href), switched: [...document.querySelectorAll('.top-lang a')].map((a) => a.getAttribute('href')), menu: [...document.querySelectorAll('.nav a, .foot-nav a')].filter((a) => /\/(articles|artykuly)\/$/.test(a.getAttribute('href'))).length
+        };
+    });
+    const AUTHOR = 'https://shramko.flyreelstudio.eu/#andrii';
+    ok(`${path}: one author, the crumbs, the right kind of page`, r.author === AUTHOR && r.person === AUTHOR && r.types.includes('BreadcrumbList') && (list ? r.types.includes('Blog') : r.types.includes('BlogPosting') && r.types.includes('FAQPage')), JSON.stringify(r.types));
+    ok(`${path}: canonical, five languages, the same pages in the switch`, new URL(r.canonical).pathname === path && r.langs.map((x) => x[0]).join() === 'en,es,pl,ru,x-default' && r.switched.join() === r.langs.slice(0, 4).map((x) => x[1]).join(), JSON.stringify(r.langs));
+    for (const [, to] of r.langs) ok(`${path}: ${to} opens`, (await fetch(BASE + to)).status === 200);
+    ok(`${path}: the section is in the menu and in the footer`, r.menu === 2, String(r.menu));
+    const share = await fetch(BASE + new URL(r.image).pathname);
+    ok(`${path}: the share picture opens`, share.status === 200);
+    ok(`${path}: no picture of the generated world`, r.pictures.length > 0 && r.pictures.every((x) => /^\/img\/(scene\/|articles\/|andrii-shramko-)/.test(x)), r.pictures.join());
+    ok(`${path}: the credit line stands beside every link to the forest`, (list || r.forest.length > 0) && r.forest.every(Boolean), String(r.forest));
+    if (!list) {
+        ok(`${path}: the questions on the page are the ones in the markup`, r.seen.length >= 4 && JSON.stringify(r.seen) === JSON.stringify(r.asked));
+        ok(`${path}: the date of the change is on the page and in the markup`, r.dates.includes(r.modified), r.dates.join());
+        ok(`${path}: the first paragraph has 40 to 60 words`, r.words >= 40 && r.words <= 60, String(r.words));
+        for (const s of r.shots) {
+            const big = await p.evaluate((u) => new Promise((done) => { const i = new Image(); i.onload = () => done(i.naturalWidth); i.onerror = () => done(0); i.src = u; }), s.href);
+            ok(`${path}: ${s.href} opens in its full size`, s.blank && big === s.wide && big >= 960, `${big} px`);
+        }
+        await tap(p, '.article [data-copy]'); await sleep(200);
+        ok(`${path}: the sentence for the agent is copied`, await p.evaluate(async () => (await navigator.clipboard.readText()) === document.getElementById(document.querySelector('.article [data-copy]').dataset.copy).textContent));
+        for (const u of r.out) outside.add(u);
+    }
+    await p.close();
+}
+if (args.includes('--links')) for (const u of outside) {
+    const status = await fetch(u, { redirect: 'follow', headers: { 'user-agent': 'Mozilla/5.0 (link check)' } }).then((r) => r.status, (e) => e.message);
+    ok(`outside ${u}`, status === 200 || (status === 999 && u.includes('linkedin.com')), String(status));   // LinkedIn answers 999 to everything that is no browser
 }
 }
 
