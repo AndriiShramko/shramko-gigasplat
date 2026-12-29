@@ -46,7 +46,7 @@ generated world. Code, numbers, method and our own diagrams are here.
 **The result.** Thin, then train. The large scene knows already where everything stands; a scene that grows needs tens of thousands of steps to find that out, and 15,000 were not enough to reach plain thinning. Moving the weakest splats to better places, which helps a large scene, made the
 small ones worse: holes open where they are taken away. Looks of the large scene from cameras between the pictures help, also against the real pictures.
 
-**What follows.** `scripts/scene/levels/make_levels.py` makes eight levels of this street in 26 minutes of a graphics card, each half of the one above, and packs them. Not checked: the archive on a phone.
+**What follows.** Eight levels of this street, each half of the one above, took 26 minutes of a graphics card. `scripts/scene/levels/make_levels.py` does it for any scene, and hands over four files: the full scene, a small one, the levels, and the pictures with their cameras (COLMAP), so that somebody else can train on. Not checked: the levels on a phone.
 
 ## 28 December 2026: 1,619 pictures, and most of the city had never been shown from near
 
