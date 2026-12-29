@@ -82,7 +82,7 @@ def test_a_new_trick_is_refused_until_it_is_filled_in(root):
     ("import shutil", "import shutil\nx = 'D:/anna/scene'", "folder"),
     ("import shutil", "import shutil\u200b", "invisible"),
     ("import shutil", "import (shutil", "cannot read"),
-    ("def main()", "def start()", "main()"),
+    ("def main(", "def start(", "main()"),
 ])
 def test_what_a_trick_may_not_do(root, old, new, says):
     assert says in change(root, "trick.py", old, new)
@@ -93,6 +93,26 @@ def test_a_wrong_trick_and_an_empty_test_are_noticed(root):
     (root / "tricks" / GOOD / "test_trick.py").write_text("import trick\n\n\ndef test_nothing():\n    assert trick\n", encoding="utf-8")
     shutil.copy(ROOT / "tricks" / GOOD / "trick.py", root / "tricks" / GOOD / "trick.py")
     assert "does nothing" in "\n".join(trick.problems(root, GOOD))
+
+
+def check(root, *names):
+    """The command as people and the server call it."""
+    r = subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "scripts/trick.py"), "--root", str(root), "check", *names], capture_output=True, text=True, encoding="utf-8")
+    return r.returncode, r.stdout
+
+
+def test_the_command_says_ok_and_ends_with_0(root):
+    code, said = check(root, GOOD)
+    assert code == 0 and f"{GOOD}: OK" in said and "Ready to send" in said
+    assert check(root, f"tricks/{GOOD}/") == (code, said)
+
+
+def test_the_command_ends_with_1_for_a_bad_trick_and_for_a_name_that_is_not_there(root):
+    code, said = check(root, "no-such-trick")
+    assert code == 1 and "no-such-trick: 1 to fix" in said and "there is no folder" in said and "Ready" not in said
+    assert trick.cmd_new(root, "my-idea") == 0
+    code, said = check(root)          # no names: all of them, as the server does it
+    assert code == 1 and f"{GOOD}: OK" in said and re.search(r"my-idea: \d+ to fix", said) and "FILL IN" in said
 
 
 def test_other_files_are_refused(root):
