@@ -30,7 +30,7 @@ python scripts/trick.py check sharp-frames      # says OK, or what to repair
 | File | What is in it |
 |---|---|
 | `trick.py` | one file, up to 300 lines, Python with numpy and Pillow at most. It reads files and writes to a new folder. No network, no other programs, it deletes nothing |
-| `test_trick.py` | one case with a known answer, made of small data that the test draws itself. The check also empties the functions of the trick and runs the test again: then it must fail |
+| `test_trick.py` | a case with a known answer for every function, `main()` too, made of small data that the test draws itself. The check empties the functions one after another and runs the test each time: then it must fail |
 | `README.md` | when somebody needs it, how to run it, what it was checked on. "Only on the data of the test" is a fair answer |
 
 Then add your line to the table above, in the order of the alphabet. How it is sent: [give-back.md, section 3](../skills/recipes/give-back.md#3-prepare-a-clean-copy-and-check-it).
