@@ -168,7 +168,7 @@ Not affiliated with or endorsed by World Labs.
 ${tr.map((l) => `- [Home, ${l.code}](${site}/${l.code}/index.md)`).join('\n')}
 
 ## Articles by Andrii Shramko (Markdown)
-${articles.map((a) => `- ${a.by.en.title} (${a.by.en.updated}). ${a.by.en.description} ${tr.map((l) => `[${l.code}](${site}/${l.code}/${SECTION[l.code]}/${a.by[l.code].slug}/index.md)`).join(' · ')}`).join('\n')}
+${articles.map((a) => `- [${a.by.en.title}](${site}/en/${SECTION.en}/${a.by.en.slug}/) (${a.by.en.updated}). ${a.by.en.description} ${tr.map((l) => `[${l.code}](${site}/${l.code}/${SECTION[l.code]}/${a.by[l.code].slug}/index.md)`).join(' · ')}`).join('\n')}
 
 ## Links
 - [Repository](${links.repo})

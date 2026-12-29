@@ -18,7 +18,7 @@
     "Así que los lados que faltan hay que dibujarlos. De eso se encarga World Labs Atlas, un servicio de pago. Le envías una imagen y el lugar de una cámara nueva, y dibuja lo que vería esa cámara. Cada dibujo así se llama vista. A partir de cientos de vistas, Spirula Studio, un programa de código abierto instalado en mi portátil, crea splats: puntos de color difuminados, cada uno con su sitio en el espacio. Millones de ellos juntos forman una escena por la que se puede caminar.",
     "Los primeros pasos por el sendero los di yo. Después, las cámaras las colocó mi agente de IA: una IA que no solo conversa, sino que ejecuta programas en mi ordenador.",
     "## La primera versión: 928 vistas y medio árbol",
-    "La primera versión tenía 928 vistas en 11 peticiones. Una petición es un encargo al servicio, y todo lo que contiene se dibuja a la vez. Después las vistas votaron: ¿las demás cámaras ven este punto igual? Fiables: 627, el 68 %.",
+    "La primera versión tenía 928 vistas en 11 peticiones. Una petición es un encargo al servicio, y todo lo que contiene se dibuja a la vez. Después las vistas votaron: ¿las demás cámaras ven este punto igual? Fiables: 627, el 68%.",
     "Desde el sendero todo parecía estar bien. Un paso a un lado, y la mitad de un tronco era nítida y la otra mitad eran migas, con una frontera recta entre las dos. Cada petición había dibujado el mismo tronco a su manera, porque no se le habían mostrado los dibujos anteriores. El entrenamiento, en el que los puntos aprenden a coincidir con las vistas, hizo la media de todos. Y la media de varios dibujos es papilla.",
     "Añadir más vistas no lo arregló. Dejamos aparte la primera versión.",
     {
@@ -28,7 +28,7 @@
     },
     "## La segunda versión: anillo a anillo",
     "El agente volvió a empezar desde aquellos mismos primeros pasos, esta vez despacio. Una petición es un lugar: un anillo de 32 miradas a su alrededor. El lugar siguiente está un pequeño paso más allá, y a su petición se le muestran las imágenes ya hechas, de modo que el servicio continúa el dibujo en vez de inventarse otro.",
-    "Así salieron 25 anillos con 800 vistas. Fiables: 792, el 99 %.",
+    "Así salieron 25 anillos con 800 vistas. Fiables: 792, el 99%.",
     {
       "picture": "/img/scene/step-11.webp",
       "alt": "Plano desde arriba: 25 anillos pequeños de cámaras a lo largo del sendero naranja y a ambos lados, del violeta al amarillo.",
@@ -41,14 +41,14 @@
       "alt": "Plano desde arriba: los anillos en gris y, entre ellos, muchas cámaras de colores que rodean los árboles y los miran.",
       "caption": "En gris, los anillos. En color, las cámaras que rodearon los objetos."
     },
-    "El resultado, unos 8 millones de splats, se entrenó en un portátil con 8 GB de memoria de vídeo. El bosque que ves aquí fue un poco más allá: más anillos alrededor de algunos objetos, la misma luz en todas las vistas y un último paso que da nitidez a lo que estaba borroso.",
+    "El resultado, unos 8 millones de splats, se entrenó en un portátil con 8 GB de memoria de vídeo. El bosque que ves aquí fue un poco más allá: más anillos alrededor de algunos objetos, la misma luz en todas las vistas y un último paso que da nitidez a lo que estaba borroso.",
     {
       "picture": "/img/articles/forest-side.webp",
       "alt": "El bosque de lado: dos arcos de raíces en el agua oscura, una seta luminosa a la izquierda y la caracola gigante a la derecha.",
       "caption": "Nuestro bosque más reciente visto desde fuera del sendero, donde la primera versión eran migas."
     },
     "## Cuánto costó",
-    "El servicio cuenta en créditos: 1000 créditos = 1 $. Según la tarifa de World Labs del 22 de diciembre de 2026, los 25 anillos suman 9000 créditos. Eso son solo los anillos: la vuelta posterior alrededor de los objetos se cobra aparte. El servicio no dice cuánto descontó en realidad, así que solo puedo calcularlo con la tarifa. Entrenar en mi propia tarjeta gráfica no cuesta créditos.",
+    "El servicio cuenta en créditos: 1000 créditos = 1 $. Según la tarifa de World Labs del 22 de diciembre de 2026, los 25 anillos suman 9000 créditos. Eso son solo los anillos: la vuelta posterior alrededor de los objetos va aparte. El servicio no dice cuánto descontó en realidad, así que solo puedo calcularlo con la tarifa. Entrenar en mi propia tarjeta gráfica no cuesta créditos.",
     "## Qué sigue flojo",
     "Acércate del todo a un tronco y se ve borroso. Las copas que quedan encima de ti están flojas, y también el agua oscura del principio del sendero. Si desde allí miras hacia arriba, se nota la línea donde acababa la primera imagen. [Pasea por el bosque](/es/compare/) y busca más fallos: prefiero que me los cuentes tú.",
     {
@@ -83,11 +83,11 @@
     },
     {
       "q": "¿Cuánto cuesta?",
-      "a": "Nuestro conocimiento es gratis. Las vistas requieren tu propia cuenta de World Labs, un servicio de pago: según su tarifa del 22 de diciembre de 2026, los 25 anillos de mi bosque suman 9000 créditos (1000 créditos = 1 $), y la vuelta posterior alrededor de los objetos va aparte. Tu agente puede necesitar su propia suscripción."
+      "a": "Nuestro conocimiento es gratis. Las vistas requieren tu propia cuenta de World Labs, un servicio de pago: según su tarifa del 22 de diciembre de 2026, los 25 anillos de mi bosque suman 9000 créditos (1000 créditos = 1 $), y la vuelta posterior alrededor de los objetos va aparte. Tu agente puede necesitar su propia suscripción."
     },
     {
       "q": "¿Qué ordenador necesito?",
-      "a": "Uno con tarjeta gráfica. Mi portátil tiene 8 GB de memoria de vídeo y bastó para unos 8 millones de splats. Solo hemos entrenado con tarjetas NVIDIA."
+      "a": "Uno con tarjeta gráfica. Mi portátil tiene 8 GB de memoria de vídeo y bastó para unos 8 millones de splats. Solo hemos entrenado con tarjetas NVIDIA."
     }
   ]
 }

@@ -75,7 +75,7 @@ ${t.body.map(block).join('\n')}
         { '@type': 'BlogPosting', '@id': `${url}#article`, mainEntityOfPage: url, url, headline: t.title, name: t.metaTitle, description: t.description, abstract: F.plain(t.answer),
             image: [site + share, ...picturesOf(t).map((p) => site + p.picture)], datePublished: t.published, dateModified: t.updated, inLanguage: lang, author: { '@id': AUTHOR }, publisher: { '@id': AUTHOR },
             wordCount: words([t.answer, ...t.body.flatMap((b) => (typeof b === 'string' ? b : b.steps ?? b.list ?? b.prompt ?? []))].join(' ')), isAccessibleForFree: true, isPartOf: { '@id': `${section}#blog` },
-            about: { '@id': `${site}/#code` } },
+            about: { '@type': 'SoftwareSourceCode', '@id': `${site}/#code`, name: c.meta.siteName, codeRepository: links.repo } },
         person(ctx),
         crumbs([[c.meta.siteName, `${site}/${lang}/`], [A.h1, section], [t.title, url]]),
         { '@type': 'FAQPage', '@id': `${url}#faq`, inLanguage: lang, mainEntity: t.faq.map((q) => ({ '@type': 'Question', name: F.plain(q.q), acceptedAnswer: { '@type': 'Answer', text: F.plain(q.a) } })) }

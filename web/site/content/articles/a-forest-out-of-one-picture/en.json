@@ -18,7 +18,7 @@
     "So the missing sides have to be drawn. World Labs Atlas, a paid service, does that. You send it a picture and the place of a new camera, and it draws what that camera would see. One such drawing is called a view. From hundreds of views Spirula Studio, an open-source program on my laptop, makes splats: soft dots of colour, each with its own place in space. Millions of them together are a scene you can walk around in.",
     "I took the first steps along the path myself. After that the cameras were placed by my AI agent, an AI that runs programs on my computer and does not only talk.",
     "## The first version: 928 views and half a tree",
-    "The first version had 928 views in 11 requests. A request is one order to the service, and everything in it is drawn together. Then the views voted: does this spot look the same to the other cameras? 627 of them, 68 %, could be trusted.",
+    "The first version had 928 views in 11 requests. A request is one order to the service, and everything in it is drawn together. Then the views voted: does this spot look the same to the other cameras? 627 of them, 68%, could be trusted.",
     "From the path it looked fine. One step to the side, half of a trunk was sharp and the other half was crumbs, with a straight border between them. Every request had drawn the same trunk in its own way, because it had not been shown the earlier drawings. The training, where the dots learn to match the views, averaged them all. An average of several drawings is mush.",
     "More views did not cure it. We put the first version aside.",
     {
@@ -28,7 +28,7 @@
     },
     "## The second version: ring by ring",
     "The agent began again from the same first steps, and this time slowly. One request is one place: a ring of 32 looks around it. The next place is a small step further, and its request is shown the pictures made before, so the service continues the drawing instead of inventing a new one.",
-    "That made 25 rings with 800 views. 792 of them could be trusted, 99 %.",
+    "That made 25 rings with 800 views. 792 of them could be trusted, 99%.",
     {
       "picture": "/img/scene/step-11.webp",
       "alt": "Plan from above: 25 small rings of cameras along the orange path and on both sides of it, violet to yellow.",
@@ -41,7 +41,7 @@
       "alt": "Plan from above: the rings in grey, between them many coloured cameras that stand around the trees and face them.",
       "caption": "Grey: the rings. In colour: the cameras that went round the things."
     },
-    "The result, about 8 million splats, was trained on a laptop with 8 GB of video memory. The forest you see here went a little further: more rings round single things, one light for all the views, and a last step that sharpens what was blurred.",
+    "The result, about 8 million splats, was trained on a laptop with 8 GB of video memory. The forest you see here went a little further: more rings round single things, one light for all the views, and a last step that sharpens what was blurred.",
     {
       "picture": "/img/articles/forest-side.webp",
       "alt": "The forest from the side: two arches of roots in dark water, a glowing mushroom on the left, the giant shell on the right.",
@@ -59,7 +59,7 @@
     "## How to repeat it with your own picture",
     {
       "steps": [
-        "Take an AI agent that can run programs on your computer, for example Claude Code or Codex. An ordinary chat can only explain the way.",
+        "Take an AI agent that can run programs on your computer, for example Claude Code or Codex. An ordinary chat can only explain how it is done.",
         "[Connect Gigasplat to it](/en/#connect). This is our open know-how: what we learnt, written down for agents, free of charge.",
         "Give the agent your picture and the sentence below. Choose one with things close by and ground you can see. Large skies, leaves and bare walls are hard.",
         "Open your own World Labs account. For one picture you need it, and it is a paid service. The agent names the number of credits first and waits for your yes.",
@@ -79,7 +79,7 @@
     },
     {
       "q": "Can an ordinary AI chat build the scene?",
-      "a": "No, it can explain and plan. To build the scene you need an agent that runs programs on your computer, for example Claude Code or Codex."
+      "a": "No, but it can explain and plan. To build the scene you need an agent that runs programs on your computer, for example Claude Code or Codex."
     },
     {
       "q": "How much does it cost?",
@@ -87,7 +87,7 @@
     },
     {
       "q": "What computer do I need?",
-      "a": "One with a graphics card. My laptop has 8 GB of video memory, and that was enough for about 8 million splats. We have trained on NVIDIA cards only."
+      "a": "One with a graphics card. My laptop has 8 GB of video memory, and that was enough for about 8 million splats. We have trained on NVIDIA cards only."
     }
   ]
 }

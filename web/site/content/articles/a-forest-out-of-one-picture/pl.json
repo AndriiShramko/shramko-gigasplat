@@ -18,7 +18,7 @@
     "Brakujące strony trzeba więc dorysować. Robi to World Labs Atlas, płatna usługa. Wysyłasz jej obrazek i miejsce nowej kamery, a ona rysuje, co ta kamera by zobaczyła. Jeden taki rysunek nazywa się widok. Z setek widoków Spirula Studio, program z otwartym kodem na moim laptopie, robi splaty: miękkie kolorowe punkty, każdy z własnym miejscem w przestrzeni. Miliony takich punktów tworzą scenę, po której można chodzić.",
     "Pierwsze kroki po ścieżce zrobiłem sam. Dalej kamery ustawiał mój agent AI, czyli taka sztuczna inteligencja, która nie tylko rozmawia, ale też uruchamia programy na moim komputerze.",
     "## Pierwsza wersja: 928 widoków i pół drzewa",
-    "Pierwsza wersja miała 928 widoków w 11 zapytaniach. Zapytanie to jedno zamówienie dla usługi, a wszystko, co w nim jest, powstaje razem. Potem widoki głosowały: czy inne kamery widzą to miejsce tak samo? Wiarygodnych okazało się 627, czyli 68 %.",
+    "Pierwsza wersja miała 928 widoków w 11 zapytaniach. Zapytanie to jedno zamówienie dla usługi, a wszystko, co w nim jest, powstaje razem. Potem widoki głosowały: czy inne kamery widzą to miejsce tak samo? Wiarygodnych okazało się 627, czyli 68%.",
     "Ze ścieżki wyglądało to dobrze. Krok w bok i pół pnia było ostre, a drugie pół to okruchy, z prostą granicą pośrodku. Każde zapytanie narysowało ten sam pień po swojemu, bo nie pokazano mu wcześniejszych rysunków. Trening, w którym punkty uczą się pasować do widoków, wszystko uśrednił. A średnia z kilku rysunków to papka.",
     "Dokładanie widoków nic nie dało. Pierwszą wersję odłożyliśmy na bok.",
     {
@@ -28,7 +28,7 @@
     },
     "## Druga wersja: pierścień po pierścieniu",
     "Agent zaczął od nowa, od tych samych pierwszych kroków, ale tym razem powoli. Jedno zapytanie to jedno miejsce: pierścień 32 spojrzeń dookoła niego. Następne miejsce jest mały krok dalej, a jego zapytanie dostaje do wglądu to, co już powstało. Dzięki temu usługa ciągnie rysunek dalej, zamiast wymyślać nowy.",
-    "Tak powstało 25 pierścieni i 800 widoków. Wiarygodnych było 792, czyli 99 %.",
+    "Tak powstało 25 pierścieni i 800 widoków. Wiarygodnych było 792, czyli 99%.",
     {
       "picture": "/img/scene/step-11.webp",
       "alt": "Plan z góry: 25 małych pierścieni z kamer wzdłuż pomarańczowej ścieżki i po obu jej stronach, od fioletu do żółci.",
@@ -41,14 +41,14 @@
       "alt": "Plan z góry: pierścienie na szaro, a między nimi mnóstwo kolorowych kamer, które stoją wokół drzew i na nie patrzą.",
       "caption": "Na szaro pierścienie. W kolorze kamery, które obeszły rzeczy dookoła."
     },
-    "Wynik, około 8 milionów splatów, został wytrenowany na laptopie z 8 GB pamięci graficznej. Las, który tu widzisz, poszedł trochę dalej: więcej pierścieni wokół pojedynczych rzeczy, jedno światło na wszystkich widokach i ostatni krok, który wyostrza to, co było rozmazane.",
+    "Wynik, około 8 milionów splatów, został wytrenowany na laptopie z 8 GB pamięci graficznej. Las, który tu widzisz, poszedł trochę dalej: więcej pierścieni wokół pojedynczych rzeczy, jedno światło na wszystkich widokach i ostatni krok, który wyostrza to, co było rozmazane.",
     {
       "picture": "/img/articles/forest-side.webp",
       "alt": "Las z boku: dwa łuki z korzeni w ciemnej wodzie, świecący grzyb po lewej, olbrzymia muszla po prawej.",
       "caption": "Nasz najnowszy las widziany spoza ścieżki. W pierwszej wersji były tu okruchy."
     },
     "## Ile to kosztowało",
-    "Usługa liczy w kredytach: 1000 kredytów = 1 $. Według cennika World Labs z 22 grudnia 2026 roku 25 pierścieni to 9000 kredytów. To same pierścienie: późniejsze obchodzenie rzeczy dookoła trzeba doliczyć osobno. Usługa nie podaje, ile naprawdę pobrała, więc mogę liczyć tylko według cennika. Trening na własnej karcie graficznej nie kosztuje kredytów.",
+    "Usługa liczy w kredytach: 1000 kredytów = 1 $. Według cennika World Labs z 22 grudnia 2026 roku 25 pierścieni to 9000 kredytów. To same pierścienie: późniejsze obchodzenie rzeczy dookoła trzeba doliczyć osobno. Usługa nie podaje, ile naprawdę pobrała, więc mogę liczyć tylko według cennika. Trening na własnej karcie graficznej nie kosztuje kredytów.",
     "## Co nadal jest słabe",
     "Podejdź do pnia zupełnie blisko, a się rozmaże. Słabe są korony drzew nad głową i ciemna woda na początku ścieżki. Spójrz stamtąd w górę, a zobaczysz linię, na której kończył się pierwszy obrazek. [Przejdź się po lesie](/pl/compare/) i poszukaj kolejnych takich miejsc: wolę usłyszeć o nich od ciebie.",
     {
@@ -83,11 +83,11 @@
     },
     {
       "q": "Ile to kosztuje?",
-      "a": "Nasza wiedza jest darmowa. Do widoków potrzebne jest własne konto w World Labs, płatnej usłudze: według jej cennika z 22 grudnia 2026 roku 25 pierścieni mojego lasu to 9000 kredytów (1000 kredytów = 1 $), a późniejsze obchodzenie rzeczy dookoła liczy się osobno. Twój agent może wymagać własnego abonamentu."
+      "a": "Nasza wiedza jest darmowa. Do widoków potrzebne jest własne konto w World Labs, płatnej usłudze: według jej cennika z 22 grudnia 2026 roku 25 pierścieni mojego lasu to 9000 kredytów (1000 kredytów = 1 $), a późniejsze obchodzenie rzeczy dookoła liczy się osobno. Twój agent może wymagać własnego abonamentu."
     },
     {
       "q": "Jaki komputer jest potrzebny?",
-      "a": "Z kartą graficzną. Mój laptop ma 8 GB pamięci graficznej i to wystarczyło na około 8 milionów splatów. Trenowaliśmy tylko na kartach NVIDIA."
+      "a": "Z kartą graficzną. Mój laptop ma 8 GB pamięci graficznej i to wystarczyło na około 8 milionów splatów. Trenowaliśmy tylko na kartach NVIDIA."
     }
   ]
 }
