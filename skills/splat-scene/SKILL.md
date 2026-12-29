@@ -113,7 +113,7 @@ After each step say in two lines what came out. After every training, a failed o
 
 ## 6. Show it
 
-Finished means: the gate said READY (or the person knows which part is a sketch), the person has opened it, and [three files](references/show.md#what-a-finished-scene-hands-over) lie ready: the full PLY, the SOG, an archive with levels of detail for weak phones. [show.md](references/show.md): one web page that opens by double click, the SuperSplat editor in the browser, a page with "before" and "after" under one
+Finished means: the gate said READY (or the person knows which part is a sketch), the person has opened it, and [four files](references/show.md#what-a-finished-scene-hands-over) lie ready: full PLY, SOG, levels of detail for phones, COLMAP data. [show.md](references/show.md): one web page that opens by double click, the SuperSplat editor in the browser, a page with "before" and "after" under one
 shared camera ([assets/compare.html](assets/compare.html)), and pictures from places where no camera stood. Say what is good, what is soft and where.
 
 ## 7. When you cannot run programs
