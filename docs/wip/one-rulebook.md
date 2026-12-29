@@ -4,7 +4,7 @@ One place owns every rule about where cameras stand: `skills/splat-scene/referen
 Two branches: `one-rulebook-tools` (programs, tests, docs; merge first) and `one-rulebook` (the guide; it names `what_came.py`, so that has to be on main before).
 
 ## Status
-- [x] 1. what the bought views gave: `scripts/scene/growth/what_came.py`, test, README; table for 1,417 views (45 requests; the last ones of the running round were not home)
+- [x] 1. what the bought views gave: `scripts/scene/growth/what_came.py`, test, README; table for 1,481 views (47 requests; the last two of the running round were not home)
 - [x] 2. programs: `even_cover.py` has one rule for "known" (1.5 times, 37 degrees), plans no jumps, counts on the share that came home
 - [x] 3. list of contradictions (below)
 - [x] 4. guide rewritten (branch one-rulebook)
@@ -14,8 +14,8 @@ Two branches: `one-rulebook-tools` (programs, tests, docs; merge first) and `one
 
 ## What tells beforehand whether a view comes home whole
 
-See the table in `scripts/scene/growth/README.md`, "After every round". One street with halls and galleries, 45 requests. Causes that are mixed there: the halls of the upper floor are at once less known, deeper inside and
-drawn over by older far pictures; later requests went to harder places than earlier ones. Inside one request the known share still tells (66 % against 50 % for chance), so it is a cause of its own.
+See the table in `scripts/scene/growth/README.md`, "After every round". One street with halls and galleries, 47 requests. Causes that are mixed there: the halls of the upper floor are at once less known, deeper inside and
+drawn over by older far pictures; later requests went to harder places than earlier ones. Inside one request the known share still tells (65 % against 50 % for chance), so it is a cause of its own.
 
 ## Contradictions: what argued, what is right, why, where it was replaced
 
@@ -23,10 +23,10 @@ drawn over by older far pictures; later requests went to harder places than earl
 
 | # | Statements that argued | Right | Evidence | Replaced in |
 |---|---|---|---|---|
-| 1 | a view must know half **from within 15°** (guide, local) / a spot is shown **within 35°** (guide) / 37° or 60° (`even_cover.py`, by switch) | one word, "known": 37° and at most 1.5 times as far | 1,417 views: from 8 to 60° the share of whole views is flat (76 %), within 8° 90 %, over 120° 57 % | section 4, `even_cover.py`, `what_came.py`, local growth |
+| 1 | a view must know half **from within 15°** (guide, local) / a spot is shown **within 35°** (guide) / 37° or 60° (`even_cover.py`, by switch) | one word, "known": 37° and at most 1.5 times as far | 1,481 views: from 8 to 60° the share of whole views is flat (76 %), within 8° 89 %, over 120° 58 % | section 4, `even_cover.py`, `what_came.py`, local growth |
 | 2 | 15° kept as a rule for everything | 15° only for the sides of things and the step of a ring: the fine drawing has to fit | same fine lines in both pictures: 49 to 60 % at 8 to 16°, 34 to 37 % at 16 to 35° (what-works) | "Then go round every thing", growth README |
 | 3 | `even_cover.py` without switches 1.6 times and 60°, with them 1.5 times and 37° | one rule; the old one only by `--old-rule` | two numbers for one question were compared by mistake | the program, its test, README |
-| 4 | "no camera jumps into the unknown" (`even_cover.py`) / it took first the camera that shows most new, that is the least known one | a camera is planned only when it knows half by then; the rest is named "needs a jump" | under half known: 63 % whole, 9 % lost; half and more: 80 and 2 % | `even_cover.py: grow`, test |
+| 4 | "no camera jumps into the unknown" (`even_cover.py`) / it took first the camera that shows most new, that is the least known one | a camera is planned only when it knows half by then; the rest is named "needs a jump" | under half known: 63 % whole, 9 % lost; half and more: 80 and 3 % | `even_cover.py: grow`, test |
 | 5 | the known share of a request on average decides / every view decides | every view; more than about 4 of 32 under half: wait | average and whole share hardly go together (rank correlation 0.1); four and more under half 56 % whole, else 76 % | section 4, step 4 |
 | 6 | first scene: walk and three rings, 1,300 to 2,000 credits / the gate wants a near picture for 80 % of what cameras can show | count by kind of place, half on top | three rings leave every thing with one side; the gate would say NOT READY | sections 1, 2, 4 of the guide |
 | 7 | one view for each place to stand is enough for 60 % / a room needs rounds and rings, far more than its few places | two counts, the larger one is right: by kind for small places, by places for large ones | street count; the room has 8 places but 2 or 3 things with all their sides | step 2 |
@@ -49,6 +49,7 @@ drawn over by older far pictures; later requests went to harder places than earl
 | 24 | ten looks at each picture / 80 to 130 looks at a ring picture | ten when going on from a finished scene, 80 to 130 for rings in a scene from nothing | what-works; things README | what-works |
 | 25 | hand over a compressed file and keep the `.ply` / three files | three files: full PLY, SOG, archive with levels of detail | decision of the lead | show.md, SKILL.md |
 | 26 | several pages explain where cameras stand (guide, README of growth, three old schemes and four others in the local skill) | section 4 only; the rest points to it | | all; old schemes in the local `history.md` |
+| 27 | a place that failed is asked again at once (local pilot: "a failed view may pass the second time") / find out first why | first the cause: which old pictures quarrel there; leave them out of the context | same known share, same kind of place: 32 of 32 in a new hall, 9 of 32 where one had failed | step 5 |
 
 Looked at and left as they are: `plan_growth.py` and `plan_rings.py` count 15° (row 2, stricter on purpose, said in the README); `plan_growth.py --views 384` plans twelve requests at once, but they are sent in batches;
 `vote.py` trusts at 12 % outvoted and 30 % confirmed, the same as the guide; the number of splats is found by the ladder everywhere; training steps differ because one is a scene from nothing and one goes on.

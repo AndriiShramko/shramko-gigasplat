@@ -101,23 +101,23 @@ python scripts/scene/growth/what_came.py scene --bodies r1.json r2.json r3.json
 A table of all requests (views whole, with a mask, lost), then every property of a view that could be the cause: how much of it was known, the angle to the nearest known look, distance, height, tilt, the number of
 pictures that went along. Each one is cut into three parts, and "tells" says how well it parts the good views from the others, in all and inside the same request. **Change the next plan by what it says, and count only the share of views that came home whole.**
 
-What it said for 1,417 views of 45 requests in one street with halls and galleries:
+What it said for 1,481 views of 47 requests in one street with halls and galleries:
 
 | | views | whole | with a mask | lost |
 |---|---|---|---|---|
-| half and more known before | 686 | 80 % | 17 % | 2 % |
-| under half known | 731 | 63 % | 28 % | 9 % |
-| under 35 % known | 419 | 59 % | 29 % | 12 % |
-| nearest known look within 8° | 174 | 90 % | 9 % | 1 % |
-| 8 to 60° | 693 | 76 % | 22 % | 2 % |
-| over 120° or never seen | 379 | 57 % | 30 % | 13 % |
+| half and more known before | 719 | 80 % | 17 % | 3 % |
+| under half known | 762 | 63 % | 28 % | 9 % |
+| under 35 % known | 436 | 60 % | 29 % | 11 % |
+| nearest known look within 8° | 183 | 89 % | 10 % | 1 % |
+| 8 to 60° | 723 | 76 % | 21 % | 4 % |
+| over 120° or never seen | 396 | 58 % | 29 % | 13 % |
 | from the street, eye height | 511 | 78 % | 20 % | 2 % |
 | in the halls of the ground floor | 439 | 75 % | 21 % | 3 % |
-| before the upper floors | 329 | 71 % | 21 % | 8 % |
-| in the halls of the upper floor | 138 | 37 % | 44 % | 19 % |
+| before the upper floors | 333 | 71 % | 21 % | 8 % |
+| in the halls of the upper floor | 198 | 44 % | 36 % | 20 % |
 
 - The distance to the surface and the number of pictures that went along (45 to 90) said nothing, the average of a request little: look at each view. Ten requests in which four or more views knew less than half came home with 56 % whole, the others with 76 %.
-- The halls of the upper floor were bad even where half was known, so there is a second cause: the judge. Many far, older pictures looked in there and contradict each other. Three of the worst requests, judged again with one voice for each old request and only from cameras at most three times as far, went from 24 to 60 whole views of 96.
+- The halls of the upper floor were bad even where half was known, so there is a second cause: the judge. Many far, older pictures looked in there and contradict each other. Three of the worst requests, judged again with one voice for each old request and only from cameras at most three times as far, went from 24 to 60 whole views of 96. In one round two requests went into such halls with the same known share: 32 of 32 came home whole in a new place, 9 of 32 where an earlier request had already failed. So look first why a place failed; the same request again fails again.
 - "Whole" is the word of the older pictures. Where nothing was known they cannot object, so a request into an empty end of the street looked better than it was.
 - These are the numbers of one scene. Run it on yours.
 
