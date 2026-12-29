@@ -26,7 +26,7 @@ python scripts/scene/levels/make_levels.py SCENE.ply SCENE-FOLDER --out FOLDER -
 ```
 
 - It needs an NVIDIA card with gsplat, and `splat-transform` of PlayCanvas (free, MIT, Node.js 22 or newer; tried with 3.8.0): `npm install -g @playcanvas/splat-transform`, after the person's yes.
-- **Say the time before you start.** Measured: 13.4 million splats and 3,730 pictures took 26 minutes of an RTX 4090 that others used too, at most 3.8 GB of its memory, and then 13 minutes of packing on the processor. Stopped, the same command goes on.
+- **Say the time before you start.** Measured: 13.4 million splats and 3,730 pictures took 26 minutes of an RTX 4090 that others used too, at most 3.8 GB of its memory, and then 13 to 20 minutes of packing on the processor. Stopped, the same command goes on.
 - **`--turn` is yours to choose:** `0,0,180` when up is +y in the scene, `0,0,0` when +y points down, `--turn=-90,0,0` when up is +z. The program compares it with the heads of the cameras and warns. Only the four files are turned. **Never train on from `NAME.ply` with the old cameras:** they no longer fit. Go on from `SCENE.ply`, or from `NAME.ply` with the cameras of `NAME-colmap.zip`, which are turned with it.
 - Pictures you kept back from the training: `--held FILE` with their names, `--held-from FILE` with their cameras when the scene folder does not know them. They go into `NAME-colmap.zip` too and stand in its `test.txt`: leave them out when you train anew, and measure with them.
 - Any exit code but 0 means: not finished. 3 and 4 mean "call again"; the message says what else is wrong.
