@@ -4,6 +4,10 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### One word after every training (2026-12-29)
+
+- `scripts/scene/score.py`: compares a new scene with the one before, picture by picture, and says BETTER, WORSE, MIXED or SAME for the whole scene and by kind of place: likeness, fine drawing, haze, holes, flicker, and single places that broke. A blurred scene cannot win. Pictures only one of the two was trained on stay out. `--prove` spoils copies of your own scene and says which of them the test sees, `--margin-from` measures how much two trainings differ by chance. Keeps a history; draws on the processor when there is no card.
+
 ### Which cameras were good, and one rule for what is known (2026-12-29)
 
 - `scripts/scene/growth/what_came.py`: after every batch of requests a table of all views, whole, with a mask or lost, and what they had in common. Any scene, no graphics card.
