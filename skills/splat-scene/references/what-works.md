@@ -153,11 +153,17 @@ One large street, 3,730 pictures, 13.7 million splats, RTX 4090 (24 GB), a train
   the time brought 0.4 dB. Take about ten looks at every picture (steps divided by pictures), measure at snapshots, and stop when a snapshot brings under 0.2 dB.
 - **Do not wait for the last picture.** Train on what is there, show it, buy the next views from what is still murky.
 
-**Cut what hangs in the air by the votes of the depth maps.** Every generated view brings its own depth. Ask every splat in every picture that sees its place: does the picture look *through* it (its surface lies more than 5 % farther), or does it have its surface there?
+**Cut what hangs in the air by the votes of the depth maps.** Every generated view brings its own depth. Ask every splat in every picture that sees its place: does the picture look *through* it (its surface lies more than 5 % farther), or does it have its surface there? [`cut_by_depth.py`](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/cut_by_depth.py) does steps 1 to 3 without a graphics card:
 
-1. **Check the scale first.** Draw the depth of the scene from the cameras of twenty pictures and divide it by theirs. The middle must be 1.00 to 1.03. If not, the vote would cut true surfaces.
+```text
+python scripts/scene/cut_by_depth.py good.ply --scene SCENE --out cut.ply
+```
+
+1. **Check the scale first.** Draw the depth of the scene from the cameras of twenty pictures and divide it by theirs. The middle must be close to 1: the program stops outside of 0.95 to 1.05, for the vote would cut true surfaces.
 2. **Take the margin from your own pictures:** how often does one picture look through a surface that another one shows? At 5 % it was 2 % of the pairs.
-3. **Cut a splat when at least three pictures look through it and they are more than four times as many as those that have a surface there.** A pixel without depth has no voice.
+3. **Cut a splat when at least three pictures look through it and their voices weigh more than four times as much as those that have a surface there.** A voice weighs 1 / distance: a picture from near knows the place better than one from far. A pixel without depth has no voice.
+   Do not simply count the pictures: together with a surface looked for two pixels around instead of one, that found only 19 % of this cut in the same scene.
+   **Leave alone what is far from every camera** (more than the middle depth of the pictures, `--reach`). Far away the pictures contradict each other, and there stand the sky and the backdrop: without this rule 6,300 solid splats of the backdrop would have gone too.
 4. **Then train 4,000 steps** and let light that stands before the depth of the picture cost a little. The cut alone makes the scene worse: 24.0 to 23.5 dB.
 
 | Street, cameras nobody had bought | before | 4,000 steps, no cut | cut and 4,000 steps |
@@ -167,6 +173,7 @@ One large street, 3,730 pictures, 13.7 million splats, RTX 4090 (24 GB), a train
 | the 532 near views | 24.1 dB | 24.4 dB | 23.8 dB |
 
 - It cuts only about 1 % of the splats, and a second time after the long training 0.2 %. For the eye the veil in the galleries and the streaks in the water are gone. **The outlines of columns and arches hardly change:** they need near pictures. White splashes behind one statue became easier to see.
+- The table was measured with our own first version of the program. The published one cuts 86 % of the same splats and a few more; 36 places drawn before and after show no hole. A training that begins from its very cut is not measured.
 - A harder cut takes more haze and costs 1.1 dB. As many splats cut by lot take almost none, so it is the vote that works.
 - Do it before the long training too: then the training wins back what the cut cost. Not separated yet: how much is the cut, how much the price on light in the air.
 
