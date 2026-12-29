@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { homePage, comparePage, privacyPage, accessPage, notFoundPage, homeMd, makeFmt } from './templates/pages.mjs';
 import { DIAGRAMS, failures } from './templates/diagrams.mjs';
 import { articleMd, articlePage, articlesMd, articlesPage } from './templates/articles.mjs';
-import { SECTION, brokenLinks, loadArticles, needsCredit, shareOf, webpSize } from './tools/articles.mjs';
+import { SECTION, brokenLinks, loadArticles, shareOf, webpSize } from './tools/articles.mjs';
 import { diffContent } from './tools/parity.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -200,7 +200,7 @@ if (process.argv.includes('--share')) {
     await tab.setViewport({ width: 1200, height: 630, deviceScaleFactor: 1 });
     const page = join(DIST, 'share.html');
     for (const a of articles) for (const l of langs) {
-        const t = a.by[l.code], fill = { lang: l.code, fonts: fontCss.replaceAll('url(/', 'url('), picture: `.${t.cover.picture}`, one: t.share[0], two: t.share[1], credit: needsCredit(t.cover) ? l.content.articles.credit : '', address: site.replace('https://', '') };
+        const t = a.by[l.code], fill = { lang: l.code, fonts: fontCss.replaceAll('url(/', 'url('), picture: `.${t.cover.picture}`, one: t.share[0], two: t.share[1], address: site.replace('https://', '') };
         writeFileSync(page, read(join(ROOT, 'og/article.html')).replace(/\{(\w+)\}/g, (m, k) => fill[k] ?? m));
         await tab.goto(pathToFileURL(page).href, { waitUntil: 'networkidle0' });
         await tab.evaluate(() => document.fonts.ready);

@@ -62,7 +62,7 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
 
 ## The project page (`web/site/`)
 - Texts: `content/<lang>.json`, outside addresses `content/links.json`, structure `templates/pages.mjs`, `node build.mjs`. `tools/parity.mjs` stops a language that differs from English.
-- Articles: one folder per article in `content/articles/`, one file per language, no template change: [how to add one](../web/site/content/articles/README.md). Rules `tools/articles.mjs` (`articleFaults`, `loadArticles`, `brokenLinks`), page `templates/articles.mjs`, tests `tests/articles.test.mjs`, browser `tools/check.mjs --part=articles`.
+- Articles: one folder per article in `content/articles/`, one file per language, no template change: [how to add one](../web/site/content/articles/README.md). Rules `tools/articles.mjs` (`articleFaults`, `loadArticles`, `brokenLinks`), page `templates/articles.mjs`, tests `tests/articles.test.mjs`, browser `tools/check.mjs --part=articles`, cover from one of our drawings `tools/drawing.mjs`.
 
 ## Runs and pictures
 - Plan + rows: `scripts/proto/s18_run.py mexica|kitchen2|splats1 --out work/... --set key=value` (venv python, under

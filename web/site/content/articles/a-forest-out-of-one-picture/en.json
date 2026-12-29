@@ -8,13 +8,13 @@
   "answer": "You can turn one picture into a 3D scene and walk through it in a browser. I, Andrii Shramko, did it with my AI agent: a night forest that exists nowhere. The first version fell apart one step off the path. Here is what the agent changed, what it cost, and how to start with your own picture.",
   "share": ["A forest out of", "one picture"],
   "cover": {
-    "picture": "/img/articles/forest-walk.webp",
-    "alt": "A night forest: a giant shell overgrown with moss, glowing mushrooms as tall as trees, arches of roots and dark water with leaves.",
-    "caption": "Our newest forest, seen from the path."
+    "picture": "/img/articles/drawing-rings-to-forest.webp",
+    "alt": "A drawing of lines and dots: from one large gold dot on the left fine lines run to the steps of a path, from there to 25 rings of cameras, and on the right stands a forest of gold and blue dots.",
+    "caption": "Our own drawing: one picture, the steps along the path, 25 rings of cameras, a forest. A small program drew the trees. To see the forest itself, [take a walk in it](/en/compare/)."
   },
   "body": [
     "## One picture, and nothing behind it",
-    "It began with one generated picture: a swamp at night, mushrooms as tall as trees, a giant shell. Nobody can go there and photograph the other side of a tree.",
+    "It began with one picture of a place that does not exist: a swamp at night, mushrooms as tall as trees, a giant shell. Nobody can go there and photograph the other side of a tree.",
     "So the missing sides have to be drawn. World Labs Atlas, a paid service, does that. You send it a picture and the place of a new camera, and it draws what that camera would see. One such drawing is called a view. From hundreds of views Spirula Studio, an open-source program on my laptop, makes splats: soft dots of colour, each with its own place in space. Millions of them together are a scene you can walk around in.",
     "I took the first steps along the path myself. After that the cameras were placed by my AI agent, an AI that runs programs on my computer and does not only talk.",
     "## The first version: 928 views and half a tree",
@@ -41,21 +41,11 @@
       "alt": "Plan from above: the rings in grey, between them many coloured cameras that stand around the trees and face them.",
       "caption": "Grey: the rings. In colour: the cameras that went round the things."
     },
-    "The result, about 8 million splats, was trained on a laptop with 8 GB of video memory. The forest you see here went a little further: more rings round single things, one light for all the views, and a last step that sharpens what was blurred.",
-    {
-      "picture": "/img/articles/forest-side.webp",
-      "alt": "The forest from the side: two arches of roots in dark water, a glowing mushroom on the left, the giant shell on the right.",
-      "caption": "Our newest forest from beside the path, where the first version was crumbs."
-    },
+    "The result, about 8 million splats, was trained on a laptop with 8 GB of video memory. [The forest you can walk through](/en/compare/) went a little further: more rings round single things, one light for all the views, and a last step that sharpens what was blurred.",
     "## What it cost",
     "The service counts in credits, and 1,000 credits = $1. By the World Labs rate card of 22 December 2026 the 25 rings come to 9,000 credits. That is the rings only: the later step round the things came on top. The service does not report what it really took, so I can only count by the card. Training on my own graphics card costs no credits.",
     "## What is still weak",
     "Walk right up to a trunk and it blurs. The tree crowns above your head are weak, and so is the dark water at the start of the path. Look up from there, and you see the line where the first picture ended. [Walk through the forest](/en/compare/) and find more: I would rather hear it from you.",
-    {
-      "picture": "/img/articles/forest-weak-trunk.webp",
-      "alt": "A tree trunk from very close: the bark and the moss are smeared, without fine lines.",
-      "caption": "A weak place, shown on purpose: a trunk from close up."
-    },
     "## How to repeat it with your own picture",
     {
       "steps": [

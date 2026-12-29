@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { articleFaults, brokenLinks, loadArticles, needsCredit, picturesOf, shareOf, webpSize } from '../tools/articles.mjs';
+import { articleFaults, brokenLinks, loadArticles, picturesOf, shareOf, toForest, webpSize } from '../tools/articles.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const LANGS = ['en', 'es', 'pl', 'ru'];
@@ -23,8 +23,10 @@ test('every article is whole in every language and has its share pictures', () =
     }
 });
 
-test('a picture of a scene carries the credit line, our own camera plan does not', () => {
-    for (const a of articles) for (const p of picturesOf(a.by.en)) assert.equal(needsCredit(p), !p.picture.startsWith('/img/scene/'), p.picture);
+test('a text that sends people to the forest gets the credit line, and the line is there in every language', () => {
+    assert.equal(toForest('[a walk](/en/compare/) and more'), true);
+    for (const s of ['a walk', '[Connect](/en/#connect)', 'compare/']) assert.equal(toForest(s), false, s);
+    for (const l of LANGS) assert.ok([...first.by[l].body.filter((b) => typeof b === 'string'), ...picturesOf(first.by[l]).map((p) => p.caption)].some(toForest), l);
     for (const l of LANGS) assert.match(JSON.parse(readFileSync(join(ROOT, `content/${l}.json`), 'utf8')).articles.credit, /World Labs Atlas\. .+\. .*World Labs/);
     assert.deepEqual(webpSize(readFileSync(join(ROOT, 'public/img/scene/step-10.webp'))), [960, 600]);
 });
@@ -38,6 +40,7 @@ const BREAK = {
     'a page of another language': [(t) => { const i = t.body.findIndex((b) => /\/pl\/compare/.test(b)); t.body[i] = t.body[i].replace('/pl/', '/en/'); }, /no page of this language/],
     'an outside address in the text': [(t) => { t.body[1] += ' [x](https://example.com/)'; }, /outside addresses go into/],
     'a lost picture': [(t) => { t.cover.picture = '/img/articles/nothing.webp'; }, /nothing\.webp/],
+    'a picture of the generated world': [(t) => { t.cover.picture = '/img/compare/poster-1600.webp'; }, /never the generated world/],
     'a long answer': [(t) => { t.answer += ' słowo'.repeat(30); }, /it takes 40 to 60/],
     'an older date than the English text': [(t) => { t.updated = '2026-12-30'; }, /^updated: /]
 };

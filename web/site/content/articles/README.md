@@ -3,7 +3,7 @@
 An article is one folder here with four files: `en.json`, `es.json`, `pl.json`, `ru.json`. No template, menu, sitemap or `llms.txt` is changed by hand: the build finds the folder.
 
 1. Copy the newest folder and give the copy a name in small letters with hyphens. Write `en.json` first, then the other languages as natural texts with the same blocks and the same numbers.
-2. Pictures go to `web/site/public/img/articles/` as `.webp`, up to 1920 px wide and under 1 MB; a second copy `<name>-960.webp` serves phones.
+2. Pictures go to `web/site/public/img/articles/` as `.webp`, up to 1920 px wide and under 1 MB; a second copy `<name>-960.webp` serves phones. `node tools/drawing.mjs scene public/img/articles/<name>.webp` makes both from one of our drawings (`src/js/art.js`).
 3. In `web/site`: `node build.mjs --share` renders the share pictures (commit them too), then `npm test`, `python tools/serve.py 8787` and `node tools/check.mjs http://127.0.0.1:8787 --part=articles --links`.
 
 | Field | What it is |
@@ -20,6 +20,6 @@ An article is one folder here with four files: `en.json`, `es.json`, `pl.json`, 
 Blocks of `body`: `"## Heading"`, `"a paragraph"`, `{ "picture", "alt", "caption" }`, `{ "steps": [] }` (numbered), `{ "list": [] }`, `{ "prompt": "a sentence to copy" }`.
 Inside a text: `**bold**`, `[words](/en/compare/)` for a page of the same language, `[words](@name)` for an outside address from `content/links.json`.
 
-Every picture gets the line "Made with World Labs Atlas…" by itself, except our camera plans in `/img/scene/`. A picture that shows nothing generated: add `"credit": false`.
+Never a picture of the generated world, also none of our own forest: it is shown only at `/compare/` ([why](../../../../docs/warnings.md)). Use the camera plans in `/img/scene/` or a drawing, and say in the caption that it is one. Where a text or a caption links to `/compare/`, the line "Made with World Labs Atlas…" appears under it by itself.
 
 The build stops when a language or a picture is missing, when a paragraph is still in English, when a number differs from the English text, or when a link leads nowhere. Every number needs a source in `docs/`.

@@ -8,7 +8,8 @@ import { diffContent, diffNumbers } from './parity.mjs';
 export const SECTION = { en: 'articles', es: 'articles', pl: 'artykuly', ru: 'articles' };
 /** Fields with the same value in every language. */
 const SAME = ['published', 'updated'];
-const PLANS = '/img/scene/';   // our own camera plans; every other picture shows a scene and carries the credit line
+/** Our camera plans, and the pictures made for the articles. No picture of the generated world: it is shown only at /compare/. */
+const PICTURE = /^\/img\/(scene|articles)\/.+\.webp$/;
 
 /** All strings of a node with their paths. */
 function strings(node, path = '') {
@@ -18,7 +19,8 @@ function strings(node, path = '') {
 }
 export const words = (s) => s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 export const picturesOf = (art) => [art.cover, ...art.body.filter((b) => b?.picture)];
-export const needsCredit = (p) => !p.picture.startsWith(PLANS) && p.credit !== false;
+/** Does a text send the reader to the forest? Then the credit line stands under it. */
+export const toForest = (s) => /\]\(\/[a-z]{2}\/compare\/[^)]*\)/.test(s);
 export const shareOf = (id, lang) => `/img/articles/${id}/share-${lang}.jpg`;
 
 /** What is wrong with one language of an article, as readable strings. `links`: content/links.json, `exists`: is a file of the site there. */
@@ -36,7 +38,8 @@ export function articleFaults(en, art, lang, links, exists = () => true) {
     const [a, b] = [picturesOf(en), picturesOf(art)];
     b.forEach((p, i) => {
         if (p.picture !== a[i].picture) out.push(`picture ${i}: ${a[i].picture} in English, ${p.picture} here`);
-        if (!/^\/img\/.+\.webp$/.test(p.picture) || !exists(p.picture)) out.push(`picture ${p.picture}: no such .webp file in public/`);
+        if (!PICTURE.test(p.picture)) out.push(`picture ${p.picture}: only .webp files from /img/scene/ and /img/articles/, never the generated world`);
+        else if (!exists(p.picture)) out.push(`picture ${p.picture}: no such file in public/`);
     });
     if (lang !== 'en') {
         const own = new Map(strings(en));

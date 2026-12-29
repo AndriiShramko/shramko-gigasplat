@@ -84,7 +84,8 @@ for (const { path, lang, list } of articlePages) {
             types: graph.map((x) => x['@type']), author: (of('BlogPosting') ?? of('Blog')).author['@id'], person: of('Person')['@id'], dates: [...document.querySelectorAll('time')].map((t) => t.dateTime),
             modified: of('BlogPosting')?.dateModified, asked: of('FAQPage')?.mainEntity.map((x) => [flat(x.name), flat(x.acceptedAnswer.text)]), seen: [...document.querySelectorAll('.faq details')].map((d) => [flat(d.querySelector('summary').textContent), flat(d.querySelector('p').textContent)]),
             canonical: q('link[rel=canonical]').href, langs: [...document.querySelectorAll('link[rel=alternate][hreflang]')].map((l) => [l.hreflang, new URL(l.href).pathname]), image: q('meta[property="og:image"]').content, words: q('.lead').textContent.trim().split(/\s+/).length,
-            shots: [...document.querySelectorAll('.art-shot')].map((f) => ({ href: f.querySelector('a').getAttribute('href'), blank: f.querySelector('a').target === '_blank', wide: +f.querySelector('img').getAttribute('width'), credit: !!f.querySelector('.credit') })),
+            shots: [...document.querySelectorAll('.art-shot')].map((f) => ({ href: f.querySelector('a').getAttribute('href'), blank: f.querySelector('a').target === '_blank', wide: +f.querySelector('img').getAttribute('width') })),
+            pictures: [...document.querySelectorAll('main img')].map((i) => i.getAttribute('src')), forest: [...document.querySelectorAll('main a[href$="/compare/"]')].map((a) => { const cap = a.closest('figcaption'), line = cap ? cap.querySelector('.credit') : a.closest('p')?.nextElementSibling; return line?.matches('.credit') && /World Labs Atlas\..+World Labs/.test(line.textContent); }),
             out: [...document.querySelectorAll('main a[href^="http"]')].map((a) => a.href), switched: [...document.querySelectorAll('.top-lang a')].map((a) => a.getAttribute('href')), menu: [...document.querySelectorAll('.nav a, .foot-nav a')].filter((a) => /\/(articles|artykuly)\/$/.test(a.getAttribute('href'))).length
         };
     });
@@ -95,13 +96,15 @@ for (const { path, lang, list } of articlePages) {
     ok(`${path}: the section is in the menu and in the footer`, r.menu === 2, String(r.menu));
     const share = await fetch(BASE + new URL(r.image).pathname);
     ok(`${path}: the share picture opens`, share.status === 200);
+    ok(`${path}: no picture of the generated world`, r.pictures.length > 0 && r.pictures.every((x) => /^\/img\/(scene\/|articles\/|andrii-shramko-)/.test(x)), r.pictures.join());
+    ok(`${path}: the credit line stands beside every link to the forest`, (list || r.forest.length > 0) && r.forest.every(Boolean), String(r.forest));
     if (!list) {
         ok(`${path}: the questions on the page are the ones in the markup`, r.seen.length >= 4 && JSON.stringify(r.seen) === JSON.stringify(r.asked));
         ok(`${path}: the date of the change is on the page and in the markup`, r.dates.includes(r.modified), r.dates.join());
         ok(`${path}: the first paragraph has 40 to 60 words`, r.words >= 40 && r.words <= 60, String(r.words));
         for (const s of r.shots) {
             const big = await p.evaluate((u) => new Promise((done) => { const i = new Image(); i.onload = () => done(i.naturalWidth); i.onerror = () => done(0); i.src = u; }), s.href);
-            ok(`${path}: ${s.href} opens in its full size, the credit where it belongs`, s.blank && big === s.wide && big >= 960 && s.credit === !s.href.startsWith('/img/scene/'), `${big} px, credit ${s.credit}`);
+            ok(`${path}: ${s.href} opens in its full size`, s.blank && big === s.wide && big >= 960, `${big} px`);
         }
         await tap(p, '.article [data-copy]'); await sleep(200);
         ok(`${path}: the sentence for the agent is copied`, await p.evaluate(async () => (await navigator.clipboard.readText()) === document.getElementById(document.querySelector('.article [data-copy]').dataset.copy).textContent));

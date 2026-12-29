@@ -1,7 +1,7 @@
 // The section with the articles and the page of one article. The text comes from content/articles/<article>/<lang>.json,
 // the words around it from content/<lang>.json, key "articles". Blocks of a text: content/articles/README.md.
 import { AUTHOR, esc, shell } from './pages.mjs';
-import { SECTION, needsCredit, picturesOf, shareOf, words } from '../tools/articles.mjs';
+import { SECTION, picturesOf, shareOf, toForest, words } from '../tools/articles.mjs';
 
 const at = (lang, art) => `${SECTION[lang]}/${art ? `${art.by[lang].slug}/` : ''}`;
 const date = (iso, lang) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(lang === 'en' ? 'en-GB' : lang, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -14,11 +14,11 @@ const person = ({ site, links, lang, c }) => ({
 });
 const crumbs = (list) => ({ '@type': 'BreadcrumbList', itemListElement: list.map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })) });
 
-/** A picture that opens in its full size; one of a scene carries the credit line. `size(path)` gives [width, height], `small(path)` the smaller copy or null. */
+/** A picture that opens in its full size. `size(path)` gives [width, height], `small(path)` the smaller copy or null. */
 function shot(ctx, p, first = false) {
-    const A = ctx.c.articles, [w, h] = ctx.size(p.picture), small = ctx.small(p.picture);
+    const { c: { articles: A }, F } = ctx, [w, h] = ctx.size(p.picture), small = ctx.small(p.picture);
     const set = small ? ` srcset="${small} ${ctx.size(small)[0]}w, ${p.picture} ${w}w" sizes="(max-width: 860px) 94vw, 780px"` : '';
-    return `<figure class="art-shot"><a class="shot" href="${p.picture}" target="_blank" rel="noopener" aria-label="${esc(A.zoom)}: ${esc(p.caption)}"><img src="${small ?? p.picture}"${set} width="${w}" height="${h}" alt="${esc(p.alt)}"${first ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}></a><figcaption>${esc(p.caption)}${needsCredit(p) ? ` <span class="credit">${esc(A.credit)}</span>` : ''}</figcaption></figure>`;
+    return `<figure class="art-shot"><a class="shot" href="${p.picture}" target="_blank" rel="noopener" aria-label="${esc(A.zoom)}: ${esc(F.plain(p.caption))}"><img src="${small ?? p.picture}"${set} width="${w}" height="${h}" alt="${esc(p.alt)}"${first ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}></a><figcaption>${F.fmt(p.caption)}${toForest(p.caption) ? ` <span class="credit">${esc(A.credit)}</span>` : ''}</figcaption></figure>`;
 }
 
 const byline = (ctx, t) => {
@@ -29,8 +29,8 @@ const byline = (ctx, t) => {
 export function articlesPage(ctx, articles) {
     const { c, lang, langs, site } = ctx, A = c.articles;
     const list = articles.map((a) => {
-        const t = a.by[lang], url = `/${lang}/${at(lang, a)}`;
-        return `<li class="art-card"><a class="shot" href="${url}" tabindex="-1" aria-hidden="true"><img src="${ctx.small(t.cover.picture) ?? t.cover.picture}" width="960" height="540" alt="" loading="lazy" decoding="async"></a>${needsCredit(t.cover) ? `<p class="credit">${esc(A.credit)}</p>` : ''}
+        const t = a.by[lang], url = `/${lang}/${at(lang, a)}`, img = ctx.small(t.cover.picture) ?? t.cover.picture, [w, h] = ctx.size(img);
+        return `<li class="art-card"><a class="shot" href="${url}" tabindex="-1" aria-hidden="true"><img src="${img}" width="${w}" height="${h}" alt="" loading="lazy" decoding="async"></a>
   <h2><a href="${url}">${esc(t.title)}</a></h2><p class="small">${esc(A.published)} ${time(t.published, lang)} · Andrii Shramko</p><p>${esc(t.description)}</p><p><a class="text-link" href="${url}">${esc(A.read)} →</a></p></li>`;
     });
     const main = `<div class="doc"><p class="kicker"><a href="/${lang}/">← ${esc(c.nav.home)}</a></p><h1>${esc(A.h1)}</h1><p class="lead">${esc(A.lead)}</p>
@@ -50,7 +50,7 @@ export function articlePage(ctx, a) {
     const { c, lang, langs, site, links, F } = ctx, A = c.articles, t = a.by[lang];
     let prompts = 0;
     const block = (b) => {
-        if (typeof b === 'string') return b.startsWith('## ') ? `<h2>${esc(b.slice(3))}</h2>` : `<p>${F.fmt(b)}</p>`;
+        if (typeof b === 'string') return b.startsWith('## ') ? `<h2>${esc(b.slice(3))}</h2>` : `<p>${F.fmt(b)}</p>${toForest(b) ? `<p class="credit">${esc(A.credit)}</p>` : ''}`;
         if (b.picture) return shot(ctx, b);
         if (b.steps) return `<ol class="next">${b.steps.map((x) => `<li>${F.fmt(x)}</li>`).join('')}</ol>`;
         if (b.list) return `<ul class="art-ul">${b.list.map((x) => `<li>${F.fmt(x)}</li>`).join('')}</ul>`;
@@ -91,8 +91,9 @@ export function articlesMd(ctx, articles) {
 
 export function articleMd(ctx, a) {
     const { c, lang, site, links, F } = ctx, A = c.articles, t = a.by[lang];
-    const pic = (p) => [`![${p.alt}](${site}${p.picture})`, '', p.caption + (needsCredit(p) ? ` ${A.credit}` : '')];
-    const block = (b) => (typeof b === 'string' ? [F.md(b)] : b.picture ? pic(b) : b.steps ? b.steps.map((x, i) => `${i + 1}. ${F.md(x)}`) : b.list ? b.list.map((x) => `- ${F.md(x)}`) : ['```text', b.prompt, '```']);
+    const credited = (s) => F.md(s) + (toForest(s) ? ` ${A.credit}` : '');
+    const pic = (p) => [`![${p.alt}](${site}${p.picture})`, '', credited(p.caption)];
+    const block = (b) => (typeof b === 'string' ? [credited(b)] : b.picture ? pic(b) : b.steps ? b.steps.map((x, i) => `${i + 1}. ${F.md(x)}`) : b.list ? b.list.map((x) => `- ${F.md(x)}`) : ['```text', b.prompt, '```']);
     return [`# ${t.title}`, '', `${A.by} Andrii Shramko, ${F.url('@author')} · ${A.published} ${t.published} · ${A.updated} ${t.updated} · ${site}/${lang}/${at(lang, a)}`, '', F.md(t.answer), '', ...pic(t.cover), '',
         ...t.body.flatMap((b) => [...block(b), '']), `## ${A.faqTitle}`, '', ...t.faq.flatMap((q) => [`### ${q.q}`, '', F.md(q.a), '']),
         `## ${A.aboutTitle}`, '', A.about, '', `## ${A.contactTitle}`, '', A.contact, '', `LinkedIn: ${links.linkedin} · GitHub: ${links.issues} · ${c.people.call}: ${links.calendar}`, ''].join('\n');

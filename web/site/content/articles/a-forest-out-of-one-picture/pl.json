@@ -8,13 +8,13 @@
   "answer": "Z jednego obrazka można zrobić scenę 3D i chodzić po niej w przeglądarce. Ja, Andrii Shramko, zrobiłem tak ze swoim agentem AI nocny las, którego nigdzie nie ma. Pierwsza wersja rozsypała się krok od ścieżki. Opowiem, co agent zmienił, ile to kosztowało i jak zacząć z własnym obrazkiem.",
   "share": ["Las", "z jednego obrazka"],
   "cover": {
-    "picture": "/img/articles/forest-walk.webp",
-    "alt": "Nocny las: olbrzymia muszla porośnięta mchem, świecące grzyby wysokie jak drzewa, łuki z korzeni i ciemna woda z liśćmi.",
-    "caption": "Nasz najnowszy las, widok ze ścieżki."
+    "picture": "/img/articles/drawing-rings-to-forest.webp",
+    "alt": "Rysunek z linii i kropek: od jednej dużej złotej kropki po lewej biegną cienkie linie do kroków na ścieżce, stamtąd do 25 pierścieni kamer, a po prawej stoi las ze złotych i niebieskich kropek.",
+    "caption": "Nasz rysunek: jeden obrazek, kroki po ścieżce, 25 pierścieni kamer i las. Drzewa narysował mały program. Sam las zobaczysz [na spacerze](/pl/compare/)."
   },
   "body": [
     "## Jeden obrazek, a za nim nic",
-    "Zaczęło się od jednego wygenerowanego obrazka: bagno nocą, grzyby wysokie jak drzewa, olbrzymia muszla. Nikt tam nie pojedzie i nie sfotografuje drzewa z drugiej strony.",
+    "Zaczęło się od jednego obrazka miejsca, które nie istnieje: bagno nocą, grzyby wysokie jak drzewa, olbrzymia muszla. Nikt tam nie pojedzie i nie sfotografuje drzewa z drugiej strony.",
     "Brakujące strony trzeba więc dorysować. Robi to World Labs Atlas, płatna usługa. Wysyłasz jej obrazek i miejsce nowej kamery, a ona rysuje, co ta kamera by zobaczyła. Jeden taki rysunek nazywa się widok. Z setek widoków Spirula Studio, program z otwartym kodem na moim laptopie, robi splaty: miękkie kolorowe punkty, każdy z własnym miejscem w przestrzeni. Miliony takich punktów tworzą scenę, po której można chodzić.",
     "Pierwsze kroki po ścieżce zrobiłem sam. Dalej kamery ustawiał mój agent AI, czyli taka sztuczna inteligencja, która nie tylko rozmawia, ale też uruchamia programy na moim komputerze.",
     "## Pierwsza wersja: 928 widoków i pół drzewa",
@@ -41,21 +41,11 @@
       "alt": "Plan z góry: pierścienie na szaro, a między nimi mnóstwo kolorowych kamer, które stoją wokół drzew i na nie patrzą.",
       "caption": "Na szaro pierścienie. W kolorze kamery, które obeszły rzeczy dookoła."
     },
-    "Wynik, około 8 milionów splatów, został wytrenowany na laptopie z 8 GB pamięci graficznej. Las, który tu widzisz, poszedł trochę dalej: więcej pierścieni wokół pojedynczych rzeczy, jedno światło na wszystkich widokach i ostatni krok, który wyostrza to, co było rozmazane.",
-    {
-      "picture": "/img/articles/forest-side.webp",
-      "alt": "Las z boku: dwa łuki z korzeni w ciemnej wodzie, świecący grzyb po lewej, olbrzymia muszla po prawej.",
-      "caption": "Nasz najnowszy las widziany spoza ścieżki. W pierwszej wersji były tu okruchy."
-    },
+    "Wynik, około 8 milionów splatów, został wytrenowany na laptopie z 8 GB pamięci graficznej. [Las, po którym możesz się przejść](/pl/compare/), poszedł trochę dalej: więcej pierścieni wokół pojedynczych rzeczy, jedno światło na wszystkich widokach i ostatni krok, który wyostrza to, co było rozmazane.",
     "## Ile to kosztowało",
     "Usługa liczy w kredytach: 1000 kredytów = 1 $. Według cennika World Labs z 22 grudnia 2026 roku 25 pierścieni to 9000 kredytów. To same pierścienie: późniejsze obchodzenie rzeczy dookoła trzeba doliczyć osobno. Usługa nie podaje, ile naprawdę pobrała, więc mogę liczyć tylko według cennika. Trening na własnej karcie graficznej nie kosztuje kredytów.",
     "## Co nadal jest słabe",
     "Podejdź do pnia zupełnie blisko, a się rozmaże. Słabe są korony drzew nad głową i ciemna woda na początku ścieżki. Spójrz stamtąd w górę, a zobaczysz linię, na której kończył się pierwszy obrazek. [Przejdź się po lesie](/pl/compare/) i poszukaj kolejnych takich miejsc: wolę usłyszeć o nich od ciebie.",
-    {
-      "picture": "/img/articles/forest-weak-trunk.webp",
-      "alt": "Pień drzewa z bardzo bliska: kora i mech są rozmazane, bez drobnych linii.",
-      "caption": "Słabe miejsce, pokazane celowo: pień z bliska."
-    },
     "## Jak to powtórzyć z własnym obrazkiem",
     {
       "steps": [
