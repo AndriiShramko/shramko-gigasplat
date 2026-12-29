@@ -14,13 +14,34 @@ Three files, side by side, the same way up and in the same place:
 
 | File | What it is | For |
 |---|---|---|
-| `NAME.ply` | the scene in its highest quality: all splats, not compressed | the original, other programs, further training |
+| `NAME.ply` | the scene in its highest quality: all splats, every value as trained, not compressed, only turned upright | other programs, the archive |
 | `NAME.sog` | the same scene, all splats, packed small | one file for a viewer on a good computer |
 | `NAME-lod.zip` | the scene in several levels of detail (Streamed SOG, `lod-meta.json` in the root) | [superspl.at](https://superspl.at), also on weak phones |
 
-How the levels are made: train the best scene first. Every level comes from the one above, joined to half as many splats and then trained shortly at that size, down to 100,000 splats or fewer: the smallest level is always loaded whole. Thinning alone, without that training, looks worse.
-The program for it is not in this repository yet. Until it is, hand over the first two files and say that the third is missing; do not call a thinned scene a finished one.
-Look at all three from the camera of one picture before you hand them over: upright, in place, same colours.
+One command makes and checks all three, for any scene, from the finished scene and the folder it was trained on ([README](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/levels/README.md)):
+
+```text
+python scripts/scene/levels/make_levels.py SCENE.ply SCENE-FOLDER --out FOLDER --name NAME --turn 0,0,180
+```
+
+- It needs an NVIDIA card with gsplat, and `splat-transform` of PlayCanvas (free, MIT, Node.js 22 or newer; tried with 3.8.0): `npm install -g @playcanvas/splat-transform`, after the person's yes.
+- **Say the time before you start.** Measured: 13.4 million splats and 3,730 pictures took 26 minutes of an RTX 4090 that others used too, at most 3.8 GB of its memory, and then 13 minutes of packing on the processor. Stopped, the same command goes on.
+- **`--turn` is yours to choose:** `0,0,180` when up is +y in the scene, `0,0,0` when +y points down, `--turn=-90,0,0` when up is +z. The program compares it with the heads of the cameras and warns. Only the three files are turned. **Never train on from `NAME.ply`:** it no longer fits the cameras. Go on from `SCENE.ply`.
+- Any exit code but 0 means: not finished. 3 and 4 mean "call again"; the message says what else is wrong.
+- Colours that change with the direction (`f_rest_*`) are refused, for the levels would lose them.
+
+**The rule: thin, then train.** Train the best scene first. Every level comes from the one above: neighbouring splats are joined until half are left, then all of them are trained shortly at that size, on the pictures and on looks of the best scene itself. So it goes down to 100,000 splats or fewer: a viewer loads the smallest level whole before it shows anything.
+One scene, 150 pictures the levels had not been taught, at a quarter of the width, as far away as a small level is seen (dB: more is better, LPIPS: less is better):
+
+| Splats | thinned only | **thinned, then trained** | grown from few splats |
+|---|---|---|---|
+| 1.1 million | 22.58 / .444 | **23.24 / .379** | 20.65 / .570 |
+| 140,000 | 20.34 / .619 | **22.01 / .515** | 20.17 / .650 |
+
+Tried and lost: keeping the training on its way at 100,000, 200,000, ... splats instead of making the large scene smaller; moving the weak splats of a level to other places (holes open where they are taken away); a finer step than one half (1 % more splats on the screen for nearly twice the training).
+
+Look at all three from the camera of one picture before you hand them over: upright, in place, same colours. `splat-transform NAME.sog look.webp --camera-pos X,Y,Z --camera-target X,Y,Z` draws one without a browser; after `--turn 0,0,180` a camera stands where `transforms.json` says. The archive has not been tried on a phone yet: say so, and let the person try theirs.
+No NVIDIA card? `splat-transform SCENE.ply -r 0,0,180 NAME.sog` (and the same with `NAME.ply`) makes the first two files. Hand them over and say that the third is missing. Do not call a thinned scene a finished one.
 
 ## One web page that opens by double click
 
