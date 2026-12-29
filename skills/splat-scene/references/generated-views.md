@@ -39,14 +39,14 @@ Before the first request ask the person to do two things in the account: read yo
 
 So a request of 32 views costs 360 credits.
 
-**When they ask "what will it cost in the end?"** Count the requests by [the table of section 4](#how-many-cameras-where-and-how-high) and name the sum with the reserve in it: about 1,800 credits for one object, 3,000 for a room, 4,000 for 25 m of a street with arcades.
+**When they ask "what will it cost in the end?"** Count the requests by [the table of section 4](#how-many-cameras-where-and-how-high) and name the sum with the reserve in it: about 1,800 credits for one object, 2,900 to 3,300 for a room, 4,100 to 4,400 for 25 m of a street with arcades.
 Training at home adds nothing.
 
 ## 3. The first frames are the person's
 
 Send the photo to `images2PosedRGBD` ([guide](https://docs.atlas.worldlabs.ai/images-to-posed-images)) with `targetResolution` set to the size you will generate at, 1280 x 720 for example. It returns the picture on that grid, a depth map and a camera.
 
-Then a short walk: up to ten views straight ahead, each a step further, only as far as the photo shows the way. It gives the plan its path. In a small room or for one object leave it out and begin with the round of section 4. Two ways: the person walks in the World Labs web app, which is how our scene began; or you ask for them in one small request (140 credits by the card above; the documented way, not tried by
+Then a short walk: up to ten views straight ahead, each a step further, only as far as the photo shows the way. It gives the plan its path; in a room five views to the far end are enough. For one object leave it out and begin with the round of section 4. Two ways: the person walks in the World Labs web app, which is how our scene began; or you ask for them in one small request (140 credits by the card above; the documented way, not tried by
 us as a start). Reading a walk back from the web app is what `scripts/web_import/` does for us, on Windows and with our folder names, so read and adapt it. The web app may turn the world before the walk starts: compare a camera with its
 picture before you trust it.
 
@@ -90,9 +90,9 @@ Examples, by the rate card above, reserve included; arithmetic, not a measured a
 
 | Scene | Requests | Views, credits |
 |---|---|---|
-| **a room of 5 x 4 m, one photo** | 3 rounds, a ring round each of 2 or 3 things, 3 in reserve: 8 or 9 | about 250 to 280, 2,850 to 3,200 |
+| **a room of 5 x 4 m, one photo** | a short walk, 3 rounds, a ring round each of 2 or 3 things, 3 in reserve: 9 or 10 | about 255 to 290, 2,900 to 3,300 |
 | **one object on a table, one photo** | 1 round at the photo, 2 requests round the object, 2 in reserve: 5 | about 160, 1,800 |
-| **25 m of a street with arcades on both sides** | 3 rounds, 2 passages, 2 or 3 things, 4 in reserve: 11 or 12 | about 350 to 380, 3,900 to 4,300; an upper arcade: 2 passages and 1 in reserve more |
+| **25 m of a street with arcades on both sides** | a short walk, 3 rounds, 2 passages, 2 or 3 things, 4 in reserve: 12 or 13 | about 360 to 390, 4,100 to 4,400; an upper arcade: 2 passages and 1 in reserve more |
 
 Why so many, and why not more: in a street with halls (1,619 good pictures, 40,000 spots that a visitor sees) 47 % of the spots that **no** picture showed from near and a like side stayed murky after the training, with one such picture 25 %, with two 21 %, with three or four 17 %.
 So two or three for each surface, then go on. Those 1,619 pictures were badly spread and showed only 28 %; 200 well placed ones would have done the same.
@@ -111,7 +111,7 @@ One score for the whole scene always buys the easy place: in that street every p
 
 **Every camera** (the programs check most of it; look yourself too):
 
-1. **knows at least half of what it will see**, better two thirds. Judge each view, not the average of the request: that average told us nothing. A few views may know less when their neighbours in the request hold them. More than about 4 of 32 under half: wait, and buy the request at the edge first;
+1. **knows at least half of what it will see**, better two thirds. Judge each view, not the average of the request: that average told us little. A few views may know less when their neighbours in the request hold them. More than about 4 of 32 under half: wait, and buy the request at the edge first;
 2. **stands in proven free air:** known pictures look through the spot, and no surface lies within a tenth of the reach. A trunk or a column is easily overlooked;
 3. **serves a visitor's look:** as near as the visitor comes and from their side, at every height where a person can stand or look. Undersides and tall things from below, tops of tables from above, no bird's views;
 4. **sees the whole thing or a whole storey of it**, with what it holds up. Too close gives texture without form;
@@ -119,14 +119,14 @@ One score for the whole scene always buys the easy place: in that street every p
 
 **A hall or a passage grows from its edge.** First the request at its open side, that looks in; when it is home, the next one deeper. Its context are the pictures that show these walls unhidden and from near, wherever they were taken; far pictures of the open place hang a false curtain between the columns.
 
-What 1,297 views of 41 requests in one street said ([the whole table](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/growth/README.md#after-every-round-which-cameras-were-good)):
+What 1,417 views of 45 requests in one street said ([the whole table](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/growth/README.md#after-every-round-which-cameras-were-good)):
 
 | | came home whole | lost |
 |---|---|---|
-| the view knew at least half | 81 % | 2 % |
-| it knew less than half | 64 % | 9 % |
-| nearest known look within 8° / 8 to 60° / over 120° | 90 / 77 / 57 % | 1 / 2 / 14 % |
-| open way / halls below / before the upper floors / halls above | 78 / 79 / 71 / 36 % | 2 / 4 / 8 / 19 % |
+| the view knew at least half | 80 % | 2 % |
+| it knew less than half | 63 % | 9 % |
+| nearest known look within 8° / 8 to 60° / over 120° | 90 / 76 / 57 % | 1 / 2 / 13 % |
+| open way / halls below / before the upper floors / halls above | 78 / 75 / 71 / 37 % | 2 / 3 / 8 / 19 % |
 
 How far the surface was and how many pictures went along (45 to 90) said nothing. And **the halls above were judged too hard:** many old pictures from far away each had a voice there. Three of the worst requests, judged again with one voice for each old request, went from 25 to 62 % whole.
 
@@ -170,7 +170,7 @@ A plan that has no answer to one of them is not ready to be paid for. This is th
 ### Step 6: train, look for bad places, buy them
 
 1. **The gate:** `python scripts/scene/growth/even_cover.py SCENE --out cover --levels --gate` prints READY, or NOT READY with the floor, the height and the requests that are missing. It wants 80 % of what cameras can show, on every floor; that mark is our choice, not yet proven by a finished scene. Not ready: buy, or make the place smaller. All the money is
-   spent: train, and say plainly which part is a sketch.
+   spent: train, and say plainly which part is a sketch. For a single object the table of `plan_rings.py` is the gate: every height shown from all sides.
 2. **Train in full** ([train.md](train.md)), the newest pictures from `start_points.py`.
 3. **Look from where no camera stood,** on the path and two steps aside, on every floor; note the murky places.
 4. **The last batch, from the reserve, goes to these places only,** as near as the visitor comes. A near view is the strongest repair we know, and it repairs only what it shows. Then go on training from the finished scene.

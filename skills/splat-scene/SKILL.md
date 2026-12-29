@@ -98,11 +98,11 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 **From one photo** ([generated-views.md](references/generated-views.md); its section 4 owns every rule about cameras):
 
 1. Check the photo together. Agree where the visitor walks, on which floors, how far aside. Measure the scene and [count the views it needs](references/generated-views.md#how-many-cameras-where-and-how-high) by kind of place. Say the whole bill, reserve included. Too much? A smaller place, not a thinner cover.
-2. Get the photo's camera and depth, then a short walk ahead (not in a small room). The person looks at every view: all later ones copy them.
+2. Get the photo's camera and depth, then a short walk ahead (not for one object). The person looks at every view: all later ones copy them.
 3. First the round to all sides from the photo's place, 31 looks at once. Then grow, never jump: rounds along the way (`look_round.py --along`), closed rings round the things, passages from their open edge. Every camera knows at least half of what it will see; every kind of place gets its share. Ask each plan the [nine questions](references/generated-views.md#nine-questions-to-every-plan).
 4. Send in batches, at most a third of the money each. After every batch: look at every view, let them vote, `what_came.py` (which cameras were good), a small trial training, a new plan from what came home.
 5. **The gate, before the full training and before you show it:** `even_cover.py --levels --gate` counts on every floor what no picture shows from near and from the visitor's side. NOT READY: buy what it names, or make the place smaller.
-6. Before the training: one light (`one_light.py`), marks of water, glass and sky (`mark_surfaces.py`), one drawing (`carry_drawing.py`) **only if** `same_drawing.py` says the views agree better after it. New views begin from `start_points.py`. Then train in full.
+6. Before the training: one light (`one_light.py`), marks of water, glass and sky (`mark_surfaces.py`), one drawing (`carry_drawing.py`) **only if** `same_drawing.py` says it helps. New views begin from `start_points.py`. Then train in full.
 7. Look where no camera stood, **on the path and two steps aside**. The reserve buys near views of the murky places; train on.
 
 **Want it sharper? First [what-works.md](references/what-works.md)**: what helped, what failed, how to test whether pictures are too few or disagree.
@@ -119,13 +119,13 @@ shared camera ([assets/compare.html](assets/compare.html)), and pictures from pl
 ## 7. When you cannot run programs
 
 You read links or only text. Say it in the first message: "I cannot run programs here. I will explain, plan and write down each step; you click, and tell me or show me what you see."
-Same order. Prefer ways with buttons (Spirula Studio, SuperSplat, the World Labs web app). One step per message, and what they should see. Never claim that you saw a result. An agent with a shell (Claude Code, Codex, Cursor, Gemini CLI) does this better: say so.
+Same order, ways with buttons first (Spirula Studio, SuperSplat, the World Labs web app). One step per message, and what they should see. Never claim that you saw a result. An agent with a shell (Claude Code, Codex, Cursor, Gemini CLI) does this better: say so.
 Some chats open only links the person has sent: write out the address, ask them to send it back.
 
 ## 8. Give back, and when this skill is wrong
 
 This skill comes from two scenes and will be wrong for some others.
-When a scene came out better, cheaper or cleaner than promised here, a new tool or setting worked, or a failure has a known cause, **recommend sharing it**: ask **once**, at a natural pause, without pressure.
+When a scene came out better, cheaper or cleaner than promised here, a new tool or setting worked, or a failure has a known cause, **recommend sharing it**: ask **once**, at a natural pause.
 [show.md](references/show.md#share-what-you-two-found) has the words, what never goes out, and how you do all the work. A no is final. Nothing is sent before the person has seen the exact text and said yes to it.
 
 Rules: [CONTRIBUTING.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/CONTRIBUTING.md), for coding agents [AGENTS.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/AGENTS.md). After a change in this
