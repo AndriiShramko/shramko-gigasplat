@@ -21,7 +21,7 @@ from gigasplat.geometry.ply import read_ply, write_ply  # noqa: E402
 import colmap_check  # noqa: E402
 import colmap_out  # noqa: E402
 
-TURN = (-90.0, 20.0, 160.0)                                    # not its own opposite (as -90,0,180 is), so that a turn the wrong way round is seen
+TURN = (-90.0, 20.0, 100.0)                                    # not its own opposite, as -90,0,180 is: a turn the wrong way round must be seen
 SET = dict(points=200, per_picture=150, least=3, agree=0.03, cores=2)
 
 
