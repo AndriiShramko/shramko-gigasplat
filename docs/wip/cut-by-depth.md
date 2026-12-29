@@ -6,8 +6,8 @@ folder itself is not touched here.
 
 ## Status
 
-- [ ] 1 the program
-- [ ] 2 the tests, with a negative control for each rule
-- [ ] 3 the speed test of `test_tree_plan_s16.py` takes the better of two measurements (a commit of its own)
+- [x] 1 the program
+- [x] 2 the tests, with a negative control for each rule (15 rules broken once, each found by a test)
+- [x] 3 the speed test of `test_tree_plan_s16.py` takes the better of two measurements (a commit of its own)
 - [ ] 4 one real run: 13.8 million splats, 2,327 pictures
-- [ ] 5 README row, CHANGELOG, agent map
+- [x] 5 README row, CHANGELOG, agent map

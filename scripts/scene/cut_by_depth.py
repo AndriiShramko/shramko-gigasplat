@@ -29,10 +29,12 @@ No graphics card is used. Needs numpy and Pillow. Exit code 0: done; 1: refused;
 from __future__ import annotations
 
 import argparse
+import multiprocessing
+import os
 import sys
-import threading
+import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import numpy as np
@@ -48,6 +50,7 @@ WRONG = 0.025                                                  # the share of th
 FAR = 5.0                                                      # surfaces farther than so many times the middle depth do not count for the margin: sky
 JUMP = 3                                                       # near and far depth of a pixel differ by more than so many margins: two surfaces, not a slanted one
 BLOCK = 16_384                                                 # splats that are asked together
+MANY = 1e8                                                     # splats x pictures from which on several processes share the work
 TILE = 40                                                      # pixels of one tile in which only the farthest depth is kept
 DRAWN = 160                                                    # width of the drawings for the scale
 
@@ -55,7 +58,7 @@ DRAWN = 160                                                    # width of the dr
 class Look:
     """One picture as a witness: its depth, and the nearest and the farthest depth within two pixels."""
 
-    def __init__(self, scene, f, step, width):
+    def __init__(self, f, scene, step, width):
         path = scene / f["depth_file_path"]
         own = np.load(path, mmap_mode="r").squeeze().shape[1] if path.suffix == ".npy" else Image.open(path).size[0]
         (self.w, self.h, self.k, self.M), self.z = cf.frame_depth(scene, f, step, min(width, own))
@@ -71,6 +74,11 @@ class Look:
         ok = z > 0
         j, p = j[ok], p[ok]
         return j, d[j], z[ok], self.near.ravel()[p], self.far.ravel()[p]
+
+    def says(self, X, m):
+        """The voice about the places of X: (their numbers, it looks through, it has its surface there). Both false: hidden behind the surface."""
+        j, d, z, near, far = self.at(X)
+        return j, through(d, near, m), here(d, z, near, far, m)
 
 
 def through(d, near, m):
@@ -204,25 +212,43 @@ def agreement(F, look, pool, most=400, points=300):
     return n[:-1] / max(n[-1], 1), int(n[-1])
 
 
-def votes(B, F, look, m, pool):
-    """How many pictures look through each splat, and how many have their surface there, in the order of the file."""
-    no, yes, lock = np.zeros(len(B.X), np.uint16), np.zeros(len(B.X), np.uint16), threading.Lock()
-    t0 = last = time.time()
-
-    def ask(f):
-        L = look(f)
+def count(B, F, where, m):
+    """How many of the pictures F look through each splat, and how many have their surface there, in the order of the blocks."""
+    out = np.zeros((2, len(B.X)), np.uint16)
+    for f in F:
+        L = Look(f, *where)
         for a, b in B.not_hidden(L, m):
-            j, d, z, near, far = L.at(B.X[a:b])
-            t, s = np.zeros((2, b - a), bool)
-            t[j], s[j] = through(d, near, m), here(d, z, near, far, m)
-            with lock:
-                no[a:b] += t
-                yes[a:b] += s
+            j, *said = L.says(B.X[a:b], m)
+            for n, s in zip(out, said):
+                n[a + j[s]] += 1
+    return out
 
-    for i, _ in enumerate(pool.map(ask, F), 1):
-        if time.time() - last > 30:
-            last = time.time()
-            print(f"  {i} of {len(F)} pictures asked, about {(last - t0) * (len(F) - i) / i:.0f} s to go", flush=True)
+
+def child(places, balls, F, where, m):
+    """The same in a process of its own; the splats lie in a file that all of them read."""
+    B = Blocks.__new__(Blocks)
+    B.X, (B.ends, B.middle, B.radius) = np.load(places, mmap_mode="r"), balls
+    return count(B, F, where, m)
+
+
+def votes(B, F, where, m, workers=1):
+    """How many pictures look through each splat, and how many have their surface there, in the order of the file."""
+    if workers < 2 or len(F) * len(B.X) < MANY:
+        no, yes = count(B, F, where, m)
+    else:
+        no, yes = np.zeros((2, len(B.X)), np.uint16)
+        parts, t0, last, asked = max(workers, len(F) // 50), time.time(), time.time(), 0
+        os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")     # for the processes that start now: each uses one core
+        with tempfile.TemporaryDirectory() as folder:
+            np.save(Path(folder) / "places.npy", B.X)
+            with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+                jobs = {pool.submit(child, Path(folder) / "places.npy", (B.ends, B.middle, B.radius), F[i::parts], where, m): len(F[i::parts]) for i in range(parts)}
+                for job in as_completed(jobs):
+                    n, y = job.result()
+                    no, yes, asked = no + n, yes + y, asked + jobs.pop(job)        # popped, so that its votes leave the memory
+                    if time.time() - last > 30:
+                        last = time.time()
+                        print(f"  {asked} of {len(F)} pictures asked, about {(last - t0) * (len(F) - asked) / asked:.0f} s to go", flush=True)
     out = np.zeros((2, len(B.X)), np.uint16)
     out[0, B.order], out[1, B.order] = no, yes
     out[:, B.lost] = 0
@@ -284,22 +310,22 @@ def main(argv=None):
         print(f"NOTE {said}; it should be {FITS[0]} to {FITS[1]}. Going on because of --force", flush=True)
     del S
 
-    look = lambda f: Look(a.scene, f, step, a.width)  # noqa: E731
-    with ThreadPoolExecutor(a.workers) as pool:
-        if margin is None:
-            share, pairs = agreement(F, look, pool)
-            if not pairs:
-                io.die("no two pictures show the same place, so the margin cannot be measured; give it with --margin")
-            print(f"a picture looks through a surface that another one shows ({pairs} pairs, {time.time() - t0:.0f} s):")
-            print("  margin " + "".join(f"{m:7.0%}" for m in MARGINS) + "\n  pairs  " + "".join(f"{s:7.1%}" for s in share), flush=True)
-            good = np.flatnonzero(share <= WRONG)
-            if not len(good):
-                print(f"REFUSED, nothing written: the pictures do not agree about the surfaces, at no margin it is under {WRONG:.1%}. "
-                      "Let vote.py mask what does not fit the others first, or give --margin yourself")
-                return 1
-            margin = MARGINS[good[0]]
-        print(f"margin {margin:.0%} of the distance, {a.witnesses} witnesses, {a.times:g} times", flush=True)
-        no, yes = votes(B, F, look, margin, pool)
+    where = (a.scene, step, a.width)
+    if margin is None:
+        with ThreadPoolExecutor(a.workers) as pool:
+            share, pairs = agreement(F, lambda f: Look(f, *where), pool)
+        if not pairs:
+            io.die("no two pictures show the same place, so the margin cannot be measured; give it with --margin")
+        print(f"a picture looks through a surface that another one shows ({pairs} pairs, {time.time() - t0:.0f} s):")
+        print("  margin " + "".join(f"{m:7.0%}" for m in MARGINS) + "\n  pairs  " + "".join(f"{s:7.1%}" for s in share), flush=True)
+        good = np.flatnonzero(share <= WRONG)
+        if not len(good):
+            print(f"REFUSED, nothing written: the pictures do not agree about the surfaces, at no margin it is under {WRONG:.1%}. "
+                  "Let vote.py mask what does not fit the others first, or give --margin yourself")
+            return 1
+        margin = MARGINS[good[0]]
+    print(f"margin {margin:.0%} of the distance, {a.witnesses} witnesses, {a.times:g} times", flush=True)
+    no, yes = votes(B, F, where, margin, a.workers)
     gone, silent = hangs(no, yes, a.witnesses, a.times), (no == 0) & (yes == 0)
     print(f"splats before {len(gone)}, cut {gone.sum()} ({gone.mean():.2%}), kept {(~gone).sum()}; no picture had a voice about {silent.sum()} ({silent.mean():.1%}), "
           f"they stay ({time.time() - t0:.0f} s)", flush=True)

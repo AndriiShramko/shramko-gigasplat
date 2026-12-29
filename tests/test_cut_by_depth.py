@@ -180,8 +180,7 @@ def test_how_votes_are_counted():
     place = lambda u, v, d: [(u + 0.5 - 50) / 50 * d, -(v + 0.5 - 50) / 50 * d, -d]  # noqa: E731
     X = np.array([place(30, 50, 2.0), place(30, 50, 3.7), place(30, 50, 3.9), place(30, 50, 4.1), place(30, 50, 4.3), place(52, 50, 2.0), place(52, 50, 3.0),
                   place(53, 50, 2.0), place(30, 5, 2.0), place(30, 50, -2.0), place(130, 50, 2.0)], np.float32)
-    j, d, *z = L.at(X)
-    said = {int(n): "through" if t else "here" if s else "hidden" for n, t, s in zip(j, tool.through(d, z[1], 0.05), tool.here(d, *z, 0.05))}
+    said = {int(n): "through" if t else "here" if s else "hidden" for n, t, s in zip(*L.says(X, 0.05))}
     assert said == {0: "through", 1: "through", 2: "here", 3: "here", 4: "hidden", 5: "here", 6: "hidden", 7: "through"}
     no, yes = np.array([2, 3, 4, 5, 200], np.uint16), np.array([0, 0, 1, 1, 50], np.uint16)
     assert tool.hangs(no, yes, 3, 4).tolist() == [False, True, False, True, False]
@@ -207,18 +206,25 @@ def test_blocks_change_nothing(plain, monkeypatch):
     r = records(d / "good.ply")
     X = np.stack([r[c] for c in "xyz"], 1)
     X[7] = np.nan
-    look = lambda f: tool.Look(d / "scene", f, 0.0025, 1280)  # noqa: E731
-    F = tool.io.frames_of(d / "scene")
-    with tool.ThreadPoolExecutor(4) as pool:
-        monkeypatch.setattr(tool, "BLOCK", 100)
-        B = tool.Blocks(X)
-        assert np.array_equal(np.sort(B.order), np.arange(len(X))) and len(B.ends) > 100
-        got = tool.votes(B, F, look, 0.05, pool)
-        asked = [len(B.not_hidden(look(f), 0.05)) for f in F]
-        assert np.mean(asked) < 0.6 * len(B.ends)
-        monkeypatch.setattr(tool.Blocks, "not_hidden", lambda self, L, m: self.ends)
-        assert np.array_equal(got, tool.votes(B, F, look, 0.05, pool))
+    F, where = tool.io.frames_of(d / "scene"), (d / "scene", 0.0025, 1280)
+    monkeypatch.setattr(tool, "BLOCK", 100)
+    B = tool.Blocks(X)
+    assert np.array_equal(np.sort(B.order), np.arange(len(X))) and len(B.ends) > 100
+    got = tool.votes(B, F, where, 0.05)
+    assert np.mean([len(B.not_hidden(tool.Look(f, *where), 0.05)) for f in F]) < 0.6 * len(B.ends)
+    monkeypatch.setattr(tool.Blocks, "not_hidden", lambda self, L, m: self.ends)
+    assert np.array_equal(got, tool.votes(B, F, where, 0.05))
     assert got[:, 7].sum() == 0 and got.max() >= 5
+
+
+def test_several_processes_count_the_same(plain, monkeypatch):
+    """A large scene is shared among processes; here a small one is, with the program loaded under its own name so that they find it."""
+    d, _ = plain
+    import cut_by_depth as big
+    monkeypatch.setattr(big, "MANY", 0)
+    X, F, where = np.stack([records(d / "good.ply")[c] for c in "xyz"], 1), big.io.frames_of(d / "scene"), (d / "scene", 0.0025, 1280)
+    B = big.Blocks(X)
+    assert np.array_equal(big.votes(B, F, where, 0.05, workers=2), big.votes(B, F, where, 0.05, workers=1))
 
 
 def test_every_field_stays_and_dry_writes_nothing(plain, capsys):
