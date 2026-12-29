@@ -8,7 +8,8 @@ Branch `scene-score`. Files: `scripts/scene/score.py`, `tests/test_scene_score.p
 - [x] 1 the program: test pictures and older ones, pairs, intervals from the pairs, margins, places that broke, sheet, history
 - [x] 2 the drawing without a card (`by_processor`)
 - [x] 3 tests on a made-up room, processor only
-- [ ] 4 a run on a large real scene with a card
+- [x] 4 a run on a large real scene with a card: 13.4 and 13.8 million splats, 153 pictures at 1280, LPIPS on: 44 s for both scenes. The same view drawn by the processor at 320:
+  2.9 s, colours differ from the card by 0.005 in the mean
 - [ ] 5 the words below into the shared guide (another branch works on it)
 
 ## Why it is built this way
@@ -18,8 +19,10 @@ Branch `scene-score`. Files: `scripts/scene/score.py`, `tests/test_scene_score.p
 - **Fine drawing apart from noise.** The size of the fine drawing alone rewards noise. `lines` asks how much of the drawing *of the picture* is in the scene.
 - **Blur buys gains.** Larger splats close holes and flicker less. Found by the spoiled copy "every splat 1.4 times larger": at first the word was MIXED. Now these two gains do
   not count where fine drawing was lost.
-- **Places.** Found by the spoiled copy with splats deleted in one place: two pictures of many saw it, and the mean of the kind did not move. So every picture is cut into 16 x 9
-  pieces, and the pictures in which pieces broke are counted against those in which pieces healed.
+- **Places.** Found by the spoiled copy with splats deleted in one hall: four pictures of 153 saw it, and no mean moved. So every picture is cut into 16 x 9 pieces, and the pictures in
+  which at least two pieces broke are counted against those in which they healed. More light through a piece alone is not enough, the colours must show it: when haze goes in front of an
+  open arch, more light comes through and nobody misses anything.
+- **The margin belongs to one picture** and shrinks with the root of their number. One margin for every kind would hide in the whole scene what 150 pictures say clearly.
 - **Unfair pictures stay out.** A scene draws a picture it was trained on far better than one it never saw. Comparing a scene that knew the picture with one that did not measures
   the training set, not the scene.
 
@@ -46,6 +49,9 @@ Point 6: that a scene which is worse at a quarter stays worse was not measured. 
 
 ## Not verified
 
-- LPIPS and the drawing with a card are not part of the tests of this repository (no card there).
-- The two limits for a broken piece (15 of 100 of the light, 6 of 100 of the colour) are choices, checked by eye on sheets of one scene.
-- The processor draws a scene of many millions of splats slowly; not timed on one.
+- LPIPS and the drawing with a card are not part of the tests of this repository (no card there). They were run by hand, see 4.
+- The limits for a broken piece and the 2 of 100 for "more than chance" were chosen while looking at the spoiled copies and at sheets of one scene. The copy with patches deleted in one
+  hall is found with little to spare (chance 1.4 of 100, limit 2). No second scene has tested these limits.
+- **A known limit:** 5 of 100 splats of one hall deleted one by one, not in patches, is called SAME: at most a tenth more light in a piece, less than two trainings differ by.
+- `--prove` and `--margin-from` with a card: not run as commands; the same rules were tried on the real scene with the lab's own program. On the processor the tests run both rules.
+- A whole comparison of a scene of many millions of splats on the processor: only one view was timed. By that, 48 pictures of two scenes take about ten minutes.

@@ -23,7 +23,7 @@ The numbers, each with a meaning of its own:
   noise             fine drawing that the picture does not have; shown, not judged
 
 The word: the two scenes are compared picture by picture, and how sure the difference is comes from these pairs themselves. A kind of place is WORSE when
-the whole interval (99 of 100 draws) lies on the wrong side by more than the margin. Less flicker
+the whole interval (99 of 100 draws) lies on the wrong side by more than the margin, or when places broke in more pictures than chance explains. Less flicker
 and fewer holes are no gain where fine drawing was lost: larger, blurred splats buy both, and a blurred scene never wins. The scene is BETTER only when nothing is WORSE; MIXED means that something
 was paid for the gain: look at the sheet. Kinds of place: "place" of a frame, or --places FILE.json {picture: kind}; without them the program parts
 the pictures into areas by where the cameras stand.
@@ -57,12 +57,14 @@ import scene_io as io  # noqa: E402
 
 HARM = dict(db=-1, lpips=1, tint=1, lines=-1, noise=1, haze=1, holes=1, flicker=1)                # +1: more of it is worse
 GROUPS = dict(likeness=("db", "lpips", "tint"), sharpness=("lines",), haze=("haze",), holes=("holes",), steadiness=("flicker",))
-MARGIN = dict(db=0.1, lpips=0.003, tint=0.002, lines=0.005, noise=0.01, haze=0.003, holes=0.002, flicker=0.004, places=1)      # used until --margin-from has measured your own
+MARGIN = dict(db=0.5, lpips=0.015, tint=0.01, lines=0.025, noise=0.05, haze=0.015, holes=0.01, flicker=0.02, places=0.01)
+# of ONE picture; over n pictures it is smaller by the root of n. Used until --margin-from has measured your own. places: the share of the pictures that break by chance
 FRONT, BACK = 0.88, 1.15                                       # a splat stands before the surface, or behind it: share of the distance
 FAR = 6.0                                                      # surfaces farther than so many times the middle depth of the picture say nothing about haze and holes
 STEP = 8 / 1280                                                # the small step of the camera moves the middle of the picture by this share of its width
 PIECES = (9, 16)                                               # rows and columns of the pieces of a picture
-HOLE, PALE = 0.15, 0.06                                        # a piece is broken when so much more light comes through it, or its colours are so much farther off
+HOLE, SEEN, PALE = 0.15, 0.015, 0.06                           # a piece is broken when its colours are so much farther off (PALE), or when so much more
+#                                                                light comes through it (HOLE) and the colours show it as well (SEEN)
 FEW = 4                                                        # fewer pairs than this are no verdict
 T99 = (0, 63.7, 9.92, 5.84, 4.60, 4.03, 3.71, 3.50, 3.36, 3.25, 3.17, 3.11, 3.05, 3.01, 2.98, 2.95, 2.92, 2.90, 2.88, 2.86, 2.85)      # Student, by pairs less one
 VERSION = 1                                                    # counted up when a number changes its meaning: numbers kept from before are measured again
@@ -295,9 +297,10 @@ def cell(new, was, names, k, margin):
     a, b = np.array(pairs).T
     c, lo, hi = interval(a - b)
     worst, best = (lo, hi) if HARM[k] > 0 else (-hi, -lo)      # both as harm: the least and the most of it
-    word = "WORSE" if worst > margin[k] else "BETTER" if best < -margin[k] else "SAME"
+    m = margin[k] / math.sqrt(len(pairs))
+    word = "WORSE" if worst > m else "BETTER" if best < -m else "SAME"
     return dict(n=len(pairs), was=round(float(b.mean()), 4), new=round(float(a.mean()), 4), d=round(c, 4), lo=round(lo, 4), hi=round(hi, 4), word=word,
-                margins=round(HARM[k] * c / max(margin[k], 1e-6), 1))
+                margins=round(HARM[k] * c / max(m, 1e-6), 1))
 
 
 def pieces(new, was):
@@ -305,16 +308,27 @@ def pieces(new, was):
     if not ("pieces" in new and "pieces" in was):
         return [], []
     (hn, en), (hw, ew) = new["pieces"], was["pieces"]
-    return tuple([i for i in range(len(en)) if (min(hn[i], hw[i]) >= 0 and s * (hn[i] - hw[i]) > HOLE) or s * (en[i] - ew[i]) > PALE] for s in (1, -1))
+    return tuple([i for i in range(len(en)) if s * (en[i] - ew[i]) > PALE or (min(hn[i], hw[i]) >= 0 and s * (hn[i] - hw[i]) > HOLE and s * (en[i] - ew[i]) > SEEN)] for s in (1, -1))
 
 
-def places_of(new, was, names, least):
-    """The pictures in which more pieces broke than healed, against those in which more healed. WORSE: the first are more by over ``least`` (two trainings that
-    differ only in their lot) and by more than chance gives, two standard errors: 4 against 0, 9 against 2."""
+def by_chance(k, expected):
+    """How likely k or more are when so many are expected (Poisson)."""
+    if k < 1:
+        return 1.0
+    p = total = math.exp(-expected)
+    for i in range(1, k):
+        p *= expected / i
+        total += p
+    return max(0.0, 1 - total)
+
+
+def places_of(new, was, names, rate):
+    """The pictures in which at least two pieces more broke than healed, and those in which two more healed. WORSE: chance gives so many broken ones in less than 2 of
+    100 cases, when as many are expected as healed here (with the chance on top), or as two trainings that differ only in their lot break (``rate``: of one picture)."""
     both = {n: pieces(new.get(n, {}), was.get(n, {})) for n in names}
-    broke, healed = [n for n in names if len(both[n][0]) > len(both[n][1])], [n for n in names if len(both[n][1]) > len(both[n][0])]
-    more, least = len(broke) - len(healed), max(least, 1.96 * math.sqrt(len(broke) + len(healed)))
-    return dict(broke=broke, healed=healed, word="WORSE" if more > least else "BETTER" if -more > least else "SAME")
+    broke, healed = ([n for n in names if s * (len(both[n][0]) - len(both[n][1])) > 1] for s in (1, -1))
+    expected = lambda other: max(rate * len(names), len(other) + math.sqrt(len(other)), 0.5)  # noqa: E731
+    return dict(broke=broke, healed=healed, word="WORSE" if by_chance(len(broke), expected(healed)) < 0.02 else "BETTER" if by_chance(len(healed), expected(broke)) < 0.02 else "SAME")
 
 
 def one_word(words):
@@ -330,11 +344,11 @@ def compare(new, was, places, margin):
     for k, names in kinds.items():
         cells = {m: c for m in HARM if (c := cell(new, was, names, m, margin))}
         groups = {g: ("WORSE" if "WORSE" in w else "BETTER" if "BETTER" in w else "SAME") for g, ms in GROUPS.items() if (w := [cells[m]["word"] for m in ms if m in cells])}
-        if groups.get("sharpness") == "WORSE":                 # larger, blurred splats flicker less and close holes: that is no gain
-            groups.update({g: "SAME" for g in ("steadiness", "holes") if groups.get(g) == "BETTER"})
         p = places_of(new, was, names, margin["places"])
         if groups:
             groups["places"] = p["word"]
+        if groups.get("sharpness") == "WORSE":                 # larger, blurred splats flicker less and close holes: that is no gain
+            groups.update({g: "SAME" for g in ("steadiness", "holes", "places") if groups.get(g) == "BETTER"})
         out[k] = dict(pictures=len(names), cells=cells, groups=groups, broke=p["broke"], healed=p["healed"], word=one_word(groups.values()) if groups else "TOO FEW")
     bad, good = ([(k, g) for k, o in out.items() for g, w in o["groups"].items() if w == word] for word in ("WORSE", "BETTER"))
     first = sorted(((c["margins"], k, m, c["d"]) for k, o in out.items() for m, c in o["cells"].items() if m != "noise" and c["word"] == "WORSE"), reverse=True)
@@ -343,10 +357,10 @@ def compare(new, was, places, margin):
 
 
 def harm(new, was, names, margin):
-    """How much worse every single picture is: the mean of the groups, each in margins, none of them more than 20; and the pieces that broke."""
+    """How much worse every single picture is: the mean of the groups, each in margins of 25 pictures, none of them more than 20; and the pieces that broke."""
     out = {}
     for n in names:
-        g = [np.mean([HARM[m] * (new[n][m] - was[n][m]) / max(margin[m], 1e-6) for m in ms if m in new[n] and m in was[n]] or [0]) for ms in GROUPS.values()]
+        g = [np.mean([HARM[m] * (new[n][m] - was[n][m]) / max(margin[m] / 5, 1e-6) for m in ms if m in new[n] and m in was[n]] or [0]) for ms in GROUPS.values()]
         broke, healed = pieces(new[n], was[n])
         out[n] = float(np.clip(g, -20, 20).mean() + np.clip(len(broke) - len(healed), -20, 20))
     return out
@@ -357,6 +371,10 @@ def harm(new, was, names, margin):
 def key(f):
     """The same camera is the same picture, whatever its file is called."""
     return np.round(f["M"], 4).tobytes(), round(float(f["fl_x"]) / float(f["w"]), 4)
+
+
+def short(name):
+    return name.rsplit("/", 1)[-1]
 
 
 def with_names(frames):
@@ -473,7 +491,7 @@ def lines(R, names, test=None):
         value = lambda m: "-" if m not in o["cells"] else (f"{o['cells'][m]['new']:.2f} ({o['cells'][m]['d']:+.2f})" if m == "db" else f"{o['cells'][m]['new']:.3f} ({o['cells'][m]['d']:+.3f})")  # noqa: E731, B023
         out.append(f"{k[:34]:34s} {o['pictures']:3d}  " + " ".join(f"{o['groups'].get(g, '-'):10s}" for g in [*GROUPS, "places"]) + " | " + "  ".join(f"{value(m):>15s}" for m in show))
     p = R["kinds"]["whole scene"]
-    out += ["", f"places that broke: in {len(p['broke'])} pictures ({', '.join(p['broke'][:10]) or '-'}); that healed: in {len(p['healed'])}"]
+    out += ["", f"places that broke: in {len(p['broke'])} pictures ({', '.join(map(short, p['broke'][:10])) or '-'}); that healed: in {len(p['healed'])}"]
     if R["first"]:
         out += ["", "worst first (how many margins): " + "; ".join(f"{f['kind']} {f['number']} {f['d']:+.3f} ({f['margins']:.0f})" for f in R["first"])]
     return out
@@ -488,7 +506,7 @@ def sheet(path, rows, scene, frames, new, was, names):
         row = Image.new("RGB", (3 * w, h + 18))
         d = ImageDraw.Draw(row)
         numbers = lambda r: " ".join(f"{m} {r[m]:.1f}" if m == "db" else f"{m} {r[m]:.2f}" for m in ("db", "lpips", "lines", "haze", "holes") if m in r)  # noqa: E731
-        for i, (im, words) in enumerate(((io.picture(scene / F_[n]["file_path"], w, h), f"{n}, {F_[n]['place']}: {'LOST' if bad > 0 else 'WON'}"),
+        for i, (im, words) in enumerate(((io.picture(scene / F_[n]["file_path"], w, h), f"{short(n)}, {F_[n]['place']}: {'LOST' if bad > 0 else 'WON'}"),
                                          (was[1][n], f"{names[1]}: {numbers(was[0][n])}"), (new[1][n], f"{names[0]}: {numbers(new[0][n])}"))):
             row.paste(Image.fromarray(im), (i * w, 18))
             if i == 2:                                         # red: this piece broke; green: it healed
@@ -620,11 +638,12 @@ def main(argv=None):
     if a.margin_from:
         (x, _, _), (y, _, _) = G.scenes(*a.margin_from)
         kinds = {f["place"]: [g["name"] for g in frames if g["place"] == f["place"]] for f in frames}
-        mean = lambda k, ns: (lambda d: abs(float(np.mean(d))) if len(d) >= FEW else 0.0)([x[n][k] - y[n][k] for n in ns if k in x[n] and k in y[n]])  # noqa: E731
+        mean = lambda k, ns: (lambda d: abs(float(np.mean(d))) * math.sqrt(len(d)) if len(d) >= FEW else 0.0)([x[n][k] - y[n][k] for n in ns if k in x[n] and k in y[n]])  # noqa: E731
         margin = {k: round(max(mean(k, ns) for ns in [*kinds.values(), [f["name"] for f in frames]]), 5) for k in HARM}
         margin = {k: v or MARGIN[k] for k, v in margin.items()}
-        margin["places"] = max(MARGIN["places"], *(abs(len(p["broke"]) - len(p["healed"])) for ns in kinds.values() for p in [places_of(x, y, ns, 0)]))
-        io.write_json(m, dict(margin=margin, runs=[str(p) for p in a.margin_from], width=G.width, how="the largest mean difference of any kind of place between two trainings that differ only in their lot"))
+        p = places_of(x, y, [f["name"] for f in frames], 0)
+        margin["places"] = round(max(MARGIN["places"], (len(p["broke"]) + len(p["healed"])) / 2 / len(frames)), 5)
+        io.write_json(m, dict(margin=margin, runs=[str(p) for p in a.margin_from], width=G.width, how="of one picture: the largest mean difference of any kind of place between two trainings that differ only in their lot, times the root of its number of pictures"))
         print("margins:", " ".join(f"{k} {v}" for k, v in margin.items()), f"-> {m}")
         return 0
 
@@ -641,7 +660,7 @@ def main(argv=None):
     out[1:1] = [f"judged on {len(good)} pictures: {len(test)} no training has seen, {len(good) - len(test)} both were trained on"] + [f"  left out, {len(v)}: {k}" for k, v in left.items()]
     lost = [f["name"] for f in frames if f["part"] == "test" and (key(f) in new_ or key(f) in was_)]
     if lost:
-        out.insert(1, f"WARNING: {len(lost)} TEST pictures were trained on ({', '.join(lost[:5])}): they prove nothing about new places any more")
+        out.insert(1, f"WARNING: {len(lost)} TEST pictures were trained on ({', '.join(map(short, lost[:5]))}): they prove nothing about new places any more")
     if not m.is_file():
         out.append("margins: the ones the program came with. --margin-from measures your own")
     H = harm(new[0], was[0], [n for n in good if n in new[1] and n in was[1]], margin)
@@ -650,7 +669,7 @@ def main(argv=None):
     base = a.out / f"{names[0]}_vs_{names[1]}"
     if rows:
         sheet(f"{base}.jpg", rows, a.scene, frames, new, was, names)
-        out.append(f"lost most: {', '.join(n for n, h in rows if h > 0) or '-'}; won most: {', '.join(n for n, h in rows if h < 0) or '-'}; sheet: {base}.jpg")
+        out.append(f"lost most: {', '.join(short(n) for n, h in rows if h > 0) or '-'}; won most: {', '.join(short(n) for n, h in rows if h < 0) or '-'}; sheet: {base}.jpg")
     Path(f"{base}.txt").write_text("\n".join(out) + "\n", encoding="utf-8")
     print("\n".join(out))
     line = dict(when=datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), scene=names[0], was=names[1], note=a.note, word=R["word"], worse=R["worse"], better=R["better"], broke=R["kinds"]["whole scene"]["broke"], healed=R["kinds"]["whole scene"]["healed"], splats=new[2],

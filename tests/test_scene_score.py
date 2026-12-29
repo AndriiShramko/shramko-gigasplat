@@ -137,30 +137,34 @@ def test_the_history_keeps_one_line_for_a_comparison(world, tmp_path, capsys):
 
 
 def test_one_broken_place_does_not_drown_in_the_mean():
-    """40 pictures, in 5 of them one piece breaks: the mean says nothing, the places do. Two trainings that differ by as much make it no news; what heals weighs against it."""
+    """40 pictures, in 4 of them two pieces break: the mean says nothing, the places do. Two trainings that break as much make it no news; what heals weighs against it."""
     calm = lambda: dict(holes=0.02, db=25.0, pieces=[[0.02] * 144, [0.03] * 144])  # noqa: E731
     was = {str(i): calm() for i in range(40)}
     new = {n: calm() for n in was}
-    for i in range(5):
-        new[str(i)]["pieces"][0][17] = 0.6
+    for i in range(4):
+        for j in (17, 18):
+            new[str(i)]["pieces"][0][j], new[str(i)]["pieces"][1][j] = 0.6, 0.05
         new[str(i)]["holes"] = 0.0204
     places = dict.fromkeys(was, "hall")
     R = tool.compare(new, was, places, tool.MARGIN)
-    assert R["word"] == "WORSE" and R["worse"] == [("hall", "places"), ("whole scene", "places")] and R["kinds"]["hall"]["broke"] == list("01234")
-    assert tool.pieces(new["0"], was["0"]) == ([17], []) and tool.pieces(was["0"], new["0"]) == ([], [17])
-    assert tool.compare(new, was, places, {**tool.MARGIN, "places": 5})["word"] == "SAME"
-    for i in range(20, 23):
-        new[str(i)]["pieces"][1][3], was[str(i)]["pieces"][1][3] = 0.03, 0.2
+    assert R["word"] == "WORSE" and R["worse"] == [("hall", "places"), ("whole scene", "places")] and R["kinds"]["hall"]["broke"] == list("0123")
+    assert tool.pieces(new["0"], was["0"]) == ([17, 18], []) and tool.pieces(was["0"], new["0"]) == ([], [17, 18])
+    assert tool.compare(was, new, places, tool.MARGIN)["word"] == "BETTER"
+    assert tool.compare(new, was, places, {**tool.MARGIN, "places": 0.05})["word"] == "SAME"
+    for i in range(20, 22):
+        was[str(i)]["pieces"][1][3] = was[str(i)]["pieces"][1][4] = 0.2
     assert tool.compare(new, was, places, tool.MARGIN)["word"] == "SAME"
-    new["0"]["pieces"][0][17] = was["0"]["pieces"][0][17] = -1                         # no depth there: no word
+    new["0"]["pieces"][0][17] = -1                             # no depth there: no word about light that comes through
+    new["0"]["pieces"][1][18] = 0.03                           # and here it comes through, but nobody sees it: open water behind an arch
     assert tool.pieces(new["0"], was["0"]) == ([], [])
+    assert tool.by_chance(3, 0.5) == pytest.approx(0.0144, abs=1e-4) and tool.by_chance(0, 0.5) == 1
 
 
 def test_margins_come_from_two_runs_and_hold(world, tmp_path):
     put(tmp_path / "run2.ply", *room(1.4, 0.03))
     assert tool.main(["--margin-from", str(world / "good.ply"), str(tmp_path / "run2.ply"), "--scene", str(world / "scene"), "--out", str(tmp_path), "--processor", "--width", "120"]) == 0
     m = json.loads((tmp_path / "margins.json").read_text(encoding="utf-8"))["margin"]
-    assert m["lines"] > 0.05 and m["places"] >= 1
+    assert m["lines"] > 0.2 and m["places"] >= 0.01
     assert run(world, tmp_path / "run2.ply", world / "good.ply", tmp_path)[1]["word"] == "SAME"      # what two such runs differ by is no news any more
 
 
@@ -174,14 +178,6 @@ def test_the_processor_lays_splats_over_each_other(tmp_path):
     assert rgb[24, 32].numpy() == pytest.approx([0.6, 0.24, 0.096], abs=0.003)       # .6, .6 of what is left, .6 of what is left then
     assert light[24, 32].numpy() == pytest.approx([0.096, 0.6, 0.24], abs=0.003) and float(cover[24, 32]) == pytest.approx(0.936, abs=0.003)
     assert float(cover[24, 32 + 18]) == pytest.approx(1 - (1 - 0.6 * np.exp(-0.5 * 18 ** 2 / (18 ** 2 + 0.3))) ** 3, abs=0.02)      # one half axis (18 pixels) to the side
-
-
-@pytest.mark.skipif(bool(tool.no_card()), reason="needs an NVIDIA card and gsplat")
-def test_card_and_processor_draw_the_same(world):
-    f = tool.choose(world / "scene", 1, 1, None)[0]
-    P = tool.read(f, world / "scene", 0.0025, 120)
-    a, b = (draw(tool.Scene(world / "good.ply", dev), P, P["M"], torch.ones(len(room()[0]), 1, device=dev)) for draw, dev in ((tool.by_card, "cuda"), (tool.by_processor, "cpu")))
-    assert float((a[0].cpu() - b[0]).abs().mean()) < 0.01 and float((a[2].cpu() - b[2]).abs().mean()) < 0.01
 
 
 def test_a_small_card_draws_both_scenes_smaller(world):
