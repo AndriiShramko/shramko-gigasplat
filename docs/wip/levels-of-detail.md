@@ -8,8 +8,9 @@ branch `guide-levels`, because agents are steered by it.
 
 - [x] 1 the program: read (processor), train (card), pack (processor), each by itself or all in one go
 - [x] 2 tests without a card and without Node.js
-- [ ] 3 one break at a time in a copy of the program: every one found by a test
-- [ ] 4 README, table row, agent map, changelog, journal
+- [x] 3 one break at a time in a copy of the program, 28 in all: every one found by a test. Among them: the light of two joined splats (their larger one instead of the sum), the checksum of the archive,
+  one level only, levels that do not fall, a missing unit, pressed files, the lock, a folder of another scene, a level made again after a stop, a turned scene, a picture that is not painted over its mask
+- [x] 4 README, table row, agent map, changelog, journal
 - [ ] 5 on the real scene of 13.4 million splats: the smallest two levels on the card, then the packing of all nine
 - [ ] 6 pull request 1; pull request 2 (`guide-levels`)
 
