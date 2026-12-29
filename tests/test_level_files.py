@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "scene"
 import level_files as files  # noqa: E402
 import make_levels  # noqa: E402
 
-UPRIGHT = "0,0,180"
+UPRIGHT, FIND = "0,0,180", files.find_packer
 
 
 def splats(n, seed=0, rest=0):
@@ -145,7 +145,7 @@ def test_three_files_and_a_second_call_makes_none_of_them_again(scene, capsys):
     assert sorted(p.name for p in (scene / "out").iterdir()) == ["cup-lod.zip", "cup-work", "cup.ply", "cup.sog"]
 
 
-@pytest.mark.parametrize("wrong, file", [("unit", "cup-lod.zip"), ("sog", "cup.sog"), ("ply", "cup.ply")])
+@pytest.mark.parametrize("wrong, file", [("unit", "cup-lod.zip"), ("sog", "cup.sog"), ("ply", "cup.ply"), ("lies", "cup.sog"), ("lies", "cup-lod.zip")])
 def test_a_bad_file_gets_no_name(scene, monkeypatch, capsys, wrong, file):
     monkeypatch.setenv("TOY_BREAK", wrong)
     assert run(scene) == 1
@@ -164,6 +164,17 @@ def test_no_packing_without_levels(scene, capsys):
     (scene / "out/cup-work/level-2.ply").unlink()
     assert run(scene, "--only", "pack") == 2
     assert "level 2" in capsys.readouterr().err
+
+
+def test_the_packer_is_looked_for_before_anything_is_done(tmp_path, monkeypatch, capsys):
+    (tmp_path / "cli.mjs").write_text("import sys; print('splat-transform v3.8.0 (d54459b)', file=sys.stderr)", encoding="utf-8")      # there the real one says its version
+    assert FIND(str(tmp_path / "cli.mjs"), sys.executable) == [sys.executable, str(tmp_path / "cli.mjs")]
+    (tmp_path / "old.mjs").write_text("raise SystemExit('needs a newer Node.js')", encoding="utf-8")
+    monkeypatch.setenv("PATH", "")
+    for command in (str(tmp_path / "old.mjs"), None):
+        with pytest.raises(SystemExit):
+            FIND(command, sys.executable)
+        assert "npm install -g @playcanvas/splat-transform" in capsys.readouterr().err
 
 
 # --- the check of the archive ------------------------------------------------------------------------------------

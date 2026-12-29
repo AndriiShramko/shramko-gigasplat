@@ -233,6 +233,7 @@ def pack(state, a, start):
         for p in names_of(a).values():
             p.unlink(missing_ok=True)
         state.put(way=way, files={})
+    where = files.extent(state["scene"], a.turn)
     sources = [Path(state["scene"]), *(state.level(k) for k in range(1, len(counts)))]
     near = [work / f"near-{k}.ply" for k in range(len(counts))]
     run = lambda *x: files.pack(start, x, a.cores, a.node_memory)  # noqa: E731
@@ -258,7 +259,7 @@ def pack(state, a, start):
         order([0])
         run(near[0], "-r", turn, part)
 
-    good = [packed(state, a, "archive", archive, lambda p: files.check_archive(p, counts)), packed(state, a, "sog", sog, lambda p: files.check_sog(p, counts[0])),
+    good = [packed(state, a, "archive", archive, lambda p: files.check_archive(p, counts, where)), packed(state, a, "sog", sog, lambda p: files.check_sog(p, counts[0], where)),
             packed(state, a, "ply", lambda p: run(sources[0], "-r", turn, p), lambda p: files.check_ply(sources[0], p, a.turn))]
     if all(good):
         for p in near:

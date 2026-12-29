@@ -24,5 +24,10 @@ branch `guide-levels`, because agents are steered by it.
 - The scene is compared with its pictures before anything is painted or trained: a turned scene is refused.
 - A file gets its name after its check, never before.
 
+- The `.sog` and the archive are compared with the turned scene by how far they reach along each axis. The lab counted their splats only.
+
 ## Cost notes
+
+- splat-transform says its version on stderr; a stand-in that said it on stdout hid that until the first real run. Ask the real program once before writing a stand-in for it.
+- Waiting for the card took the longest. The packing needs no card: it was run meanwhile, with levels that were there already.
 

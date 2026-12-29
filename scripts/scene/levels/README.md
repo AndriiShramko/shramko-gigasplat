@@ -73,7 +73,7 @@ What else was tried, on the 140,000 splats at a quarter of the width:
 
 ## What is checked
 
-A file gets its name only after it was read back: the archive byte by byte, `lod-meta.json` in the root, more than one level, counts that fall and are those of the levels, every unit there and filled as the tree says; the `.sog` whole and with all splats;
+A file gets its name only after it was read back: the archive byte by byte, `lod-meta.json` in the root, more than one level, counts that fall and are those of the levels, every unit there and filled as the tree says; the `.sog` whole and with all splats; both lying where the turn puts the scene;
 the `.ply` with colour, opacity and size bit for bit as trained and every place where the turn puts it. A level that its training made worse is not kept. Otherwise the exit code is not 0. The list of codes: `make_levels.py --help`.
 
 Look at all three yourself before you hand them over. The program does not draw them.

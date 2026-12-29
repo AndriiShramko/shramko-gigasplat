@@ -145,7 +145,7 @@ def find_packer(command=None, node=None):
         r = subprocess.run([*start, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired) as e:
         io.die(f"{' '.join(start)} does not start: {e}. {GET}")
-    version = re.search(r"\d+\.\d+\.\d+", r.stdout)
+    version = re.search(r"\d+\.\d+\.\d+", r.stdout + r.stderr)          # it says its version on the second channel
     if r.returncode or not version:
         io.die(f"{' '.join(start)} does not start: {(r.stderr or r.stdout).strip()[-300:]}\n{GET}")
     if version[0] != TRIED:
@@ -172,18 +172,35 @@ def zip_up(folder, out):
 
 
 # --- the checks ---------------------------------------------------------------------------------------------------
-def check_archive(path, counts=None):
+def extent(scene, turn):
+    """How far the turned scene reaches along each axis, as a SOG file says it (sign and log(1 + distance)): the lowest and the highest places."""
+    rec, R, low, high = raw_records(scene), turning(turn), [], []
+    for i in range(0, len(rec), AT_ONCE):
+        x = np.stack([rec[k][i:i + AT_ONCE] for k in POSITION], 1).astype(np.float64) @ R.T
+        low.append(x.min(0))
+        high.append(x.max(0))
+    x = np.array([np.min(low, 0), np.max(high, 0)])
+    return np.sign(x) * np.log1p(np.abs(x))
+
+
+def _lies(means, where):
+    """Do the splats of these units reach as far as the scene does? A file that is turned another way, or not at all, does not."""
+    have = np.array([np.min([m["mins"] for m in means], 0), np.max([m["maxs"] for m in means], 0)])
+    return [] if np.abs(have - where).max() < 1e-3 else [f"it lies elsewhere than the turn puts it: from {have[0].round(2).tolist()} to {have[1].round(2).tolist()}, the scene {where.round(2).tolist()}"]
+
+
+def check_archive(path, counts=None, where=None):
     """What is wrong with an archive of levels, as sentences; an empty list means that it is whole. It is read as superspl.at and a viewer will read it:
-    every byte (checksums), lod-meta.json in the root, more than one level, counts that fall, every unit there and filled as the tree says."""
+    every byte (checksums), lod-meta.json in the root, more than one level, counts that fall, every unit there and filled as the tree says, level 0 where the scene is (extent)."""
     try:
         with zipfile.ZipFile(path) as z:
-            return _check(z, counts)
+            return _check(z, counts, where)
     except (OSError, zipfile.BadZipFile, ValueError, KeyError, TypeError, AttributeError, IndexError) as e:
         return [f"cannot be read: {type(e).__name__} {e}"]
 
 
-def _check(z, counts):
-    bad, names = [], z.namelist()
+def _check(z, counts, where):
+    bad, names, best, means = [], z.namelist(), set(), []
     broken = z.testzip()
     if broken:
         bad.append(f"{broken} is damaged (its checksum is wrong)")
@@ -215,6 +232,8 @@ def _check(z, counts):
             if 0 <= int(level) < len(have):
                 held[int(level)] += r["count"]
             ranges.setdefault(r["file"], []).append((r["offset"], r["count"]))
+            if int(level) == 0:
+                best.add(r["file"])
     if held != have:
         bad.append(f"its tree holds {held}, its list says {have}")
     there = set(names)
@@ -224,6 +243,8 @@ def _check(z, counts):
             continue
         u, folder, at = json.loads(z.read(unit)), unit.rsplit("/", 1)[0], 0
         bad += [f"{folder}/{f} is missing" for v in u.values() if isinstance(v, dict) for f in v.get("files", []) if f"{folder}/{f}" not in there]
+        if i in best:
+            means.append(u["means"])
         for offset, n in sorted(ranges.get(i, [])):
             if offset != at:
                 bad.append(f"{folder}: the tree leaves out or doubles splats from number {at}")
@@ -231,10 +252,10 @@ def _check(z, counts):
             at = offset + n
         if at != u["count"]:
             bad.append(f"{folder} holds {u['count']} splats, the tree uses {at}")
-    return bad
+    return bad + (_lies(means, where) if where is not None and means else [])
 
 
-def check_sog(path, count):
+def check_sog(path, count, where=None):
     """What is wrong with a .sog file, as sentences."""
     try:
         with zipfile.ZipFile(path) as z:
@@ -242,7 +263,7 @@ def check_sog(path, count):
             bad = [f"{f} is missing" for v in meta.values() if isinstance(v, dict) for f in v.get("files", []) if f not in z.namelist()]
             if z.testzip():
                 bad.append(f"{z.testzip()} is damaged (its checksum is wrong)")
-            return bad + ([] if meta["count"] == count else [f"it holds {meta['count']} splats, the scene {count}"])
+            return bad + ([] if meta["count"] == count else [f"it holds {meta['count']} splats, the scene {count}"]) + ([] if where is None else _lies([meta["means"]], where))
     except (OSError, zipfile.BadZipFile, ValueError, KeyError) as e:
         return [f"cannot be read: {type(e).__name__} {e}"]
 
