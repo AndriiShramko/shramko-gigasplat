@@ -95,6 +95,17 @@ def test_a_wrong_trick_and_an_empty_test_are_noticed(root):
     assert "does nothing" in "\n".join(trick.problems(root, GOOD))
 
 
+def test_every_function_must_be_looked_at_by_a_test(root):
+    """Emptied all together, one good test would hide that nothing looks at the others."""
+    test = root / "tricks" / GOOD / "test_trick.py"
+    whole = test.read_text(encoding="utf-8")
+    test.write_text(whole[:whole.index("def test_the_chosen_files")], encoding="utf-8")
+    bad = trick.problems(root, GOOD)
+    assert len(bad) == 1 and "`main` in trick.py does nothing" in bad[0]
+    test.write_text(whole, encoding="utf-8")
+    assert "does not pass" in change(root, "trick.py", "shutil.copy2(files[i]", "shutil.copy2(files[0]"), "one picture under all names"
+
+
 def check(root, *names):
     """The command as people and the server call it."""
     r = subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "scripts/trick.py"), "--root", str(root), "check", *names], capture_output=True, text=True, encoding="utf-8")
