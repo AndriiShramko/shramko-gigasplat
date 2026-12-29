@@ -23,7 +23,7 @@ function shot(ctx, p, first = false) {
 
 const byline = (ctx, t) => {
     const { c, lang, F } = ctx, A = c.articles;
-    return `<p class="art-by"><img src="/img/andrii-shramko-160.webp" width="48" height="48" alt=""><span>${esc(A.by)} <a href="${esc(F.url('@author'))}" target="_blank" rel="noopener author">Andrii Shramko</a><br><span class="small">${esc(A.published)} ${time(t.published, lang)} · ${esc(A.updated)} ${time(t.updated, lang)}</span></span></p>`;
+    return `<p class="art-by"><img src="/img/andrii-shramko-160.webp" width="48" height="48" alt=""><span>${esc(A.by)} <a href="${esc(F.url('@author'))}" target="_blank" rel="noopener author">${esc(A.author)}</a><br><span class="small">${esc(A.published)} ${time(t.published, lang)} · ${esc(A.updated)} ${time(t.updated, lang)}</span></span></p>`;
 };
 
 export function articlesPage(ctx, articles) {
@@ -31,7 +31,7 @@ export function articlesPage(ctx, articles) {
     const list = articles.map((a) => {
         const t = a.by[lang], url = `/${lang}/${at(lang, a)}`, img = ctx.small(t.cover.picture) ?? t.cover.picture, [w, h] = ctx.size(img);
         return `<li class="art-card"><a class="shot" href="${url}" tabindex="-1" aria-hidden="true"><img src="${img}" width="${w}" height="${h}" alt="" loading="lazy" decoding="async"></a>
-  <h2><a href="${url}">${esc(t.title)}</a></h2><p class="small">${esc(A.published)} ${time(t.published, lang)} · Andrii Shramko</p><p>${esc(t.description)}</p><p><a class="text-link" href="${url}">${esc(A.read)} →</a></p></li>`;
+  <h2><a href="${url}">${esc(t.title)}</a></h2><p class="small">${esc(A.published)} ${time(t.published, lang)} · ${esc(A.author)}</p><p>${esc(t.description)}</p><p><a class="text-link" href="${url}">${esc(A.read)} →</a></p></li>`;
     });
     const main = `<div class="doc"><p class="kicker"><a href="/${lang}/">← ${esc(c.nav.home)}</a></p><h1>${esc(A.h1)}</h1><p class="lead">${esc(A.lead)}</p>
 <ul class="art-list">${list.join('\n')}</ul></div>`;
@@ -81,7 +81,7 @@ ${t.body.map(block).join('\n')}
         { '@type': 'FAQPage', '@id': `${url}#faq`, inLanguage: lang, mainEntity: t.faq.map((q) => ({ '@type': 'Question', name: F.plain(q.q), acceptedAnswer: { '@type': 'Answer', text: F.plain(q.a) } })) }
     ];
     const paths = Object.fromEntries(langs.map((l) => [l.code, at(l.code, a)]));
-    return shell({ ...ctx, at: { paths, title: `${t.metaTitle} · Andrii Shramko`, ogTitle: t.title, description: t.description, type: 'article', image: share, imageAlt: `${t.share.join(' ')}. ${t.cover.alt}`, published: t.published, updated: t.updated } }, 'article', main, ld(graph));
+    return shell({ ...ctx, at: { paths, title: `${t.metaTitle} · ${A.author}`, ogTitle: t.title, description: t.description, type: 'article', image: share, imageAlt: `${t.share.join(' ')}. ${t.cover.alt}`, published: t.published, updated: t.updated } }, 'article', main, ld(graph));
 }
 
 export function articlesMd(ctx, articles) {
@@ -94,7 +94,7 @@ export function articleMd(ctx, a) {
     const credited = (s) => F.md(s) + (toForest(s) ? ` ${A.credit}` : '');
     const pic = (p) => [`![${p.alt}](${site}${p.picture})`, '', credited(p.caption)];
     const block = (b) => (typeof b === 'string' ? [credited(b)] : b.picture ? pic(b) : b.steps ? b.steps.map((x, i) => `${i + 1}. ${F.md(x)}`) : b.list ? b.list.map((x) => `- ${F.md(x)}`) : ['```text', b.prompt, '```']);
-    return [`# ${t.title}`, '', `${A.by} Andrii Shramko, ${F.url('@author')} · ${A.published} ${t.published} · ${A.updated} ${t.updated} · ${site}/${lang}/${at(lang, a)}`, '', F.md(t.answer), '', ...pic(t.cover), '',
+    return [`# ${t.title}`, '', `${A.by} ${A.author}, ${F.url('@author')} · ${A.published} ${t.published} · ${A.updated} ${t.updated} · ${site}/${lang}/${at(lang, a)}`, '', F.md(t.answer), '', ...pic(t.cover), '',
         ...t.body.flatMap((b) => [...block(b), '']), `## ${A.faqTitle}`, '', ...t.faq.flatMap((q) => [`### ${q.q}`, '', F.md(q.a), '']),
         `## ${A.aboutTitle}`, '', A.about, '', `## ${A.contactTitle}`, '', A.contact, '', `LinkedIn: ${links.linkedin} · GitHub: ${links.issues} · ${c.people.call}: ${links.calendar}`, ''].join('\n');
 }

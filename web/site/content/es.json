@@ -1176,6 +1176,7 @@
     "back": "Artículos",
     "read": "Leer el artículo",
     "by": "Por",
+    "author": "Andrii Shramko",
     "published": "Publicado",
     "updated": "Actualizado",
     "credit": "Hecho con World Labs Atlas. Demostración no comercial. Sin relación con World Labs.",
@@ -1186,8 +1187,8 @@
     "aboutTitle": "Sobre el autor",
     "about": "Andrii Shramko escanea ciudades y edificios en 3D, crea programas de código abierto y desarrolla Shramko Gigasplat, el conocimiento abierto para agentes de IA que hacen escenas 3D de splats.",
     "contactTitle": "Escríbeme",
-    "contact": "¿Lo has probado, te has atascado o has encontrado una forma mejor? Escríbeme por LinkedIn o abre un issue en GitHub. También podemos hablar, en inglés, polaco o ruso.",
-    "issue": "Abrir un issue en GitHub",
+    "contact": "¿Lo has probado, te has atascado o has encontrado una forma mejor? Escríbeme por LinkedIn o abre una incidencia en GitHub. También podemos hablar, en inglés, polaco o ruso.",
+    "issue": "Abrir una incidencia en GitHub",
     "plain": "Este artículo en texto plano, para tu agente"
   }
 }

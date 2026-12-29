@@ -5,62 +5,62 @@
   "title": "Un bosque a partir de una sola imagen. La primera versión se deshacía a un paso del sendero",
   "metaTitle": "Cómo convertir una imagen en una escena 3D por la que caminar",
   "description": "Andrii Shramko y su agente de IA sacaron un bosque 3D de una sola imagen: qué falló al principio, cómo se movieron las cámaras, cuánto costó y cómo repetirlo.",
-  "answer": "Una sola imagen puede convertirse en una escena 3D por la que caminas en el navegador. Yo, Andrii Shramko, lo hice con mi agente de IA: un bosque nocturno que no existe. La primera versión se deshacía a un paso del sendero. Aquí cuento qué cambió el agente, cuánto costó y cómo empezar con tu imagen.",
+  "answer": "Una sola imagen puede convertirse en una escena 3D por la que caminar en el navegador. Tu agente de IA coloca las cámaras, el servicio de pago World Labs Atlas dibuja los lados ocultos y el programa gratuito Spirula Studio crea la escena. Yo, Andrii Shramko, hice así un bosque nocturno. Cuento qué falló, cuánto costó y cómo empezar.",
   "share": ["Un bosque a partir", "de una sola imagen"],
   "cover": {
     "picture": "/img/articles/drawing-rings-to-forest.webp",
     "alt": "Dibujo de líneas y puntos: de un gran punto dorado a la izquierda salen líneas finas hacia los pasos de un sendero, de allí hacia 25 anillos de cámaras, y a la derecha hay un bosque de puntos dorados y azules.",
-    "caption": "Dibujo nuestro: una imagen, los pasos por el sendero, 25 anillos de cámaras y un bosque. Los árboles los dibujó un pequeño programa. Para ver el bosque en sí, [date un paseo por él](/es/compare/)."
+    "caption": "Dibujo nuestro: una imagen, los pasos por el sendero, 25 anillos de cámaras y un bosque. Los árboles los dibujó un pequeño programa. Para ver el bosque en sí, [date un paseo por él](/es/compare/): es la ventana «Nuestro bosque nuevo»; en el teléfono, elígelo en la lista de arriba."
   },
   "body": [
     "## Una imagen y nada detrás",
     "Todo empezó con una imagen de un lugar que no existe: un pantano de noche, setas altas como árboles, una caracola gigante. Allí nadie puede fotografiar un árbol por detrás.",
-    "Así que los lados que faltan hay que dibujarlos. De eso se encarga World Labs Atlas, un servicio de pago. Le envías una imagen y el lugar de una cámara nueva, y dibuja lo que vería esa cámara. Cada dibujo así se llama vista. A partir de cientos de vistas, Spirula Studio, un programa de código abierto instalado en mi portátil, crea splats: puntos de color difuminados, cada uno con su sitio en el espacio. Millones de ellos juntos forman una escena por la que se puede caminar.",
-    "Los primeros pasos por el sendero los di yo. Después, las cámaras las colocó mi agente de IA: una IA que no solo conversa, sino que ejecuta programas en mi ordenador.",
+    "Los lados que faltan los dibuja World Labs Atlas: le envías una imagen y el lugar de una cámara nueva, y dibuja lo que vería esa cámara. Eso es una vista. A partir de cientos de vistas, el programa de código abierto Spirula Studio crea splats: puntos de color difuminados, cada uno con su sitio en el espacio. Millones de ellos forman una escena por la que caminar.",
+    "Los primeros pasos por el sendero los di yo, en la aplicación web de World Labs: así salieron otras 10 imágenes. Después, las cámaras las colocó mi agente de IA, que no solo conversa, sino que ejecuta programas en mi ordenador.",
     "## La primera versión: 928 vistas y medio árbol",
-    "La primera versión tenía 928 vistas en 11 peticiones. Una petición es un encargo al servicio, y todo lo que contiene se dibuja a la vez. Después las vistas votaron: ¿las demás cámaras ven este punto igual? Fiables: 627, el 68%.",
-    "Desde el sendero todo parecía estar bien. Un paso a un lado, y la mitad de un tronco era nítida y la otra mitad eran migas, con una frontera recta entre las dos. Cada petición había dibujado el mismo tronco a su manera, porque no se le habían mostrado los dibujos anteriores. El entrenamiento, en el que los puntos aprenden a coincidir con las vistas, hizo la media de todos. Y la media de varios dibujos es papilla.",
-    "Añadir más vistas no lo arregló. Dejamos aparte la primera versión.",
+    "La primera versión tenía 928 vistas en 11 peticiones. Una petición es un encargo al servicio, y todo en ella se dibuja a la vez. Después las vistas votaron: ¿encuentran las demás cámaras lo mismo en ese lugar? Resultaron fiables 627 vistas, el 68 %.",
+    "Desde el sendero todo parecía bien. Un paso a un lado, y la mitad de un tronco era nítida y la otra estaba hecha migas, con una frontera recta. Varias peticiones habían dibujado el mismo tronco, cada una a su manera, porque solo se les mostró una parte de los dibujos anteriores. El entrenamiento, en el que los puntos aprenden a coincidir con las vistas, hizo la media de todos, y salió papilla.",
+    "Añadir más vistas no lo arregló.",
     {
       "picture": "/img/scene/step-10.webp",
       "alt": "Plano desde arriba: cientos de cámaras grises y verdes repartidas por un campo ancho, con una línea naranja en el centro.",
-      "caption": "La primera versión desde arriba. Cada pirámide pequeña es una cámara; la línea naranja es el sendero."
+      "caption": "La primera versión desde arriba. Cada pirámide pequeña es una cámara; la línea naranja es el sendero. En verde, la última petición grande."
     },
     "## La segunda versión: anillo a anillo",
-    "El agente volvió a empezar desde aquellos mismos primeros pasos, esta vez despacio. Una petición es un lugar: un anillo de 32 miradas a su alrededor. El lugar siguiente está un pequeño paso más allá, y a su petición se le muestran las imágenes ya hechas, de modo que el servicio continúa el dibujo en vez de inventarse otro.",
-    "Así salieron 25 anillos con 800 vistas. Fiables: 792, el 99%.",
+    "El agente volvió a empezar desde los mismos primeros pasos, esta vez despacio. Una petición es un lugar: 32 vistas desde allí hacia todos lados, un anillo. El lugar siguiente está un pequeño paso más allá, y su petición recibe las imágenes ya hechas: así el servicio continúa el dibujo en vez de inventarse otro.",
+    "Así salieron 25 anillos con 800 vistas. De ellas, 792 resultaron fiables, el 99 %.",
     {
       "picture": "/img/scene/step-11.webp",
       "alt": "Plano desde arriba: 25 anillos pequeños de cámaras a lo largo del sendero naranja y a ambos lados, del violeta al amarillo.",
       "caption": "La segunda versión: 25 anillos. Los violetas fueron los primeros; los amarillos, los últimos."
     },
-    "Entonces me fijé en un árbol a dos pasos del sendero: la mitad izquierda era nítida y la derecha, papilla. Los anillos miran hacia fuera, y ninguna cámara había dado la vuelta al árbol. El agente había contado las cámaras y le parecieron suficientes.",
-    "Así que después rodeó los objetos. Las cámaras miran al árbol de frente y avanzan a pasos pequeños hasta que el lado izquierdo se encuentra con el derecho: 25 peticiones más, 800 vistas, 793 fiables.",
+    "Entonces me fijé en un árbol a dos pasos del sendero: la mitad izquierda era nítida y la derecha, papilla. Los anillos miran hacia fuera, y ninguna cámara había rodeado el árbol. Nuestro programa había contado las cámaras, no los ángulos entre ellas, y lo dio por suficiente.",
+    "Después el agente rodeó los objetos. Las cámaras miran al árbol y avanzan a pasos pequeños hasta unir el lado izquierdo con el derecho: 25 peticiones más, 800 vistas, 793 fiables.",
     {
       "picture": "/img/scene/step-12.webp",
       "alt": "Plano desde arriba: los anillos en gris y, entre ellos, muchas cámaras de colores que rodean los árboles y los miran.",
       "caption": "En gris, los anillos. En color, las cámaras que rodearon los objetos."
     },
-    "El resultado, unos 8 millones de splats, se entrenó en un portátil con 8 GB de memoria de vídeo. [El bosque que puedes recorrer](/es/compare/) fue un poco más allá: más anillos alrededor de algunos objetos, la misma luz en todas las vistas y un último paso que da nitidez a lo que estaba borroso.",
+    "El resultado, unos 8 millones de splats, se entrenó en un portátil con 8 GB de memoria de vídeo. [El bosque por el que puedes pasear en esta web](/es/compare/) fue un poco más allá: más anillos alrededor de algunos objetos, la misma luz en todas las vistas y un último paso que da nitidez.",
     "## Cuánto costó",
-    "El servicio cuenta en créditos: 1000 créditos = 1 $. Según la tarifa de World Labs del 22 de diciembre de 2026, los 25 anillos suman 9000 créditos. Eso son solo los anillos: la vuelta posterior alrededor de los objetos va aparte. El servicio no dice cuánto descontó en realidad, así que solo puedo calcularlo con la tarifa. Entrenar en mi propia tarjeta gráfica no cuesta créditos.",
+    "Según la tarifa de World Labs del 22 de diciembre de 2026, los 25 anillos suman 9000 créditos, y 1000 créditos = 1 $. Son solo los anillos: aparte van la primera versión, que fue antes, y la vuelta posterior alrededor de los objetos. Las respuestas del servicio no dicen cuánto descontó cada petición, así que calculo con la tarifa. Entrenar en mi tarjeta gráfica no cuesta créditos.",
     "## Qué sigue flojo",
-    "Acércate del todo a un tronco y se ve borroso. Las copas que quedan encima de ti están flojas, y también el agua oscura del principio del sendero. Si desde allí miras hacia arriba, se nota la línea donde acababa la primera imagen. [Pasea por el bosque](/es/compare/) y busca más fallos: prefiero que me los cuentes tú.",
+    "Acércate del todo a un tronco y se ve borroso. Las copas de los árboles están poco logradas, igual que el agua oscura del principio del sendero. Desde allí, hacia arriba, se nota la línea donde acababa la primera imagen. [Pasea por el bosque](/es/compare/) (la ventana «Nuestro bosque nuevo») y busca más fallos: prefiero que me los cuentes tú.",
     "## Cómo repetirlo con tu propia imagen",
     {
       "steps": [
-        "Usa un agente de IA que pueda ejecutar programas en tu ordenador, por ejemplo Claude Code o Codex. Un chat normal solo puede explicarte cómo se hace.",
-        "[Conéctale Gigasplat](/es/#connect). Es nuestro conocimiento abierto: lo que hemos aprendido, escrito para agentes y gratis.",
-        "Dale al agente tu imagen y la frase de abajo. Elige una con cosas cercanas y un suelo que se vea. Los cielos grandes, las hojas y las paredes lisas son difíciles.",
-        "Abre tu propia cuenta de World Labs. Para partir de una sola imagen hace falta, y es un servicio de pago. El agente te dice primero cuántos créditos son y espera tu sí.",
+        "Usa un agente de IA que ejecute programas en tu ordenador, por ejemplo Claude Code o Codex. Un chat normal solo puede explicar. El ordenador necesita una tarjeta gráfica. El agente instala con tu permiso los programas que falten.",
+        "[Conéctale Gigasplat](/es/#connect): nuestro conocimiento abierto para agentes, gratis.",
+        "Dale al agente tu imagen y la frase de abajo. Elige una imagen con cosas cercanas y el suelo a la vista. Los cielos grandes, las hojas y las paredes lisas son difíciles.",
+        "Abre tu propia cuenta de World Labs y recárgala: es un servicio de pago, y con una sola imagen hace falta. Cuando el agente pida acceso, inicia sesión tú o escribe la clave donde te indique, nunca en el chat. El agente te dice primero cuántos créditos son y espera tu sí.",
         "Mira el resultado también desde fuera del sendero y dile al agente qué está mal."
       ]
     },
     {
       "prompt": "Quiero hacer una escena 3D de splats a partir de esta imagen y caminar por ella."
     },
-    "¿Tienes un vídeo o muchas fotos de un lugar real? Entonces no hay que dibujar nada ni hace falta cuenta de World Labs: la escena sale de tus propias imágenes. Ese camino también está escrito y espera su primera prueba. Si lo recorres, [cuéntame cómo te fue](@issues).",
-    "El bosque es un ejemplo de cómo trabajo ahora. La historia completa está en mi artículo principal: [Se acabó el software tal como lo conocíamos](@mainArticle)."
+    "¿Tienes un vídeo o muchas fotos de un lugar real? Entonces no hay que dibujar nada ni hace falta cuenta de World Labs. Ese camino también está escrito y espera su primera prueba. Si lo recorres, [cuéntame cómo te ha ido](@issues).",
+    "Cómo trabajo ahora lo cuento en mi artículo principal: [Se acabó el software tal como lo conocíamos](@mainArticle)."
   ],
   "faq": [
     {
@@ -73,11 +73,11 @@
     },
     {
       "q": "¿Cuánto cuesta?",
-      "a": "Nuestro conocimiento es gratis. Las vistas requieren tu propia cuenta de World Labs, un servicio de pago: según su tarifa del 22 de diciembre de 2026, los 25 anillos de mi bosque suman 9000 créditos (1000 créditos = 1 $), y la vuelta posterior alrededor de los objetos va aparte. Tu agente puede necesitar su propia suscripción."
+      "a": "Nuestro conocimiento es gratis. Las vistas requieren tu propia cuenta de World Labs, un servicio de pago: según su tarifa del 22 de diciembre de 2026, los 25 anillos de mi bosque suman 9000 créditos (1000 créditos = 1 $). Aparte van la primera versión, que fue antes, y la vuelta posterior alrededor de los objetos. Tu agente puede necesitar su propia suscripción."
     },
     {
       "q": "¿Qué ordenador necesito?",
-      "a": "Uno con tarjeta gráfica. Mi portátil tiene 8 GB de memoria de vídeo y bastó para unos 8 millones de splats. Solo hemos entrenado con tarjetas NVIDIA."
+      "a": "Uno con tarjeta gráfica. Mi portátil tiene 8 GB de memoria de vídeo y bastó para unos 8 millones de splats. Solo hemos entrenado con tarjetas NVIDIA. Sin tarjeta, la escena puede montarla el servicio de pago."
     }
   ]
 }
