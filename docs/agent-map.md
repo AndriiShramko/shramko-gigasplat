@@ -37,6 +37,8 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
   Then the last veil: `cut_by_depth.py` (`Look` = one picture, `Blocks` = splats that are passed over together, `votes`, `hangs` = the rule; `tests/test_cut_by_depth.py`), no card.
   A passage seen only from outside: `growth/walk_behind.py` (`tests/test_walk_behind.py`), then `start_points.py` so that the training begins with the new pictures (`tests/test_start_points.py`); no card.
   `sky/` (README there): under water first `far_water.py` (test `tests/test_far_water.py`), then `sky_marks.py` -> `sky_picture.py` (both on a processor) -> `sky_splats.py` -> `put_sky.py` (card), shared `sky_io.py`, test `tests/test_one_sky.py`.
+  Last of all `levels/` (README there): `make_levels.py` (the command, `State` = what is done, `pack`), `level_card.py` (`thin`, `train`, `Teachers`; card), `level_files.py` (`check_archive`, `turning`, no torch);
+  `tests/test_level_files.py`, `tests/test_levels_card.py` with `tests/toy_packer.py`, no card, no Node.js.
   After the training `repair/` (README there): `repair_looks.py` with `get_model.py`; test `tests/test_repair_step.py`, no card, no net.
   numpy parts in `things/shapes.py`, card parts in `things/cubes.py`. Tests: `tests/test_growth_kinds.py`, `tests/test_things_kinds.py`.
 
