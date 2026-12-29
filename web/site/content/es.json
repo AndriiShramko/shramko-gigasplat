@@ -12,7 +12,9 @@
     "untranslated": "Esta página aún no está traducida, por eso ves el texto en inglés.",
     "ogAlt": "No es otra app. Enseña a tu agente. Un dibujo hecho de puntos: una frase entra en tu agente y de él crece un bosque de árboles dorados y azules.",
     "accessTitle": "Tu dirección: Shramko Gigasplat",
-    "accessDescription": "Confirma o borra el correo que dejaste en la página de Shramko Gigasplat."
+    "accessDescription": "Confirma o borra el correo que dejaste en la página de Shramko Gigasplat.",
+    "articlesTitle": "Artículos: Shramko Gigasplat",
+    "articlesDescription": "Cómo crece una escena 3D a partir de una sola imagen con un agente de IA: qué falló, cuánto costó y qué puedes repetir. Por Andrii Shramko."
   },
   "nav": {
     "compare": "Comparar",
@@ -30,7 +32,8 @@
     "build": "Cómo ayudar",
     "faq": "Preguntas",
     "language": "Idioma",
-    "home": "Inicio"
+    "home": "Inicio",
+    "articles": "Artículos"
   },
   "hero": {
     "kicker": "Shramko Gigasplat · escenas 3D de splats · código abierto",
@@ -1166,5 +1169,25 @@
       "Las teclas 1, 2 y 3 fijan el número de ventanas, V las pone al lado o una sobre otra.",
       "Los botones de abajo llevan a lugares del camino y a objetos. En el teléfono se abre primero una ventana: cambia de escena en la lista de arriba."
     ]
+  },
+  "articles": {
+    "h1": "Artículos",
+    "lead": "Qué probamos mi agente de IA y yo, qué falló y qué puedes repetir con el tuyo.",
+    "back": "Artículos",
+    "read": "Leer el artículo",
+    "by": "Por",
+    "published": "Publicado",
+    "updated": "Actualizado",
+    "credit": "Hecho con World Labs Atlas. Demostración no comercial. Sin relación con World Labs.",
+    "zoom": "Abrir la imagen a tamaño completo",
+    "faqTitle": "Preguntas y respuestas",
+    "copy": "Copiar la frase",
+    "copied": "Copiada. Ahora pégala en tu agente junto con tu imagen.",
+    "aboutTitle": "Sobre el autor",
+    "about": "Andrii Shramko escanea ciudades y edificios en 3D, crea programas de código abierto y desarrolla Shramko Gigasplat, el conocimiento abierto para agentes de IA que hacen escenas 3D de splats.",
+    "contactTitle": "Escríbeme",
+    "contact": "¿Lo has probado, te has atascado o has encontrado una forma mejor? Escríbeme por LinkedIn o abre un issue en GitHub. También podemos hablar, en inglés, polaco o ruso.",
+    "issue": "Abrir un issue en GitHub",
+    "plain": "Este artículo en texto plano, para tu agente"
   }
 }

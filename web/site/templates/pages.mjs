@@ -1,10 +1,15 @@
 // HTML templates of the Shramko Gigasplat landing page. Text comes only from content/<lang>.json; this
 // file holds structure. Inline markup allowed in content strings: **bold** and [text](@linkKey or https://...).
 
+import { SECTION } from '../tools/articles.mjs';
+
+/** One author on all his sites: the address of his page there is the name of the person in the markup. */
+export const AUTHOR = 'https://shramko.flyreelstudio.eu/#andrii';
+
 export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function makeFmt(links, lang) {
-    const url = (u) => (u === '@privacy' ? `/${lang}/privacy/` : u.startsWith('@') ? links[u.slice(1)] ?? '#' : u);
+    const url = (u) => (u === '@privacy' ? `/${lang}/privacy/` : u.startsWith('@') ? (links[u.slice(1)] ?? '#').replace('{lang}', lang) : u);
     const ext = (u) => /^https?:/.test(u);
     const fmt = (s) => esc(s)
         .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
@@ -22,11 +27,13 @@ const opt = (ctx) => ` <span class="opt">${esc(ctx.c.request.optional)}</span>`;
 
 function head(ctx, page) {
     const { c, lang, langs, site, assets, translated } = ctx;
-    const path = page === 'home' ? '' : `${page}/`;
+    const at = ctx.at ?? {};   // an article brings its own addresses, title and picture
+    const pathOf = (code) => at.paths?.[code] ?? (page === 'home' ? '' : `${page}/`);
+    const path = pathOf(lang);
     const key = page === 'home' ? 'home' : page;
-    const title = c.meta[`${key}Title`];
-    const desc = c.meta[`${key}Description`] ?? c.meta.homeDescription;
-    const alt = langs.filter((l) => l.translated).map((l) => `<link rel="alternate" hreflang="${l.code}" href="${site}/${l.code}/${path}">`).join('\n');
+    const title = at.title ?? c.meta[`${key}Title`];
+    const desc = at.description ?? c.meta[`${key}Description`] ?? c.meta.homeDescription;
+    const alt = langs.filter((l) => l.translated).map((l) => `<link rel="alternate" hreflang="${l.code}" href="${site}/${l.code}/${pathOf(l.code)}">`).join('\n');
     const preload = assets.preload(lang).map((f) => `<link rel="preload" href="${f}" as="font" type="font/woff2" crossorigin>`).join('\n');
     const index = page !== 'notFound' && page !== 'access';   // the page of a private link is for one person
     return `<!doctype html>
@@ -38,18 +45,18 @@ function head(ctx, page) {
 <meta name="description" content="${esc(desc)}">
 ${translated && index ? '' : '<meta name="robots" content="noindex">\n'}${index ? `<link rel="canonical" href="${site}/${lang}/${path}">
 ${alt}
-<link rel="alternate" hreflang="x-default" href="${site}/en/${path}">
+<link rel="alternate" hreflang="x-default" href="${site}/en/${pathOf('en')}">
 <link rel="alternate" type="text/markdown" href="${site}/${lang}/${path}index.md">
 ` : ''}<meta name="theme-color" content="#0b0e14">
-<meta property="og:type" content="website">
+<meta property="og:type" content="${at.type ?? 'website'}">
 <meta property="og:site_name" content="${esc(c.meta.siteName)}">
-<meta property="og:title" content="${esc(title)}">
+<meta property="og:title" content="${esc(at.ogTitle ?? title)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:url" content="${site}/${lang}/${path}">
-<meta property="og:image" content="${site}/og.png">
+<meta property="og:image" content="${site}${at.image ?? '/og.png'}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${esc(c.meta.ogAlt)}">
+<meta property="og:image:alt" content="${esc(at.imageAlt ?? c.meta.ogAlt)}">${at.published ? `\n<meta property="article:published_time" content="${at.published}">\n<meta property="article:modified_time" content="${at.updated}">\n<meta name="author" content="Andrii Shramko">` : ''}
 <meta property="og:locale" content="${{ en: 'en_US', es: 'es_ES', pl: 'pl_PL', ru: 'ru_RU' }[lang]}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -61,14 +68,14 @@ ${preload}
 
 function langSwitch(ctx, page, cls) {
     const { c, lang, langs } = ctx;
-    const path = page === 'home' || page === 'notFound' ? '' : `${page}/`;
-    return `<nav class="${cls}" aria-label="${esc(c.nav.language)}"><ul>${langs.map((l) => `<li><a href="/${l.code}/${path}" hreflang="${l.code}" lang="${l.code}" data-lang="${l.code}"${l.code === lang ? ' aria-current="true"' : ''}>${l.code.toUpperCase()}</a></li>`).join('')}</ul></nav>`;
+    const pathOf = (code) => ctx.at?.paths[code] ?? (page === 'home' || page === 'notFound' ? '' : `${page}/`);
+    return `<nav class="${cls}" aria-label="${esc(c.nav.language)}"><ul>${langs.map((l) => `<li><a href="/${l.code}/${pathOf(l.code)}" hreflang="${l.code}" lang="${l.code}" data-lang="${l.code}"${l.code === lang ? ' aria-current="true"' : ''}>${l.code.toUpperCase()}</a></li>`).join('')}</ul></nav>`;
 }
 
 function header(ctx, page) {
     const { c, lang } = ctx;
     const base = page === 'home' ? '' : `/${lang}/`;
-    const nav = [['#how', c.nav.how], ['#tools', c.nav.tools], ['#status', c.nav.status], ['#story', c.nav.story], [`/${lang}/compare/`, c.nav.compare], ['#build', c.nav.build], ['#faq', c.nav.faq]];
+    const nav = [['#how', c.nav.how], ['#tools', c.nav.tools], ['#status', c.nav.status], ['#story', c.nav.story], [`/${lang}/compare/`, c.nav.compare], [`/${lang}/${SECTION[lang]}/`, c.nav.articles], ['#build', c.nav.build], ['#faq', c.nav.faq]];
     return `<a class="skip" href="#main">${esc(c.meta.skip)}</a>
 <header class="top">
   <a class="mark" href="/${lang}/" aria-label="${esc(c.meta.siteName)}"><svg class="mark-icon" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="#5b6f8c" stroke-width="2" stroke-dasharray="2 4"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="#f39a4c" stroke-width="2.4"/><circle cx="16" cy="16" r="3" fill="#ffd27f"/></svg><span>Gigasplat</span></a>
@@ -116,7 +123,7 @@ function footer(ctx, page) {
     const base = page === 'home' ? '' : `/${lang}/`;
     const sections = ['how', 'tools', 'status', 'build', 'story', 'different', 'ways', 'learnt', 'detail', 'who', 'request', 'faq'];
     return `<footer class="foot">
-  <nav class="foot-nav" aria-label="${esc(f.sections)}"><p class="small">${esc(f.sections)}:</p><p class="foot-links">${sections.map((id) => `<a href="${base}#${id}">${esc(c.nav[id])}</a>`).join('')}<a href="/${lang}/compare/">${esc(c.nav.compare)}</a></p></nav>
+  <nav class="foot-nav" aria-label="${esc(f.sections)}"><p class="small">${esc(f.sections)}:</p><p class="foot-links">${sections.map((id) => `<a href="${base}#${id}">${esc(c.nav[id])}</a>`).join('')}<a href="/${lang}/compare/">${esc(c.nav.compare)}</a><a href="/${lang}/${SECTION[lang]}/">${esc(c.nav.articles)}</a></p></nav>
   <div class="foot-grid">
     <div>
       <p class="foot-name">${esc(f.by)}</p>
@@ -148,7 +155,7 @@ function dataBlock(ctx) {
     return `<script type="application/json" id="gs-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
 }
 
-function shell(ctx, page, main, extra = '') {
+export function shell(ctx, page, main, extra = '') {
     const untranslated = ctx.translated ? '' : `<p class="untranslated" lang="en">${esc(ctx.c.meta.untranslated)}</p>`;
     return `${head(ctx, page)}
 <body class="page-${page}">
@@ -532,9 +539,9 @@ ${connectSection(ctx)}
 function jsonLd(ctx) {
     const { c, lang, links, site, F } = ctx;
     const graph = [
-        { '@type': 'WebSite', '@id': `${site}/#site`, name: c.meta.siteName, url: `${site}/${lang}/`, inLanguage: lang, description: c.hero.sub, author: { '@id': `${site}/#andrii` } },
-        { '@type': 'Person', '@id': `${site}/#andrii`, name: 'Andrii Shramko', url: links.linkedin, image: `${site}/img/andrii-shramko-320.jpg`, sameAs: [links.linkedin, links.github], email: `mailto:${links.email}` },
-        { '@type': 'SoftwareSourceCode', '@id': `${site}/#code`, name: c.meta.siteName, codeRepository: links.repo, url: `${site}/${lang}/`, license: 'https://opensource.org/licenses/MIT', programmingLanguage: 'Python', description: c.hero.sub, creativeWorkStatus: c.hero.status, author: { '@id': `${site}/#andrii` } },
+        { '@type': 'WebSite', '@id': `${site}/#site`, name: c.meta.siteName, url: `${site}/${lang}/`, inLanguage: lang, description: c.hero.sub, author: { '@id': AUTHOR } },
+        { '@type': 'Person', '@id': AUTHOR, name: 'Andrii Shramko', url: links.linkedin, image: `${site}/img/andrii-shramko-320.jpg`, sameAs: [links.linkedin, links.github], email: `mailto:${links.email}` },
+        { '@type': 'SoftwareSourceCode', '@id': `${site}/#code`, name: c.meta.siteName, codeRepository: links.repo, url: `${site}/${lang}/`, license: 'https://opensource.org/licenses/MIT', programmingLanguage: 'Python', description: c.hero.sub, creativeWorkStatus: c.hero.status, author: { '@id': AUTHOR } },
         { '@type': 'FAQPage', inLanguage: lang, mainEntity: c.faq.items.map((q) => ({ '@type': 'Question', name: F.plain(q.q), acceptedAnswer: { '@type': 'Answer', text: F.plain(q.a) } })) }
     ];
     return `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')}</script>`;
