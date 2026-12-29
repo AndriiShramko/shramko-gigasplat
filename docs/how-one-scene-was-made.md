@@ -423,7 +423,7 @@ kept out of the training: with the other seven the scene shows them at 19.7 dB i
 **The way a slime mould fills a maze.** So the whole scene goes on like this:
 
 - **Measure the sides.** For every piece of surface near the walk: from which directions may a visitor look at it, and is there a camera within 15° of that direction? Before the growth there was none for 20 % of the directions seen from the path itself, for 36 % from up to 4 units beside it, and for 57 to 64 % from farther out.
-- **Creep from the known.** A new view is allowed only when at least half of what it shows is already known from within 15°. So the plan crawls out of the walk and round the things, and no side is drawn from a jump.
+- **Creep from the known.** A new view is allowed only when at least half of what it shows is already known from within 15° (today 37° for a view, 15° for the sides of a thing: [the rules](../skills/splat-scene/references/generated-views.md#4-where-the-cameras-stand)). So the plan crawls out of the walk and round the things, and no side is drawn from a jump.
 - **Let the ends meet.** Round a thing, the views that come from its left and from its right end up in one request, with the known frames of both sides in its context.
 - **Ask in groups.** 32 views near each other are one request, because the service draws them together. Two requests at far ends of the scene can run at the same time, they do not see each other anyway.
 - **Judge, then go on.** After every request: how much of the known was drawn anew, and a look at all the pictures.
