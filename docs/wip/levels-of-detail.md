@@ -15,7 +15,7 @@ branch `guide-levels`, because agents are steered by it.
   105,033 splats 21.92 -> 22.81 dB against the pictures, 23.66 -> 24.90 against the scene from free cameras; 52,516 splats 21.33 -> 22.19 and 22.79 -> 23.91. The lab program with 8,000 steps instead of 6,000: 22.97 / 24.97
   and 22.46 / 23.94. At most 0.9 GB of the card. The computer was busy, so the seconds of this run count for nothing. Packing of all nine levels on 6 cores, processor only: archive 337.0 MB with 101 units,
   .sog 154.9 MB, .ply 752.9 MB, all checks OK
-- [x] 5a the COLMAP archive: written, read back by a reader of its own, and the scene drawn from its cameras. 22 rules broken once in a copy, every break found by a test. COLMAP itself (pycolmap 4.2.1) reads the
+- [x] 5a the COLMAP archive: written, read back by a reader of its own, and the scene drawn from its cameras. 29 rules broken once in a copy (five of them in the reader of COLMAP folders), every break found by a test. COLMAP itself (pycolmap 4.2.1) reads the
   archive of the toy: 116 points, 419 looks, worst error 3e-14 pixels
 - [x] 5b the COLMAP archive at full size, on the processor only: the depth maps that came with the pictures stood in for the depth drawn from the scene, and 2,419 of the 3,774 pictures have none, so those got no looks.
   2.76 GB, written in 602 s and checked in 40 s on 6 cores; 44 pictures held back, 2,949 masks, 34 cameras, 297,076 points with 1,533,253 looks, worst error 3.8e-07 pixels. pycolmap reads the same counts and
