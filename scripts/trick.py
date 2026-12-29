@@ -18,6 +18,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import traceback
 from pathlib import Path
 
@@ -172,18 +173,18 @@ def look_at_readme(file: Path) -> list[str]:
     return bad
 
 
-def run(folder: Path, hollow: bool) -> tuple[bool, str]:
-    """The tests in a process of their own and in an empty folder. `hollow` takes the inside out of every function of the trick."""
+def run(folder: Path, hollow: str = "", seconds: float = SECONDS) -> tuple[bool, str]:
+    """The tests in a process of their own and in an empty folder. `hollow` is the name of one function of the trick that does nothing this time."""
     with tempfile.TemporaryDirectory() as empty:
-        call = [sys.executable, "-X", "utf8", "-B", str(Path(__file__).resolve()), "_run", str(folder.resolve()), "hollow" if hollow else "whole"]
+        call = [sys.executable, "-X", "utf8", "-B", str(Path(__file__).resolve()), "_run", str(folder.resolve()), *([hollow] if hollow else [])]
         try:
-            r = subprocess.run(call, cwd=empty, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=SECONDS)
+            r = subprocess.run(call, cwd=empty, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=seconds)
         except subprocess.TimeoutExpired:
-            return False, f"it took longer than {SECONDS} seconds: use smaller data in the test"
-        return r.returncode == 0, "\n".join((r.stdout + r.stderr).strip().splitlines()[-12:])
+            return False, f"it took longer than {seconds:.0f} seconds: use smaller data in the test"
+        return r.returncode == 0, "\n".join((r.stdout + r.stderr * bool(r.returncode)).strip().splitlines()[-12:])
 
 
-def cmd_run(folder: Path, hollow: bool) -> int:
+def cmd_run(folder: Path, hollow: str) -> int:
     def load(name: str):
         spec = importlib.util.spec_from_file_location(name, folder / f"{name}.py")
         module = importlib.util.module_from_spec(spec)
@@ -192,10 +193,9 @@ def cmd_run(folder: Path, hollow: bool) -> int:
         return module
 
     trick = load("trick")
+    own = [k for k, v in vars(trick).items() if callable(v) and getattr(v, "__module__", "") == "trick"]
     if hollow:
-        for key, value in list(vars(trick).items()):
-            if callable(value) and getattr(value, "__module__", "") == "trick":
-                setattr(trick, key, lambda *a, **k: None)
+        setattr(trick, hollow, lambda *a, **k: None)
     tests = [(k, v) for k, v in vars(load("test_trick")).items() if k.startswith("test_") and callable(v)]
     for name, test in tests:
         print(f"running {name}", flush=True)
@@ -211,6 +211,7 @@ def cmd_run(folder: Path, hollow: bool) -> int:
         except SystemExit as e:
             if e.code:
                 raise
+        print("\nfunctions:", *own)          # the last line: what can be emptied
     return 0
 
 
@@ -226,12 +227,14 @@ def problems(root: Path, name: str) -> list[str]:
         bad.append(f"trick.py is longer than {MAX_LINES} lines: keep the one thing that helped")
     if bad:
         return bad          # nothing is run before the text is in order
-    good, said = run(folder, hollow=False)
+    start = time.monotonic()
+    good, said = run(folder)
     if not good:
         return ["the test does not pass:\n      " + said.replace("\n", "\n      ")]
-    if run(folder, hollow=True)[0]:
-        return ["the test still passes when every function of trick.py does nothing. Let it compare a result of the trick with a known answer"]
-    return []
+    seconds = min(SECONDS, 10 + 3 * (time.monotonic() - start))          # an emptied function can make the trick run for ever
+    # one at a time: emptied all together, one good test would hide that nothing looks at the others
+    return [f"the test still passes when `{name}` in trick.py does nothing. Let it compare a result of `{name}` with a known answer"
+            + ("" if name == "main" else f", or take `{name}` out") for name in said.splitlines()[-1].split()[1:] if run(folder, name, seconds)[0]]
 
 
 def cmd_check(root: Path, names: list[str]) -> int:
@@ -258,7 +261,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("list")
     inner = sub.add_parser("_run")
     inner.add_argument("folder", type=Path)
-    inner.add_argument("how", choices=("whole", "hollow"))
+    inner.add_argument("hollow", nargs="?", default="")
     a = p.parse_args(argv)
     if a.do == "find":
         return cmd_find(a.root, a.words)
@@ -267,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.do == "check":
         return cmd_check(a.root, a.names)
     if a.do == "_run":
-        return cmd_run(a.folder, a.how == "hollow")
+        return cmd_run(a.folder, a.hollow)
     for f in folders(a.root):
         print(headline(f))
     return 0
