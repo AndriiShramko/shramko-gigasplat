@@ -184,6 +184,22 @@ def test_card_and_processor_draw_the_same(world):
     assert float((a[0].cpu() - b[0]).abs().mean()) < 0.01 and float((a[2].cpu() - b[2]).abs().mean()) < 0.01
 
 
+def test_a_small_card_draws_both_scenes_smaller(world):
+    """The card holds the first scene at the full width and not the second one: then both are measured anew at half of it."""
+    said, asked = [], []
+    G = tool.Gauge(world / "scene", tool.choose(world / "scene", 2, 1, None), 600, processor=True, say=said.append)
+
+    def draw(s, P, M, extra):
+        asked.append(G.width)
+        if len(asked) > 7 and G.width > 300:
+            raise torch.cuda.OutOfMemoryError("full")
+        return torch.zeros(P["h"], P["w"], 3), torch.zeros(P["h"], P["w"], extra.shape[1]), torch.zeros(P["h"], P["w"])
+    G.draw = draw
+    (a, _, n), (b, _, _) = G.scenes(world / "good.ply", world / "true.ply")
+    assert G.width == 300 and any("300 wide" in t for t in said) and a == b and len(a) == 3 and n > 1000
+    assert asked == [600] * 8 + [300] * 12
+
+
 def test_few_pictures_give_no_word_and_a_wide_interval():
     c, lo, hi = tool.interval([0.1, 0.2, 0.3, 0.4])
     c2, lo2, hi2 = tool.interval([0.1, 0.2, 0.3, 0.4] * 10)
