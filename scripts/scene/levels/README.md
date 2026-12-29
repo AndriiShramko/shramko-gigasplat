@@ -53,7 +53,7 @@ One street of 13.4 million splats, 150 pictures that were kept back from the lev
 | | **thinned, then 8,000 steps** | **21.09 / .638** | **22.01 / .515** |
 | | grown from few splats, 8,000 steps | 19.54 / .685 | 20.17 / .650 |
 
-The best scene had been taught these 150 pictures, the levels had not. A scene that grows first gets a rough picture of everything and needs tens of thousands of steps to put its splats where they belong; 15,000 steps did not bring it up to plain thinning. The large scene knows that already.
+The best scene had been taught these 150 pictures, the levels had not. Small levels now get 6,000 steps, which saves about three minutes of the card; `--steps 3000,4000,6000,8000` is the way of the table. A scene that grows first gets a rough picture of everything and needs tens of thousands of steps to put its splats where they belong; 15,000 steps did not bring it up to plain thinning. The large scene knows that already.
 
 What else was tried, on the 140,000 splats at a quarter of the width:
 
@@ -76,7 +76,7 @@ What else was tried, on the 140,000 splats at a quarter of the width:
 A file gets its name only after it was read back: the archive byte by byte, `lod-meta.json` in the root, more than one level, counts that fall and are those of the levels, every unit there and filled as the tree says; the `.sog` whole and with all splats; both lying where the turn puts the scene;
 the `.ply` with colour, opacity and size bit for bit as trained and every place where the turn puts it. A level that its training made worse is not kept. Otherwise the exit code is not 0. The list of codes: `make_levels.py --help`.
 
-Look at all three yourself before you hand them over. The program does not draw them.
+Look at all three yourself before you hand them over; the program does not draw them. `splat-transform NAME.sog look.webp --camera-pos X,Y,Z --camera-target X,Y,Z` does, without a browser; after `--turn 0,0,180` a camera stands where `transforms.json` says.
 
 ## Limits
 

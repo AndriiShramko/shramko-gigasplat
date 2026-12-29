@@ -12,7 +12,7 @@ branch `guide-levels`, because agents are steered by it.
   one level only, levels that do not fall, a missing unit, pressed files, the lock, a folder of another scene, a level made again after a stop, a turned scene, a picture that is not painted over its mask
 - [x] 4 README, table row, agent map, changelog, journal
 - [ ] 5 on the real scene of 13.4 million splats: the smallest two levels on the card, then the packing of all nine
-- [ ] 6 pull request 1; pull request 2 (`guide-levels`)
+- [x] 6 pull request 65 (this) and one for the guide (`guide-levels`), which can be merged only after this one
 
 ## What is different from the lab program
 
