@@ -73,6 +73,7 @@ for the light, the marks and the drawing, and the trainings come on top.
 
 | Program | What it does |
 |---|---|
+| [`score.py`](score.py) | **after every training:** is the new scene BETTER, WORSE, MIXED or SAME against the one before, as a whole and by kind of place? Picture by picture, on pictures the training never saw and on older ones; says which places broke, draws the pictures that lost and won most, keeps a history. A card, or slowly and coarser the processor |
 | [`growth/step_aside.py`](growth/step_aside.py) | compares scenes on the walk **and beside it**, where weak places show first (card) |
 | [`things/thing_score.py`](things/thing_score.py) | how well one thing is shown in pictures the training never saw (card) |
 | [`cut_floaters.py`](cut_floaters.py) | cuts scraps out of the air. The judge: the depth of the pictures, sky marks (`--sky`), a closed ring round a thin thing (`--outline`), or a cleaner scene. No card |
