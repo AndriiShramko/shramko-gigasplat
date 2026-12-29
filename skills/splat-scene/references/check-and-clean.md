@@ -102,7 +102,7 @@ On our scene the share of a pixel's colour that hangs in the air fell from 3.3 %
 - **Leave `--floater-suppression strong` on during the repair.** On another scene of the same place the repair without it brought the rubbish back: 4.4 % after 1,200 steps, against 3.4 % with it after 4,000.
 - A second cut after the repair finds nothing. What the measure still showed was mist and, as we know now, real things that the judge lacks.
 
-**The depth of your own pictures is a judge too,** and a better one for the inside of halls: [cut what hangs by the votes of the depth maps](what-works.md#a-finished-scene-made-better-near-views-a-short-training-then-the-depth).
+**The depth of your own pictures is a judge too,** and a better one for the inside of halls: `cut_by_depth.py` [cuts what hangs by the votes of the depth maps](what-works.md#a-finished-scene-made-better-near-views-a-short-training-then-the-depth), and a short training follows.
 
 **No cleaner scene at hand? The pictures are judge enough:**
 
