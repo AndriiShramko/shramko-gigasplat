@@ -1,6 +1,6 @@
 # Open the scene, compare, share
 
-The work is finished when the person has walked through their scene. Do this after the first small training already: it keeps people with you and shows mistakes early.
+The work is finished when the person has walked through their scene. **Show every trial, from the first small training on:** it keeps people with you and shows mistakes early. Say that it is a trial. The word "finished" waits for [the gate](generated-views.md#step-6-train-look-for-bad-places-buy-them).
 
 **Hand it over so that it opens tomorrow too.**
 
@@ -10,7 +10,7 @@ The work is finished when the person has walked through their scene. Do this aft
 
 ## What a finished scene hands over
 
-Four files, side by side, the same way up and in the same place:
+Four files, side by side, the same way up and in the same place. Without an NVIDIA card it is the first two, [see below](#without-an-nvidia-card):
 
 | File | What it is | For |
 |---|---|---|
@@ -46,7 +46,10 @@ Tried and lost: keeping the training on its way at 100,000, 200,000, ... splats 
 Its points come from the finished scene, not from matching pictures. A scene from real photos has a COLMAP folder already: give that one (`images/`, `sparse/0/`) as `SCENE-FOLDER`, and it comes out in the same layout, turned with the PLY.
 
 Look at the first three from the camera of one picture before you hand them over: upright, in place, same colours. `splat-transform NAME.sog look.webp --camera-pos X,Y,Z --camera-target X,Y,Z` draws one without a browser; after `--turn 0,0,180` a camera stands where `transforms.json` says. The levels have not been tried on a phone yet, nor a training that begins from the COLMAP archive: say so, and let the person try.
-No NVIDIA card? `splat-transform SCENE.ply -r 0,0,180 NAME.sog` (and the same with `NAME.ply`) makes the first two files. Hand them over and say that the levels and the turned cameras are missing. Do not call a thinned scene a finished one.
+
+### Without an NVIDIA card
+
+`splat-transform SCENE.ply -r 0,0,180 NAME.sog` (and the same with `NAME.ply`) makes the first two files. A scene from World Labs comes as SPZ: [the same command](train.md#c-world-labs-api-posedimages2splats). Hand them over and say that the levels and the turned cameras are missing. Do not call a thinned scene a finished one.
 
 ## One web page that opens by double click
 

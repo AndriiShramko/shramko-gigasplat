@@ -39,16 +39,39 @@ Before the first request ask the person to do two things in the account: read yo
 
 So a request of 32 views costs 360 credits.
 
-**When they ask "what will it cost in the end?"** Count the requests by [the table of section 4](#how-many-cameras-where-and-how-high) and name the sum with the reserve in it: about 1,800 credits for one object, 2,900 to 3,300 for a room, 4,100 to 4,400 for 25 m of a street with arcades.
-Training at home adds nothing.
+**When they ask "what will it cost in the end?"** The bill has two parts, and you name both before the first yes:
+
+1. **The views.** Count the requests by [the table of section 4](#how-many-cameras-where-and-how-high), reserve included: about 1,800 credits for one object, 2,900 to 3,300 for a room, 4,100 to 4,400 for a short street with arcades.
+2. **The scene made of them.** Trained on the person's own card: nothing. **No card that can train:** World Labs makes it, 500 for a draft and 5,000 for the refined scene ([train.md](train.md#c-world-labs-api-posedimages2splats)). So the object above costs 2,300 with a draft and 7,300 with both. A draft takes 32 views at most.
 
 ## 3. The first frames are the person's
 
-Send the photo to `images2PosedRGBD` ([guide](https://docs.atlas.worldlabs.ai/images-to-posed-images)) with `targetResolution` set to the size you will generate at, 1280 x 720 for example. It returns the picture on that grid, a depth map and a camera.
+**1. Measure the photo.** It costs 2 credits; ask for a yes to them. Nothing can be planned or counted before.
 
-Then a short walk: up to ten views straight ahead, each a step further, only as far as the photo shows the way. It gives the plan its path; in a room five views to the far end are enough. For one object leave it out and begin with the round of section 4. Two ways: the person walks in the World Labs web app, which is how our scene began; or you ask for them in one small request (140 credits by the card above; the documented way, not tried by
-us as a start). Reading a walk back from the web app is what `scripts/web_import/` does for us, on Windows and with our folder names, so read and adapt it. The web app may turn the world before the walk starts: compare a camera with its
-picture before you trust it.
+```text
+python scripts/scene/first_folder.py --ask photo.jpg --out ask             the request for images2PosedRGBD, with the photo inside
+worldlabs tasks run images2PosedRGBD --request ask/ask.json --json         sends it; then wait and download as in section 6, into the folder photo
+python scripts/scene/first_folder.py photo --out first --ahead 5           the first scene folder, first/scene: the SCENE of all commands below
+```
+
+The service returns the picture at 1280 x 720, a depth map and a camera ([guide](https://docs.atlas.worldlabs.ai/images-to-posed-images)). When the photo has another shape, look whether something was cut off.
+
+**2. Now the bill** ([steps 1 and 2 of section 4](#step-1-measure-the-scene)), on `first/scene`, and the yes to the whole sum.
+
+**3. A short walk:** up to ten views straight ahead, each a step further, only as far as the photo shows the way. It gives the plan its path; in a room five views to the far end are enough. **For one object leave it out** and begin with the round of section 4. `--ahead` has written the cameras, `words.txt` holds the words
+that every request hears: two or three plain sentences about the place, its light and its style. The first line costs nothing, the second is the free rehearsal; with `--paid-send` it buys (90 credits for five views).
+
+```text
+python scripts/scene/send_request.py WORK --walk first/frames.json --prompt words.txt
+python scripts/scene/send_request.py WORK --name r0 --cameras first/walk-cameras.json --budget SUM
+python scripts/scene/first_folder.py photo WORK/r0 --out own               photo and walk together: own/scene is the SCENE now
+python scripts/scene/send_request.py WORK --walk own/frames.json           from now on all of them go along
+```
+
+Or the person walks in the World Labs web app, which is how our first scene began. Then `python scripts/web_import/fetch_ops.py WEB`, `python scripts/web_import/download.py WEB` (they only read; the web app may turn the world before the walk, they take that into account) and `first_folder.py WEB --out own`. Compare a camera with its picture before you trust it.
+This beginning by request was tested against a stand-in of the service, not yet with a paid request: say so.
+
+**Take `send_request.py` for every request of a scene.** It keeps the list of known frames that the next request needs. It reads the key from an environment variable that the person sets; its head names it.
 
 Look at every frame together. Redo now what they do not like. Everything later copies these frames.
 
@@ -62,6 +85,7 @@ lengths and numbers are measured, never copied from a scene of ours. Read it fro
 | **reach** | the depth that a quarter of what the first photos show is nearer than. Every length is a share of it |
 | **known** | an accepted picture, or a camera planned earlier, shows the spot from at most 1.5 times as far and within 37° of the same look. "It is somewhere in many pictures" does not count |
 | **whole** | a view that the others trust ([section 7](#7-the-frames-vote)). Only whole views count as cover and go along as context |
+| **round** | 31 looks to all sides round one spot, planned by `look_round.py`, one request |
 | **request** | up to 32 views, drawn by the service together, so they agree |
 | **batch** | the requests that are sent before the next plan |
 
@@ -72,13 +96,13 @@ Then write down with the person where a visitor walks, on which floors, how far 
 
 ### How many cameras, where and how high
 
-**Most bad scenes have too few cameras in the right places, and nobody counted.** We made that mistake in two scenes and found it only after days of cleaning and training. So step 2 is the bill, before the first request:
+**Most bad scenes have too few cameras in the right places, and nobody counted.** We made that mistake in two scenes and found it only after days of cleaning and training. So step 2 is the bill: right after the photo is measured, before the first request for views.
 
 | Kind of place | What it needs | Requests |
 |---|---|---|
-| **open way**: a path, a square, the floor of a room | a round: 31 looks to all sides from one spot, a row at eye height, a row 40° up, a row 40° down (`look_round.py`) | one at the photo, one at every step of 0.5 to 1 reach, on every branch. A small room: start, middle, far end. Steps aside of more than half a reach: rounds there too |
+| **open way**: a path, a square, the floor of a room | a round: a row at eye height, a row 40° up, a row 40° down (`look_round.py`) | one at the photo, one at every step of 0.5 to 1 reach, on every branch. A small room: start, middle, far end. Steps aside of more than half a reach: rounds there too |
 | **a thing one can walk round**: a statue, a table, a tree, the object itself | a closed ring facing it, a camera every 15° (24), the other 8 on a ring 22° higher (`plan_rings.py`) | one; a second one for its top and what hangs over the eyes. Taller than the frame: one for every storey |
-| **a passage** behind columns, a side aisle, an arcade, a corridor | about 30 views that go in from the open edge and walk through (`walk_behind.py`) | one for each stretch of about 15 heights of the eyes (25 m), on each side, on each floor |
+| **a passage** behind columns, a side aisle, an arcade, a corridor | about 30 views that go in from the open edge and walk through (`walk_behind.py`; on an upper floor `even_cover.py --levels`) | one for each stretch of about 15 heights of the eyes, on each side, on each floor; the program says how many it makes |
 | **another floor**, a gallery, a stair | the same three kinds again, counted for that floor | as above |
 
 - **Then add half as many again.** This reserve pays for the views that do not come home whole and for the last batch (step 6).
@@ -86,13 +110,13 @@ Then write down with the person where a visitor walks, on which floors, how far 
   eyes, on every floor) to show 70 %; no camera in free air can show more than 87 %.
 - **Say the bill first. Money too short? Make the place smaller, not the cover thinner.** Ten good metres are a scene, a hundred murky ones are not.
 
-Examples, by the rate card above, reserve included; arithmetic, not a measured average:
+Examples of the views alone, by the rate card above, reserve included; arithmetic, not a measured average:
 
 | Scene | Requests | Views, credits |
 |---|---|---|
 | **a room of 5 x 4 m, one photo** | a short walk, 3 rounds, a ring round each of 2 or 3 things, 3 in reserve: 9 or 10 | about 255 to 290, 2,900 to 3,300 |
 | **one object on a table, one photo** | 1 round at the photo, 2 requests round the object, 2 in reserve: 5 | about 160, 1,800 |
-| **25 m of a street with arcades on both sides** | a short walk, 3 rounds, 2 passages, 2 or 3 things, 4 in reserve: 12 or 13 | about 360 to 390, 4,100 to 4,400; an upper arcade: 2 passages and 1 in reserve more |
+| **a street with arcades on both sides, 15 heights of the eyes long** (about 25 m) | a short walk, 3 rounds, 2 passages, 2 or 3 things, 4 in reserve: 12 or 13 | about 360 to 390, 4,100 to 4,400; an upper arcade: 2 passages and 1 in reserve more |
 
 Why so many, and why not more: in a street with halls (1,619 good pictures, 40,000 spots that a visitor sees) 47 % of the spots that **no** picture showed from near and a like side stayed murky after the training, with one such picture 25 %, with two 21 %, with three or four 17 %.
 So two or three for each surface, then go on. Those 1,619 pictures were badly spread and showed only 28 %; 200 well placed ones would have done the same.
@@ -138,6 +162,10 @@ Cameras that look outwards from the path show each thing from one side only. Nei
 - **The whole circle in one request,** so the service decides once what the hidden side looks like. When an arc joins two known sides, pictures of both go along.
 - **Go up with the thing.** First a closed ring for every storey, then the second requests. What is over the visitor's eyes is looked at from below, from where people stand. Heads, crowns and undersides are what is missed most often: `plan_rings.py` prints the lowest, middle and highest third apart.
 - Storeys are for height only: a thing too wide for one frame gets no more rings for that.
+- **How far and how high the cameras stand, `plan_rings.py` decides; you check.** The thing fills its frame, but no camera stands farther than a visitor would; where something is in the way it tries nearer and farther places; where none is free there is no camera. The first ring has the height of the eyes on the nearest part of the walk.
+  Read `table.txt`: 60 % in the column "first ring closed" means that the rest of the circle has no free place, "no free place round it" that there is no ring. Look at `rings.jpg` from above and from the side.
+- **A thing against a wall** gets the part of the ring that has room, and that is enough where nobody can walk behind. When the program took it for a piece of the wall, it is grey on `things.jpg` and has no number: `blind_sides.py` and `plan_growth.py` plan its cameras.
+- **On an upper floor** take `even_cover.py --levels --requests N`: it puts the eyes over every known floor by itself, and each floor has a map of its own. `plan_rings.py` measures from the height of the walk and `walk_behind.py` from the lowest floor under the way, so neither fits a floor the walk did not reach.
 - **A wall between camera and thing:** the service draws another thing behind it. Stand between the two, or leave that side out if nobody can ever be there.
 - **Judge the form, not the brightness.** Put a spot of the new view beside the same spot in known pictures: edges, forks and roots must stand where they stood. Lighter or darker by 5 to 20 % is normal between requests.
 - **Old pictures with another drawing may vote a good ring down.** Its views agree with each other: then the ring counts whole ([how](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/things/README.md)).
@@ -174,7 +202,7 @@ A plan that has no answer to one of them is not ready to be paid for. This is th
    spent: train, and say plainly which part is a sketch. For a single object the table of `plan_rings.py` is the gate: every height shown from all sides.
 2. **Train in full** ([train.md](train.md)), the newest pictures from `start_points.py`.
 3. **Look from where no camera stood,** on the path and two steps aside, on every floor; note the murky places.
-4. **The last batch, from the reserve, goes to these places only,** as near as the visitor comes. A near view is the strongest repair we know, and it repairs only what it shows. Then go on training from the finished scene.
+4. **The last batch, from the reserve, goes to these places only,** as near as the visitor comes. A near view is the strongest repair we know, and it repairs only what it shows. Then go on training from the finished scene; when to begin anew instead: [here](what-works.md#go-on-or-build-anew).
 5. **Cleaning comes after the cover.** Where nothing was shown a cleaning model paints the murk again.
 
 The gate knows only the shape that pictures have shown so far: a room nobody has looked into is missing from its count, not from the scene. Look at its maps too.
@@ -184,18 +212,28 @@ The gate knows only the shape that pictures have shown so far: a room nobody has
 ```text
 python scripts/scene/growth/look_round.py SCENE --out PLAN                 the round at the photo, 31 cameras
 python scripts/scene/growth/look_round.py SCENE --out PLAN --along         a round at every step of the walk, and the price
+python scripts/scene/things/thing_trust.py SCENE --things things           after find_things.py: which pictures show one drawing of a thing (trust.json); plan_rings.py reads it
 python scripts/scene/things/plan_rings.py SCENE --things things --out PLAN --credits N
 python scripts/scene/growth/walk_behind.py SCENE --out aisle               draws a map with a grid; read the corners of the passage from it:
 python scripts/scene/growth/walk_behind.py SCENE --out aisle --way=X,Y --way=X,Y --wall left
 python scripts/scene/growth/even_cover.py SCENE --out even --requests N    what a walking person still misses, everywhere
 ```
 
-Then `pick_context.py` for every request. The first round stands at the photo's place because what lies beyond the border of the photo must be drawn once, by one request that sees the whole border; otherwise the photo stays visible in the scene as a frame.
+Then, for every request N of a plan (MODEL is `things/things.npz` of `find_things.py`, later the trained `.ply`; the first round needs no context, the walk goes along by itself):
+
+```text
+python scripts/scene/growth/pick_context.py SCENE --model MODEL --plan PLAN/growth.json --group N       which known pictures go along; for rings the plan is PLAN/rings.json
+python scripts/scene/send_request.py WORK --name r1 --cameras PLAN/request-N-cameras.json --context PLAN/request-N-context.json --scene SCENE --budget SUM
+```
+
+**No NVIDIA card?** `find_things.py`, `thing_trust.py`, `plan_rings.py`, `plan_growth.py` and `pick_context.py` need one; the other planners, the vote and the gate do not. Then count the things in the photo by eye, plan the ring with `arc` [below](#the-cameras-as-code) and give the names of trusted views (`votes.json`) as `--context r1_03,r1_07`, those that show the same surfaces from the nearest angle, 90 at most.
+
+The first round stands at the photo's place because what lies beyond the border of the photo must be drawn once, by one request that sees the whole border; otherwise the photo stays visible in the scene as a frame.
 We checked these plans on a drawn room, an object and a street, each also turned and 25 times larger; real requests were made in a forest and in a street, and in a room only the first round. In another kind of scene look at the first request with your own eyes.
 
 ### The cameras as code
 
-When the programs cannot run: plain Python for a round of 32 looks (from three stands close together) and for an arc round a thing, checked against the example in the [World Labs camera guide](https://docs.atlas.worldlabs.ai/cameras-and-posed-images). It assumes a path straight ahead from the origin. Start from the camera of
+Only when `look_round.py` or `plan_rings.py` cannot run: plain Python for a round and for an arc round a thing. This round is a second form of the same request: 32 looks from three stands close together, where the program has 31. Both count as one round in the bill; do not send both. Checked against the example in the [World Labs camera guide](https://docs.atlas.worldlabs.ai/cameras-and-posed-images). It assumes a path straight ahead from the origin. Start from the camera of
 the posed photo instead: its position, and its direction without the up part. Check the free air around each camera before you send.
 
 ```python
@@ -215,7 +253,7 @@ def place(x, y, z, n=8, radius=0.6, start=0.0, ups=(-8,), fov=85.0):
             for i, t in enumerate(turns)]
 
 def ring(x, y, z, reach):
-    """32 looks from one place of a path that runs along -Z: one step of the service."""
+    """One round, for one place of a path that runs along -Z: 32 looks, one step of the service."""
     side, ahead, r = reach / 4, reach / 7, 0.06 * reach
     return (place(x, y, z, radius=r) + place(x + side, y, z - ahead, radius=r, start=15, ups=(-18, 12)) + place(x - side, y, z + ahead, radius=r, start=30, ups=(12, -18))
             + place(x + 1.3 * r, y, z, n=4, radius=1.5 * r, start=22, ups=(-42,)) + place(x - 1.3 * r, y, z, n=4, radius=1.5 * r, start=67, ups=(38,)))
@@ -276,18 +314,30 @@ For every view take its surface points (sure depth only) and look at each from a
 - **no:** it looks through the place by more than 15 %, or shows that surface in another colour;
 - **no vote:** something stands before it, or the depth is unknown.
 
-A vote counts 1 / distance², votes of the walk four times. A weakness: many far pictures of one old request can vote a good new view down, most of all inside halls. When the views of a request agree with each other and only far, older pictures deny them, trust the new ones (write the verdict into a file for `what_came.py --verdicts`). A view is *trusted* when at most 12 % of its points are outvoted and at least 30 % are confirmed. Right after the first request few views can be confirmed (13 of 32 for us): that is
-missing company, not an error. And where nothing was known nobody can object: look at such views yourself. A view that is not trusted stays out of later contexts and goes into the training with its outvoted pixels masked. Do not loosen the limits afterwards to save a request.
+A vote counts 1 / distance², votes of the walk four times. A weakness: many far pictures of one old request can vote a good new view down, most of all inside halls. When the views of a request agree with each other and only far, older pictures deny them, trust the new ones ([your own word](#your-own-word-on-a-view)). A view is *trusted* when at most 12 % of its points are outvoted and at least 30 % are confirmed. Right after the first request few views can be confirmed (13 of 32 for us): that is
+missing company, not an error. And where nothing was known nobody can object: look at such views yourself. Do not loosen the limits afterwards to save a request.
+
+**What happens to a view that is not trusted:** it stays in the training with its outvoted pixels masked, and it is never context and never counts as cover. `vote.py` does this by itself. In our first scene all views with masks gave a better scene than the trusted ones alone. When more than half of a view is outvoted, `what_came.py` calls it lost: look at it, and take it out when it shows another place.
+
+### Your own word on a view
+
+The votes compare surfaces. They do not see a melted face, a second moon or a missing thing. A view looks bad although it is trusted, or good although old pictures deny it? Write it into a file and let the frames vote again:
+
+```text
+words.json:  {"r3_07": "lost", "r5_02": "whole"}
+python scripts/scene/vote.py scene --verdicts words.json
+```
+
+`lost`: it leaves the training, the vote and all later contexts. `part`: it teaches with its mask, but is not trusted. `whole`: it is trusted. Keep the file beside the scene folder and give it every time, also when the folder is made anew. `what_came.py --verdicts` reads the same file.
 
 Two scripts of this repository do it, on the processor alone (numpy, Pillow, OpenEXR). The first makes one scene folder of all requests, the second lets the frames vote:
 
 ```text
-python scripts/scene/atlas_to_scene.py --request r1.json --views views/request-1 --request r2.json --views views/request-2 --out scene
+python scripts/scene/atlas_to_scene.py --request WORK/r1.json --views WORK/r1 --request WORK/r2.json --views WORK/r2 --walk own/frames --out scene
 python scripts/scene/vote.py scene
 ```
 
-`r1.json` is the body you sent, `views/request-1` the folder of the download. Context frames that are no view of these requests count as the walk; if the requests name them by asset number only, add `--walk DIR` with their files. If
-the first request made the walk itself, add `--first-is-walk`. `votes.json` names every view as trusted or not, with the reason; `masks/` hides the outvoted pixels. An object that only one view has is found. A view that lacks an object is
+`r1.json` is the body you sent, `WORK/r1` the folder of its views. Name all requests so far, but not the walk's `r0`: photo and walk come from `--walk own/frames` (for one object `first/frames`). `votes.json` names every view as trusted or not, with the reason; `masks/` hides the outvoted pixels. An object that only one view has is found. A view that lacks an object is
 not, so look at the pictures too. Run on our one scene: 587 frames took four minutes and 1.3 GB of memory.
 
 Keep about one view in twenty out of the training (`atlas_to_scene.py` does, `--keep-out 20`). These judge the scene later. Next: [train.md](train.md).

@@ -62,8 +62,8 @@ Cure one thing at a time and compare "before" and "after" from the same camera. 
 
 ## Cameras inside things
 
-`python scripts/qa/cameras_inside.py DATASET` (needs numpy) names the cameras where four or more other frames see a surface within one unit. It reads `transforms.json` with depth as `.npy` files, 0 where unknown; save such a copy next to your 16-bit
-pictures. Of our 512 chosen frames 38 stood inside something. The votes had trusted 23 of these 38, and the check finds 21 of them. So look at the pictures too, before a request and before a reconstruction.
+`python scripts/qa/cameras_inside.py SCENE` names the cameras where four or more other frames see a surface nearer than the free room that every planned camera keeps. That room is a share of the reach, measured from the scene; the program prints it, `--radius` sets another. It reads the scene folder as it is.
+One scene, with a radius of one unit: of our 512 chosen frames 38 stood inside something. The votes had trusted 23 of these 38, and the check finds 21 of them. So look at the pictures too, before a request and before a reconstruction.
 
 ## One sky
 
