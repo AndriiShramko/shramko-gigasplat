@@ -65,7 +65,7 @@ What else was tried, on the 140,000 splats at a quarter of the width:
 
 ## Time and memory
 
-13.4 million splats, 3,730 pictures of 1280 × 720, eight levels, on an RTX 4090 that others used at the same time: the card worked 26 minutes, with 3.8 GB at most; packing and checking took 13 minutes on 8 cores. The archive has 337 MB, the `.sog` 155 MB, the `.ply` 753 MB.
+13.4 million splats, 3,730 pictures of 1280 × 720, eight levels, on an RTX 4090 that others used at the same time: the card worked 26 minutes, with 3.8 GB at most; packing and checking took 13 minutes on 8 cores, 20 on 6 cores of a busier computer. The archive has 337 MB, the `.sog` 155 MB, the `.ply` 753 MB.
 
 - Speed and memory of the card stand in the log after 20 steps, a few seconds into the training. When a step takes more than `--slow` seconds or the card is nearly full, the program ends with code 4 and loses nothing.
 - **A card that others use too:** run the parts one by one, `--only read` (processor), `--only train` (card), `--only pack` (processor), `--only colmap` (card), and give the card back with `--minutes 14`: code 3 means "call me again".
