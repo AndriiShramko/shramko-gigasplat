@@ -75,6 +75,7 @@ for the light, the marks and the drawing, and the trainings come on top.
 | [`growth/step_aside.py`](growth/step_aside.py) | compares scenes on the walk **and beside it**, where weak places show first (card) |
 | [`things/thing_score.py`](things/thing_score.py) | how well one thing is shown in pictures the training never saw (card) |
 | [`cut_floaters.py`](cut_floaters.py) | cuts scraps out of the air. The judge: the depth of the pictures, sky marks (`--sky`), a closed ring round a thin thing (`--outline`), or a cleaner scene. No card |
+| [`cut_by_depth.py`](cut_by_depth.py) | for a scene that is good already and still has a veil: every picture votes with its own depth, does it look through a splat or have its surface there. Checks the scale first and takes the margin from your pictures. Finer than the one above. A short training must follow. No card |
 
 ## Found something better?
 
