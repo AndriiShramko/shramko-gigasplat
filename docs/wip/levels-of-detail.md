@@ -17,7 +17,11 @@ branch `guide-levels`, because agents are steered by it.
   .sog 154.9 MB, .ply 752.9 MB, all checks OK
 - [x] 5a the COLMAP archive: written, read back by a reader of its own, and the scene drawn from its cameras. 22 rules broken once in a copy, every break found by a test. COLMAP itself (pycolmap 4.2.1) reads the
   archive of the toy: 116 points, 419 looks, worst error 3e-14 pixels
-- [ ] 5b the COLMAP archive of the real scene, on the card. The command is in the README, with `--held` and `--held-from`; then read it once with pycolmap
+- [x] 5b the COLMAP archive at full size, on the processor only: the depth maps that came with the pictures stood in for the depth drawn from the scene, and 2,419 of the 3,774 pictures have none, so those got no looks.
+  2.76 GB, written in 602 s and checked in 40 s on 6 cores; 44 pictures held back, 2,949 masks, 34 cameras, 297,076 points with 1,533,253 looks, worst error 3.8e-07 pixels. pycolmap reads the same counts and
+  the same worst error (219,631 looks tried)
+- [ ] 5c **not run on a card:** the COLMAP archive of the real scene with depth drawn from the scene, and the drawing of the scene from the cameras of the archive (on the toy scene only its rule is tested).
+  The card did not come within an hour. The command is in the README, with `--held` and `--held-from`
 - [x] 6 pull request 65 (this) and one for the guide (`guide-levels`), which can be merged only after this one
 
 ## What is different from the lab program
@@ -39,5 +43,6 @@ branch `guide-levels`, because agents are steered by it.
 - Two turns that look harmless, -90,0,180 and -90,20,160, are their own inverse: a test with one of them cannot see a turn the wrong way round. Compare the matrix with its transpose first.
 
 - splat-transform says its version on stderr; a stand-in that said it on stdout hid that until the first real run. Ask the real program once before writing a stand-in for it.
+- Tests that take their depth from outside also let the writer run at full size without a card: that found out size, time and errors while the card was busy.
 - Waiting for the card took the longest. The packing needs no card: it was run meanwhile, with levels that were there already.
 
