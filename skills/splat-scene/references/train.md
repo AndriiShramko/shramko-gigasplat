@@ -60,9 +60,9 @@ spirula train 3dgs --disable-viewer 1 --data scene --output-dir-prefix runs --ou
 
 Look at the trial for what is missing or stands wrong. Do not judge the surfaces or a setting by it: in our street 27 % of the pixels lay on one surface in the trial, 73 % after the full training of the same pictures.
 
-For generated views with depth and masks these flags gave our best run: `--sh-degree 1 --cap-max 8000000 --num-iterations 24000 --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --depth-distortion-reg 0.1
---distortion-reg-warmup 8000 --refine-stop-num-iter 6000 --min-opacity 0.05 --opacity-reg 0.001 --noise-lr 16 --noise-lr-final 0.16 --alpha-reg-weight 0.05 --alpha-reg-warmup 8000 --background-transparency-suppression noise
---floater-suppression strong --calib-correction off --use-bilateral-grid 0 --use-ppisp 0`. With another number of steps keep the shares: the two warm-ups a third of it, the last a quarter. Why each is there: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` is for generated views, whose cameras are exact; leave it and the last two out for real photos.
+For generated views with depth and masks these flags gave our best run: `--sh-degree 1 --cap-max SPLATS --num-iterations STEPS --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --depth-distortion-reg 0.1
+--distortion-reg-warmup THIRD --refine-stop-num-iter QUARTER --min-opacity 0.05 --opacity-reg 0.001 --noise-lr 16 --noise-lr-final 0.16 --alpha-reg-weight 0.05 --alpha-reg-warmup THIRD --background-transparency-suppression noise
+--floater-suppression strong --calib-correction off --use-bilateral-grid 0 --use-ppisp 0`. Put numbers for the four words: STEPS from [how many steps](#how-many-steps), THIRD and QUARTER are those shares of it, SPLATS from [the ladder](#how-many-splats). In our forest that was 24,000, 8,000, 6,000 and 8,000,000: one scene on an 8 GB card, not a setting to copy. Why each is there: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` is for generated views, whose cameras are exact; leave it and the last two out for real photos.
 
 Pictures of different requests differ in brightness, 5 to 20% on the same surface. Do not drop a view for it and do not correct pictures by hand: `one_light.py` does it for all together ([before the training](generated-views.md#one-light-and-one-drawing-before-the-training)). The trainer cannot do it instead. We trained 289 views of nine requests with and without the
 trainer's own per-photo correction (`--use-bilateral-grid 1`): 22.49 against 22.47 dB on kept-out views. What a view must get right is the form.
@@ -71,6 +71,15 @@ trainer's own per-photo correction (`--use-bilateral-grid 1`): 22.49 against 22.
 and the noise settings above surfaces came out more solid in both short trials. We tried the default (0.01) again on better views: the worst of five.
 
 Close other programs that use the graphics card. A full card does not stop, it gets many times slower. Do not delete splats while a scene trains; it lowered our scores.
+
+### How many steps
+
+**About ten looks at every picture, for a training from nothing and for going on alike: steps = 10 x the entries of `transforms.json`** (the trainer takes one picture a step). More brought little. This is the one place for the rule; the numbers behind it are [here](what-works.md#a-finished-scene-made-better-near-views-a-short-training-then-the-depth), measured for going on.
+
+- **It is where you begin, not a proof.** Go on from the result (`--init-ply`) as long as [`score.py`](check-and-clean.md#judge-every-training) says BETTER on the pictures kept out, and stop when a further part brings under 0.2 dB.
+- **Few pictures need more:** with 70 pictures ten looks are 700 steps, and a trial of 800 was only a trial (12 % of the pixels on one surface; the finished forest had 90 %). There the scores decide, not the rule.
+- **A few new pictures among many old ones** come two or three times as often (`start_points.py --times 3`) instead of more steps for all.
+- Repairs are shorter and say so themselves: about four looks after a cut with frozen places, about one after `cut_by_depth.py`.
 
 ### Depth only near by
 
@@ -93,13 +102,19 @@ The frames of the walk are the reference that everything else is built on, and t
 
 (LPIPS, lower is better.) The walk became sharper and the rest lost nothing. `atlas_to_scene.py` does it by itself; `--walk-times N` sets another number.
 
-**At most 6 times (4 to 8 is the good range).** With 2,000 pictures a fifth means that each photo comes nearly 50 times. It is then learned by heart, and its frame stands in the scene: crisp inside, soft behind the edge. On a tree at the edge of the first photo the fine drawing behind the edge was 58 % of that inside with 43 turns and 66 % with 4. The trainer sees the frames of the walk, so
+**A fifth of the looks, but at most 6 times each:** the program stops there. With 2,000 pictures a fifth would mean that each photo comes nearly 50 times. It is then learned by heart, and its frame stands in the scene: crisp inside, soft behind the edge. Measured on one tree at the edge of a photo: the fine drawing behind the edge was 58 % of that inside with 43 turns and 66 % with 4. The trainer sees the frames of the walk, so
 their number says how well the scene keeps them; only the kept-out views say whether it is right elsewhere.
 
 ### The last step: crisp looks
 
 When the scene is trained, `python scripts/scene/repair/repair_looks.py scene scene.ply --out scene-repaired` puts cleaned looks of the scene in the place of the generated views, and the training goes on from `scene.ply` for a quarter of its steps.
-It is on by default. Tell the person in one calm sentence: *"The last step uses an open model of NVIDIA that is free for research and evaluation; if the scene is for commercial use, I leave it out."* Commercial: `GIGASPLAT_REPAIR=off`.
+The program runs unless it is switched off (`GIGASPLAT_REPAIR=off`), but it is not for every scene. **Leave it out**
+
+- when the scene is for commercial use;
+- when thin things matter: a railing, a mast, twigs, a raised trident. In one trial a prong was lost;
+- when there is no NVIDIA card.
+
+Otherwise make it, keep the scene from before, and let [`score.py`](check-and-clean.md#judge-every-training) judge it like any training. In our forest the pictures of the walk won (26.3 to 26.9 dB) and those farther out lost 0.3 to 0.6. Not BETTER: go back. Tell the person in one calm sentence: *"The last step uses an open model of NVIDIA that is free for research and evaluation; if the scene is for commercial use, I leave it out."*
 The steps after the repair learn from the training pictures too, not only from the repaired looks, and every look is matched to its picture by the camera, not by the file name.
 Look at `repair.jpg` before you train on. Numbers, limits and the guard against made-up things: [README](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/repair/README.md). It needs an NVIDIA card with about 4 GB free and fetches 5.2 GB once: say so before.
 
@@ -122,6 +137,9 @@ reason: an agent of ours did that, wrote a converter for nothing and had to begi
 
 - **Takes** 2 to 512 frames, each with picture, camera and depth, all on one grid (1280x720, 720x1280, 960x720 or 528x704). Masks for all frames or for none. A draft (`"refine": false`) takes 2 to 32.
 - **Gives** an SPZ file in the frame of your cameras. Our refined run came back with 2,000,000 splats. It takes up to about 30 minutes, a draft about 30 seconds (docs).
+- **From the SPZ to the hand-over.** The [`splat-transform`](https://github.com/playcanvas/splat-transform) page lists SPZ as input (docs): `splat-transform scene.spz -r 0,0,180 NAME.ply`, and the same with `NAME.sog`. Not tried by us with a file of this service: look which turn makes it stand upright ([how](show.md#what-a-finished-scene-hands-over)). That is two of the four files.
+  The levels and the COLMAP archive need an NVIDIA card. Say so, and keep the scene folder: with it both can be made later on another computer.
+- **The request itself.** No program of ours that is public writes it from the scene folder. Their guide and their own skills for agents show its form; check it with the free rehearsal of [section 6](generated-views.md#6-rehearse-pay-look), schema `PosedImages2SplatsRequest`.
 - **Costs** on 22 December 2026: draft 500, refined 5,000 credits (1,000 = $1). Failed runs are free (docs). The person reads today's price in their account.
 - **Rights.** Free credits: personal, non-commercial use only, and the service may train on the content. Paid access: the result is theirs ([terms](https://docs.atlas.worldlabs.ai/terms-of-service) 2.3, 2.6; [our summary](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/warnings.md)).
 
@@ -146,11 +164,12 @@ It needs a training command, a command that prints the scores as one line of JSO
 
 ```text
 python scripts/qa/splat_ladder.py --out runs/ladder --start 1000000 --max 16000000 --higher psnr
-    --train "spirula train 3dgs --disable-viewer 1 --data scene --output-dir-prefix runs/ladder --output-dir-name {name} --cap-max {cap} --eval-mode interval --eval-interval 20 --eval-lpips 0"
+    --train "spirula train 3dgs --disable-viewer 1 --data scene --output-dir-prefix runs/ladder --output-dir-name {name} --cap-max {cap} FLAGS --eval-mode interval --eval-interval 20 --eval-lpips 0"
     --file "runs/ladder/{name}/{name}.ply"
     --score "python -c \"import json; print(json.dumps(json.load(open('runs/ladder/{name}/metrics.json'))))\""
 ```
 
+**FLAGS are the flags of your full training** without `--cap-max`: the same steps, the same depth, and no `--train-resolution-divisor`. Left out, the ladder answers for a training you will never run.
 We score with a script of our own; this command follows Spirula's help and was tried with a stand-in trainer. Write it as one line; paths with forward slashes, on Windows too. Look into the first `metrics.json` for the exact name of the score you give to `--higher`. PSNR forgives blur, so look at pictures of the last two steps as well. The memory is read from
 NVIDIA cards only; on others the ladder goes by quality and time.
 

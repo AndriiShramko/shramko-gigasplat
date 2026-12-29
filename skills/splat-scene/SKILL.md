@@ -69,7 +69,7 @@ Then say it back in four lines: what we make, from what, which way, the first st
 
 Only what their way needs, one idea per message. If they say "just do it", go on and explain when a choice comes up. Reasons with numbers: [why.md](references/why.md).
 
-1. **A splat scene** is millions of soft blobs of colour, fitted until they look like the pictures. It is only as good as the pictures, and as they agree.
+1. **A splat scene** is millions of soft blobs of colour, fitted to the pictures. It is only as good as they are, and as they agree.
 2. **Many overlapping views:** a point is placed only when several cameras see it from different places. Unseen is a hole, seen only from afar is mud.
 3. **Move, do not only turn.** A camera that turns on the spot sees everything from one point, so near and far look alike.
 4. **One request agrees with itself.** Two know of each other only through the frames you send along. What you do not show is drawn anew.
@@ -87,7 +87,7 @@ Train at home first, pay only when the pictures are good. Show this table in the
 | **Another trainer** (not tested by us) | see the file | free or paid | they ask for it by name, or Spirula was started here and failed. "Not installed yet" is no reason |
 | **World Labs API** | an account and credits; 2 to 512 frames, each with depth and a camera | read in their own account; on 22 December 2026: draft 500, refined 5,000 credits, 1,000 credits = $1 | no usable graphics card, or a refined version once the views are proven good |
 
-Nobody has to name a number of splats. `scripts/qa/splat_ladder.py` trains with more and more, measures, and stops when more brings almost nothing or the card is full.
+Nobody names a number of splats: `scripts/qa/splat_ladder.py` trains with more and more and stops when more brings almost nothing or the card is full.
 
 ## 5. The work, step by step
 
@@ -97,24 +97,24 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 
 **From one photo** ([generated-views.md](references/generated-views.md); its section 4 owns every rule about cameras):
 
-1. Check the photo together. Agree where the visitor walks, on which floors, how far aside. Measure the scene and [count the views it needs](references/generated-views.md#how-many-cameras-where-and-how-high) by kind of place. Say the whole bill, reserve included. Too much? A smaller place, not a thinner cover.
-2. Get the photo's camera and depth, then a short walk ahead (not for one object). The person looks at every view: all later ones copy them.
-3. First the round to all sides from the photo's place, 31 looks at once. Then grow, never jump: rounds along the way (`look_round.py --along`), closed rings round the things, passages from their open edge. Every camera knows at least half of what it will see; every kind of place gets its share. Ask each plan the [nine questions](references/generated-views.md#nine-questions-to-every-plan).
+1. Check the photo together. Agree where the visitor walks, how far aside, on which floors.
+2. **Measure first:** after a yes to 2 credits get [the photo's camera and depth](references/generated-views.md#3-the-first-frames-are-the-persons); `first_folder.py` makes the scene folder. **Then the bill:** [count the views](references/generated-views.md#how-many-cameras-where-and-how-high) by kind of place, add the reserve and, without a card, the reconstruction. Too much? A smaller place, not a thinner cover.
+3. A short walk ahead (not for one object); look at every view together, later ones copy them. Then the round: 31 looks to all sides from the photo's place, one request. Then grow, never jump: rounds along the way, rings round the things, passages from their open edge. Every camera knows half of what it will see. Ask each plan the [nine questions](references/generated-views.md#nine-questions-to-every-plan).
 4. Send in batches, at most a third of the money each. After every batch: look at every view, let them vote, `what_came.py` (which cameras were good), a small trial training, a new plan from what came home.
-5. **The gate, before the full training and before you show it:** `even_cover.py --levels --gate` counts on every floor what no picture shows from near and from the visitor's side. NOT READY: buy what it names, or make the place smaller.
+5. **The gate, before the full training and before you call it finished** (trials you show at once): `even_cover.py --levels --gate` counts on every floor what no picture shows from near and from the visitor's side. NOT READY: buy what it names, or make the place smaller.
 6. Before the training: one light (`one_light.py`), marks of water, glass and sky (`mark_surfaces.py`), one drawing (`carry_drawing.py`) **only if** `same_drawing.py` says it helps. New views begin from `start_points.py`. Then train in full.
 7. Look where no camera stood, **on the path and two steps aside**. The reserve buys near views of the murky places; train on.
 
 **Want it sharper? First [what-works.md](references/what-works.md)**: what helped, what failed, how to test whether pictures are too few or disagree.
 
-Before you write a script: does [one of ours](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md) or a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) do it?
+Before you write a script: does [ours](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md) or a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) do it?
 
 After each step say in two lines what came out. After every training, a failed one too, `score.py` says [better or worse](references/check-and-clean.md#judge-every-training), then [renew their page](references/show.md#every-trial-on-the-same-page). A bad result: say so and name the likely cause before you spend more.
 
 ## 6. Show it
 
-Finished means: the gate said READY (or the person knows which part is a sketch), the person has opened it, and [four files](references/show.md#what-a-finished-scene-hands-over) lie ready: full PLY, SOG, levels of detail for phones, COLMAP data. [show.md](references/show.md): one web page that opens by double click, the SuperSplat editor in the browser, a page with "before" and "after" under one
-shared camera ([assets/compare.html](assets/compare.html)), and pictures from places where no camera stood. Say what is good, what is soft and where.
+Finished means: the gate said READY (or the person knows which part is a sketch), the person has opened it, and [four files](references/show.md#what-a-finished-scene-hands-over) lie ready: full PLY, SOG, levels for phones, COLMAP data (no NVIDIA card: the first two). [show.md](references/show.md): one web page that opens by double click, the SuperSplat editor in the browser, a page with "before" and "after" under one
+shared camera ([assets/compare.html](assets/compare.html)), and pictures from places where no camera stood. Say what is good and what is soft.
 
 ## 7. When you cannot run programs
 
