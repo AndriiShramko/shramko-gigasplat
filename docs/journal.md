@@ -30,6 +30,24 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 ---
 
+## 29 December 2026: A scene for a phone is not grown from few splats
+
+**The problem.** The street has 13.4 million splats. A weak phone draws about a million at most, and superspl.at takes an archive in which the scene lies in several sizes. How are the small ones made: by thinning the large scene, or by keeping the training on its way, at 100,000, 200,000, 400,000 splats?
+
+**What we tried.** Three ways to the same two sizes, measured on the same 150 pictures, which no level had been taught: thinned only; thinned and then trained shortly at the new size; grown from few points.
+
+| Splats | thinned only | thinned, then 8,000 steps | grown, 8,000 steps |
+|---|---|---|---|
+| 1.1 million, full width | 21.73 dB | **22.28 dB** | 20.08 dB |
+| 1.1 million, a quarter of the width | 22.58 dB | **23.24 dB** | 20.65 dB |
+| 140,000, full width | 19.66 dB | **21.09 dB** | 19.54 dB |
+| 140,000, a quarter of the width | 20.34 dB | **22.01 dB** | 20.17 dB |
+
+**The result.** Thin, then train. The large scene knows already where everything stands; a scene that grows needs tens of thousands of steps to find that out, and 15,000 were not enough to reach plain thinning. Moving the weakest splats to better places, which helps a large scene, made the
+small ones worse: holes open where they are taken away. Looks of the large scene from cameras between the pictures help, also against the real pictures.
+
+**What follows.** Eight levels of this street, each half of the one above, took 26 minutes of a graphics card. `scripts/scene/levels/make_levels.py` does it for any scene, and hands over four files: the full scene, a small one, the levels, and the pictures with their cameras (COLMAP), so that somebody else can train on. Not checked: the levels on a phone.
+
 ## 28 December 2026: 1,619 pictures, and most of the city had never been shown from near
 
 **The problem.** The street with the giants stayed murky after days of cleaning and training, in most places at once. "Every surface is in dozens of pictures" was true and did not help.
