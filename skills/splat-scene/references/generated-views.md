@@ -119,14 +119,14 @@ One score for the whole scene always buys the easy place: in that street every p
 
 **A hall or a passage grows from its edge.** First the request at its open side, that looks in; when it is home, the next one deeper. Its context are the pictures that show these walls unhidden and from near, wherever they were taken; far pictures of the open place hang a false curtain between the columns.
 
-What 1,417 views of 45 requests in one street said ([the whole table](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/growth/README.md#after-every-round-which-cameras-were-good)):
+What 1,481 views of 47 requests in one street said ([the whole table](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/growth/README.md#after-every-round-which-cameras-were-good)):
 
 | | came home whole | lost |
 |---|---|---|
-| the view knew at least half | 80 % | 2 % |
+| the view knew at least half | 80 % | 3 % |
 | it knew less than half | 63 % | 9 % |
-| nearest known look within 8° / 8 to 60° / over 120° | 90 / 76 / 57 % | 1 / 2 / 13 % |
-| open way / halls below / before the upper floors / halls above | 78 / 75 / 71 / 37 % | 2 / 3 / 8 / 19 % |
+| nearest known look within 8° / 8 to 60° / over 120° | 89 / 76 / 58 % | 1 / 4 / 13 % |
+| open way / halls below / before the upper floors / halls above | 78 / 75 / 71 / 44 % | 2 / 3 / 8 / 20 % |
 
 How far the surface was and how many pictures went along (45 to 90) said nothing. And **the halls above were judged too hard:** many old pictures from far away each had a voice there. Three of the worst requests, judged again with one voice for each old request, went from 25 to 62 % whole.
 
@@ -164,6 +164,7 @@ A plan that has no answer to one of them is not ready to be paid for. This is th
 - **After every batch, in this order:** look at every view; let them vote; `python scripts/scene/growth/what_came.py SCENE`: which cameras came home whole, and what had the others in common; `even_cover.py SCENE --out cover --levels --gate`: what is still open, for every kind; a short trial training to look at. **Then a new plan from what really came home,** not the rest of the old one.
 - **The forecast counts only the share of views that come home whole,** at most two thirds of the promise. In the street it was a little over half where halls were in the plan.
 - **When a round comes home with less than two thirds whole, halve the step** to the next one. With steps of 0.4 of the reach 792 of 800 views were trusted, with 0.6 to 1.5 it was 273 of 310; two places, so take it as a hint.
+- **Do not ask a failed place again before you know why it failed.** Two requests into upper halls with the same known share: 32 of 32 whole in a new place, 9 of 32 where an earlier one had failed, its quarrelling pictures still in the context.
 - **Stop a line** when a request shows less than half of what it was sent for (`check_gain.py`), when it draws another world, or when a new group stands where the last one stood: the plan waits for something that is not there.
 - Is a surface shown two or three times from near, more pictures of it only bring other drawings of the same stones.
 
