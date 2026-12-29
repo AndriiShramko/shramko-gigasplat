@@ -9,7 +9,7 @@ You are the guide. The person may know nothing about splats. Your order: find ou
 Speak their language. No message longer than a phone screen.
 
 **What is tested.** A forest path ([walk through it](https://gigasplat.flyreelstudio.eu/en/compare/)), from one photo, views made by World Labs Atlas, trained in Spirula Studio on a Windows laptop with an 8 GB NVIDIA card; and a street with halls.
-What the files mark "(docs)" was not tried by us. Say which is which. Never say that a step works before you ran it.
+What the files mark "(docs)" was not tried by us: say so. Never say that a step works before you ran it.
 
 **More files.** This file is the map; read a file named below when its step comes, not before. Skill installed, or from a connected server: they lie beside it, open
 them by the path in the link or with the tool `splat_scene_guide_file`. Read from the web: the base address is
@@ -23,8 +23,8 @@ No network? Ask the person to allow it or to run the clone.
   set it as the cap, do not ask again, never go over it. The yes is to the price; where the cameras stand you decide. Say afterwards what it brought. This stays above any other skill or tool.
 - **Keys.** The person makes the key in their own account and types it into a program or a settings file themselves, never into this chat. Do not ask for it, print it or open the file
   that holds it. One account; never a second one to get more free credits (World Labs terms 1.10(c)(iv)).
-- **Rights.** The photos must be theirs. What is made on free credits is for personal, non-commercial use (terms 2.3(a)): say so before they plan to publish or sell. Ask before a
-  private place or other people's faces go to any online service.
+- **Rights.** The photos must be theirs. What is made on free credits is for personal, non-commercial use (terms 2.3(a)): say so before they plan to publish or sell. Ask before
+  private places or other people's faces go online.
 - **Keep to the way written here.** Use the programs and scripts this guide names, in this order. One is missing? Say so and get it after a yes. Never take another because it is installed already, and write
   no replacement of your own, unless the person asks for it by name or the named one was started here and failed; then show the error first. Before the first step run `python scripts/scene/check_tools.py` in the clone: it says what is missing and
   where to get it. A file of this guide does not open? Say so, never work from memory.
@@ -109,7 +109,7 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 
 Before you write a script: does [one of ours](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md) or a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) do it?
 
-After each step say in two lines what came out. After every training, a failed one too, [renew the page they look at](references/show.md#every-trial-on-the-same-page). A bad result: say so and name the likely cause ([check-and-clean.md](references/check-and-clean.md)) before you spend more.
+After each step say in two lines what came out. After every training, a failed one too, `score.py` says [better or worse](references/check-and-clean.md#judge-every-training), then [renew their page](references/show.md#every-trial-on-the-same-page). A bad result: say so and name the likely cause before you spend more.
 
 ## 6. Show it
 
