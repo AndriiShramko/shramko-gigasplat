@@ -7,7 +7,7 @@ good.ply   a finished scene that is good already, with a veil or streaks in the 
 SCENE      the folder with transforms.json, the pictures and a depth for each of them (depth_file_path; 16-bit PNG or .npy, 0 = not known), the same
            that cut_floaters.py reads. Works for a room, a thing on a table, a street, a valley: every length is a share of the distance.
 
-1. The scale. The scene is drawn small from about 20 of the cameras by a plain numpy program, each splat with its true size, shape and opacity. Where
+1. The scale. The scene is drawn small in the middle of about 20 of the pictures by a plain numpy program, each splat with its true size, shape and opacity. Where
    the light of a pixel ends is the depth of the scene there. It is divided by the depth of the picture; the middle must lie between 0.95 and 1.05.
    Otherwise the vote would cut true surfaces: the program stops and writes nothing (--force goes on).
 2. The margin, from your own pictures (--margin auto): how often does one picture look through a surface that another picture shows? The smallest
@@ -48,6 +48,7 @@ WRONG = 0.025                                                  # the share of th
 FAR = 5.0                                                      # surfaces farther than so many times the middle depth do not count for the margin: sky
 JUMP = 3                                                       # near and far depth of a pixel differ by more than so many margins: two surfaces, not a slanted one
 BLOCK = 16_384                                                 # splats that are asked together
+TILE = 40                                                      # pixels of one tile in which only the farthest depth is kept
 DRAWN = 160                                                    # width of the drawings for the scale
 
 
@@ -86,6 +87,57 @@ def hangs(through_, here_, witnesses, times):
     return (through_ >= witnesses) & (through_ > times * here_.astype(np.float64))
 
 
+class Blocks:
+    """The splats in an order in which neighbours stand together, cut into blocks with a ball round each: what is out of view is passed over as a whole."""
+
+    def __init__(self, X):
+        X = np.array(X, np.float32)
+        lost = ~np.isfinite(X).all(1)
+        X[lost] = 0
+        lo, hi = np.quantile(X[::max(1, len(X) // 100_000)], (0.005, 0.995), axis=0).astype(np.float32)      # a few splats very far out do not spoil the grid
+        code = np.zeros(len(X), np.uint32)
+        for axis in range(3):                                  # 1024 cells along each axis, the bits of the three numbers in turn: near in space is near in the order
+            c = np.clip((X[:, axis] - lo[axis]) / max(float((hi - lo).max()), 1e-30) * 1023, 0, 1023).astype(np.uint32)
+            for shift, mask in ((16, 0x030000FF), (8, 0x0300F00F), (4, 0x030C30C3), (2, 0x09249249)):
+                c = (c | (c << shift)) & mask
+            code |= c << axis
+        self.order, self.lost = np.argsort(code), lost
+        self.X = X = X[self.order]
+        self.ends = np.array([(a, min(a + BLOCK, len(X))) for a in range(0, len(X), BLOCK)])
+        lo, hi = (f.reduceat(X, self.ends[:, 0]).astype(np.float64) for f in (np.minimum, np.maximum))
+        self.middle, self.radius = (lo + hi) / 2, np.sqrt(((hi - lo) ** 2).sum(1)) / 2 * 1.0001
+
+    def in_view(self, cam, far, reach=0.0):
+        """Start and end of the blocks of which a part may lie in the picture and before the distance ``far``."""
+        w, h, (fx, fy, cx, cy), M = cam
+        q, r = (self.middle - M[:3, 3]) @ M[:3, :3], self.radius + reach
+        d = -q[:, 2]
+        ok = (d > -r) & (d - r < far)
+        for x, f, a, b in ((q[:, 0], fx, cx, w - cx), (-q[:, 1], fy, cy, h - cy)):
+            ok &= (x * f + d * a >= -r * np.hypot(f, a)) & (x * f - d * b <= r * np.hypot(f, b))
+        return self.ends[ok]
+
+    def not_hidden(self, L, m):
+        """The blocks that a picture can say something about: in view, and not wholly behind the farthest surface that it shows in front of them."""
+        cam = (L.w, L.h, (fx, fy, cx, cy), M) = (L.w, L.h, L.k, L.M)
+        rows, cols = np.arange(0, L.h, TILE), np.arange(0, L.w, TILE)
+        far = np.maximum.reduceat(np.maximum.reduceat(L.far, rows, 0), cols, 1) * (1 + 2 * m)
+        n = self.in_view(cam, float(far.max()))[:, 0] // BLOCK
+        q, r = (self.middle[n] - M[:3, 3]) @ M[:3, :3], self.radius[n]
+        d = -q[:, 2]
+        out = d - r <= 0                                       # the camera is within reach of the block: it may be anywhere in the picture
+        near, back = np.maximum(d - r, 1e-9), d + r
+        span = []
+        for x, f, c, size in ((q[:, 0], fx, cx, L.w), (-q[:, 1], fy, cy, L.h)):
+            lo, hi = x - r, x + r
+            a, b = f * np.where(lo < 0, lo / near, lo / back) + c, f * np.where(hi > 0, hi / near, hi / back) + c
+            span += [np.clip(a, 0, size - 1).astype(int) // TILE, np.clip(b, 0, size - 1).astype(int) // TILE + 1]
+        for i in np.flatnonzero(~out):
+            x0, x1, y0, y1 = (int(e[i]) for e in span)
+            out[i] = d[i] - r[i] < far[y0:y1, x0:x1].max()
+        return self.ends[n[out]]
+
+
 def spread(F, most):
     return [F[i] for i in np.unique(np.linspace(0, len(F) - 1, min(most, len(F))).round().astype(int))]
 
@@ -101,13 +153,24 @@ def drawn(S, cam, z, unit):
     return float(np.median(at(0.5)[ok] / z[ok])) if ok.sum() > max(20, 0.005 * len(z)) else None
 
 
-def scale(S, scene, F, step, workers):
+def scale(S, B, scene, F, step, workers):
     """The same for each of about 20 pictures. A scene of quite another size is looked for in steps, so that the number says how far off it is."""
-    views = [(cam, z) for cam, z in (cf.frame_depth(scene, f, step, DRAWN) for f in spread(F, 20)) if (z > 0).any()]
-    unit = 1.0
+    views = []
+    for f in spread(F, 20):
+        (w, h, k, M), z = cf.frame_depth(scene, f, step, DRAWN)
+        x, y = w // 4, h // 4                                  # only the middle of the picture: a quarter of the work
+        z = z[y:h - y, x:w - x]
+        if (z > 0).any():
+            views.append(((w - 2 * x, h - 2 * y, k - [0, 0, x, y], M), z))
+    unit, reach = 1.0, np.maximum.reduceat(3 * S.size, B.ends[:, 0])
+
+    def ask(view):
+        near = [np.arange(a, b) for a, b in B.in_view(view[0], np.inf, reach)]
+        return drawn(S.take(np.concatenate(near)), *view, unit) if near else None
+
     with ThreadPoolExecutor(min(workers, 3)) as pool:
         for _ in range(8):
-            r = [x for x in pool.map(lambda v: drawn(S, *v, unit), views) if x]
+            r = [x for x in pool.map(ask, views) if x]
             if not r or 0.4 < np.median(r) / unit < 2.5:
                 break
             unit = float(np.median(r))
@@ -141,48 +204,15 @@ def agreement(F, look, pool, most=400, points=300):
     return n[:-1] / max(n[-1], 1), int(n[-1])
 
 
-def blocks(X):
-    """An order in which splats that are near each other stand together, cut into blocks: (order, start and end of each, middle and radius of its ball)."""
-    order, todo, done = np.arange(len(X)), [(0, len(X))], []
-    while todo:
-        a, b = todo.pop()
-        P = X[order[a:b]]
-        lo, hi = P.min(0), P.max(0)
-        if b - a <= BLOCK:
-            c = (lo + hi) / 2
-            done.append((a, b, *c, np.sqrt(((P - c) ** 2).sum(1).max())))
-            continue
-        half = (b - a) // 2
-        order[a:b] = order[a:b][np.argpartition(P[:, (hi - lo).argmax()], half)]
-        todo += [(a, a + half), (a + half, b)]
-    done = np.array(sorted(done))
-    return order, done[:, :2].astype(int), done[:, 2:5], done[:, 5] * 1.0001
-
-
-def in_view(L, C, r, m):
-    """The blocks of which a part may lie in the picture and not wholly behind its farthest surface."""
-    q = (C - L.M[:3, 3]) @ L.M[:3, :3]
-    d, (fx, fy, cx, cy) = -q[:, 2], L.k
-    ok = (d > -r) & (d - r < L.z.max() * (1 + 2 * m))
-    for x, f, a, b in ((q[:, 0], fx, cx, L.w - cx), (-q[:, 1], fy, cy, L.h - cy)):
-        ok &= (x * f + d * a >= -r * np.hypot(f, a)) & (x * f - d * b <= r * np.hypot(f, b))
-    return np.flatnonzero(ok)
-
-
-def votes(X, F, look, m, pool):
-    """How many pictures look through each splat, and how many have their surface there."""
-    X = np.array(X, np.float32)
-    lost = ~np.isfinite(X).all(1)
-    X[lost] = 0
-    order, ends, C, r = blocks(X)
-    X = X[order]
-    no, yes, lock = np.zeros(len(X), np.uint16), np.zeros(len(X), np.uint16), threading.Lock()
+def votes(B, F, look, m, pool):
+    """How many pictures look through each splat, and how many have their surface there, in the order of the file."""
+    no, yes, lock = np.zeros(len(B.X), np.uint16), np.zeros(len(B.X), np.uint16), threading.Lock()
     t0 = last = time.time()
 
     def ask(f):
         L = look(f)
-        for a, b in ends[in_view(L, C, r, m)]:
-            j, d, z, near, far = L.at(X[a:b])
+        for a, b in B.not_hidden(L, m):
+            j, d, z, near, far = L.at(B.X[a:b])
             t, s = np.zeros((2, b - a), bool)
             t[j], s[j] = through(d, near, m), here(d, z, near, far, m)
             with lock:
@@ -193,9 +223,9 @@ def votes(X, F, look, m, pool):
         if time.time() - last > 30:
             last = time.time()
             print(f"  {i} of {len(F)} pictures asked, about {(last - t0) * (len(F) - i) / i:.0f} s to go", flush=True)
-    out = np.zeros((2, len(X)), np.uint16)
-    out[0, order], out[1, order] = no, yes
-    out[:, lost] = 0
+    out = np.zeros((2, len(B.X)), np.uint16)
+    out[0, B.order], out[1, B.order] = no, yes
+    out[:, B.lost] = 0
     return out
 
 
@@ -237,7 +267,10 @@ def main(argv=None):
         io.die(f"{a.ply} has no splats")
     print(f"{len(S)} splats, {len(F)} pictures with depth ({time.time() - t0:.0f} s to read)", flush=True)
 
-    r = scale(S, a.scene, F, step, a.workers)
+    B = Blocks(S.pos)
+    S = S.take(B.order)
+    S.pos = B.X
+    r = scale(S, B, a.scene, F, step, a.workers)
     middle = float(np.median(r)) if len(r) else 0.0
     said = f"the scene lies at {middle:.3g} times the depth of the pictures (middle of {len(r)} pictures, from {r.min():.3g} to {r.max():.3g})" if len(r) else \
         "the scene shows no solid surface where the pictures have depth"
@@ -249,7 +282,6 @@ def main(argv=None):
         return 1
     else:
         print(f"NOTE {said}; it should be {FITS[0]} to {FITS[1]}. Going on because of --force", flush=True)
-    X = S.pos
     del S
 
     look = lambda f: Look(a.scene, f, step, a.width)  # noqa: E731
@@ -267,7 +299,7 @@ def main(argv=None):
                 return 1
             margin = MARGINS[good[0]]
         print(f"margin {margin:.0%} of the distance, {a.witnesses} witnesses, {a.times:g} times", flush=True)
-        no, yes = votes(X, F, look, margin, pool)
+        no, yes = votes(B, F, look, margin, pool)
     gone, silent = hangs(no, yes, a.witnesses, a.times), (no == 0) & (yes == 0)
     print(f"splats before {len(gone)}, cut {gone.sum()} ({gone.mean():.2%}), kept {(~gone).sum()}; no picture had a voice about {silent.sum()} ({silent.mean():.1%}), "
           f"they stay ({time.time() - t0:.0f} s)", flush=True)

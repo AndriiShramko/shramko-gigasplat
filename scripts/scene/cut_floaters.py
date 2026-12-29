@@ -104,7 +104,8 @@ def layers(S, cam, edge=None):
     w, h, k, M = cam
     k = k.astype(np.float32)
     R = M[:3, :3].astype(np.float32)
-    q = (S.pos - M[:3, 3].astype(np.float32)) @ R
+    with io.ONE_AT_A_TIME:
+        q = (S.pos - M[:3, 3].astype(np.float32)) @ R
     d = -q[:, 2]
     reach = 3 * S.size                                         # no splat reaches farther than this
     j = np.flatnonzero((d > 0.35 * reach) & (np.abs(q[:, 0]) - reach < d * max(k[2], w - k[2]) / k[0]) & (np.abs(q[:, 1]) - reach < d * max(k[3], h - k[3]) / k[1]))
@@ -112,7 +113,8 @@ def layers(S, cam, edge=None):
     if not len(j):
         return tau.reshape(w * h, LAYERS), edges(1e-3, 1.0) if edge is None else edge
     q, d, al = q[j], d[j], S.alpha[j]
-    A = S.axes[j].transpose(0, 2, 1) @ R                       # half axes in the camera, one per row
+    with io.ONE_AT_A_TIME:
+        A = S.axes[j].transpose(0, 2, 1) @ R                   # half axes in the camera, one per row
     x, y = q[:, 0] / d, q[:, 1] / d
     U = k[0] * (A[..., 0] + x[:, None] * A[..., 2]) / d[:, None]
     V = -k[1] * (A[..., 1] + y[:, None] * A[..., 2]) / d[:, None]

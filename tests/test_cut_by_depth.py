@@ -211,12 +211,13 @@ def test_blocks_change_nothing(plain, monkeypatch):
     F = tool.io.frames_of(d / "scene")
     with tool.ThreadPoolExecutor(4) as pool:
         monkeypatch.setattr(tool, "BLOCK", 100)
-        got = tool.votes(X, F, look, 0.05, pool)
-        order, ends, C, radius = tool.blocks(X[8:])
-        assert np.array_equal(np.sort(order), np.arange(len(X) - 8)) and len(ends) > 100
-        assert np.mean([len(tool.in_view(look(f), C, radius, 0.05)) for f in F]) < 0.6 * len(ends)
-        monkeypatch.setattr(tool, "in_view", lambda L, C, r, m: np.arange(len(C)))
-        assert np.array_equal(got, tool.votes(X, F, look, 0.05, pool))
+        B = tool.Blocks(X)
+        assert np.array_equal(np.sort(B.order), np.arange(len(X))) and len(B.ends) > 100
+        got = tool.votes(B, F, look, 0.05, pool)
+        asked = [len(B.not_hidden(look(f), 0.05)) for f in F]
+        assert np.mean(asked) < 0.6 * len(B.ends)
+        monkeypatch.setattr(tool.Blocks, "not_hidden", lambda self, L, m: self.ends)
+        assert np.array_equal(got, tool.votes(B, F, look, 0.05, pool))
     assert got[:, 7].sum() == 0 and got.max() >= 5
 
 
