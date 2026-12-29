@@ -50,7 +50,10 @@ def test_without_a_number_of_requests_it_only_measures(tmp_path):
     assert even_cover.run(one_sided(tmp_path / "hall"), tmp_path / "plan", eye=1.5, within=5.0) is None
     assert not (tmp_path / "plan" / "growth.json").exists()
     res = json.loads((tmp_path / "plan" / "cover.json").read_text(encoding="utf-8"))
-    assert res["rule"] == dict(times_as_far=1.6, cosine=0.5)                        # so older numbers can be compared
+    assert res["rule"] == dict(times_as_far=1.5, cosine=0.8)                       # one rule for every question
+    even_cover.main([str(tmp_path / "hall"), "--out", str(tmp_path / "old"), "--eye", "1.5", "--within", "5", "--old-rule"])
+    old = json.loads((tmp_path / "old" / "cover.json").read_text(encoding="utf-8"))
+    assert old["rule"] == dict(times_as_far=1.6, cosine=0.5) and old["all"]["shown"] > res["all"]["shown"]      # so older numbers can be compared
 
 
 def test_no_length_of_one_scene_is_in_it(tmp_path):
@@ -148,9 +151,9 @@ def test_how_many_pictures_show_a_spot():
         turned.append((M, [80.0, 80.0, 80.0, 45.0])), D.append(np.full((90, 160), z, np.float32))
     B = even_cover.blocks(X, far)
     n = np.zeros(4, int)
-    n[B["order"]] = even_cover.how_many(turned, D, B, look_, far, even_cover.STRICT)
-    assert n.tolist() == [0, 1, 2, 3]
     n[B["order"]] = even_cover.how_many(turned, D, B, look_, far, even_cover.RULE)
+    assert n.tolist() == [0, 1, 2, 3]
+    n[B["order"]] = even_cover.how_many(turned, D, B, look_, far, even_cover.OLD_RULE)
     assert n.tolist() == [0, 1, 3, 3]                                               # 60 degrees let in one more
     t = even_cover.table(np.array([0, 1, 2, 3, 7, 0, 0, 0]), np.array([1, 1, 1, 1, 1, 1, 0, 0], bool), np.ones(8, bool))
     assert list(t["shown_by"].values()) == [0.5, 0.125, 0.125, 0.25] and t["shown"] == 0.5 and t["ceiling"] == 0.75
@@ -172,3 +175,27 @@ def test_the_floor_of_the_walk_has_no_minus():
 def test_the_bill_goes_by_the_rate_card():
     b = even_cover.bill(33)
     assert (b["requests"], b["credits"]) == (2, 2 * 50 + 31 * 10) and b["count_on"]["views"] == 50
+
+
+def test_a_camera_that_knows_too_little_waits_for_its_neighbour():
+    """Eleven spots in a row, every camera sees four or five of them. Only the first two are known: the camera at the far end shows most that is new, and it is a jump."""
+    gives = [np.array([0, 1, 2, 3]), np.array([2, 3, 4, 5]), np.array([6, 7, 8, 9, 10])]
+    own = np.array([0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 2])
+    known = np.zeros(11, bool)
+    known[:2] = True
+    assert [i for i, _ in even_cover.choose(gives, ~known)][0] == 2
+    assert [(i, x.tolist()) for i, x in even_cover.grow(gives, known, own, 3)] == [(0, [2, 3])]                # the second one found only spots 4 and 5: nothing of them is known
+    own[2:4] = 1                                                                                               # now it found 2, 3, 4 and 5, and the first camera shows half of that
+    assert [i for i, _ in even_cover.grow(gives, known, own, 3)] == [0, 1]
+
+
+def test_the_forecast_counts_only_the_views_that_came_home(tmp_path):
+    say = lambda *ok: (tmp_path / "votes.json").write_text(json.dumps(dict(views=[dict(trusted=x) for x in ok] + [dict(trusted=True, walk=True)] * 50)), encoding="utf-8")      # noqa: E731
+    assert even_cover.kept(tmp_path) == even_cover.KEPT
+    say(*[True] * 20 + [False] * 20)
+    assert even_cover.kept(tmp_path) == 0.5
+    say(*[True] * 40)
+    assert even_cover.kept(tmp_path) == even_cover.KEPT                                                        # never more than two thirds
+    say(True, False, False)
+    assert even_cover.kept(tmp_path) == even_cover.KEPT                                                        # three views say nothing
+    assert even_cover.bill(32, 0.5)["count_on"]["views"] == 64
