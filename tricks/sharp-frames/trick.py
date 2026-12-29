@@ -27,12 +27,12 @@ def pick(scores: list[float], every: int) -> list[int]:
     return [max(range(i, min(i + every, len(scores))), key=scores.__getitem__) for i in range(0, len(scores), every)]
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("frames", type=Path, help="folder with the frames, the names in the order of the video")
     p.add_argument("--out", type=Path, required=True, help="a new folder for the chosen frames")
     p.add_argument("--every", type=int, default=5, help="keep one of so many neighbours (5)")
-    a = p.parse_args()
+    a = p.parse_args(argv)
     files = sorted(f for f in a.frames.iterdir() if f.suffix.lower() in (".jpg", ".jpeg", ".png"))
     if not files or a.every < 1:
         p.error("no .jpg or .png in this folder, or --every is below 1")

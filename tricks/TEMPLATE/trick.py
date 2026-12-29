@@ -13,10 +13,10 @@ def answer(numbers: list[float]) -> float:
     return max(numbers)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("numbers", type=float, nargs="+", help="FILL IN")
-    a = p.parse_args()
+    a = p.parse_args(argv)
     print(answer(a.numbers))
     return 0
 
