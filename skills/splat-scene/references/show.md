@@ -10,15 +10,16 @@ The work is finished when the person has walked through their scene. Do this aft
 
 ## What a finished scene hands over
 
-Three files, side by side, the same way up and in the same place:
+Four files, side by side, the same way up and in the same place:
 
 | File | What it is | For |
 |---|---|---|
 | `NAME.ply` | the scene in its highest quality: all splats, every value as trained, not compressed, only turned upright | other programs, the archive |
 | `NAME.sog` | the same scene, all splats, packed small | one file for a viewer on a good computer |
 | `NAME-lod.zip` | the scene in several levels of detail (Streamed SOG, `lod-meta.json` in the root) | [superspl.at](https://superspl.at), also on weak phones |
+| `NAME-colmap.zip` | the pictures, their cameras, masks and points with tracks, in the layout of COLMAP | to train on, or to train anew in another program, without buying or finding cameras again |
 
-One command makes and checks all three, for any scene, from the finished scene and the folder it was trained on ([README](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/levels/README.md)):
+One command makes and checks all four, for any scene, from the finished scene and the folder it was trained on ([README](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/levels/README.md)):
 
 ```text
 python scripts/scene/levels/make_levels.py SCENE.ply SCENE-FOLDER --out FOLDER --name NAME --turn 0,0,180
@@ -26,7 +27,8 @@ python scripts/scene/levels/make_levels.py SCENE.ply SCENE-FOLDER --out FOLDER -
 
 - It needs an NVIDIA card with gsplat, and `splat-transform` of PlayCanvas (free, MIT, Node.js 22 or newer; tried with 3.8.0): `npm install -g @playcanvas/splat-transform`, after the person's yes.
 - **Say the time before you start.** Measured: 13.4 million splats and 3,730 pictures took 26 minutes of an RTX 4090 that others used too, at most 3.8 GB of its memory, and then 13 minutes of packing on the processor. Stopped, the same command goes on.
-- **`--turn` is yours to choose:** `0,0,180` when up is +y in the scene, `0,0,0` when +y points down, `--turn=-90,0,0` when up is +z. The program compares it with the heads of the cameras and warns. Only the three files are turned. **Never train on from `NAME.ply`:** it no longer fits the cameras. Go on from `SCENE.ply`.
+- **`--turn` is yours to choose:** `0,0,180` when up is +y in the scene, `0,0,0` when +y points down, `--turn=-90,0,0` when up is +z. The program compares it with the heads of the cameras and warns. Only the four files are turned. **Never train on from `NAME.ply` with the old cameras:** they no longer fit. Go on from `SCENE.ply`, or from `NAME.ply` with the cameras of `NAME-colmap.zip`, which are turned with it.
+- Pictures you kept back from the training: `--held FILE` with their names, `--held-from FILE` with their cameras when the scene folder does not know them. They go into `NAME-colmap.zip` too and stand in its `test.txt`: leave them out when you train anew, and measure with them.
 - Any exit code but 0 means: not finished. 3 and 4 mean "call again"; the message says what else is wrong.
 - Colours that change with the direction (`f_rest_*`) are refused, for the levels would lose them.
 
@@ -40,8 +42,11 @@ One scene, 150 pictures the levels had not been taught, at a quarter of the widt
 
 Tried and lost: keeping the training on its way at 100,000, 200,000, ... splats instead of making the large scene smaller; moving the weak splats of a level to other places (holes open where they are taken away); a finer step than one half (1 % more splats on the screen for nearly twice the training).
 
-Look at all three from the camera of one picture before you hand them over: upright, in place, same colours. `splat-transform NAME.sog look.webp --camera-pos X,Y,Z --camera-target X,Y,Z` draws one without a browser; after `--turn 0,0,180` a camera stands where `transforms.json` says. The archive has not been tried on a phone yet: say so, and let the person try theirs.
-No NVIDIA card? `splat-transform SCENE.ply -r 0,0,180 NAME.sog` (and the same with `NAME.ply`) makes the first two files. Hand them over and say that the third is missing. Do not call a thinned scene a finished one.
+**`NAME-colmap.zip` contains the pictures themselves:** before anybody publishes it, read the terms of the service they came from, and look for people's faces.
+Its points come from the finished scene, not from matching pictures. A scene from real photos has a COLMAP folder already: give that one (`images/`, `sparse/0/`) as `SCENE-FOLDER`, and it comes out in the same layout, turned with the PLY.
+
+Look at the first three from the camera of one picture before you hand them over: upright, in place, same colours. `splat-transform NAME.sog look.webp --camera-pos X,Y,Z --camera-target X,Y,Z` draws one without a browser; after `--turn 0,0,180` a camera stands where `transforms.json` says. The levels have not been tried on a phone yet, nor a training that begins from the COLMAP archive: say so, and let the person try.
+No NVIDIA card? `splat-transform SCENE.ply -r 0,0,180 NAME.sog` (and the same with `NAME.ply`) makes the first two files. Hand them over and say that the levels and the turned cameras are missing. Do not call a thinned scene a finished one.
 
 ## One web page that opens by double click
 
@@ -58,7 +63,7 @@ npx @playcanvas/splat-transform runs/first/first.ply scene.html
 The [SuperSplat editor](https://superspl.at/editor) (MIT, [source](https://github.com/playcanvas/supersplat)) runs in the browser. Drag the `.ply` into the window. The person can walk, select scraps and delete them, and save the file. Publishing from
 there puts the scene online: that is the person's decision, and the rights of the pictures count.
 
-Spirula Studio shows its own results in its window. `spirula export RUN scene.spz` writes other formats: `.ply`, `.compressed.ply`, `.spz`, `.sog`, `.glb`. Hand over the [three files](#what-a-finished-scene-hands-over); a `.spz` only when their program wants it.
+Spirula Studio shows its own results in its window. `spirula export RUN scene.spz` writes other formats: `.ply`, `.compressed.ply`, `.spz`, `.sog`, `.glb`. Hand over the [four files](#what-a-finished-scene-hands-over); a `.spz` only when their program wants it.
 
 ## Before and after, one camera for both
 
