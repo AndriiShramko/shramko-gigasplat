@@ -31,7 +31,7 @@ The first table has a line for each request. The second one sorts all views by o
 asks the same only between views of one request, so that a place that was hard for another reason does not count. When the two disagree, two causes are mixed: do not make a rule of it.
 
 --known LEAST  what the plan has to promise (default 0.5); says how many views below and above it came whole
---verdicts F   JSON of your own: name or file of a view -> "whole", "part" or "lost". It stands over votes.json, for example after you have looked at the pictures
+--verdicts F   JSON of your own: name or file of a view -> "whole", "part" or "lost". It stands over votes.json, for this table only; vote.py --verdicts takes the same file and acts on it
 --json F       all numbers of every view
 
 The last lines are for the next plan: the share of whole views, in all and for the worst request. A forecast of the cover counts only that share. Needs numpy and Pillow, no graphics card.
@@ -179,6 +179,8 @@ def way_of(v, own=None):
         if own not in WAYS:
             io.die(f"--verdicts: '{own}' is none of {', '.join(WAYS)}")
         return own
+    if v.get("dropped"):                                       # vote.py --verdicts took it out of the training
+        return "lost"
     return "whole" if v["trusted"] else "part" if v["outvoted"] <= 0.5 and v["asked"] else "lost"
 
 
@@ -204,6 +206,9 @@ def run(scene, only=None, bodies=None, least=0.5, verdicts=None, out=None):
     held = scene / "transforms_kept_out.json"
     train = io.frames_of(scene)
     F = [train[g[0]] for g in io.groups(train, scene)] + (io.frames_of(scene, held.name) if held.is_file() and io.read_json(held)["frames"] else [])
+    if (scene / "transforms_dropped.json").is_file():          # a view you took out was paid for and counts as lost
+        gone = io.frames_of(scene, "transforms_dropped.json")
+        F += [gone[g[0]] for g in io.groups(gone, scene)]
     about = {n["file"]: n for n in notes["frames"]}
     judged = {v["file"]: v for v in votes["views"]}
     own = io.read_json(verdicts) if verdicts else {}
