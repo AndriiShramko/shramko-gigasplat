@@ -54,7 +54,7 @@ worldlabs tasks run images2PosedRGBD --request ask/ask.json --json         sends
 python scripts/scene/first_folder.py photo --out first --ahead 5           the first scene folder, first/scene: the SCENE of all commands below
 ```
 
-The service returns the picture at 1280 x 720, a depth map and a camera ([guide](https://docs.atlas.worldlabs.ai/images-to-posed-images)). Has the photo another shape, look whether something was cut off.
+The service returns the picture at 1280 x 720, a depth map and a camera ([guide](https://docs.atlas.worldlabs.ai/images-to-posed-images)). When the photo has another shape, look whether something was cut off.
 
 **2. Now the bill** ([steps 1 and 2 of section 4](#step-1-measure-the-scene)), on `first/scene`, and the yes to the whole sum.
 
@@ -68,7 +68,7 @@ python scripts/scene/first_folder.py photo WORK/r0 --out own               photo
 python scripts/scene/send_request.py WORK --walk own/frames.json           from now on all of them go along
 ```
 
-Or the person walks in the World Labs web app, which is how both of our scenes began. Then `python scripts/web_import/fetch_ops.py WEB`, `python scripts/web_import/download.py WEB` (they only read; the web app may turn the world before the walk, they take that into account) and `first_folder.py WEB --out own`. Compare a camera with its picture before you trust it.
+Or the person walks in the World Labs web app, which is how our first scene began. Then `python scripts/web_import/fetch_ops.py WEB`, `python scripts/web_import/download.py WEB` (they only read; the web app may turn the world before the walk, they take that into account) and `first_folder.py WEB --out own`. Compare a camera with its picture before you trust it.
 This beginning by request was tested against a stand-in of the service, not yet with a paid request: say so.
 
 **Take `send_request.py` for every request of a scene.** It keeps the list of known frames that the next request needs. It reads the key from an environment variable that the person sets; its head names it.
@@ -163,7 +163,7 @@ Cameras that look outwards from the path show each thing from one side only. Nei
 - **Go up with the thing.** First a closed ring for every storey, then the second requests. What is over the visitor's eyes is looked at from below, from where people stand. Heads, crowns and undersides are what is missed most often: `plan_rings.py` prints the lowest, middle and highest third apart.
 - Storeys are for height only: a thing too wide for one frame gets no more rings for that.
 - **How far and how high the cameras stand, `plan_rings.py` decides; you check.** The thing fills its frame, but no camera stands farther than a visitor would; where something is in the way it tries nearer and farther places; where none is free there is no camera. The first ring has the height of the eyes on the nearest part of the walk.
-  Read `table.txt`: "first ring closed 60 %" means that the rest of the circle has no free place, "no free place round it" that there is no ring. Look at `rings.jpg` from above and from the side.
+  Read `table.txt`: 60 % in the column "first ring closed" means that the rest of the circle has no free place, "no free place round it" that there is no ring. Look at `rings.jpg` from above and from the side.
 - **A thing against a wall** gets the part of the ring that has room, and that is enough where nobody can walk behind. When the program took it for a piece of the wall, it is grey on `things.jpg` and has no number: `blind_sides.py` and `plan_growth.py` plan its cameras.
 - **On an upper floor** take `even_cover.py --levels --requests N`: it puts the eyes over every known floor by itself, and each floor has a map of its own. `plan_rings.py` measures from the height of the walk and `walk_behind.py` from the lowest floor under the way, so neither fits a floor the walk did not reach.
 - **A wall between camera and thing:** the service draws another thing behind it. Stand between the two, or leave that side out if nobody can ever be there.
@@ -226,7 +226,7 @@ python scripts/scene/growth/pick_context.py SCENE --model MODEL --plan PLAN/grow
 python scripts/scene/send_request.py WORK --name r1 --cameras PLAN/request-N-cameras.json --context PLAN/request-N-context.json --scene SCENE --budget SUM
 ```
 
-**No NVIDIA card?** `find_things.py`, `thing_trust.py`, `plan_rings.py`, `plan_growth.py` and `pick_context.py` need one; the other planners, the vote and the gate do not. Then plan the ring with `arc` [below](#the-cameras-as-code) and give the names of trusted views (`votes.json`) as `--context r1_03,r1_07`, those that show the same surfaces from the nearest angle, 90 at most.
+**No NVIDIA card?** `find_things.py`, `thing_trust.py`, `plan_rings.py`, `plan_growth.py` and `pick_context.py` need one; the other planners, the vote and the gate do not. Then count the things in the photo by eye, plan the ring with `arc` [below](#the-cameras-as-code) and give the names of trusted views (`votes.json`) as `--context r1_03,r1_07`, those that show the same surfaces from the nearest angle, 90 at most.
 
 The first round stands at the photo's place because what lies beyond the border of the photo must be drawn once, by one request that sees the whole border; otherwise the photo stays visible in the scene as a frame.
 We checked these plans on a drawn room, an object and a street, each also turned and 25 times larger; real requests were made in a forest and in a street, and in a room only the first round. In another kind of scene look at the first request with your own eyes.
@@ -317,7 +317,7 @@ For every view take its surface points (sure depth only) and look at each from a
 A vote counts 1 / distance², votes of the walk four times. A weakness: many far pictures of one old request can vote a good new view down, most of all inside halls. When the views of a request agree with each other and only far, older pictures deny them, trust the new ones ([your own word](#your-own-word-on-a-view)). A view is *trusted* when at most 12 % of its points are outvoted and at least 30 % are confirmed. Right after the first request few views can be confirmed (13 of 32 for us): that is
 missing company, not an error. And where nothing was known nobody can object: look at such views yourself. Do not loosen the limits afterwards to save a request.
 
-**What happens to a view that is not trusted:** it stays in the training with its outvoted pixels masked, and it is never context and never counts as cover. `vote.py` does this by itself. In our first scene all views with masks gave a better scene than the trusted ones alone. Is more than half of a view outvoted, `what_came.py` calls it lost: look at it, and take it out when it shows another place.
+**What happens to a view that is not trusted:** it stays in the training with its outvoted pixels masked, and it is never context and never counts as cover. `vote.py` does this by itself. In our first scene all views with masks gave a better scene than the trusted ones alone. When more than half of a view is outvoted, `what_came.py` calls it lost: look at it, and take it out when it shows another place.
 
 ### Your own word on a view
 

@@ -79,7 +79,7 @@ Only what their way needs, one idea per message. If they say "just do it", go on
 
 ## 4. Three ways to turn views into a scene
 
-Train at home first, pay only when the pictures are good. Show this table in the person's language, then recommend one. Details and our settings: [train.md](references/train.md).
+Train at home first, pay only when the pictures are good. Show this table in the person's language, then recommend one. Details, settings, how many steps: [train.md](references/train.md).
 
 | Way | Needs | Costs | Choose it when |
 |---|---|---|---|
@@ -87,7 +87,7 @@ Train at home first, pay only when the pictures are good. Show this table in the
 | **Another trainer** (not tested by us) | see the file | free or paid | they ask for it by name, or Spirula was started here and failed. "Not installed yet" is no reason |
 | **World Labs API** | an account and credits; 2 to 512 frames, each with depth and a camera | read in their own account; on 22 December 2026: draft 500, refined 5,000 credits, 1,000 credits = $1 | no usable graphics card, or a refined version once the views are proven good |
 
-Nobody names a number of splats: `scripts/qa/splat_ladder.py` trains with more and more and stops when more brings almost nothing or the card is full.
+Nobody names a number of splats: `scripts/qa/splat_ladder.py` trains with more and more until more brings almost nothing or the card is full.
 
 ## 5. The work, step by step
 
@@ -101,11 +101,11 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 2. **Measure first:** after a yes to 2 credits get [the photo's camera and depth](references/generated-views.md#3-the-first-frames-are-the-persons); `first_folder.py` makes the scene folder. **Then the bill:** [count the views](references/generated-views.md#how-many-cameras-where-and-how-high) by kind of place, add the reserve and, without a card, the reconstruction. Too much? A smaller place, not a thinner cover.
 3. A short walk ahead (not for one object); look at every view together, later ones copy them. Then the round: 31 looks to all sides from the photo's place, one request. Then grow, never jump: rounds along the way, rings round the things, passages from their open edge. Every camera knows half of what it will see. Ask each plan the [nine questions](references/generated-views.md#nine-questions-to-every-plan).
 4. Send in batches, at most a third of the money each. After every batch: look at every view, let them vote, `what_came.py` (which cameras were good), a small trial training, a new plan from what came home.
-5. **The gate, before the full training and before you call it finished** (trials you show at once): `even_cover.py --levels --gate` counts on every floor what no picture shows from near and from the visitor's side. NOT READY: buy what it names, or make the place smaller.
+5. **The gate, before the full training and before you call it finished** (trials you show at once): `even_cover.py --levels --gate` counts on every floor what no picture shows from near and from a visitor's side. NOT READY: buy what it names, or a smaller place.
 6. Before the training: one light (`one_light.py`), marks of water, glass and sky (`mark_surfaces.py`), one drawing (`carry_drawing.py`) **only if** `same_drawing.py` says it helps. New views begin from `start_points.py`. Then train in full.
 7. Look where no camera stood, **on the path and two steps aside**. The reserve buys near views of the murky places; train on.
 
-**Want it sharper? First [what-works.md](references/what-works.md)**: what helped, what failed, how to test whether pictures are too few or disagree.
+**Want it sharper? First [what-works.md](references/what-works.md)**: what helped, what failed, and are the pictures too few or do they disagree?
 
 Before you write a script: does [ours](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md) or a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) do it?
 
@@ -113,7 +113,7 @@ After each step say in two lines what came out. After every training, a failed o
 
 ## 6. Show it
 
-Finished means: the gate said READY (or the person knows which part is a sketch), the person has opened it, and [four files](references/show.md#what-a-finished-scene-hands-over) lie ready: full PLY, SOG, levels for phones, COLMAP data (no NVIDIA card: the first two). [show.md](references/show.md): one web page that opens by double click, the SuperSplat editor in the browser, a page with "before" and "after" under one
+Finished means: the gate said READY (or the person knows which part is a sketch), the person has opened it, and [four files](references/show.md#what-a-finished-scene-hands-over) lie ready: full PLY, SOG, levels for phones, COLMAP data (no NVIDIA card: the first two). [show.md](references/show.md): a web page that opens by double click, the SuperSplat editor, a page with "before" and "after" under one
 shared camera ([assets/compare.html](assets/compare.html)), and pictures from places where no camera stood. Say what is good and what is soft.
 
 ## 7. When you cannot run programs

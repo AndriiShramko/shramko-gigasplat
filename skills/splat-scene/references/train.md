@@ -79,6 +79,7 @@ Close other programs that use the graphics card. A full card does not stop, it g
 - **It is where you begin, not a proof.** Go on from the result (`--init-ply`) as long as [`score.py`](check-and-clean.md#judge-every-training) says BETTER on the pictures kept out, and stop when a further part brings under 0.2 dB.
 - **Few pictures need more:** with 70 pictures ten looks are 700 steps, and a trial of 800 was only a trial (12 % of the pixels on one surface; the finished forest had 90 %). There the scores decide, not the rule.
 - **A few new pictures among many old ones** come two or three times as often (`start_points.py --times 3`) instead of more steps for all.
+- **Real photos:** not measured by us; begin with the trainer's own number.
 - Repairs are shorter and say so themselves: about four looks after a cut with frozen places, about one after `cut_by_depth.py`.
 
 ### Depth only near by
