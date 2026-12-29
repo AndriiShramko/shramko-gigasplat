@@ -5,9 +5,10 @@ A generated world grows request by request. A camera planned in free air can end
 votes between frames compare surfaces and do not see it. Here every frame's depth map is turned into points, and for each camera we count
 the other frames that put a real piece of surface within RADIUS of it.
 
-Usage: cameras_inside.py DATASET_DIR [--radius 1.0] [--frames 4]
+Usage: cameras_inside.py DATASET_DIR [--radius R] [--frames 4]
 DATASET_DIR holds transforms.json (OpenGL cameras; fl_x, fl_y, cx, cy, w, h per frame or once at the top; depth_file_path to a .npy of z-depth in
-scene units, 0 where unknown). The radius is in scene units: about an arm's length. Look at the marked frames by eye; the check does not find all.
+scene units or to a 16-bit picture, 0 where unknown): the folder of scripts/scene/atlas_to_scene.py fits. The radius is in scene units; without --radius it is the free room that every
+planned camera keeps, a share of the reach (scripts/scene/growth/scene_scale.py, "clear"), so it fits a room and a valley alike. Look at the marked frames by eye; the check does not find all.
 """
 from __future__ import annotations
 
@@ -17,6 +18,8 @@ import sys
 from pathlib import Path
 
 import numpy as np
+
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "scene"), str(Path(__file__).resolve().parents[1] / "scene" / "growth")]
 
 
 def points_of(z, f, stride=6, far=60.0):
@@ -37,7 +40,7 @@ def count_inside(frames, depth_of, radius=1.0, share=0.3):
     C = np.array([np.asarray(f["transform_matrix"], float)[:3, 3] for f in frames])
     n = np.zeros(len(frames), int)
     for j, f in enumerate(frames):
-        X, area = points_of(np.asarray(depth_of(f), np.float32).squeeze(), f)
+        X, area = points_of(np.asarray(depth_of(f), np.float32).squeeze(), f, far=60 * radius)
         for i in np.nonzero(np.all((C > X.min(0) - radius) & (C < X.max(0) + radius), axis=1))[0] if len(X) else ():
             if i != j:
                 near = ((X - C[i]) ** 2).sum(1) < radius ** 2
@@ -54,15 +57,23 @@ def load(folder):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("folder")
-    ap.add_argument("--radius", type=float, default=1.0)
+    ap.add_argument("--radius", type=float, help="scene units (default: measured from the scene)")
     ap.add_argument("--frames", type=int, default=4, help="mark a camera when at least this many other frames see surface there")
     a = ap.parse_args(argv)
     fs = [f for f in load(a.folder) if f.get("depth_file_path")]
-    n = count_inside(fs, lambda f: np.load(Path(a.folder) / f["depth_file_path"]), a.radius)
+    import scene_io as io
+    if not fs:
+        io.die(f"no frame of {a.folder} has a depth")
+    radius = a.radius
+    if not radius:
+        from scene_scale import frames, measure
+        radius = measure(*frames(a.folder))["clear"]
+    step = io.notes_of(a.folder).get("depth_step", io.DEPTH_STEP)
+    n = count_inside(fs, lambda f: io.read_depth(Path(a.folder) / f["depth_file_path"], step), radius)
     for i in np.argsort(-n):
         if n[i] >= a.frames:
             print(f"{n[i]:4d} frames see surface at the camera of {fs[i]['file_path']}")
-    print(f"{(n >= a.frames).sum()} of {len(fs)} cameras to look at")
+    print(f"{(n >= a.frames).sum()} of {len(fs)} cameras to look at (surface within {radius:.3g} units)")
     return 0
 
 

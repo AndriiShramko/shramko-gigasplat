@@ -78,3 +78,13 @@ def test_a_hard_place_is_not_taken_for_a_rule():
     assert what_came.tells([r["known"] for r in rows], [r["way"] == "whole" for r in rows]) == pytest.approx(0.25)
     assert what_came.inside(rows, "known") == pytest.approx(0.5)
     assert what_came.tells([1, 2], [True, True]) is None
+
+
+def test_a_view_you_took_out_was_paid_for_and_counts_as_lost(tmp_path):
+    at = scene(tmp_path / "room")
+    top, votes = (json.loads((at / f).read_text(encoding="utf-8")) for f in ("transforms.json", "votes.json"))
+    (at / "transforms_dropped.json").write_text(json.dumps({"at": [2], "frames": [top["frames"].pop(2)]}), encoding="utf-8")
+    votes["views"][2].update(trusted=False, outvoted=0.02, dropped=True)
+    (at / "transforms.json").write_text(json.dumps(top), encoding="utf-8")
+    (at / "votes.json").write_text(json.dumps(votes), encoding="utf-8")
+    assert {v["name"]: v["way"] for v in what_came.run(at, only=[1])} == {"n2": "lost", "n3": "part", "n4": "whole"}
