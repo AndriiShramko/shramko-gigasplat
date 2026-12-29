@@ -69,7 +69,8 @@ whose bought picture was kept out (it is the judge):
 | DualDiff3D | 20.7 | .411 | .94 | 11.4 | 77 % |
 | **WorldVerse-AR** | **21.4** | **.391** | .93 | **9.5** | 88 % |
 
-Two different drives draw one place alike, too: 93 % of the places (13 pairs of drives).
+Two different drives do **not** draw one place alike. We first wrote 93 % here; counted by the fine lines it is 52 % for two drives and 86 % inside one. It did no harm to the training: three places taught by one drive alone, and by that drive together with
+all other pictures, came out the same on frames nobody had taught (LPIPS .254, .202, .252 and .247, .204, .256).
 
 After 32 drives (493 frames at 832 × 480) and 10,000 more steps from the trained scene, nine minutes: frames of the drives that no training saw went from 23.2 to 28.1 dB and from LPIPS .38 to .27. For the eye the black and white specks on the street and
 the statues are gone, and thin things stay whole. Bought pictures that were kept out hardly moved (20.0 to 20.3 dB): they have their own drawing. What it took:
@@ -78,7 +79,7 @@ the statues are gone, and thin things stay whole. Bought pictures that were kept
 2. **Mask the bought pictures where a cleaned frame shows the same place** from the same side and as near, and keep the rest. On the cleaned frames alone the scene forgets every place no drive goes through, and dirt grows there again.
 3. **Stop early.** 20,000 steps with the cleaned frames four times in a round were sharper along the drives (28.9 against 27.9 dB), but in the colonnade, where few drives go, dark veils and shards hung right before the eyes. Letting splats split on top was a draw.
 4. **Move the cameras with the model's cut.** It does not squeeze a frame into another shape, it cuts the middle out: whoever compares or trains with the full camera teaches a shifted world.
-5. A place that no drive shows stays as bad as it was. Name it to the person, and plan the next drives there.
+5. A place that no drive shows stays as bad as it was, so over a whole street the gain is far smaller than on the frames themselves. Name such places to the person, and plan the next drives there.
 
 **Cleaning can blur the texture while dB and LPIPS on cleaned frames look fine** (measured on one scene).
 
@@ -136,6 +137,39 @@ Measured on a street 130 units long, 2,093 pictures, 9 to 12 million new splats,
   On three sets of kept-out pictures LPIPS went from .278, .312, .425 to **.265, .303, .403**, fine drawing kept to 90, 99, 76 % (the scene before: 88, 87, 68 %); hanging matter 32 %.
 - **What stays open:** in dB the new scene is still 0.7 to 3 below the scene before. The kept-out pictures were once drawn over that old scene, which favours it; by how much is not measured.
 
+### A finished scene made better: near views, a short training, then the depth
+
+One large street, 3,730 pictures, 13.7 million splats, RTX 4090 (24 GB), a training loop of our own with gsplat that goes on from the finished scene. These pictures were taught, so the numbers say how well the scene learned them, not how it looks from new places.
+
+| | At 27 new near views | At 532 older near views |
+|---|---|---|
+| before | 18.6 dB, LPIPS .599 | 24.1 dB, .473 |
+| haze cut from the start (below), 48 new views in, 40,000 more steps, 42 minutes | 23.9 dB, .463 | 24.1 dB, .468 |
+| the same cut once more, 4,000 steps | **24.1 dB, .455** | 24.0 dB, **.466** |
+
+- **A new near view is the strongest repair we know, and it repairs only what it shows.** No setting of the trainer ever did so much at a murky place. So count the places without a near picture ([how](generated-views.md#how-many-cameras-where-and-how-high)) and buy the worst first. Let the new pictures come twice as often in the training.
+- **Count apart by kind of place:** columns seen from the street, the paving, the upper floors. One number for the whole scene hides the worst. In our street the share without a near picture went from 71 to 51 % at the columns with 50 views, and only from 65 to 59 % on the paving.
+- **How many steps?** The [original program](https://github.com/graphdeco-inria/gaussian-splatting) takes 30,000 for a scene from nothing. Going on from a finished scene with 634 near views among 3,682 pictures: 22.7 dB at the start, 23.2 after 16,000 steps, 23.8 after 52,000, 24.1 after 113,000. The second half of
+  the time brought 0.4 dB. Take about ten looks at every picture (steps divided by pictures), measure at snapshots, and stop when a snapshot brings under 0.2 dB.
+- **Do not wait for the last picture.** Train on what is there, show it, buy the next views from what is still murky.
+
+**Cut what hangs in the air by the votes of the depth maps.** Every generated view brings its own depth. Ask every splat in every picture that sees its place: does the picture look *through* it (its surface lies more than 5 % farther), or does it have its surface there?
+
+1. **Check the scale first.** Draw the depth of the scene from the cameras of twenty pictures and divide it by theirs. The middle must be 1.00 to 1.03. If not, the vote would cut true surfaces.
+2. **Take the margin from your own pictures:** how often does one picture look through a surface that another one shows? At 5 % it was 2 % of the pairs.
+3. **Cut a splat when at least three pictures look through it and they are more than four times as many as those that have a surface there.** A pixel without depth has no voice.
+4. **Then train 4,000 steps** and let light that stands before the depth of the picture cost a little. The cut alone makes the scene worse: 24.0 to 23.5 dB.
+
+| Street, cameras nobody had bought | before | 4,000 steps, no cut | cut and 4,000 steps |
+|---|---|---|---|
+| light that comes from over 5 % before the surface | 31 % | 29 % | **22 %** |
+| fine drawing kept (older pictures) | 80 % | 80 % | **84 %** |
+| the 532 near views | 24.1 dB | 24.4 dB | 23.8 dB |
+
+- It cuts only about 1 % of the splats, and a second time after the long training 0.2 %. For the eye the veil in the galleries and the streaks in the water are gone. **The outlines of columns and arches hardly change:** they need near pictures. White splashes behind one statue became easier to see.
+- A harder cut takes more haze and costs 1.1 dB. As many splats cut by lot take almost none, so it is the vote that works.
+- Do it before the long training too: then the training wins back what the cut cost. Not separated yet: how much is the cut, how much the price on light in the air.
+
 ### The woven grid on generated walls
 
 Generated walls that nobody has seen from near can carry a fine grid of lines, like cloth. It is copied from picture to picture through the context, and a video cleaner keeps and strengthens it (WorldVerse-AR: from 1.4 to 2.9 % of the area over 587
@@ -180,6 +214,7 @@ frames).
 - **Ask first what is broken, then repair.** We repaired single columns, a trident and a ceiling for a day before we ran the test [above](#more-pictures-or-pictures-that-agree-ask-this-first), which says that the whole scene has one cause. When the whole scene is noisy, do not work on places.
 - **Show the person every trial, the failed ones too,** on the same page, right after the training and before you have studied it yourself. They see at a glance what no score says. ([How](show.md#every-trial-on-the-same-page))
 - **One job at a time on the card.** Two that do not fit together do not fail, they crawl: the card shows 100 % and draws a third of its power.
+- **Look at the first minute of every job on the card:** how much it did, and how full the memory is. A program that draws 36 cameras of a 13 million splat scene in one call filled 24 GB and stood almost still for an hour and a half; six cameras a call took 4.7 GB and did all 34,704 looks in four minutes. Let the program measure its own speed and stop itself.
 - **A large model may take the memory of the whole computer.** Windows then makes its page file larger, and drive C: ran full to the last 140 MB within minutes. Before a long run watch one round of it: the memory it asks for, the card, and the free space of the drive with the page file.
 - Same places, same number of steps, weak places first. 12,000 steps on 800 pictures are too few to judge a scene: it did not even reach its own pictures (20 to 23 dB).
 - Pictures kept out for judging have their own drawing, so they punish a sharp scene. Beside dB always give the share of fine drawing (a picture minus its own blur) and look with your eyes.
