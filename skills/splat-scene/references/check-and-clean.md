@@ -20,6 +20,22 @@ For a scene to walk in, count one thing more: which share of the surfaces a visi
 lie on **one surface** (solid trunks, walls and ground give a high share, crumbs a low one: 90 % in our finished forest, 12 % in a trial of 800 steps), **specks** against those of the person's own photos, how much detail there is at all, and how often a **veil** hangs right before the eyes. It writes a sheet for
 each scene: look at it. Compare scenes only within one call. It needs an NVIDIA card.
 
+## Judge every training
+
+First one word from a program, then your eyes.
+
+Before the first training keep pictures out: `atlas_to_scene.py --keep-out 20` does it. Never train on them later, not even when pictures are short: then nobody can say any more what a visitor sees. New requests add to the list, nothing leaves it.
+
+1. **Once for a scene, before you trust the word:** `python scripts/scene/score.py --prove SCENE.ply --scene SCENE` spoils copies of your scene in several ways. A line NOT SEEN means that your pictures cannot show this kind of damage: too few of them, or none looks there.
+2. **After every training:** `python scripts/scene/score.py NEW.ply --was OLD.ply --scene SCENE --note "the one thing that was changed"`. It compares picture by picture, as a whole and by kind of place, and leaves out the pictures that only one of the two scenes was taught. One change at a time, or the history says nothing.
+3. **Read in this order:** the word; the places that broke; the kinds that are WORSE; the line of the pictures kept out; then the sheet with the most lost and the most won. Older pictures better and kept-out ones not: the scene learned its pictures by heart. More steps will not help, more and nearer pictures will.
+4. **BETTER:** show it and go on from it. **SAME:** the change is not worth its time, do not repeat it. **WORSE:** go back to the scene before. The worst line names the cause: fine drawing (too few splats, too strong a cleaning), haze (cut it, [below](#rubbish-in-the-air)), holes (a surface was cut, or no picture shows the place), flicker (splats hang before a surface). **MIXED:** look at the sheet and decide with the person; never call it better.
+5. **Two trainings in a row SAME:** more steps are over. What is left are places without a near picture.
+
+Judge a cleaning step like a training. In our street a cleaning took away haze everywhere and won on average; the sheet showed two white patches that were not there before.
+
+Limits: splats missing one by one all over a hall (5 of 100) were called SAME. The limits of the test come from one scene, so do step 1 on yours.
+
 ## From symptom to cure
 
 | You see | Usual cause | What to do |
