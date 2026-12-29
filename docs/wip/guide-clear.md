@@ -9,7 +9,7 @@ Two branches. `first-folder` (programs, tests, this file), then `guide-clear` (o
 - [x] 3 `vote.py --verdicts`: a view that looks bad leaves the training, the vote and the context, and comes back without the word; `what_came.py` counts it as lost
 - [x] 4 `scripts/qa/cameras_inside.py`: 16-bit depth is read as it is; the radius is measured, no longer one unit
 - [x] 5 `send_request.py --walk` takes PNG and WebP pictures as well and names the programs that make its file
-- [ ] 6 the guide: 17 places where a fresh reader stopped or read two things (branch `guide-clear`)
+- [x] 6 the guide: 17 places where a fresh reader stopped or read two things (branch `guide-clear`, pull request 70, merged after 69)
 
 ## Not verified
 
