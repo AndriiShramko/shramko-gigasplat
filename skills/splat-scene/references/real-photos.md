@@ -61,7 +61,7 @@ The scene is then `runs/first/first.ply`. The last three flags keep every twenti
 First at half size or less, then full. Drone pictures are large: `--max-resolution 1600` keeps them small. A building outdoors has sky: try `--background-mode skybox`. Pictures of several cameras or with changing light: the preset
 `in-the-wild` instead of `3dgs`. One object on a table: `centered-object`. All of these are in `spirula train --help`; none is tested by us.
 
-How many splats, other trainers, and when the card is full: [train.md](train.md). What to do with fog, doubles and holes: [check-and-clean.md](check-and-clean.md).
+Then ask the first two of the [five questions](check-and-clean.md#five-questions-in-this-order): does the scene show its own photos, and does it hold halfway between two of them? No to the first: more steps and more room, before you take new photos. How many splats, other trainers, and when the card is full: [train.md](train.md). What to do with fog, doubles and holes: [check-and-clean.md](check-and-clean.md).
 Open and share it: [show.md](show.md).
 
 ## 6. When the card is too small, or there is none

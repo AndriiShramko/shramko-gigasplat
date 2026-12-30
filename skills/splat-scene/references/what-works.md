@@ -6,9 +6,24 @@ reason. **A way that brings no clear gain in one fair trial is dropped.** Look f
 The numbers come from one scene unless a line says otherwise: a street 100 units long with colossal statues, made from one picture, 798 different generated views. Another kind of scene may answer differently; then
 [add your line](#add-what-you-found).
 
+## First: did the training take in its pictures?
+
+One stretch of that street with colonnades, 674 pictures, among them two dense new requests from near; a training loop of our own on a card of 24 GB. One scene, one stretch: the proof on the whole street is not in yet. The last number says how much of the fine drawing stands halfway between two cameras of one request, and in its place (1 is all of it).
+
+| Training | Fine drawing of its own pictures | Light within 2 % of the pictured surface | Halfway between two cameras |
+|---|---|---|---|
+| 5,800 steps, 4 looks a picture (median); half of 2.6 million places empty | 22 to 46 % | 34 to 46 % | mush, .47 |
+| 30,000 steps, 21 looks, room for 6 million, 5.0 used; 20 minutes | 63 to 70 % | 31 to 46 % | crisp stone, but grain and torn far walls from the side, .56 |
+| the same, depth in the loss at weight .2 | the same | 42 to 54 % | hardly to be told from it, .58 |
+| **the same at weight 1** | 61 % where it was 63 | **56 to 65 %** | **the best in every place looked at, .65** |
+
+- **Until the scene shows its own pictures, no trial of masks, new pictures or settings says what it is worth.** So ask [the five questions](check-and-clean.md#five-questions-in-this-order) first, and use [the rule for the steps](train.md#how-many-steps) and [the depth in the loss](train.md#depth-in-the-loss).
+- **What stays mush after such a training is what no picture looked at from near.** Where it came out clean, the finest picture had 1.5 to 2.5 times as many pixels on the stone as the visitor's view needs, and the third finest 1.0 to 1.8 times; where it stayed mush .45 to .8 and .3 to .5 times. So buy three pictures of one request, from no farther than 1.2 times the visitor's distance, for these places and for no others.
+- **One whole new request, and the older pictures silent where it sees as finely:** columns crisp, lamps whole, also two to three units from any of its cameras. The same new pictures with nobody silenced: half of the gain. Older pictures silenced without new ones: little. Fine pictures silenced by coarse ones from far away: a wall and a column broke. [How to do it](generated-views.md#a-whole-new-request-is-judged-by-itself).
+
 ## Why a scene is soft
 
-The generated pictures stand in the right place: the shift between two of them is 0.5 to 0.8 of a pixel. They quarrel about the **drawing**. So many places show the same fine lines in both pictures (260 pairs, in brackets how many stand behind each number):
+When the training has taken in its pictures and the light lies on the surface, this is what is left. The generated pictures stand in the right place: the shift between two of them is 0.5 to 0.8 of a pixel. They quarrel about the **drawing**. So many places show the same fine lines in both pictures (260 pairs, in brackets how many stand behind each number):
 
 | Angle between the two cameras | Both from one request | From two requests |
 |---|---|---|
@@ -23,10 +38,10 @@ The generated pictures stand in the right place: the shift between two of them i
 - `even_cover.py` measures it: from the street alone 1,021 pictures had shown 58 % of what a walking person sees from near; the upper floors were not in that number, use `--levels`. **Count on two thirds of what it promises at most:** 134 good views of 160 bought promised 11 % more and brought 7 %; with halls and upper floors in the plan it was a little over half. The first request brings most, the fifth 2 %.
 - **How many looks a wall needs:** texture kept was 97 % when one picture alone taught it, 61 % with 16 looks that disagree and 82 % with 125. One picture alone keeps its drawing; what costs is disagreement. Not checked: where between these counts it turns.
 
-### More pictures, or pictures that agree? Ask this first
+### More pictures, or pictures that agree?
 
-People say "so few pictures for such a large place". We tested it, and you can do it on your own scene in half an hour, without a credit. Draw pictures from your trained scene with the cameras of your training: those agree perfectly. Train on
-them from nothing, train on the real ones with the same settings, and each time once more with every fourth camera only. Judge on views that no scene was trained on (60 here; 12,000 steps, 4 million splats):
+People say "so few pictures for such a large place". We tested it, and you can do it on your own scene in half an hour, without a credit, once the scene [shows its own pictures](check-and-clean.md#five-questions-in-this-order). Draw pictures from your trained scene with the cameras of your training: those agree perfectly. Train on
+them from nothing, train on the real ones with the same settings, and each time once more with every fourth camera only. Judge on views that no scene was trained on (60 here; 12,000 steps, 4 million splats: 11 looks a picture on the left, which is under the rule of today, and 43 on the right):
 
 | Pictures | All 1,122 cameras | Every fourth, 281 |
 |---|---|---|
@@ -34,7 +49,7 @@ them from nothing, train on the real ones with the same settings, and each time 
 | as bought | 18.8 dB, fine drawing 29 % | 19.0 dB, fine drawing **36 %** |
 
 - Four times as many cameras **round the same places** brought nothing; with the same number of steps they made it a little softer, because each picture is looked at less often.
-- Agreement brought 5.6 dB and nearly twice the fine drawing. **That is where the quality is lost.** Before you buy more, or turn a knob of the trainer, make the pictures agree or take a loss that forgives their quarrel.
+- Agreement brought 5.6 dB and nearly twice the fine drawing. **So much the quarrel costs, at equal looks.** When looks and depth are right, make the pictures agree or let one whole request lead. A loss that forgives the quarrel brought nothing ([below](#does-not-work)).
 - The ground at the feet and places seen only once stay soft even with perfect pictures: there a near view is missing, and buying one helps.
 
 ## Works
@@ -77,7 +92,7 @@ the statues are gone, and thin things stay whole. Bought pictures that were kept
 
 1. **Plan the drives from what a walker sees**, along every way people will go. Drives from bought camera to bought camera left the left colonnade at 14 % of what a walker sees there; 16 drives planned from walkers brought 55 %.
 2. **Mask the bought pictures where a cleaned frame shows the same place** from the same side and as near, and keep the rest. On the cleaned frames alone the scene forgets every place no drive goes through, and dirt grows there again.
-3. **Stop early.** 20,000 steps with the cleaned frames four times in a round were sharper along the drives (28.9 against 27.9 dB), but in the colonnade, where few drives go, dark veils and shards hung right before the eyes. Letting splats split on top was a draw.
+3. **Do not go on for longer than that without a look at the places where few drives go.** 20,000 steps with the cleaned frames four times in a round were sharper along the drives (28.9 against 27.9 dB), but in the colonnade, where few drives go, dark veils and shards hung right before the eyes. Whether [the depth in the loss](train.md#depth-in-the-loss) prevents that was not tried. Letting splats split on top was a draw.
 4. **Move the cameras with the model's cut.** It does not squeeze a frame into another shape, it cuts the middle out: whoever compares or trains with the full camera teaches a shifted world.
 5. A place that no drive shows stays as bad as it was, so over a whole street the gain is far smaller than on the frames themselves. Name such places to the person, and plan the next drives there.
 
@@ -93,11 +108,11 @@ the statues are gone, and thin things stay whole. Bought pictures that were kept
 Tried once, no cure:
 
 - Training only the opacity (positions, sizes, colours frozen) kept a little more texture and did not remove the dirt.
-- One chosen picture per surface for the fine drawing, the others blurred: sharper on its own places, but more dirt and worse kept-out frames overall. A guess at the cause, not tested: generated pictures agree on coarse detail, hardly on the finest (one scene: 15 % under 1 pixel, 63 % at 8 to 16 pixels).
+- One chosen picture per surface, picked from all requests, for the fine drawing, the others blurred ([one whole request that leads](generated-views.md#a-whole-new-request-is-judged-by-itself) is another case and did help): sharper on its own places, but more dirt and worse kept-out frames overall. A guess at the cause, not tested: generated pictures agree on coarse detail, hardly on the finest (one scene: 15 % under 1 pixel, 63 % at 8 to 16 pixels).
 
 ## Go on, or build anew?
 
-**Going on from the finished scene is the rule.** Places are murky because no near picture shows them: buy the pictures, [cut the haze](#a-finished-scene-made-better-near-views-a-short-training-then-the-depth), go on.
+**Going on from the finished scene is the rule.** First give it [its looks and its depth](train.md#how-many-steps). Places that are murky after that have no near picture: buy the pictures, [cut the haze](#a-finished-scene-made-better-near-views-a-training-then-the-cut-by-depth), go on.
 
 **Build from nothing when the dirt sits in the old splats:** things hang in front of the surfaces in most places, the cut and the short training after it did not take them away, and most pictures are new or cleaned and agree with each other. There is no measured limit between the two. When in doubt train both from the same pictures and let `score.py` say which is better.
 
@@ -110,7 +125,7 @@ Measured on one large hall with rows of columns. Read the numbers as the size of
 | **built from nothing** | **28.78** | **.297** | **59 %** | **34 %** |
 
 - So it is the old splats, not the pictures, that keep what hangs.
-- The catch: where no clean frame looks, the new part breaks into coloured shards. Freeze the rest of the scene and give pictures there; settings of the trainer alone do not cure it.
+- The catch: where no clean frame looks, the new part breaks into coloured shards. Give pictures there; settings of the trainer do not cure it, and old splats frozen round the new part [shine through it](train.md#what-the-training-begins-with).
 
 **Judge every pixel by its depth, not a picture by where it was taken.** We first wrote here "for the inside of a hall use only pictures taken inside". That was too wide. Pictures taken from the street do draw a false curtain behind the first row of
 columns, but the columns, the front and everything before them are right, and a person also looks in from the street. Mask only the pixels that most other pictures look through. What goes along as context for the inside: [the rule](generated-views.md#step-4-grow-never-jump).
@@ -128,7 +143,7 @@ Measured on a street 130 units long, 2,093 pictures, 9 to 12 million new splats,
 - **Update only the splats the present picture sees** (step of the optimizer, thinning of opacity and size, random moves), each with its own count of looks. Plain Adam moves all splats at every step. In the large scene the error fell for 1,000 steps and
   then rose; by step 5,000 a third of the splats left the scene every 100 steps, and the picture was fog (12 dB). With the change three short trials all went down evenly.
 - **Good start points beat random moves.** 9 million points from the depth of the pictures that stay where they are: 23.8 dB after 2,500 steps. The same with random moves and re-seeding (MCMC): 23.3 dB, and 1.6 times as slow.
-- **Do not build it piece by piece with frozen neighbours, unless you cut every piece to its box.** In 16 pieces 1 to 17 % of the new splats walked out of their piece and lay as large blurs over the neighbours, and the next piece took them for finished
+- **Do not build it piece by piece between frozen neighbours.** In 16 pieces 1 to 17 % of the new splats walked out of their piece and lay as large blurs over the neighbours, and the next piece took them for finished
   scene. Nobody measured the whole after each piece; at the end it was 6 to 9 dB worse than the scene before. Cutting them off afterwards brought back only a part.
 - **A pixel without depth is not sky.** We let such pixels teach nothing. Laid over the pictures they were often columns, ground and statues. Call sky only what is far *and* outside the scene, and look at the mask on ten pictures before you train.
 - **Look after the first fifth of a long training,** at the kept-out pictures and at eight fixed places, and let the program stop itself when it is far below the scene before. That cost us 20 minutes instead of two hours.
@@ -139,19 +154,19 @@ Measured on a street 130 units long, 2,093 pictures, 9 to 12 million new splats,
   On three sets of kept-out pictures LPIPS went from .278, .312, .425 to **.265, .303, .403**, fine drawing kept to 90, 99, 76 % (the scene before: 88, 87, 68 %); hanging matter 32 %.
 - **What stays open:** in dB the new scene is still 0.7 to 3 below the scene before. The kept-out pictures were once drawn over that old scene, which favours it; by how much is not measured.
 
-### A finished scene made better: near views, a short training, then the depth
+### A finished scene made better: near views, a training, then the cut by depth
 
 One large street, 3,730 pictures, 13.7 million splats, RTX 4090 (24 GB), a training loop of our own with gsplat that goes on from the finished scene. These pictures were taught, so the numbers say how well the scene learned them, not how it looks from new places.
 
 | | At 27 new near views | At 532 older near views |
 |---|---|---|
 | before | 18.6 dB, LPIPS .599 | 24.1 dB, .473 |
-| haze cut from the start (below), 48 new views in, 40,000 more steps, 42 minutes | 23.9 dB, .463 | 24.1 dB, .468 |
+| haze cut from the start (below), 48 new views in, 40,000 more steps (about 11 looks), 42 minutes | 23.9 dB, .463 | 24.1 dB, .468 |
 | the same cut once more, 4,000 steps | **24.1 dB, .455** | 24.0 dB, **.466** |
 
-- **A new near view is the strongest repair we know, and it repairs only what it shows.** No setting of the trainer ever did so much at a murky place. So count the places without a near picture ([how](generated-views.md#how-many-cameras-where-and-how-high)) and buy the worst first. Let the new pictures come two or three times as often in the training.
+- **A new near view is the strongest repair we know once the scene shows its own pictures, and it repairs only what it shows.** No setting of the trainer does its work at a place that nobody showed from near. So count the places without a near picture ([how](generated-views.md#how-many-cameras-where-and-how-high)) and buy the worst first. Let the new pictures come two or three times as often in the training.
 - **Count apart by kind of place:** columns seen from the street, the paving, the upper floors. One number for the whole scene hides the worst. In our street the share without a near picture went from 71 to 51 % at the columns with 50 views, and only from 65 to 59 % on the paving.
-- **How many steps?** [The rule](train.md#how-many-steps) is about ten looks at every picture. Measured here with 634 near views among 3,682 pictures: 22.7 dB at the start, 23.2 after 16,000 steps (4 looks), 23.8 after 52,000 (14), 24.1 after 113,000 (31).
+- **How many steps?** [The rule](train.md#how-many-steps) is about twenty looks at every picture. Measured here with 634 near views among 3,682 pictures: 22.7 dB at the start, 23.2 after 16,000 steps (4 looks), 23.8 after 52,000 (14), 24.1 after 113,000 (31).
 - **Do not wait for the last picture** with a small trial training: one after every batch, shown at once, and the next views from what is still murky. The full training waits for [the gate](generated-views.md#step-6-train-look-for-bad-places-buy-them) or for the end of the money.
 
 **Cut what hangs in the air by the votes of the depth maps.** Every generated view brings its own depth. Ask every splat in every picture that sees its place: does the picture look *through* it (its surface lies clearly farther), or does it have its surface there? [`cut_by_depth.py`](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/cut_by_depth.py) does steps 1 to 3 without a graphics card:
@@ -165,7 +180,7 @@ python scripts/scene/cut_by_depth.py good.ply --scene SCENE --out cut.ply
 3. **Cut a splat when several pictures look through it and their voices weigh much more than those that have a surface there** (`--witnesses` 3, `--times` 4: chosen in one street; try yours with `--dry`, which only counts). A voice weighs 1 / distance: a picture from near knows the place better than one from far. A pixel without depth has no voice.
    Do not simply count the pictures: together with a surface looked for two pixels around instead of one, that found only 19 % of this cut in the same scene.
    **Leave alone what is far from every camera** (more than the middle depth of the pictures, `--reach`). Far away the pictures contradict each other, and there stand the sky and the backdrop: without this rule 6,300 solid splats of the backdrop would have gone too (one scene).
-4. **Then train about one look at every picture** (4,000 steps for our 3,730) and let light that stands before the depth of the picture cost a little. The cut alone makes the scene worse: 24.0 to 23.5 dB.
+4. **Then train about one look at every picture** (4,000 steps for our 3,730) and let light that stands before the depth of the picture cost something ([depth in the loss](train.md#depth-in-the-loss)). The cut alone makes the scene worse: 24.0 to 23.5 dB.
 
 | Street, cameras nobody had bought | before | 4,000 steps, no cut | cut and 4,000 steps |
 |---|---|---|---|
@@ -191,12 +206,15 @@ frames).
 
 | What | Measured |
 |---|---|
-| Buying more views of the same surface | see above |
+| Buying more views of the same surface from no nearer, with all the older ones left in | see above |
 | `carry_drawing.py` on this scene | places with the same drawing fell from 47 % to 29 %, worse in 197 of 260 pairs. It helped a little in our forest. **Ask `scripts/scene/even/same_drawing.py` before and after; if the pictures agree less, train on `SCENE-LIT`** |
 | Training from nothing on all pictures cleaned by DualDiff3D | the pictures agree better, 65 % of the places instead of 49 % (200 pairs, better in 177), but the scene is no sharper: 43 % of the fine drawing on pictures it never saw, 47 % before |
-| Each surface taught by its four best pictures only, the rest masked | from nothing the scene does not grow (641,000 splats instead of 4 million); from a trained scene the edges crumble (19.99 dB against 20.70) |
+| Each surface taught by its four best pictures only, picked from all requests, the rest masked | from nothing the scene does not grow (641,000 splats instead of 4 million); from a trained scene the edges crumble (19.99 dB against 20.70). Four pictures of four requests are four drawings; one whole request is one |
+| Sweeping needles away: long splats shortened before the training and forbidden during it (one stretch) | the lines a visitor sees fell from 55 % to 0, the picture was no clearer, the streaks became grain, kept-out pictures 19.4 dB against 20.5. Needles are a symptom: [the five questions](check-and-clean.md#five-questions-in-this-order) |
+| Masks on the new pictures wherever older ones contradict them | the old drawing wins every quarrel. A new request without any mask, nobody silenced, brought half of its gain |
+| Old splats, frozen, round a newly built part | they shine through its openings: 81 to 98 % of the colour at six of seven places checked. One clean background instead |
 | New pictures of a new place simply added to the training | they stay fog, see `start_points.py` above |
-| More steps on a finished scene (8,000 with noise and thinning on) | fine drawing 53 % to 50 %, specks on the columns |
+| More steps as the only cure, on a finished scene (8,000 with noise and thinning on) | fine drawing 53 % to 50 %, specks on the columns |
 | Trusting the vote of the pictures for a ring that corrects them | 7 of 30 views of the ring were voted down by the old, wrong drawings. Such a ring counts whole |
 | Training on few pictures only (112 and the walk) | pictures the scene never saw: 15.6 dB against 20.0 with all; what lies behind falls apart |
 | Bending the pictures onto each other | nothing to bend, the shift is under a pixel |
@@ -205,10 +223,10 @@ frames).
 | Teaching the sky as empty space from sky marks | eats thin things: the trident, the points of a crown |
 | Finding the sky by its colour ("blue and without depth") | painted holes into moonlit stone, floors and boats: blue patches in the passages. Take the marks of `mark_surfaces.py` |
 | Views that were voted down, let in again because places are scarce | tear walls (one trial; whether their masks were on is not written down). Keep to [the rule](generated-views.md#7-the-frames-vote): in the training with outvoted pixels masked, never as context or cover; start points only where the pictures agree |
-| 30,000 more steps on a scene that is trained already, with 324 new pictures | the numbers rise (fine drawing 53 % to 59 %), but near columns get shiny shards from the walker's side |
-| The same without noise, without moving splats about, small steps (15,000) | no better: 56 %, the shards stay. **No setting of the trainer cures pictures that quarrel** |
+| 30,000 more steps on a scene that is trained already, with 324 new pictures and the weight of the depth as before | the numbers rise (fine drawing 53 % to 59 %), but near columns get shiny shards from the walker's side: light before the surface ([question 3](check-and-clean.md#five-questions-in-this-order)) |
+| The same without noise, without moving splats about, small steps (15,000) | no better: 56 %, the shards stay. More weight on the depth was not tried. **No setting cures pictures that quarrel about the place** |
 | Picking the better of two trained scenes place by place, by the mistake in the pictures | cleans ceilings, leaves the shards: the pictures do not see them, so they do not count as mistakes |
-| Another loss, because the pictures disagree: [Wasserstein Distortion](https://github.com/balle-lab/wasserstein-distortion), which compares the character of a surface, and LPIPS as in CAT3D. Same start, 281 pictures, 4,000 steps each | hardly anything: 19.3 and 19.1 dB against 19.1 with the plain loss, fine drawing 36 % and 36 % against 35 %. The paper's gain was shown on photos, which agree. **The pictures must agree first** |
+| Another loss, because the pictures disagree: [Wasserstein Distortion](https://github.com/balle-lab/wasserstein-distortion), which compares the character of a surface, and LPIPS as in CAT3D. Same start, 281 pictures, 4,000 steps each | hardly anything: 19.3 and 19.1 dB against 19.1 with the plain loss, fine drawing 36 % and 36 % against 35 %. The paper's gain was shown on photos, which agree. **The pictures must agree, or one request must lead** |
 | Cleaning the frames of the scene with [SeedVR2](https://github.com/ByteDance-Seed/SeedVR), 3B and 7B (2025) | it moves **away** from the bought pictures: 18.5 dB and 18.6 dB against 19.1 of the untouched scene (ten places, pictures the scene never saw). It takes splat noise for texture and sharpens it, and all pictures get one hard, foreign contrast. Trap: a *folder* of frames is cleaned frame by frame, and then only 46 to 61 % of the places agree; as one clip 67 to 82 % |
 | Judging two trials on the kept-out frames of one of them | the other trial had trained on half of them and looked 1 dB better than it was. Score only on frames that **neither** saw |
 | Newer networks that make splats in seconds: [InfiniSplat v2 and v3 (SplatAnything)](https://github.com/zju3dv/InfiniSplat), autumn 2026 | not tried: both carry parts under a Tencent licence that does not apply in the EU, the United Kingdom and South Korea, whatever the label of the weights says. Read the licence files in the folder, not only the label |
@@ -219,12 +237,13 @@ frames).
 - **Look in this list before you download anything.** We tested the same model twice within two days, because the second time nobody looked. Give the list to the agent you send to search, too.
 - **A model that cleans pictures passes three questions before it touches the scene:** at places where a bought picture was kept out, does the cleaned frame come *nearer* to that picture than the uncleaned one? Is contrast and colour still that of the bought pictures? Do the frames of one drive show the same drawing on the same place?
   Ten places over the whole scene, weak ones too, take a few minutes. We were pleased by three good places once; all ten said no.
-- **Ask first what is broken, then repair.** We repaired single columns, a trident and a ceiling for a day before we ran the test [above](#more-pictures-or-pictures-that-agree-ask-this-first), which says that the whole scene has one cause. When the whole scene is noisy, do not work on places.
+- **Ask first what is broken, then repair:** [five questions, in this order](check-and-clean.md#five-questions-in-this-order). We repaired single columns, a trident, a ceiling, later masks and needles, before we asked the first one. When the whole scene is noisy, do not work on places.
 - **Show the person every trial, the failed ones too,** on the same page, right after the training and before you have studied it yourself. They see at a glance what no score says. ([How](show.md#every-trial-on-the-same-page))
 - **One job at a time on the card.** Two that do not fit together do not fail, they crawl: the card shows 100 % and draws a third of its power.
+- **A loader with threads gets one computing thread for each of them.** The number libraries open as many threads as the processor has, for every loader again: four loaders with eighteen each starved the trainer, 13 times slower. In a loop of your own set `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and `MKL_NUM_THREADS` to 1 before Python starts, and `cv2.setNumThreads(1)`. The sign: the processor is full and the card waits.
 - **Look at the first minute of every job on the card:** how much it did, and how full the memory is. A program that draws 36 cameras of a 13 million splat scene in one call filled 24 GB and stood almost still for an hour and a half; six cameras a call took 4.7 GB and did all 34,704 looks in four minutes. Let the program measure its own speed and stop itself.
 - **A large model may take the memory of the whole computer.** Windows then makes its page file larger, and drive C: ran full to the last 140 MB within minutes. Before a long run watch one round of it: the memory it asks for, the card, and the free space of the drive with the page file.
-- Same places, same number of steps, weak places first. 12,000 steps on 800 pictures are too few to judge a scene: it did not even reach its own pictures (20 to 23 dB).
+- Same places, same number of looks, weak places first. Below [the looks of the rule](train.md#how-many-steps) a trial does not judge a scene: with 12,000 steps on 800 pictures it did not even reach its own pictures (20 to 23 dB).
 - Pictures kept out for judging have their own drawing, so they punish a sharp scene. Beside dB always give the share of fine drawing (a picture minus its own blur) and look with your eyes.
 
 ## Open: what to work on next
@@ -239,6 +258,9 @@ Take one, try it, tell us. A no with a number is as welcome as a yes.
 6. **The space right before a walker's eyes.** Near columns stay blurred, and scraps hang where few drives look. A depth from a model for many pictures with known cameras could say what hangs in front of a surface.
    Other cleaners of whole drives that we have not tried: [FixAnything](https://github.com/kvuong2711/fix-anything) and the slower WorldVerse with 35 steps, which may invent what no picture shows. Search for models of the last months, this field changes every few weeks, and check the licence.
 7. **What the service makes up beyond the known place** (floating rocks, a second city). Can a plan or a word in the prompt prevent it, or only a mask afterwards?
+8. **A whole large scene with twenty looks at every picture and the depth in the loss.** Measured on one stretch only.
+9. **How much weight of the depth does Spirula Studio bear** when the pictures agree and have their twenty looks? Our trials with 1 and 1.5 did harm, but after few looks ([numbers](train.md#depth-in-the-loss)).
+10. **How much voice do the older pictures keep where a new request leads?** We never took a spot below a third of the voices it had, and tried two thirds: smears of a foreign colour went, some of the older drawing came back. Not decided.
 
 ## Add what you found
 

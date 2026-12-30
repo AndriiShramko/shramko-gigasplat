@@ -18,7 +18,7 @@ scene/
 At the top of `transforms.json`: `"camera_model": "OPENCV"`, `"ply_file_path": "points3d.ply"` and the list `frames`. Each entry: `file_path`, `depth_file_path`, `mask_path`, `fl_x`, `fl_y`, `cx`, `cy`, `w`, `h` and `transform_matrix`, the 4 x 4 camera-to-world matrix with the axes right, up, back.
 
 **From Atlas views.** A camera with `"coordinateSystem": "rub"` has these axes already: rotation from the quaternion (order x, y, z, w), position into the last column, nothing to turn. Depth comes as an EXR in world units, measured along the
-viewing direction. Store `round(depth / 0.0025)` as 16-bit and tell the trainer the same number (it reaches 163 units). Write 0 for NaN, for infinity and where the confidence is low. Resize the picture to the grid of the depth, or give the camera of that grid.
+**axis of the camera** (straight ahead), not along the ray of the pixel: in the corner of a picture 85° wide the ray is 45 % longer. Read the wrong way, flat walls come out curved. Store `round(depth / 0.0025)` as 16-bit and tell the trainer the same number (it reaches 163 units). Write 0 for NaN, for infinity and where the confidence is low. Resize the picture to the grid of the depth, or give the camera of that grid.
 `python scripts/scene/atlas_to_scene.py --request r1.json --views views/request-1 --out scene` does all this ([with several requests](generated-views.md#7-the-frames-vote)), and `python scripts/scene/vote.py scene` adds the masks. The first script puts each frame
 of the walk in several times, up to a fifth of all looks and at most 6 times ([why](#how-often-the-walk-comes)). **Look at the check before you train:** the script lays the depth of frames into their neighbours, prints how many points fit and draws `check.jpg`. The pictures must lie on each other. If you
 write a converter of your own, make the same check. Run on our one scene.
@@ -58,11 +58,11 @@ A trial first (half size, a few minutes), then the full run. The scene comes out
 spirula train 3dgs --disable-viewer 1 --data scene --output-dir-prefix runs --output-dir-name trial --train-resolution-divisor 2 --cap-max 1000000 --num-iterations 3000
 ```
 
-Look at the trial for what is missing or stands wrong. Do not judge the surfaces or a setting by it: in our street 27 % of the pixels lay on one surface in the trial, 73 % after the full training of the same pictures.
+Look at the trial for what is missing or stands wrong. Do not judge the surfaces or a setting by it, every picture had far too few looks: in our street 27 % of the pixels lay on one surface in the trial, 73 % after the full training of the same pictures.
 
 For generated views with depth and masks these flags gave our best run: `--sh-degree 1 --cap-max SPLATS --num-iterations STEPS --depth-supervision-weight 0.2 --depth-unit-scale-factor 0.0025 --depth-distortion-reg 0.1
 --distortion-reg-warmup THIRD --refine-stop-num-iter QUARTER --min-opacity 0.05 --opacity-reg 0.001 --noise-lr 16 --noise-lr-final 0.16 --alpha-reg-weight 0.05 --alpha-reg-warmup THIRD --background-transparency-suppression noise
---floater-suppression strong --calib-correction off --use-bilateral-grid 0 --use-ppisp 0`. Put numbers for the four words: STEPS from [how many steps](#how-many-steps), THIRD and QUARTER are those shares of it, SPLATS from [the ladder](#how-many-splats). In our forest that was 24,000, 8,000, 6,000 and 8,000,000: one scene on an 8 GB card, not a setting to copy. Why each is there: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` is for generated views, whose cameras are exact; leave it and the last two out for real photos.
+--floater-suppression strong --calib-correction off --use-bilateral-grid 0 --use-ppisp 0`. Put numbers for the four words: STEPS from [how many steps](#how-many-steps), THIRD and QUARTER are those shares of it, SPLATS from [the ladder](#how-many-splats). In our forest that was 24,000, 8,000, 6,000 and 8,000,000: one scene on an 8 GB card, not a setting to copy. The 0.2 is our tested weight of the depth in this program ([why not more](#depth-in-the-loss)). Why each is there: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md#training-what-went-in-and-why). `--calib-correction off` is for generated views, whose cameras are exact; leave it and the last two out for real photos.
 
 Pictures of different requests differ in brightness, 5 to 20% on the same surface. Do not drop a view for it and do not correct pictures by hand: `one_light.py` does it for all together ([before the training](generated-views.md#one-light-and-one-drawing-before-the-training)). The trainer cannot do it instead. We trained 289 views of nine requests with and without the
 trainer's own per-photo correction (`--use-bilateral-grid 1`): 22.49 against 22.47 dB on kept-out views. What a view must get right is the form.
@@ -74,23 +74,41 @@ Close other programs that use the graphics card. A full card does not stop, it g
 
 ### How many steps
 
-**About ten looks at every picture, for a training from nothing and for going on alike: steps = 10 x the entries of `transforms.json`** (the trainer takes one picture a step). More brought little. This is the one place for the rule; the numbers behind it are [here](what-works.md#a-finished-scene-made-better-near-views-a-short-training-then-the-depth), measured for going on.
+**About twenty looks at every picture: steps = 20 x the entries of `transforms.json`** (the trainer takes one picture a step), for a training from nothing and for going on alike. This is the one place for the rule.
 
-- **It is where you begin, not a proof.** Go on from the result (`--init-ply`) as long as [`score.py`](check-and-clean.md#judge-every-training) says BETTER on the pictures kept out, and stop when a further part brings under 0.2 dB.
-- **Few pictures need more:** with 70 pictures ten looks are 700 steps, and a trial of 800 was only a trial (12 % of the pixels on one surface; the finished forest had 90 %). There the scores decide, not the rule.
-- **A few new pictures among many old ones** come two or three times as often (`start_points.py --times 3`) instead of more steps for all.
-- **Real photos:** not measured by us; begin with the trainer's own number.
+Why: with too few looks the scene never takes in its pictures. Measured on one stretch of one street with colonnades (674 pictures, a training loop of our own): with 4 looks a picture (median) the scene showed 22 to 46 % of the fine drawing of its own pictures and half of the places for splats
+stayed empty; with 21 looks it showed 63 to 70 %. Two older trials point the same way: a whole street gained [until 31 looks](what-works.md#a-finished-scene-made-better-near-views-a-training-then-the-cut-by-depth), and the crown of a tree went from LPIPS .80 at 18 looks to .47 at 129. A whole large scene trained like this is not finished yet.
+
+- **The check** is [the first of the five questions](check-and-clean.md#five-questions-in-this-order): the scene shows at least half of the fine drawing of its own pictures, better two thirds. Less: go on from the result (`--init-ply`) and buy nothing.
+- **Room:** at the end no place for a splat may lie empty. Compare the splats of the finished file with `--cap-max`, and look into the log for idle (dead) ones. Many empty: steps are missing. All full and its own pictures still dull: allow more, by [the ladder](#how-many-splats).
+- **Long only with [the depth in the loss](#depth-in-the-loss).** Without it the long training pushed more light before the surface (34 to 40 % and 44 to 50 % on two requests): grain, and far walls torn when seen from beside the cameras.
+- **Share the looks out** when the count gets too long: up to 40 for the new pictures from near, about 14 for the old ones from far. `start_points.py --times 3` puts the new ones in three times; the steps are then 14 x the entries of the file it writes. This split is our choice for a large scene, not measured yet.
+- **Stop** when a further part brings the scene's own pictures under 0.2 dB and the places halfway between two cameras look the same. [`score.py`](check-and-clean.md#judge-every-training) then says SAME.
+- **Few pictures need more:** with 70 pictures twenty looks are 1,400 steps. A trial of 800 steps had 12 % of the pixels on one surface; the finished forest had 90 %. There the check decides, not the rule.
+- **Real photos:** not measured by us; begin with the trainer's own number and ask the same question.
 - Repairs are shorter and say so themselves: about four looks after a cut with frozen places, about one after `cut_by_depth.py`.
 
-### Depth only near by
+### Depth in the loss
 
-The service keeps the look of far things from request to request, but not their distance. If the trainer is told all of it, a far tree stands in several places. So give it depth near the visitor only and let the pictures decide about
-the rest. In a short trial with four rings the share of neighbouring pixels on one surface rose from 56 to 60 % on the walk, and from 49 to 52 % two units aside, with the depth cut at 15 units.
+**When the pictures come with depth and agree about it, the depth belongs into the loss from early on.** Colour alone does not say where along the ray a splat stands, so more than half of the light lay beside the pictured surface. What we measured, with our own loop: for every pixel the distance of its light from the pictured depth (the root of the mean square, as a share of that depth),
+at weight 1 beside the error of the colour, from step 300 of 30,000 on, the rims of things left out. The light within 2 % of the surface rose from 36 to 46 % to 56 to 65 %; edges came out clean, far walls stood in their place again, and the fine drawing of its own pictures stayed (61 against 63 %). It was the best in every place we looked at. A weight of .2 hardly helped **there**. One scene, one stretch.
 
-`python scripts/scene/near_depth.py scene` does it: without `--within N` it cuts at the middle depth of the walk's frames and prints the number. The full depth is kept in `depths_full/`; `--undo` brings it back. Do it after the votes, they need all
-depth. Real photos do not need this.
+1. **Do the pictures agree?** Lay the depth of neighbours over each other: `atlas_to_scene.py` prints how many points fit, and with a trained scene `cut_by_depth.py --dry` says from which margin on one picture hardly ever looks through the surface of another. On our stretch half of the shared spots lay within 1 to 2 % of the distance. Where they are much farther apart, more weight on the depth only builds the quarrel in:
+   let [one whole request lead](generated-views.md#a-whole-new-request-is-judged-by-itself), or take the depth out there (point 4).
+2. **In Spirula Studio** the switch is `--depth-supervision-weight`, and our tested number is **0.2**. Do not carry the 1 over: it belongs to another program, and how Spirula measures the distance we have not checked. In short trials in a forest 0.2 took the haze from 12 to 7 % on the path and from 25 to 18 % around it, 1 tore holes and cost 4.6 dB, 1.5 cost 1.7 dB. Those trials had few looks.
+   So begin with 0.2. Is there still much light before the surface after twenty looks, although the pictures agree? Then try 0.4 on one stretch, everything else alike, and keep it only when `score.py` shows less `haze`, no new `holes` and as many `lines`. That trial is open: [tell us](what-works.md#add-what-you-found).
+3. **Another trainer?** Its own help says whether it takes depth maps into the loss ([table above](#what-a-set-of-views-looks-like)); never guess a switch. It cannot, or nobody knows? Say so to the person, stop as soon as the scene shows its own pictures, and afterwards [cut by the depth maps](what-works.md#a-finished-scene-made-better-near-views-a-training-then-the-cut-by-depth).
+4. **Far away the depth ends.** The service keeps the look of far things from request to request, but not their distance: told all of it, the trainer puts a far tree in several places. `python scripts/scene/near_depth.py scene` takes the far depth out; there the pictures decide. Without `--within N` it cuts at the middle depth of the walk's frames and prints the number. The full depth is kept in
+   `depths_full/`; `--undo` brings it back. Do it after the votes, they need all depth. In a short trial with four rings the share of neighbouring pixels on one surface rose from 56 to 60 % on the walk, and from 49 to 52 % two units aside, with the cut at 15 units. Real photos do not need this. Do your far pictures agree as well as the near ones (point 1), leave it out.
 
-Tried on the same views and not worth the trouble: each near frame several times, a higher weight for structure (SSIM), masks that leave far things to one frame (one point at most).
+Tried on the same views and not worth the trouble (one point at most): a higher weight for structure (SSIM), masks that leave far things to one frame.
+
+### What the training begins with
+
+- **Start points only on surfaces that a picture has measured:** `points3d.ply` after the vote, `start_points.py` for new pictures. Look at the points from the side before you train: one that hangs in the air becomes a splat in the air.
+- **"Must stay empty" never lies on measured matter.** Whatever you tell the trainer to keep free (a box, the sky, the space over water): count the sure depth points inside it first. There must be none, or it eats what the pictures show.
+- **Open water and sky are masked, and one clean background stands behind** ([one sky](check-and-clean.md#one-sky)). A pixel without depth means "not known": where such pixels teach a distance, blots hang in the openings.
+- **No splats of an older scene round a new one.** Old splats, frozen behind the new walls, shone through the arches: at six of seven places we checked 81 to 98 % of the colour was theirs. Going on from a finished scene is another case: there the old splats are trained on, with their own pictures.
 
 ### How often the walk comes
 
@@ -104,7 +122,7 @@ The frames of the walk are the reference that everything else is built on, and t
 (LPIPS, lower is better.) The walk became sharper and the rest lost nothing. `atlas_to_scene.py` does it by itself; `--walk-times N` sets another number.
 
 **A fifth of the looks, but at most 6 times each:** the program stops there. With 2,000 pictures a fifth would mean that each photo comes nearly 50 times. It is then learned by heart, and its frame stands in the scene: crisp inside, soft behind the edge. Measured on one tree at the edge of a photo: the fine drawing behind the edge was 58 % of that inside with 43 turns and 66 % with 4. The trainer sees the frames of the walk, so
-their number says how well the scene keeps them; only the kept-out views say whether it is right elsewhere.
+their number says how well the scene keeps them; whether it is right elsewhere say [the places between the cameras](check-and-clean.md#five-questions-in-this-order) and the kept-out views. The trials of this section had about ten looks a picture: at twenty, `--walk-times 3` gives the walk the same number of looks (reckoned, not tried).
 
 ### The last step: crisp looks
 
@@ -158,7 +176,7 @@ Draw the result with anti-aliasing (`rasterize_mode="antialiased"` in gsplat) wh
 Nobody names a number. [`scripts/qa/splat_ladder.py`](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/qa/splat_ladder.py) trains with 1, 2, 4, 8 million and so on, scores each step on pictures the scene never saw, and stops when
 
 - twice as many splats make no score better by 3 %: the step before is enough;
-- the trainer did not use what it was allowed;
+- the trainer did not use what it was allowed, although every picture had [its looks](#how-many-steps). After too few looks places stay empty because steps are missing, not because the pictures hold no more;
 - the next step would not fit into the card while quality still grows: then train in pieces.
 
 It needs a training command, a command that prints the scores as one line of JSON, and Python; nothing else. With Spirula Studio, which writes the scores of kept-out pictures into `metrics.json`:
@@ -182,14 +200,14 @@ NVIDIA cards only; on others the ladder goes by quality and time.
 | 2 million | 2.0 | 6 min | 0.8 GB | .248 | .684 |
 | 4 million | 3.1 | 8 min | 1.6 GB | .206 | .663 |
 
-The trainer stopped adding at 3.1 million: half-size pictures had no place for more. Then the same with full-size pictures, 926 of them, and 10,000 steps:
+The trainer stopped adding at 3.1 million: half-size pictures had no place for more. Then the same with full-size pictures, 926 of them, and 10,000 steps, eleven looks a picture:
 
 | Allowed | Used | Time | Card memory | On the walk | On kept-out views |
 |---|---|---|---|---|---|
 | 4 million | 3.96 | 30 min (hot card) | 1.9 GB | .176 | .614 |
 | 8 million | 3.96 | stopped after 800 steps | | | |
 
-With twice the limit the count stood at the same 3.96 million: the trainer only moved idle splats and added none. So about 4 million was the answer for that set of views, although the card had room for more. Better pictures would help it, a
+With twice the limit the count stood at the same 3.96 million: the trainer only moved idle splats and added none. So about 4 million was the answer for that set of views at eleven looks a picture, although the card had room for more; with twenty we have not climbed it again. Better pictures would help it, a
 higher number would not. And so it was: 800 views of the second world, which agree with each other, took 8.1 million with 8 million allowed.
 
 **Read the log before you stop a run.** Spirula first moves idle splats (the log calls them dead and relocated) and adds new ones only when few idle ones are left. In a long run of ours nothing was added for the first 6,700 of 12,000 steps, then
