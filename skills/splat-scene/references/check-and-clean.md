@@ -1,15 +1,39 @@
 # Is the scene good, and what to do when it is not
 
+## Five questions, in this order
+
+Ask them before you buy, clean or turn a knob, and **stop at the first no: it is the cause, and what comes after it cannot be read yet.** Needles, veils and grain are symptoms: in one trial the long splats were swept away until a visitor saw none, and the picture was no clearer. The numbers come from one stretch of one street with colonnades.
+
+1. **Does the scene show its own pictures?** Draw it from its training cameras, only where the picture teaches, and compare the fine drawing (the picture minus its own blur), not only dB. `score.py` prints it as `lines`, 1 is all of it. With `--tests 1` it asks almost only pictures of the training; after a first training give the small trial as `--was`.
+   Under about half: the training did not take in what it was given. [More looks, more room](train.md#how-many-steps); more pictures, other masks and cleaning cannot help now. Half or more proves only that the training ran: go on.
+2. **Does it hold halfway between two cameras?** Stand in the middle between two neighbours of one request, turned halfway, and a step aside (about a tenth of the distance to the surface). Put the nearer of the two pictures beside it. Crisp at the cameras and bad here: the colour is right and lies at the wrong depth, go to 3. Crisp here and mush elsewhere: the training is right, go to 4.
+3. **Is the light on the surface?** Which share of a pixel's light comes from the surface that the picture measured, which from before it, which from behind? With 35 to 45 % within 2 % of the surface there was grain, with 55 to 65 % the edges were clean. `score.py` has the coarse part: `haze` (more than 12 % before the surface) and `holes` (more than 15 % behind it); finer grain shows from the side.
+   Too little on it: do the pictures agree about the depth? Yes: [depth into the loss](train.md#depth-in-the-loss). No: [one whole request leads there](generated-views.md#a-whole-new-request-is-judged-by-itself).
+4. **Did three pictures of ONE request look at it from near enough?** That is, from no farther than about 1.2 times the visitor's distance and from a similar side. No: no training makes it clean, for the picture has fewer pixels on the stone than the visitor's view needs. This list is the next purchase, and nothing else is. `even_cover.py --levels --gate` names the places without any near picture; it lets 1.5 times the distance pass, so look at those yourself.
+5. **What hangs in the open?** Where all pictures look through an opening into sky or water, draw the clean background alone, then the scene: what differs hangs there. It comes from old splats carried over, or from pixels without depth that were allowed to teach: [what the training begins with](train.md#what-the-training-begins-with).
+
+`splat-transform SCENE.ply look.webp --camera-pos X,Y,Z --camera-target X,Y,Z` draws a look from any place without a browser.
+
+| At its cameras | Halfway between | Light on the surface | Seen from near | Do next |
+|---|---|---|---|---|
+| dull | any | any | any | more looks, room for more splats |
+| crisp | bad | too little | yes | depth into the loss |
+| crisp | bad | enough | yes | the pictures disagree: one whole request leads, the older ones are silent where it sees as finely |
+| crisp | crisp | enough | no, at the bad places | buy near pictures there |
+| crisp | crisp | enough | yes | done; look at the openings and at the worst places |
+
 ## Look and measure
 
-**Look first, from where no camera stood.** Step aside from the path, turn around, look at the ground at your feet, look from half the height. A scene is always good at its own cameras. Show the person these pictures, also the bad ones.
+**Judge from where a visitor stands, where no camera stood.** Step aside from the path, turn around, look at the ground at your feet, look from half the height. A good look from a training camera proves nothing, and an average hides the bad place: begin with the worst ones. Show the person these pictures, also the bad ones.
+
+**Places that no picture looks at say what to buy, not whether the training was good.** Judge them apart.
 
 **Always look from the place of the first photo as well: up, down and to both sides, past its border.** A defect is gone only when you have looked at it from there and in the page that compares both scenes. Compare the drawing inside and behind the border only at equal distances: what is farther away is softer anyway.
 
 Then three numbers together:
 
-1. the pictures the scene was trained on;
-2. the pictures kept out of the training: they tell whether the scene is right or only remembers its pictures;
+1. the pictures the scene was trained on (question 1);
+2. the pictures kept out of the training: they tell whether the scene is right or only remembers its pictures. They have a drawing of their own, so a crisper scene can lose dB on them: in our stretch they fell from 20.2 to 19.7 dB while the stone between the cameras became crisp. Ask question 2 before you call that worse;
 3. **haze:** how much of what is drawn stands clearly in front of the known depth.
 
 One number alone misleads. A better score in dB once hid a veil of splats before the camera. And a good number with an ugly picture is a bad scene.
@@ -28,9 +52,10 @@ Before the first training keep pictures out: `atlas_to_scene.py --keep-out 20` d
 
 1. **Once for a scene, before you trust the word:** `python scripts/scene/score.py --prove SCENE.ply --scene SCENE` spoils copies of your scene in several ways. A line NOT SEEN means that your pictures cannot show this kind of damage: too few of them, or none looks there.
 2. **After every training:** `python scripts/scene/score.py NEW.ply --was OLD.ply --scene SCENE --note "the one thing that was changed"`. It compares picture by picture, as a whole and by kind of place, and leaves out the pictures that only one of the two scenes was taught. One change at a time, or the history says nothing.
-3. **Read in this order:** the word; the places that broke; the kinds that are WORSE; the line of the pictures kept out; then the sheet with the most lost and the most won. Older pictures better and kept-out ones not: the scene learned its pictures by heart. More steps will not help, more and nearer pictures will.
-4. **BETTER:** show it and go on from it. **SAME:** the change is not worth its time, do not repeat it. **WORSE:** go back to the scene before. The worst line names the cause: fine drawing (too few splats, too strong a cleaning), haze (cut it, [below](#rubbish-in-the-air)), holes (a surface was cut, or no picture shows the place), flicker (splats hang before a surface). **MIXED:** look at the sheet and decide with the person; never call it better.
-5. **Two trainings in a row SAME:** more steps are over. What is left are places without a near picture.
+3. **Read in this order:** the word; the places that broke; the kinds that are WORSE; the line of the pictures kept out; then the sheet with the most lost and the most won. Older pictures better and kept-out ones not: ask questions 2 and 3 [above](#five-questions-in-this-order). Crisp halfway between two cameras: the training is right and near pictures are missing. Bad there: the light lies at the wrong depth. More steps alone cure neither.
+4. **BETTER:** show it and go on from it. **SAME:** the change is not worth its time, do not repeat it. **WORSE:** go back to the scene before. The worst line names the cause: fine drawing (too few looks or splats, too strong a cleaning), haze (cut it, [below](#rubbish-in-the-air)), holes (a surface was cut, or no picture shows the place), flicker (splats hang before a surface). **MIXED:** look at the sheet and decide with the person; never call it better.
+5. **Two trainings in a row SAME, and question 1 says yes:** more steps are over. What is left are places without three near pictures.
+6. **Give the person two answers, never one:** is it better than before, and is it good by itself? A scene can win at every column and still be mush there. For every kind of place look at the middle and at the worst tenth.
 
 Judge a cleaning step like a training. In our street a cleaning took away haze everywhere and won on average; the sheet showed two white patches that were not there before.
 
@@ -40,13 +65,15 @@ Limits: splats missing one by one all over a hall (5 of 100) were called SAME. T
 
 | You see | Usual cause | What to do |
 |---|---|---|
-| fog before the camera | splats in free air, no depth used | depth maps on, a small penalty for half-transparent splats, masks |
+| fog before the camera | splats in free air, no depth used | [depth in the loss](train.md#depth-in-the-loss), a small penalty for half-transparent splats, masks |
+| grain, needles, a thin veil; far walls torn when seen from beside the cameras | the light does not lie on the surface: too few looks, or a long training without depth | questions 1 to 3 [above](#five-questions-in-this-order); do not sweep |
+| mush close up, although many pictures show the place | none of them from near | question 4: three pictures of one request |
 | double trunks, double edges | views of different requests disagree; with real photos: wrong cameras, or something moved | vote and mask; better context in the next request; check the cameras |
 | half of a trunk sharp, the other half crumbled, with a straight edge between | the edge is the border of a picture of the walk: inside it the person's frames decide, outside several generated drawings of the same trunk are averaged | new views, asked ring by ring with the earlier ones in the context: [generated-views.md](generated-views.md); no cleaning repairs it |
 | the border of the first photo stands in the scene as a frame: lighter or darker outside, or crisp inside and soft outside | every request has its own light and its own drawing, or the photo came too often in the training | one request that looks to all sides first, then [one light and one drawing](generated-views.md#one-light-and-one-drawing-before-the-training); each photo at most 6 times in the training, not 50 |
 | crowns, corners or trunks far from the photos went black after the light was evened | the solved shift goes on growing with the distance | the limit for dark places in `one_light.py` (`--low`); do not switch it off |
 | a surface with a hole in its depth taken for sky | a missing depth is not open sky | mark the sky from the picture; where the depth is missing, say "not known" |
-| good on the path, crumbling one step aside, although many cameras stand there | the same: the requests drew different things | the same |
+| good on the path, crumbling one step aside, although many cameras stand there | the light lies at the wrong depth, or the requests drew different things | questions 2 and 3, then [one whole request that leads](generated-views.md#a-whole-new-request-is-judged-by-itself) |
 | a grey band in the sky with an edge, or mist before the stars | every request drew its own stars, the training averaged them | one sky behind the scene: [below](#one-sky) |
 | a hole or a smear | nobody looked there | more pictures of exactly that place |
 | good on the path, bad beside it | cameras in a narrow band | rows to the sides |
@@ -56,9 +83,9 @@ Limits: splats missing one by one all over a hall (5 of 100) were called SAME. T
 | scraps hanging in the air | see below | see below |
 | black and white dots all over | tiny splats drawn at full strength | draw with anti-aliasing |
 | everything upside down | the file and the viewer use different axes | [show.md](show.md#upside-down) |
-| training suddenly many times slower | the card is full | fewer splats, smaller pictures, close other programs |
+| training suddenly many times slower | the card is full; in a loop of your own also: the threads of the loader | fewer splats, smaller pictures, close other programs; [one computing thread for each loader](what-works.md#how-to-judge-a-trial) |
 
-Cure one thing at a time and compare "before" and "after" from the same camera. Try free cures first: masks, depth, settings. Only then more views.
+Cure one thing at a time, in the order of [the five questions](#five-questions-in-this-order), and compare "before" and "after" from the same camera. Looks, room, depth and masks are free; views come after them.
 
 ## Cameras inside things
 
@@ -86,7 +113,7 @@ Going on with the normal training on such frames made our scene worse: caps of m
 
 ## Rubbish in the air
 
-Prevent it first: depth, masks, and only views that agree. What is left can be cut:
+Prevent it first: depth in the loss, masks, and only views that agree. Ask [questions 1 to 3](#five-questions-in-this-order) before you cut: in a scene that has not taken in its pictures, or whose light lies beside the surface, the rubbish comes back. What is left can be cut:
 
 1. **A judge.** Make a cleaner scene from the same frames, for example a draft or refined run, or a training with stronger penalties. It may be softer; it has to know where the air is free.
 2. **The cut.** From many cameras, compare the depth of the two scenes. A splat of the good scene that hangs where the judge sees through to something farther away is removed, unless the frames show something there.
@@ -118,7 +145,7 @@ On our scene the share of a pixel's colour that hangs in the air fell from 3.3 %
 - **Leave `--floater-suppression strong` on during the repair.** On another scene of the same place the repair without it brought the rubbish back: 4.4 % after 1,200 steps, against 3.4 % with it after 4,000.
 - A second cut after the repair finds nothing. What the measure still showed was mist and, as we know now, real things that the judge lacks.
 
-**The depth of your own pictures is a judge too,** and a better one for the inside of halls: `cut_by_depth.py` [cuts what hangs by the votes of the depth maps](what-works.md#a-finished-scene-made-better-near-views-a-short-training-then-the-depth), and a short training follows.
+**The depth of your own pictures is a judge too,** and a better one for the inside of halls: `cut_by_depth.py` [cuts what hangs by the votes of the depth maps](what-works.md#a-finished-scene-made-better-near-views-a-training-then-the-cut-by-depth), and a short training follows.
 
 **No cleaner scene at hand? The pictures are judge enough:**
 

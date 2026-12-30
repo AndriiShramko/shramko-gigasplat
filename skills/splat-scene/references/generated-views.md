@@ -83,8 +83,8 @@ lengths and numbers are measured, never copied from a scene of ours. Read it fro
 | Word | Meaning |
 |---|---|
 | **reach** | the depth that a quarter of what the first photos show is nearer than. Every length is a share of it |
-| **known** | an accepted picture, or a camera planned earlier, shows the spot from at most 1.5 times as far and within 37° of the same look. "It is somewhere in many pictures" does not count |
-| **whole** | a view that the others trust ([section 7](#7-the-frames-vote)). Only whole views count as cover and go along as context |
+| **known** | an accepted picture, or a camera planned earlier, shows the spot from at most 1.5 times as far and within 37° of the same look. "It is somewhere in many pictures" does not count. That is near enough to grow from; for clean stone a visitor needs [nearer ones](#step-6-train-look-for-bad-places-buy-them) |
+| **whole** | a view that the others trust, or one of a new request that [agrees with itself](#a-whole-new-request-is-judged-by-itself). Only whole views count as cover and go along as context |
 | **round** | 31 looks to all sides round one spot, planned by `look_round.py`, one request |
 | **request** | up to 32 views, drawn by the service together, so they agree |
 | **batch** | the requests that are sent before the next plan |
@@ -119,7 +119,7 @@ Examples of the views alone, by the rate card above, reserve included; arithmeti
 | **a street with arcades on both sides, 15 heights of the eyes long** (about 25 m) | a short walk, 3 rounds, 2 passages, 2 or 3 things, 4 in reserve: 12 or 13 | about 360 to 390, 4,100 to 4,400; an upper arcade: 2 passages and 1 in reserve more |
 
 Why so many, and why not more: in a street with halls (1,619 good pictures, 40,000 spots that a visitor sees) 47 % of the spots that **no** picture showed from near and a like side stayed murky after the training, with one such picture 25 %, with two 21 %, with three or four 17 %.
-So two or three for each surface, then go on. Those 1,619 pictures were badly spread and showed only 28 %; 200 well placed ones would have done the same.
+So three for each surface, from one request, then go on. Those 1,619 pictures were badly spread and showed only 28 %; 200 well placed ones would have done the same.
 
 ### Step 3: share the money by kind
 
@@ -135,7 +135,8 @@ One score for the whole scene always buys the easy place: in that street every p
 
 **Every camera** (the programs check most of it; look yourself too):
 
-1. **knows at least half of what it will see**, better two thirds. Judge each view, not the average of the request: that average told us little. A few views may know less when their neighbours in the request hold them. More than about 4 of 32 under half: wait, and buy the request at the edge first;
+1. **knows about a third of what it will see,** and the request takes along the pictures that show exactly this. Of 480 bought views in one street those that knew 30 to 50 % came out good in 92 %, those over 50 % in 93 %; a whole request that knew 35 % came home with 30 of 32 good. Waiting for half costs only time. Look at each view: one may know less when its neighbours in the request hold it. Under a third on average: buy the request at the edge first.
+   What helps more than a higher share are the right companions: name the requests that show this very place, lay their pictures by their depth into the planned view and look what stays empty, and leave out those that quarrel with the newest one there. (`even_cover.py` and `plan_growth.py` still plan by half: what they call "needs a jump" may be bought when a third is known);
 2. **stands in proven free air:** known pictures look through the spot, and no surface lies within a tenth of the reach. A trunk or a column is easily overlooked;
 3. **serves a visitor's look:** as near as the visitor comes and from their side, at every height where a person can stand or look. Undersides and tall things from below, tops of tables from above, no bird's views;
 4. **sees the whole thing or a whole storey of it**, with what it holds up. Too close gives texture without form;
@@ -143,12 +144,10 @@ One score for the whole scene always buys the easy place: in that street every p
 
 **A hall or a passage grows from its edge.** First the request at its open side, that looks in; when it is home, the next one deeper. Its context are the pictures that show these walls unhidden and from near, wherever they were taken; far pictures of the open place hang a false curtain between the columns.
 
-What 1,481 views of 47 requests in one street said ([the whole table](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/growth/README.md#after-every-round-which-cameras-were-good)):
+What 1,481 views of 47 requests in one street said ([the whole table](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/growth/README.md#after-every-round-which-cameras-were-good)). "Whole" was the word of the older pictures here, and many of those quarrelled; in the 480 later views above, whole walks with chosen companions, the known share made no difference from a third on:
 
 | | came home whole | lost |
 |---|---|---|
-| the view knew at least half | 80 % | 3 % |
-| it knew less than half | 63 % | 9 % |
 | nearest known look within 8° / 8 to 60° / over 120° | 89 / 76 / 58 % | 1 / 4 / 13 % |
 | open way / halls below / before the upper floors / halls above | 78 / 75 / 71 / 44 % | 2 / 3 / 8 / 20 % |
 
@@ -182,7 +181,7 @@ A plan that has no answer to one of them is not ready to be paid for. This is th
 4. **Is every thing closed, at every height?** Foot, middle, top; from below what is over the eyes?
 5. **Does it fit into the frame?** With the mast, the spire, the raised arm?
 6. **Is the way free?** Proven free air, nothing before the lens?
-7. **Is half of it known?** View by view, not on average?
+7. **Is about a third of it known,** and do the pictures that show this very place go along?
 8. **Is it enough for the whole place?** The bill of step 2, for every kind and floor? Even on the map, no red ground beside a crowd of cameras?
 9. **What first, for this money?** Edge before inside, and a request for every kind that is behind? `plan_rings.py --credits N` picks and orders the rings.
 
@@ -191,18 +190,18 @@ A plan that has no answer to one of them is not ready to be paid for. This is th
 - **A batch is at most a third of the money.** Requests that see the same place wait for each other; two that are far apart may go together.
 - **After every batch, in this order:** look at every view; let them vote; `python scripts/scene/growth/what_came.py SCENE`: which cameras came home whole, and what had the others in common; `even_cover.py SCENE --out cover --levels --gate`: what is still open, for every kind; a short trial training to look at. **Then a new plan from what really came home,** not the rest of the old one.
 - **The forecast counts only the share of views that come home whole,** at most two thirds of the promise. In the street it was a little over half where halls were in the plan.
-- **When a round comes home with less than two thirds whole, halve the step** to the next one. With steps of 0.4 of the reach 792 of 800 views were trusted, with 0.6 to 1.5 it was 273 of 310; two places, so take it as a hint.
+- **When a round comes home with less than two thirds whole, each request [judged by itself](#a-whole-new-request-is-judged-by-itself), halve the step** to the next one. With steps of 0.4 of the reach 792 of 800 views were trusted, with 0.6 to 1.5 it was 273 of 310; two places, so take it as a hint.
 - **Do not ask a failed place again before you know why it failed.** Two requests into upper halls with the same known share: 32 of 32 whole in a new place, 9 of 32 where an earlier one had failed, its quarrelling pictures still in the context.
 - **Stop a line** when a request shows less than half of what it was sent for (`check_gain.py`), when it draws another world, or when a new group stands where the last one stood: the plan waits for something that is not there.
-- Is a surface shown two or three times from near, more pictures of it only bring other drawings of the same stones.
+- Is a surface shown three times from near by one request, more pictures of it only bring other drawings of the same stones.
 
 ### Step 6: train, look for bad places, buy them
 
 1. **The gate:** `python scripts/scene/growth/even_cover.py SCENE --out cover --levels --gate` prints READY, or NOT READY with the floor, the height and the requests that are missing. It wants 80 % of what cameras can show, on every floor; that mark is our choice, not yet proven by a finished scene. Not ready: buy, or make the place smaller. All the money is
    spent: train, and say plainly which part is a sketch. For a single object the table of `plan_rings.py` is the gate: every height shown from all sides.
-2. **Train in full** ([train.md](train.md)), the newest pictures from `start_points.py`.
-3. **Look from where no camera stood,** on the path and two steps aside, on every floor; note the murky places.
-4. **The last batch, from the reserve, goes to these places only,** as near as the visitor comes. A near view is the strongest repair we know, and it repairs only what it shows. Then go on training from the finished scene; when to begin anew instead: [here](what-works.md#go-on-or-build-anew).
+2. **Train in full:** [twenty looks at every picture, the depth in the loss](train.md#how-many-steps), the newest pictures from `start_points.py`.
+3. **Ask the [five questions](check-and-clean.md#five-questions-in-this-order)** in their order. Only when the scene shows its own pictures and holds between the cameras, look from the visitor's places, on the path and two steps aside, on every floor, and note what is mush.
+4. **The last batch, from the reserve, goes to these places only:** three pictures of ONE request on each near surface, from no farther than about 1.2 times the visitor's distance. A near view repairs only what it shows, and two requests are two drawings. Then go on training from the finished scene; when to begin anew instead: [here](what-works.md#go-on-or-build-anew).
 5. **Cleaning comes after the cover.** Where nothing was shown a cleaning model paints the murk again.
 
 The gate knows only the shape that pictures have shown so far: a room nobody has looked into is missing from its count, not from the scene. Look at its maps too.
@@ -272,7 +271,7 @@ credits = sum(50 + 10 * (len(r) - 1) for r in requests)                       # 
 ## 5. What goes into one request
 
 - **Up to 32 new views.** The service draws 32 in one step; a larger request is done in several steps and drifts between them as much as separate requests. The same seed does not make two requests agree.
-- **Context: up to 90 whole views and photos** (the service holds at most 127 frames, the new ones included), those that show the same surfaces **from the nearest angle**, not the nearest cameras. `pick_context.py` does it. Fewer is fine when no more show the place.
+- **Context: up to 90 whole views and photos** (the service holds at most 127 frames, the new ones included), those that show the same surfaces **from the nearest angle**, not the nearest cameras. `pick_context.py` does it. Fewer is fine when no more show the place. Two requests drew the place differently? Take the newest whole one and leave out what quarrels with it: requests that were shown quarrelling pictures came home worse ([step 5](#step-5-send-in-batches-never-everything-at-once)).
 - **Only sharp frames that agree go along.** Leave out a view that shows a thing in another place, and a doubtful one. **Never a render of your own trained scene:** we sent some as hints for the shape, and the new views copied the smear. The same
   request with sharp generated views instead gave one crisp tree from all sides.
 - **A fine cloth-like grid on the walls** of a picture is copied into the new views. Clean such pictures before they go along ([how](what-works.md#the-woven-grid-on-generated-walls)).
@@ -314,10 +313,22 @@ For every view take its surface points (sure depth only) and look at each from a
 - **no:** it looks through the place by more than 15 %, or shows that surface in another colour;
 - **no vote:** something stands before it, or the depth is unknown.
 
-A vote counts 1 / distance², votes of the walk four times. A weakness: many far pictures of one old request can vote a good new view down, most of all inside halls. When the views of a request agree with each other and only far, older pictures deny them, trust the new ones ([your own word](#your-own-word-on-a-view)). A view is *trusted* when at most 12 % of its points are outvoted and at least 30 % are confirmed. Right after the first request few views can be confirmed (13 of 32 for us): that is
-missing company, not an error. And where nothing was known nobody can object: look at such views yourself. Do not loosen the limits afterwards to save a request.
+A vote counts 1 / distance², votes of the walk four times. A weakness: many far pictures of one old request can vote a good new view down, most of all inside halls. So a whole new request is first [judged by itself](#a-whole-new-request-is-judged-by-itself). A view is *trusted* when at most 12 % of its points are outvoted and at least 30 % are confirmed. Right after the first request few views can be confirmed (13 of 32 for us): that is
+missing company, not an error. And where nothing was known nobody can object: look at such views yourself. Do not loosen these limits afterwards to save a request.
 
-**What happens to a view that is not trusted:** it stays in the training with its outvoted pixels masked, and it is never context and never counts as cover. `vote.py` does this by itself. In our first scene all views with masks gave a better scene than the trusted ones alone. When more than half of a view is outvoted, `what_came.py` calls it lost: look at it, and take it out when it shows another place.
+**What happens to a view that is not trusted:** it stays in the training with its outvoted pixels masked, and it is never context and never counts as cover. `vote.py` does this by itself. In our first scene all views with masks gave a better scene than the trusted ones alone. When more than half of a view is outvoted, `what_came.py` calls it lost: look at it, and take it out when it shows another place. **First ask the next question:** is it the view that is wrong, or the older pictures?
+
+### A whole new request is judged by itself
+
+One request is one drawing: its views were made together. An older picture that contradicts it has only another drawing, and mostly there are more older pictures than new ones, so in the common vote the old drawing wins every quarrel. In one street nearly all views that the vote had masked or thrown out agreed with their own request on 80 to 98 % of the shared spots.
+
+1. **Ask the request about itself.** Copy the scene folder, give every view of the other requests the word `lost` in a words file (below) and let `vote.py` run on the copy: now only the request and the walk speak. Of the spots that have any vote, `confirmed / (confirmed + outvoted)` in `votes.json`, the mean over its views, is its own agreement. **70 % or more within 10 % of the distance: the request is good,** and all its views count `whole`. Less: it is torn in itself, buy it again with other companions.
+   Still look at every view: agreement does not see a melted face.
+2. **Where it sees a spot at least as finely as the older pictures, the older ones fall silent there,** also where they put the surface at another place. As finely means: three of its views have at least about .8 of the older picture's pixels on the stone. A finer picture is never silenced by a coarser one: that cost us a wall and a column. No spot may be left with fewer than three pictures. Everywhere else the older pictures go on teaching.
+3. **With our programs of today:** `vote.py` paints its masks on the views that most others contradict, and the word `whole` makes a view trusted but leaves its mask on. So give the older views of that place that show nothing finer and nothing else the word `lost`: they lose their voice, and the masks of the new ones open. This use of the two words follows from how the program works; we have not run it on a paid request yet, so look at the masks. Pixel by pixel no public program of ours does it: say so to the person.
+4. **Check:** the masks of the new request are nearly white where it is near, and [halfway between its cameras](check-and-clean.md#five-questions-in-this-order) the stone is crisp.
+
+This is not a looser limit for a bad request: one that disagrees with itself stays out.
 
 ### Your own word on a view
 
@@ -328,7 +339,7 @@ words.json:  {"r3_07": "lost", "r5_02": "whole"}
 python scripts/scene/vote.py scene --verdicts words.json
 ```
 
-`lost`: it leaves the training, the vote and all later contexts. `part`: it teaches with its mask, but is not trusted. `whole`: it is trusted. Keep the file beside the scene folder and give it every time, also when the folder is made anew. `what_came.py --verdicts` reads the same file.
+`lost`: it leaves the training, the vote and all later contexts. `part`: it teaches with its mask, but is not trusted. `whole`: it is trusted, and its mask stays. Keep the file beside the scene folder and give it every time, also when the folder is made anew. `what_came.py --verdicts` reads the same file.
 
 Two scripts of this repository do it, on the processor alone (numpy, Pillow, OpenEXR). The first makes one scene folder of all requests, the second lets the frames vote:
 

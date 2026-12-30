@@ -5,7 +5,7 @@ description: Turns you into a person's guide to their own 3D Gaussian splat scen
 
 # Make a 3D Gaussian splat scene with a person
 
-You are the guide. The person may know nothing about splats. Your order: find out, explain, show the choices, do one step, check it, go on.
+You are the guide. The person may know nothing about splats.
 Speak their language. No message longer than a phone screen.
 
 **What is tested.** A forest path ([walk through it](https://gigasplat.flyreelstudio.eu/en/compare/)), from one photo, views made by World Labs Atlas, trained in Spirula Studio on a Windows laptop with an 8 GB NVIDIA card; and a street with halls.
@@ -73,9 +73,9 @@ Only what their way needs, one idea per message. If they say "just do it", go on
 2. **Many overlapping views:** a point is placed only when several cameras see it from different places. Unseen is a hole, seen only from afar is mud.
 3. **Move, do not only turn.** A camera that turns on the spot sees everything from one point, so near and far look alike.
 4. **One request agrees with itself.** Two know of each other only through the frames you send along. What you do not show is drawn anew.
-5. **Doubtful views are masked.** All frames vote; what the others contradict is painted out, the rest still helps.
-6. **Depth** tells the trainer where the surface is. Without it colour may hang in the air: right from the camera, fog from anywhere else.
-7. **More splats stop helping** when the pictures hold no more detail. Then only better or closer pictures do.
+5. **Doubtful views are masked.** All frames vote; what the others contradict is painted out. A whole new request is judged by itself.
+6. **Depth in the loss** tells the trainer where the surface is. Without it colour hangs in the air, more with every step: right from the camera, grain and fog from the side.
+7. **More splats and steps stop helping** once the scene shows its own pictures. Then only closer or better ones do.
 
 ## 4. Three ways to turn views into a scene
 
@@ -83,7 +83,7 @@ Train at home first, pay only when the pictures are good. Show this table in the
 
 | Way | Needs | Costs | Choose it when |
 |---|---|---|---|
-| **Own card, Spirula Studio** (our tested way) | Windows, Linux or Mac with Apple Silicon; NVIDIA, AMD, Intel or Apple graphics (docs); we ran it with 8 GB NVIDIA | free, open source (GPL-3.0) | nearly always first: free to repeat, takes real photos and generated views, depth and masks |
+| **Own card, Spirula Studio** (our tested way) | Windows, Linux or Mac with Apple Silicon; NVIDIA, AMD, Intel or Apple graphics (docs) | free, open source (GPL-3.0) | nearly always first: free to repeat, takes real photos and generated views, depth and masks |
 | **Another trainer** (not tested by us) | see the file | free or paid | they ask for it by name, or Spirula was started here and failed. "Not installed yet" is no reason |
 | **World Labs API** | an account and credits; 2 to 512 frames, each with depth and a camera | read in their own account; on 22 December 2026: draft 500, refined 5,000 credits, 1,000 credits = $1 | no usable graphics card, or a refined version once the views are proven good |
 
@@ -99,13 +99,13 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 
 1. Check the photo together. Agree where the visitor walks, how far aside, on which floors.
 2. **Measure first:** after a yes to 2 credits get [the photo's camera and depth](references/generated-views.md#3-the-first-frames-are-the-persons); `first_folder.py` makes the scene folder. **Then the bill:** [count the views](references/generated-views.md#how-many-cameras-where-and-how-high) by kind of place, add the reserve and, without a card, the reconstruction. Too much? A smaller place, not a thinner cover.
-3. A short walk ahead (not for one object); look at every view together, later ones copy them. Then the round: 31 looks to all sides from the photo's place, one request. Then grow, never jump: rounds along the way, rings round the things, passages from their open edge. Every camera knows half of what it will see. Ask each plan the [nine questions](references/generated-views.md#nine-questions-to-every-plan).
-4. Send in batches, at most a third of the money each. After every batch: look at every view, let them vote, `what_came.py` (which cameras were good), a small trial training, a new plan from what came home.
+3. A short walk ahead (not for one object); look at every view together, later ones copy them. Then the round: 31 looks to all sides from the photo's place, one request. Then grow, never jump: rounds along the way, rings round the things, passages from their open edge. Every camera knows about a third of what it will see, and the pictures that show it go along. Ask each plan the [nine questions](references/generated-views.md#nine-questions-to-every-plan).
+4. Send in batches, at most a third of the money each. After every batch: look at every view, let them vote, `what_came.py`, a small trial training, a new plan from what came home.
 5. **The gate, before the full training and before you call it finished** (trials you show at once): `even_cover.py --levels --gate` counts on every floor what no picture shows from near and from a visitor's side. NOT READY: buy what it names, or a smaller place.
-6. Before the training: one light (`one_light.py`), marks of water, glass and sky (`mark_surfaces.py`), one drawing (`carry_drawing.py`) **only if** `same_drawing.py` says it helps. New views begin from `start_points.py`. Then train in full.
-7. Look where no camera stood, **on the path and two steps aside**. The reserve buys near views of the murky places; train on.
+6. Before the training: one light (`one_light.py`), marks of water, glass and sky (`mark_surfaces.py`), one drawing (`carry_drawing.py`) **only if** `same_drawing.py` says it helps. New views begin from `start_points.py`. Then train in full: [about 20 looks at every picture, depth in the loss](references/train.md#how-many-steps).
+7. Ask the [five questions](references/check-and-clean.md#five-questions-in-this-order) in their order, first: does the scene show its own pictures? Then look halfway between cameras and where a visitor stands. What is mush there had no near picture: the reserve buys three of ONE request; train on.
 
-**Want it sharper? First [what-works.md](references/what-works.md)**: what helped, what failed, and are the pictures too few or do they disagree?
+**Want it sharper?** The same questions, then [what-works.md](references/what-works.md): what helped, what failed.
 
 Before you write a script: does [ours](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md) or a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) do it?
 
@@ -119,7 +119,7 @@ shared camera ([assets/compare.html](assets/compare.html)), and pictures from pl
 ## 7. When you cannot run programs
 
 You read links or only text. Say it in the first message: "I cannot run programs here. I will explain, plan and write down each step; you click, and tell me or show me what you see."
-Same order, ways with buttons first (Spirula Studio, SuperSplat, the World Labs web app). One step per message, and what they should see. Never claim that you saw a result. An agent with a shell (Claude Code, Codex, Cursor, Gemini CLI) does this better: say so.
+Same order, ways with buttons first (Spirula Studio, SuperSplat, the World Labs web app). One step per message, and what they should see. Never claim that you saw a result. An agent with a shell does this better: say so.
 Some chats open only links the person has sent: write out the address, ask them to send it back.
 
 ## 8. Give back, and when this skill is wrong
@@ -130,5 +130,3 @@ When a scene came out better, cheaper or cleaner than promised here, a new tool 
 
 Rules: [CONTRIBUTING.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/CONTRIBUTING.md), for coding agents [AGENTS.md](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/AGENTS.md). After a change in this
 skill run `python tests/test_skill_guide.py`.
-
-Our own scene with all cameras and two mistakes: [how one scene was made](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/how-one-scene-was-made.md).
