@@ -30,6 +30,24 @@ generated world. Code, numbers, method and our own diagrams are here.
 
 ---
 
+## 30 December 2026: The scene had never taken in its own pictures
+
+**The problem.** For days we bought pictures, masked the quarrelling ones and swept needles out of the street, and the colonnades stayed mush. Nobody had asked the simplest question: does the scene show the pictures it was trained on?
+
+**What we tried.** One stretch of the street, 674 pictures, was drawn from its own training cameras. Then the same data were trained longer, and then once more with the depth of the pictures in the loss. A second kind of place was added to the test: halfway between two cameras of one request, where no picture was taken.
+
+| Training | Fine drawing of its own pictures | Light within 2 % of the pictured surface | Fine drawing halfway between two cameras (1 is all) |
+|---|---|---|---|
+| 5,800 steps, 4 looks a picture | 22 to 46 % | 34 to 46 % | .47 |
+| 30,000 steps, 21 looks | 63 to 70 % | 31 to 46 % | .56 |
+| the same, depth in the loss, weight .2 | the same | 42 to 54 % | .58 |
+| the same, weight 1 | 61 % where it was 63 | 56 to 65 % | .65 |
+
+**The result.** The training had been too short, and half of the places for splats were empty. Longer training alone made the stone crisp between the cameras, but it hung more light before the walls; the depth in the loss put it back. What is mush now is what no picture looked at from near.
+Two more things came out of the same night. A whole new request of 32 views is one drawing: nearly all views that older pictures had voted down agreed with their own request on 80 to 98 % of the shared spots. And of 480 bought views those that knew 30 to 50 % of what they saw came home good as often (92 %) as those that knew more (93 %).
+
+**What follows.** The guide now begins every check with five questions in a fixed order, asks for about twenty looks at every picture instead of ten, and lets a camera go where a third is known instead of half. Not proven: the whole street trained like this. Not settled: the weight of the depth in Spirula Studio. Our 1 belongs to another program; there a weight of 1 did harm in a forest, after few looks.
+
 ## 29 December 2026: The first step had no program
 
 **The problem.** A reader who had never seen the project followed the guide for one photo and stopped before the first plan. The service had measured the photo, but nothing turned its answer into the folder that every planner reads. `send_request.py` asked for a file that only the import of the web app wrote.
