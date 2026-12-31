@@ -64,6 +64,14 @@
       "you": "Ty: „Oto moje zdjęcie. Chcę przejść tą drogą.”"
     }
   },
+  "city": {
+    "title": "Zatopione miasto, które wyrosło z jednego obrazu",
+    "text": "Wszystko tutaj wyrosło z jednego obrazu. Scenę zbudował, widok po widoku, agent AI, do którego podłączyliśmy naszą wiedzę. Podłącz ją też do swojego agenta.",
+    "alt": "Ulica na dnie morza między olbrzymimi kamiennymi królami w koronach, z trójzębami. Na bruku leżą drewniane łodzie, a w arkadach palą się lampy.",
+    "open": "Otwórz scenę",
+    "heavy": "Scena jest ciężka. Otwórz ją na komputerze z mocną kartą graficzną, nie na telefonie.",
+    "credit": "Powstało w World Labs Atlas. Pokaz niekomercyjny. Projekt niezwiązany z World Labs."
+  },
   "connect": {
     "title": "Podłącz do swojego agenta",
     "intro": "Wybierz swój program. Trafi do niego adres naszego serwera MCP, a Twój agent będzie miał naszą wiedzę w każdej nowej rozmowie, zawsze w aktualnie opublikowanej wersji. Za darmo, bez konta u nas.",
@@ -712,6 +720,7 @@
         "t": "Działa",
         "items": [
           "Scena z jednego zdjęcia, wytrenowana na laptopie z 8 GB pamięci wideo. [Przejdź się po lesie](/pl/compare/).",
+          "Ulica z posągami pod wodą, z jednego obrazu: ponad 20 milionów splatów, wytrenowana na jednej karcie z 24 GB. Można wejść za kolumnady i na górne piętra. Program, którym ją trenowaliśmy, nie jest jeszcze publiczny.",
           "Otwarty model czyści widoki na twojej karcie: około 22 sekund na widok 1280 × 720 na RTX 4090.",
           "Przejścia za kolumnami: jedno zapytanie na każde i wszystkie siedem pasowało w środku do siebie za pierwszym razem."
         ]
@@ -719,14 +728,14 @@
       {
         "t": "Prawie działa",
         "items": [
-          "Całe sceny, które są jednocześnie czyste i ostre. Drobinki znikają, ale trening wciąż gubi część drobnej faktury.",
-          "Co ustaliliśmy: każdy obraz trzeba pokazać scenie dużo więcej razy, niż my to robiliśmy. 12 000 kroków na 800 obrazów to było za mało."
+          "Całe sceny, które są jednocześnie czyste i ostre. W połowie drogi między dwiema kamerami, gdzie nie było żadnego obrazu, nasza ulica pokazuje teraz 56% drobnego rysunku. Poprzednia, naprawiana miejsce po miejscu, pokazywała 14%.",
+          "Co pomogło: trening ogląda każdy obraz od 14 do 40 razy zamiast 4 i korzysta też z głębi obrazów."
         ]
       },
       {
         "t": "Jeszcze nie",
         "items": [
-          "Sale czyste z każdej strony. Bliskie kolumny są nadal rozmyte, a tam, gdzie patrzy mało kamer, wiszą strzępy.",
+          "Sale czyste do samego końca. Na naszej ulicy słabe są końce niektórych ciemnych sal, ściany o krok od ciebie i krawędź jednego górnego piętra oglądana z bliska od dołu.",
           "Świat jednym kliknięciem. Rozmawiasz, patrzysz i decydujesz, krok po kroku.",
           "Czyszczenie pokoi, pojedynczych rzeczy i przyrody albo na karcie poniżej 24 GB: nie próbowaliśmy."
         ]
@@ -975,11 +984,11 @@
     "items": [
       {
         "q": "Czy mogę tego użyć dziś?",
-        "a": "Tak, z własnym agentem, jeśli godzisz się na to, że to nowość. Na razie jest jeden gotowy las, wytrenowany na laptopie: [zobacz go](/pl/compare/). Narzędzia offline (darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działają też bez agenta i bez klucza API: zobacz [szybki start](@quickstart)."
+        "a": "Tak, z własnym agentem, jeśli godzisz się na to, że to nowość. Na razie są dwie gotowe sceny: las, wytrenowany na laptopie ([zobacz go](/pl/compare/)), i ulica z posągami. Narzędzia offline (darmowa wycena, planer kamer, symulowany przebieg, łączenie, eksport) działają też bez agenta i bez klucza API: zobacz [szybki start](@quickstart)."
       },
       {
         "q": "Czy uda się pokój, dom albo ulica?",
-        "a": "Zasady są te same dla każdego miejsca: znaleźć rzeczy, obejść każdą z nich, obejrzeć wynik i dopiero wtedy prosić o następne widoki. Na razie pracowaliśmy nad leśną ścieżką i nad ulicą z posągami, a ulica nie jest jeszcze czysta z każdej strony. W pokoju zrobiliśmy tylko pierwsze zapytanie, a plany kamer sprawdziliśmy na narysowanym pokoju i przedmiocie. Zacznij więc od małego kroku, obejrzyj pierwsze widoki razem z agentem i napisz nam, co poszło nie tak."
+        "a": "Zasady są te same dla każdego miejsca: znaleźć rzeczy, obejść każdą z nich, obejrzeć wynik i dopiero wtedy prosić o następne widoki. Na razie gotowe są dwie sceny: leśna ścieżka i ulica z posągami. Na ulicy można wejść za kolumnady i na górne piętra. Słabe są tam jeszcze końce niektórych ciemnych sal, ściany o krok od ciebie i krawędź jednego górnego piętra oglądana z bliska od dołu. W pokoju zrobiliśmy tylko pierwsze zapytanie, a plany kamer sprawdziliśmy na narysowanym pokoju i przedmiocie. Zacznij więc od małego kroku, obejrzyj pierwsze widoki razem z agentem i napisz nam, co poszło nie tak."
       },
       {
         "q": "Jakiego agenta potrzebuję?",

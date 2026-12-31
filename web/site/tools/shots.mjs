@@ -40,7 +40,7 @@ for (const lang of langs) {
             if (!path || ARTICLES) await tab.screenshot({ path: join(out, `${name}-full.png`), fullPage: true });
             if (!path) {
                 await tab.evaluate(() => document.querySelectorAll('.top, .fb-open').forEach((e) => { e.style.visibility = 'hidden'; })); // they float over a section picture
-                for (const id of SECTIONS) await (await tab.$(`#${id}`)).screenshot({ path: join(out, `${name}-${id}.png`) });
+                for (const id of [...(await tab.$('#city') ? ['city'] : []), ...SECTIONS]) await (await tab.$(`#${id}`)).screenshot({ path: join(out, `${name}-${id}.png`) });
             }
             await tab.close();
         }

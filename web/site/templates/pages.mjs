@@ -233,6 +233,28 @@ function compareSection(ctx) {
 </section>`;
 }
 
+// The sunken city: a picture and the way to the scene on superspl.at. The scene itself is heavy, so it is never loaded or
+// embedded here. No address in content/links.json: no block. The pictures lie on the hub beside the releases, not in git
+// (docs/warnings.md, 4); web/deploy/scenes.sh puts them there, and the names carry the hash of what is in them.
+export const CITY = { small: '/scenes/city/poster-900.cae2cd019b.webp', big: '/scenes/city/poster-1600.601c7d5966.webp' };
+export function citySection(ctx) {
+    const { c, links } = ctx, V = c.city;
+    if (!links.city) return '';
+    const open = (where, cls, body) => `<a class="${cls}" href="${esc(links.city)}" target="_blank" rel="noopener" data-track="cta_click" data-where="${where}">${body}</a>`;
+    return `<section class="city-home" id="city" aria-labelledby="city-title">
+  <div class="city-grid">
+    <div class="city-say"><h2 id="city-title">${headline(V.title)}</h2><p>${esc(V.text)}</p></div>
+    ${open('city-poster', 'shot', `<img src="${CITY.big}" srcset="${CITY.small} 900w, ${CITY.big} 1600w" sizes="(max-width: 900px) 94vw, 730px" width="1600" height="900" alt="${esc(V.alt)}" loading="lazy" decoding="async">`)}
+    <div class="city-do">
+      <p class="city-heavy">${esc(V.heavy)}</p>
+      <p class="row-btns">${open('city', 'btn btn-hot btn-big', `${esc(V.open)} →`)} <a class="btn btn-big" href="#connect" data-track="cta_click" data-where="city-connect">${esc(c.hero.connect)}</a></p>
+      <p class="small">${esc(V.credit)}</p>
+    </div>
+  </div>
+</section>
+`;
+}
+
 function connectSection(ctx) {
     const C = ctx.c.connect, w = connectWays(ctx);
     const open = (id, text) => `<a class="btn btn-hot" href="${esc(w[id])}"${id === 'claude' ? ' target="_blank" rel="noopener"' : ''} data-track="connect_click" data-where="${id}">${esc(text)}</a>`;
@@ -328,7 +350,7 @@ export function homePage(ctx) {
   </div>
 </section>
 
-${compareSection(ctx)}
+${citySection(ctx)}${compareSection(ctx)}
 ${connectSection(ctx)}
 
 <section class="how band" id="how" aria-labelledby="how-title">
@@ -601,6 +623,7 @@ export function homeMd(ctx) {
     const out = [`# ${H.title.join(' ')}`, '', H.sub, '', F.md(H.agents), '', `Status: ${H.status}`, '', `Code (MIT): ${links.repo} · ${H.cta}: ${site}/${lang}/#request`, '', F.md(H.proof), ''];
     const N = c.connect, w = connectWays(ctx);
     const P = c.compare;
+    if (links.city) out.push(`## ${c.city.title}`, '', c.city.text, '', `![${c.city.alt}](${site}${CITY.big})`, '', `${c.city.open}: ${links.city}`, '', c.city.heavy, '', c.city.credit, '');
     out.push(`## ${P.h1}`, '', P.lead, '', ...P.windows.map((w) => `- **${w.t}:** ${w.p}`), '', `${P.link}: ${site}/${lang}/compare/`, '', P.credit, '');
     out.push(`## ${N.title}`, '', N.intro, '', `- **${N.claude.t}:** ${w.claude}`, `- **VS Code:** ${w.vscode}`, `- **Cursor:** ${w.cursor}`, '');
     const lines = (ids) => { for (const id of ids) out.push(`**${N[id].t}.** ${N[id].d}`, '', '```text', w[id], '```', ''); };

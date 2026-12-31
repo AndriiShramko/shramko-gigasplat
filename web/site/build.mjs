@@ -17,7 +17,7 @@ const REPO = join(ROOT, '..');
 const DIST = join(ROOT, 'dist');
 const LANGS = ['en', 'es', 'pl', 'ru'];
 // date of the last change of the text, for sitemap.xml: change it together with the content
-const LASTMOD = { '': '2026-12-26', 'compare/': '2026-12-26', 'privacy/': '2026-12-25' };
+const LASTMOD = { '': '2026-12-31', 'compare/': '2026-12-26', 'privacy/': '2026-12-25' };
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const read = (p) => readFileSync(p, 'utf8');
 const hash = (buf, n = 10) => createHash('sha256').update(buf).digest('hex').slice(0, n);
@@ -42,6 +42,8 @@ const langs = LANGS.map((code) => {
     return { code, translated, content: translated ? merge(en, own) : en };
 });
 for (const l of langs) if (!l.translated) console.log(`note: content/${l.code}.json is missing, /${l.code}/ gets the English text (noindex)`);
+
+if (links.city) console.log('note: the page shows the sunken city; its two pictures must be on the hub before the deploy (web/deploy/README.md)');
 
 const articles = loadArticles(ROOT, LANGS, links);
 const inPublic = (p) => join(ROOT, 'public', p);
@@ -78,7 +80,7 @@ for (const [pkg, family, weights] of FONTS) {
         }
     }
 }
-const css = asset('site', 'css', fontCss + read(join(ROOT, 'src/css/site.css')));
+const css = asset('site', 'css', fontCss + read(join(ROOT, 'src/css/site.css')) + (links.city ? read(join(ROOT, 'src/css/city.css')) : ''));   // city.css only with its block
 
 // JS: ES modules; each import of a local file is rewritten to its hashed name (leaves first)
 const JS = [['js/main.js', 'main'], ['js/art.js', 'art']];   // art.js stands alone: if a drawing fails, the buttons still work
