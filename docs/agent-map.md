@@ -42,6 +42,7 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
   Last of all `levels/` (README there): `make_levels.py` (the command, `State` = what is done, `pack`), `level_card.py` (`thin`, `train`, `Teachers`; card), `level_files.py` (`check_archive`, `turning`, no torch);
   `colmap_out.py` (`gather` = names, `places` / `watch` / `choose` = points and tracks, `model` = the bytes) and `colmap_check.py` (a reader of its own; `check`, `look` = draws the turned scene from the archive's cameras);
   `tests/test_level_files.py`, `tests/test_levels_card.py`, `tests/test_colmap_out.py` with `tests/toy_packer.py`, no card, no Node.js.
+  A flight through the finished scene: `flight/fly.py` (README there; `Route` = the smooth way, `nearest` / `way_out` = the air and the free side, `settings_of` = the file for the viewer; no card; `Card`, `Film` with one); `tests/test_scene_flight.py`, no card, no ffmpeg.
   After the training `repair/` (README there): `repair_looks.py` with `get_model.py`; test `tests/test_repair_step.py`, no card, no net.
   numpy parts in `things/shapes.py`, card parts in `things/cubes.py`. Tests: `tests/test_growth_kinds.py`, `tests/test_things_kinds.py`.
 
