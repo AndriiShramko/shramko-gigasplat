@@ -189,6 +189,13 @@ def test_a_camera_that_knows_too_little_waits_for_its_neighbour():
     assert [i for i, _ in even_cover.grow(gives, known, own, 3)] == [0, 1]
 
 
+@pytest.mark.parametrize("seen, taken", [(3, [0]), (4, [])])
+def test_a_third_known_is_enough_and_a_quarter_is_not(seen, taken):
+    known = np.zeros(seen, bool)
+    known[0] = True
+    assert [i for i, _ in even_cover.grow([np.arange(seen)], known, np.zeros(seen, int), 1)] == taken
+
+
 def test_the_forecast_counts_only_the_views_that_came_home(tmp_path):
     say = lambda *ok: (tmp_path / "votes.json").write_text(json.dumps(dict(views=[dict(trusted=x) for x in ok] + [dict(trusted=True, walk=True)] * 50)), encoding="utf-8")      # noqa: E731
     assert even_cover.kept(tmp_path) == even_cover.KEPT
