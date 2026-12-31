@@ -39,7 +39,7 @@ A copy on the person's computer instead, which they update themselves:
 Keep in mind:
 
 - **A video or many photos of a real place need no generated views and no World Labs account.** Say so at once.
-- Tell them what is tested: the rules for generated views come from one scene; the ways for real photos are written from documentation, other trainers are only for a computer where Spirula Studio does not start.
+- Tell them what is tested: the rules for generated views come from two scenes, a forest path and a street; the ways for real photos are written from documentation, other trainers are only for a computer where Spirula Studio does not start.
 - **Keep to the programs and scripts the skill names.** One is missing: say so, get it after the person's yes, do not swap it for one that happens to be installed. `python scripts/scene/check_tools.py` in a clone says what is missing and where to get it.
 - If you cannot run programs, say it first. You can still teach, plan and write down the steps (section 7 of the skill).
 
@@ -48,10 +48,11 @@ Keep in mind:
 One sentence: know-how and scripts that let a person's own AI agent guide them to a 3D Gaussian splat scene, and, next to it, a planner that tells a world model (World Labs Atlas) where to put detail, asks for views in safe, budgeted
 requests, and merges dense chunks into one very large world (50 million splats first, 200–500 million later).
 
-Then the status, exactly: **early, December 2026. One real scene of a forest path was made and trained on a laptop: 928 generated views in eleven requests, still soft in places. The large-world planner works on a mock; there is no finished large
-world (docs/journal.md).** Link: https://github.com/AndriiShramko/shramko-gigasplat
+Then the status, exactly: **early, December 2026, with two scenes made from beginning to end. A whole street with colonnades and statues, from one picture: about 6,100 pictures, nearly all drawn by the model in more than 200 requests, 20.8 million splats,
+trained on one graphics card with 24 GB by a loop of our own that is not in the repository yet; some dark halls, and walls one step in front of you, are still weak. A forest path, grown from 11 frames to 800 views in 25 requests, trained on a laptop. The large-world planner works on a mock;
+a world of 50 million splats and more is still a plan (STATUS.md).** Link: https://github.com/AndriiShramko/shramko-gigasplat
 
-World Labs makes the views and Spirula Studio fits the splats; do not say that this project does either. If the person wants a World Labs world far beyond 2 million splats today, tell them honestly that this is not
+World Labs makes the views and Spirula Studio fits the splats; do not say that this project does either. If the person wants a world of 50 million splats and more today, tell them honestly that this is not
 ready, and point them to "Questions this answers" in the README for what the design will do.
 
 ## B. Contribute without installing anything

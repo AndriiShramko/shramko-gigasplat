@@ -2,7 +2,7 @@
 
 ## Five questions, in this order
 
-Ask them before you buy, clean or turn a knob, and **stop at the first no: it is the cause, and what comes after it cannot be read yet.** Needles, veils and grain are symptoms: in one trial the long splats were swept away until a visitor saw none, and the picture was no clearer. The numbers come from one stretch of one street with colonnades.
+Ask them before you buy, clean or turn a knob, and **stop at the first no: it is the cause, and what comes after it cannot be read yet.** Needles, veils and grain are symptoms: in one trial the long splats were swept away until a visitor saw none, and the picture was no clearer. The numbers come from one stretch of one street with colonnades; the whole street was then trained by them and [won](what-works.md#go-on-or-build-anew).
 
 1. **Does the scene show its own pictures?** Draw it from its training cameras, only where the picture teaches, and compare the fine drawing (the picture minus its own blur), not only dB. `score.py` prints it as `lines`, 1 is all of it. With `--tests 1` it asks almost only pictures of the training; after a first training give the small trial as `--was`.
    Under about half: the training did not take in what it was given. [More looks, more room](train.md#how-many-steps); more pictures, other masks and cleaning cannot help now. Half or more proves only that the training ran: go on.
@@ -10,7 +10,8 @@ Ask them before you buy, clean or turn a knob, and **stop at the first no: it is
 3. **Is the light on the surface?** Which share of a pixel's light comes from the surface that the picture measured, which from before it, which from behind? With 35 to 45 % within 2 % of the surface there was grain, with 55 to 65 % the edges were clean. `score.py` has the coarse part: `haze` (more than 12 % before the surface) and `holes` (more than 15 % behind it); finer grain shows from the side.
    Too little on it: do the pictures agree about the depth? Yes: [depth into the loss](train.md#depth-in-the-loss). No: [one whole request leads there](generated-views.md#a-whole-new-request-is-judged-by-itself).
 4. **Did three pictures of ONE request look at it from near enough?** That is, from no farther than about 1.2 times the visitor's distance and from a similar side. No: no training makes it clean, for the picture has fewer pixels on the stone than the visitor's view needs. This list is the next purchase, and nothing else is. `even_cover.py --levels --gate` names the places without any near picture; it lets 1.5 times the distance pass, so look at those yourself.
-5. **What hangs in the open?** Where all pictures look through an opening into sky or water, draw the clean background alone, then the scene: what differs hangs there. It comes from old splats carried over, or from pixels without depth that were allowed to teach: [what the training begins with](train.md#what-the-training-begins-with).
+5. **What hangs?** *Whole pieces:* under the lowest part of every connected new piece there must be matter that holds together with the ground. What truly hangs or grows out of a wall (a lamp, a branch, a rock) must touch what holds it. Nothing there? A real thing whose foot was cut gets the foot from the pictures ([its box was too small](train.md#boxes-nothing-may-be-cut-off)); everything else goes out **whole**. Look from a second place before you decide. By eye or with a short script of your own; no public program of ours does it yet.
+   *In the open:* where all pictures look through an opening into sky or water, draw the clean background alone, then the scene: what differs hangs there. It comes from old splats carried over, or from pixels without depth that were allowed to teach: [what the training begins with](train.md#what-the-training-begins-with).
 
 `splat-transform SCENE.ply look.webp --camera-pos X,Y,Z --camera-target X,Y,Z` draws a look from any place without a browser.
 
@@ -28,7 +29,7 @@ Ask them before you buy, clean or turn a knob, and **stop at the first no: it is
 
 **Places that no picture looks at say what to buy, not whether the training was good.** Judge them apart.
 
-**Always look from the place of the first photo as well: up, down and to both sides, past its border.** A defect is gone only when you have looked at it from there and in the page that compares both scenes. Compare the drawing inside and behind the border only at equal distances: what is farther away is softer anyway.
+**Look from every place a visitor walks, all round and up, not from the main view only.** Our street looked whole from its main view; behind the start one statue had no head and another a flat crown. The place of the first photo is one of these places: up, down and to both sides, past its border. A defect is gone only when you have looked at it from where it was seen, from the first photo's place and in the page that compares both scenes. Compare the drawing inside and behind the border only at equal distances: what is farther away is softer anyway.
 
 Then three numbers together:
 
@@ -59,7 +60,7 @@ Before the first training keep pictures out: `atlas_to_scene.py --keep-out 20` d
 
 Judge a cleaning step like a training. In our street a cleaning took away haze everywhere and won on average; the sheet showed two white patches that were not there before.
 
-Limits: splats missing one by one all over a hall (5 of 100) were called SAME. The limits of the test come from one scene, so do step 1 on yours.
+Limits: a thing that was missing and came back (a tower top, a trident) is counted as a blot, for the older pictures know open water or sky there. So look at the places that the test calls worse before you believe it. Splats missing one by one all over a hall (5 of 100) were called SAME. The limits of the test come from one scene, so do step 1 on yours.
 
 ## From symptom to cure
 
@@ -76,6 +77,11 @@ Limits: splats missing one by one all over a hall (5 of 100) were called SAME. T
 | good on the path, crumbling one step aside, although many cameras stand there | the light lies at the wrong depth, or the requests drew different things | questions 2 and 3, then [one whole request that leads](generated-views.md#a-whole-new-request-is-judged-by-itself) |
 | a grey band in the sky with an edge, or mist before the stars | every request drew its own stars, the training averaged them | one sky behind the scene: [below](#one-sky) |
 | a hole or a smear | nobody looked there | more pictures of exactly that place |
+| a head, the top of a tower, a raised hand cut flat; a far thing gone | a box of the training ends inside it or before it | [boxes that hold the whole thing; train only the missing part](train.md#boxes-nothing-may-be-cut-off) |
+| a thing without a foot, a whole piece in the air | a box cut it, or a request made it up | question 5: its foot from the pictures, or out whole |
+| scraps in one opening or room, although many pictures look in | the requests drew different things there | [find who quarrels](generated-views.md#step-5-send-in-batches-never-everything-at-once); one new request leads, the quarrelling ones are silent there |
+| a ragged clump behind an opening, when seen from the other side | a request made up what lies behind the opening, and nobody ever looked at its back | go round and look; out whole, or pictures from that side too |
+| a dark hall is mush inside | only pictures from outside show it | [a request of its own](generated-views.md#step-4-grow-never-jump) |
 | good on the path, bad beside it | cameras in a narrow band | rows to the sides |
 | soft ground at your feet | few looks at the ground near the path | cameras close to the path that look down |
 | petals, leaves or gravel turned to porridge | several requests drew the same ground, each its own way | one request per piece of ground, its closest frame in the context of the others |
@@ -100,7 +106,7 @@ to grey, and the depth the service gives for sky is not to be trusted. What work
 1. **Mark the sky in every picture.** `mark_surfaces.py` has done it already ([one light and one drawing](generated-views.md#one-light-and-one-drawing-before-the-training)). `sky_marks.py` makes the marks even, takes back what is clearly darker than the sky around it (twigs)
    and what is lit before a dark sky and stands on something (a mast at night), and adds small bright bodies in it, such as a moon.
    **Under water, in thick mist or by the open sea** the far water is this sky, and a network calls it water. `mark_surfaces.py` prints a note then; `far_water.py` puts it into the sky marks first, and leaves ponds and walls alone.
-2. **One picture of the sky,** longitude by latitude (`sky_picture.py`): the tone is the mean of all requests, the stars and clouds of each direction come from one picture only, the person's own photos first. Near the horizon only the tone stays. **Look at this picture before you go on.**
+2. **One picture of the sky,** longitude by latitude (`sky_picture.py`): the tone is the mean of all requests, the stars and clouds of each direction come from one picture only, the person's own photos first. Near the horizon only the tone stays. **Look at this picture before you go on:** a painted thing that hangs in it (a fish, a piece of roof), or ripples and clouds that end at a straight edge, are seen from every place of the scene. Fill the thing from beside it and let the ripples fade; what the first photo shows stays.
 3. **Splats on a sphere far behind the scene** (`sky_splats.py`), no view-dependent colour. Keep the radius inside the far limit of the viewer (ours is 2,000 units, the viewer draws to 3,000).
 4. **The old sky out, the one sky in** (`put_sky.py`, needs an NVIDIA card). It weighs the paint, not the place: every picture is drawn once, and splats that paint more than half on sky go. The rest is fitted gently: only opacity, colour and size, positions fixed, no new splats.
    13 minutes for 8 million splats on a laptop.
