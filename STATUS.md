@@ -5,7 +5,7 @@ then the stage you continue. Update this file in the same commit as your step.
 
 ## Now
 
-31 December 2026. **A second kind of scene is made from beginning to end: a street with colonnades and statues, from one picture.** 6,092 pictures teach it (more than 200 requests), 108,000 steps, 18.9 million splats, one card with 24 GB, under four hours of training.
+31 December 2026. **A second kind of scene is made from beginning to end: a street with colonnades and statues, from one picture.** 6,092 pictures teach it (more than 200 requests), 108,000 steps, one card with 24 GB, under four hours of training. Then missing tops of statues, one dark hall and one arch were trained on by themselves with 34 more pictures, and loose pieces went out: 20.8 million splats. The table is of the long training; the test of the finished scene says "same" everywhere else.
 
 | | Best scene before | Now |
 |---|---|---|
@@ -14,7 +14,7 @@ then the stage you continue. Update this file in the same commit as your step.
 | Matter hanging before things | 13.5 % | .6 % |
 | Blots in open water | 12.5 % | 6.4 % |
 
-What made the difference: every picture is looked at about 14 to 40 times instead of 4, the depth of the pictures is in the loss, a new request is judged by itself ([journal](docs/journal.md), 30 December). Weak: dark halls from inside, walls one step away, tops of statues that stood higher than the trained boxes (being mended). The training loop (gsplat) and the scene test are not in this repository yet.
+What made the difference: every picture is looked at about 14 to 40 times instead of 4, the depth of the pictures is in the loss, a new request is judged by itself ([journal](docs/journal.md), 30 December). Weak: the ends of dark halls, walls one step away, the edge of one upper floor seen from right below. The training loop (gsplat) and the scene test are not in this repository yet.
 
 24 December 2026. **The scene was made a second time, ring by ring (D43), and this is the way to do it now.** 32 looks around one place in one request, from the photos of the walk outwards, each request shown the rings before it:
 

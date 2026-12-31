@@ -17,6 +17,7 @@ what we tried, the result with numbers, and what follows from it. Attempts that 
 - Beside the path that scene was made of crumbs. So we began again from the eleven photos, ring by ring: 32 views of one place per request, the next place a small step further. 792 of 800 views agree with each other, and trunks beside the path are whole.
 - Rings look outwards, so many things had a side that nobody had shown. 25 more requests went round them, facing them, in small steps from what was known: 793 of 800 views accepted. The planner measures the missing sides and works for any scene.
 - The whole story with pictures of the cameras, request by request: [how-one-scene-was-made.md](how-one-scene-was-made.md).
+- A second scene, a whole street from one picture, was trained anew in one go from about 6,100 pictures. It came out better than the same street mended place by place; dark halls stay its weak part.
 - One refined reconstruction from 512 frames is done. There is no real chunked scene and no 50-million-splat world yet.
 
 **Words used here.** A *generated view* is an image with depth and a camera, made by the model. An *operation* is one
@@ -29,6 +30,45 @@ and are for personal, non-commercial use. So this repository has no generated pi
 generated world. Code, numbers, method and our own diagrams are here.
 
 ---
+
+## 31 December 2026: The whole street in one training, and a king without a head
+
+**The problem.** The long training with the depth in the loss was proven on one stretch only. Does it hold for a whole street, trained anew in one go, against the same street that had been mended place by place for days?
+
+**What we tried.** 6,092 pictures, new start points on measured surfaces, no splats of an older street under them, 108,000 steps, 14 looks at an older picture and up to 40 at a new one, the depth in the loss, older pictures silent where a new request sees as finely. It took under four hours on a card with 24 GB.
+The test stood where no picture was taken: at 241 places halfway between two cameras of one request, and at 77 places where a visitor stands. Fine drawing, 1 is all of it, in brackets the worst tenth of the places:
+
+| Kind of place | Mended place by place | Trained on from an older scene: 4,504 pictures, 46,000 steps, 7 looks (median), no depth | Anew, in one go |
+|---|---|---|---|
+| halfway, all 241 | .14 (.01) | .41 (.12) | **.56 (.31)** |
+| columns with lamps | .18 (.02) | .38 (.14) | **.59 (.31)** |
+| fluted columns | .02 (.01) | .63 (.09) | **.68 (.57)** |
+| roofs and terraces | .07 (.01) | .43 (.13) | **.53 (.33)** |
+| street, statues, boats | .19 (.08) | .58 (.25) | .57 **(.38)** |
+| halls inside | .19 (.05) | .47 (.07) | .47 **(.29)** |
+| where a visitor stands, 77 | .27 (.04) | .44 (.18) | **.53 (.31)** |
+| matter hanging before things there | 13.5 % | 5.9 % | **.6 %** |
+| blots in the water there | 12.5 % | 18.1 % | **6.4 %** |
+
+**The result.** One training of the whole street beats the mended one at every kind of place; against the scene trained on from an older one the worst places gained most. Two things stay weak. In halls half of the places are still mush. And the blots in the water between two cameras near the columns with lamps: the middle halved against the mended scene (14 to 8 %), the worst tenth grew (41 to 49 %).
+At its own training cameras the new scene lost a little against the one before it (statues .66 to .54, halls .57 to .44); between the cameras, where people stand, it won.
+Read this as the gain of the whole way, not of one setting: the older scenes had not seen the newest pictures, and the limits of our test were set on this same street.
+
+**Then somebody turned round.** Behind the start one statue had no head, and the crown of another was cut flat. New splats had been allowed to live in 30 boxes, and the lids were lower than the statues. A day earlier we had seen in the main view that a spire and a prong of a trident were gone, copied them from an older scene, and stopped looking.
+So we listed what lies outside the boxes from 508 places where a visitor can stand, and gave 37 things small boxes of their own. Only these were trained, everything else frozen: 700 pictures, 20,000 steps, 28 looks, 22 minutes. Heads, crown, trident and tower are back.
+But 17 of the 37 things went out again. Trees, pieces of roof and rocks had nothing under them, because no picture showed what they stand on. Of 1.78 million new splats 0.57 million stayed; most of the rest was one pier that came out no better than the pier we had. Had we asked "what does it stand on?" before the training, half of it could have been saved.
+
+**The last two requests** went where the street was worst. In an upper arch the older requests had drawn three different things: an orange inner arch, a lit room with a door, open water. No training can make one arch of that. Ten new views were asked with companions that agree, and inside the arch the others fall silent. The second place was a dark hall that pictures from the street look into and do not teach: 24 views walk through it.
+On average the two requests knew 48 and 40 % of what they would see. Five single views in the hall knew only 4 to 9 %, and all 34 came home good; they lay between neighbours that knew more. In a first training of the two places, everything else frozen and five of the new views kept out, these five went from 18.3 to 24.7 dB and their fine drawing from .22 to .73. Then all 34 were taught, and the two places joined to the street.
+
+**Joined, and judged again.** At the places in the hall where a visitor stands the scene now shows 68 % of the fine drawing of the nearest picture (35 % before), at the arch 63 % (41 %). Everywhere else the test says "same", as it must when the rest is frozen.
+The test also said "worse, blots in the water" at 9 of 41 places. We looked at the ten worst: most of these blots were the tower and the trident that had come back. The older pictures know open water there, so the test takes a returned thing for dirt.
+Three were real: an orange clump, some black strokes, a scrap. And behind the upper arch stood a whole second arcade that the new pictures had made up. Through the arch it looked fine; from the terrace behind it was a ragged clump. It went out whole, with 877 loose pieces and some 9,000 single splats. The finished street has 20.8 million splats.
+
+**The water itself.** The far water is a sphere of 300,000 splats put together from many requests. In it hung a blue painted lump that three of our test places looked at, and patches of ripples ended at an edge. On a flat map of the sphere the lump was filled from beside it and the ripples made to fade; then only the colours of these splats learnt the new map, in ten seconds. In the main view the picture changed by less than a thousandth.
+
+**What follows.** The guide no longer says "going on from the finished scene is the rule". It says: train the whole scene in one go, and train a missing part alone with the rest frozen. Before a training, list what the pictures show outside the boxes; afterwards look from every place a visitor walks, all round and up; every new piece needs something to stand on; find out who quarrels before you buy a failed place again. Look at what the test calls worse before you believe it, look at every made-up thing from its other side, and look all round at the far water or sky.
+Not proven: the same in Spirula Studio, for the street was trained with a loop of our own. Not public yet: that loop, the scene test, and programs for the list and the question what a piece stands on.
 
 ## 30 December 2026: The scene had never taken in its own pictures
 
@@ -46,7 +86,7 @@ generated world. Code, numbers, method and our own diagrams are here.
 **The result.** The training had been too short, and half of the places for splats were empty. Longer training alone made the stone crisp between the cameras, but it hung more light before the walls; the depth in the loss put it back. What is mush now is what no picture looked at from near.
 Two more things came out of the same night. A whole new request of 32 views is one drawing: nearly all views that older pictures had voted down agreed with their own request on 80 to 98 % of the shared spots. And of 480 bought views those that knew 30 to 50 % of what they saw came home good as often (92 %) as those that knew more (93 %).
 
-**What follows.** The guide now begins every check with five questions in a fixed order, asks for about twenty looks at every picture instead of ten, and lets a camera go where a third is known instead of half. Not proven: the whole street trained like this. Not settled: the weight of the depth in Spirula Studio. Our 1 belongs to another program; there a weight of 1 did harm in a forest, after few looks.
+**What follows.** The guide now begins every check with five questions in a fixed order, asks for about twenty looks at every picture instead of ten, and lets a camera go where a third is known instead of half. Not proven on that day: the whole street trained like this ([measured since](#31-december-2026-the-whole-street-in-one-training-and-a-king-without-a-head)). Not settled: the weight of the depth in Spirula Studio. Our 1 belongs to another program; there a weight of 1 did harm in a forest, after few looks.
 
 ## 29 December 2026: The first step had no program
 
