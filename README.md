@@ -53,11 +53,12 @@ Instead of the server you can keep a copy on your computer. It works without our
 The plugin and `npx skills` copy the skill [splat-scene](skills/splat-scene/SKILL.md) to your computer; the plugin brings the [recipes](skills/recipes) along. The MCP server hands out the files of the skill, read-only. It gets the name of the
 file your agent asks for, the name and version of your program and, like any web server, your IP address; it keeps daily totals by kind of program and a technical access log for a few weeks at most. It asks for no pictures, keys or chats. Its code: [web/api/mcp_skills.py](web/api/mcp_skills.py). Checked: the MCP server with Claude Code on 25 December 2026, the plugin with Claude Code and Codex on 23 December 2026; the other lines and the buttons follow the documentation of those programs.
 
-> **Status, 24 December 2026: early, with one closed scene, made twice.**
-> The guide's rules for generated views come from one real scene, a path of 11 frames through a swamp forest. The first version, 928 wide views in eleven requests, held together
-> in all directions, but one step beside the path the trunks were made of crumbs: each request had drawn its own version of what it had not been shown. The second version grows from the photos ring by ring: 800 views in 25 requests, 792 of them trusted, trained into
-> 8.1 million splats on a laptop. Neighbouring pixels that lie on one surface, on the path and 2 and 4 units aside: 76, 66 and 54 % before, 84, 77 and 72 % now. Far trees still differ from ring to ring. Other kinds of scenes, real photos and other
-> trainers are described from their own documentation and not tested here yet. There is no finished large world. Nothing on this page is a working feature unless the
+> **Status, 31 December 2026: early, with two scenes made from beginning to end.**
+> *A street.* One picture of a sunken street with colonnades and giant statues became a scene to walk through: about 6,100 pictures, nearly all drawn by the model in more than 200 requests, trained into 18.9 million splats on one graphics card with 24 GB in under four hours.
+> You can walk behind the colonnades and on the upper floors. Halfway between two cameras, where no picture was taken, it shows 56 % of the fine drawing a picture has there; our best scene before it showed 14 %. Still weak: some dark halls, and walls one step in front of you.
+> It was trained with our own loop on gsplat, which is not in this repository yet; the guide leads through Spirula Studio.
+> *A forest path.* 11 frames grew ring by ring to 800 views in 25 requests, 8.1 million splats trained on a laptop: [walk through it](https://gigasplat.flyreelstudio.eu/en/compare/).
+> The rules of the guide come from these two scenes. Real photos and other trainers are described from their own documentation and not tested here yet. A world of 50 million splats and more is still a plan. Nothing on this page is a working feature unless the
 > [table below](#what-exists-today) says so.
 > Read next: [how one scene was made, with pictures of all cameras](docs/how-one-scene-was-made.md) · [what we did and what we learnt](docs/journal.md) · [STATUS.md](STATUS.md) ·
 > [decisions](docs/decisions.md) · [glossary](docs/glossary.md) · [architecture](docs/architecture.md) · [project page](https://gigasplat.flyreelstudio.eu) (EN, ES, PL, RU)
@@ -131,7 +132,7 @@ each job to one account and never rotates keys. Read [docs/warnings.md](docs/war
 
 | Part | State |
 |---|---|
-| [Guide for your own AI agent](skills/splat-scene/SKILL.md): the skill behind the prompt above | **built** (text, a camera snippet, a comparison page). Its rules for generated views come from one scene; the ways for real photos and for other trainers are written from their documentation |
+| [Guide for your own AI agent](skills/splat-scene/SKILL.md): the skill behind the prompt above | **built** (text, a camera snippet, a comparison page). Its rules for generated views come from two scenes; the ways for real photos and for other trainers are written from their documentation |
 | Architecture, decisions D1–D42, detail presets v0.1, build spec v0.2 | **built** (documents) |
 | World Labs Atlas API facts, checked against the official docs on 2026-12-20, rate card read on 2026-12-22 | **built** ([docs/research](docs/research/)) |
 | Blender 5.3.1 reads a 2,000,000-splat World Labs PLY headless in 0.2 s | **measured** on the maintainer's laptop |

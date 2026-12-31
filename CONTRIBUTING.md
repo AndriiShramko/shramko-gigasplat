@@ -1,6 +1,6 @@
 # Contributing to Shramko Gigasplat
 
-Thank you for looking. The project is **early: the offline prototype works on a mock, the first real runs are done, and there is one forest to [walk through and compare](https://gigasplat.flyreelstudio.eu/en/compare/).**
+Thank you for looking. The project is **early: the offline prototype works on a mock, two scenes are made from beginning to end, a street and a forest, and the forest is there to [walk through and compare](https://gigasplat.flyreelstudio.eu/en/compare/).**
 What was tried and what failed: [docs/journal.md](docs/journal.md).
 That makes this a good moment to join: presets, examples, research, formats and docs shape the tool before
 the code sets hard.
