@@ -64,6 +64,14 @@
       "you": "Tú: «Aquí está mi foto. Quiero recorrer este camino.»"
     }
   },
+  "city": {
+    "title": "Una ciudad sumergida, nacida de una sola imagen",
+    "text": "Todo esto nació de una sola imagen. La escena la construyó, vista a vista, un agente de IA al que conectamos lo que sabemos. Conéctaselo también al tuyo.",
+    "alt": "Una calle en el fondo del mar entre reyes de piedra gigantes con coronas y tridentes. Hay barcas de madera sobre el empedrado y lámparas encendidas en las arcadas.",
+    "open": "Abrir la escena",
+    "heavy": "La escena pesa mucho. Ábrela en un ordenador con una tarjeta gráfica potente, no en el móvil.",
+    "credit": "Hecho con World Labs Atlas. Demostración no comercial. Sin relación con World Labs."
+  },
   "connect": {
     "title": "Conéctalo a tu agente",
     "intro": "Elige tu programa. Recibe la dirección de nuestro servidor MCP y tu agente tiene lo que sabemos en cada chat nuevo, siempre en la versión publicada ahora. Gratis y sin cuenta con nosotros.",

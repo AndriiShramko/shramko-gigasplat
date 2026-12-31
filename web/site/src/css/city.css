@@ -1,0 +1,14 @@
+
+/* ---- the sunken city: in the page only when content/links.json has the address of the scene (build.mjs) */
+.city-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 clamp(24px, 3.4vw, 48px); align-items: start; }
+.city-grid .shot { grid-column: 1; grid-row: 1 / 3; }
+.city-say, .city-do { grid-column: 2; }
+.city-say h2 { font-size: clamp(1.45rem, 1.05rem + 1.4vw, 2.1rem); }
+.city-say p { color: var(--muted); margin-bottom: 18px; }
+.city-heavy { margin-bottom: 14px; }
+.city-do .small { margin: 16px 0 0; }
+@media (max-width: 900px) {
+  .city-grid { display: block; }
+  .city-grid .shot { margin-bottom: 18px; }
+  .city-do .btn { width: 100%; }
+}

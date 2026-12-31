@@ -63,6 +63,7 @@ Entry: `gigasplat/plan/tree_plan.py::plan(grid, settings, photo_pose)` (line ~18
 
 ## The project page (`web/site/`)
 - Texts: `content/<lang>.json`, outside addresses `content/links.json`, structure `templates/pages.mjs`, `node build.mjs`. `tools/parity.mjs` stops a language that differs from English.
+- The sunken city on the home page: `city` in `content/links.json` (empty: no block), `citySection` and `CITY` in `templates/pages.mjs`, `src/css/city.css`, `tests/city.test.mjs`; its pictures are not in git: [web/deploy](../web/deploy/README.md#the-block-about-the-sunken-city).
 - Articles: one folder per article in `content/articles/`, one file per language, no template change: [how to add one](../web/site/content/articles/README.md). Rules `tools/articles.mjs` (`articleFaults`, `loadArticles`, `brokenLinks`), page `templates/articles.mjs`, tests `tests/articles.test.mjs`, browser `tools/check.mjs --part=articles`, cover from one of our drawings `tools/drawing.mjs`.
 
 ## Runs and pictures

@@ -65,6 +65,14 @@
       "you": "You: “Here is my photo. I want to walk this path.”"
     }
   },
+  "city": {
+    "title": "A sunken city, grown from one picture",
+    "text": "All of this grew from one picture. An AI agent with our know-how built the scene, view by view. Connect the same know-how to your own agent.",
+    "alt": "A street on the sea floor between giant stone kings with crowns and tridents. Wooden boats lie on the paving, and lamps burn in the arcades.",
+    "open": "Open the scene",
+    "heavy": "The scene is heavy. Open it on a computer with a strong graphics card, not on a phone.",
+    "credit": "Made with World Labs Atlas. A non-commercial demo. Not affiliated with World Labs."
+  },
   "connect": {
     "title": "Connect it to your agent",
     "intro": "Pick your program. The address of our MCP server goes into it, and your agent has our know-how in every new chat, always in the version that is live now. Free, no account with us.",

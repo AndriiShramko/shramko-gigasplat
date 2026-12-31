@@ -31,6 +31,7 @@ bash deploy/hub.sh                       # interactive shell
 | `$BASE/data/` | what the API stores (reports, leads, counters) |
 | `$BASE/releases/<id>/` | unpacked releases; the newest `GIGA_KEEP_RELEASES` (5) are kept, plus the previous live one |
 | `$BASE/releases/current` | symlink to the live release; nginx serves `/srv/releases/current` |
+| `$BASE/releases/shared/scenes/` | what is heavy or may not be in git, beside the releases, served as `/scenes/`: `compare/` (the viewer of the three forests), `city/` (the pictures of the sunken city) |
 | `$BASE/incoming/` | uploads in flight (removed after unpacking) |
 | `$GIGA_BACKUPS/gigasplat-predeploy-<UTC>-<id>.tgz` | written before every switch; the newest `GIGA_KEEP_BACKUPS` (10) are kept |
 
@@ -179,6 +180,17 @@ bash deploy/deploy.sh --sync-api
 
 `docker restart` does **not** re-read `config.env`. After changing it, recreate the container:
 `bash deploy/hub.sh 'cd "$BASE" && docker compose up -d --force-recreate gigasplat-api'`.
+
+## The block about the sunken city
+
+The home page shows it as soon as `city` in [`site/content/links.json`](../site/content/links.json) is not empty. Its two
+pictures are renders of a generated world, so they are not in git ([warnings, 4](../../docs/warnings.md)). In this order:
+
+1. Put the pictures on the hub: `bash deploy/scenes.sh FOLDER city`. Their names stand in `CITY` in
+   `site/templates/pages.mjs` and carry the hash of the content: a new picture gets a new name there.
+2. Write the address of the scene on superspl.at into `city`, run `npm test` and `npm run build`, deploy.
+
+To see the block at home, copy the pictures into `site/dist/scenes/city/` after the build.
 
 ## Changing compose.yml (limits, image versions)
 

@@ -64,6 +64,14 @@
       "you": "Ty: „Oto moje zdjęcie. Chcę przejść tą drogą.”"
     }
   },
+  "city": {
+    "title": "Zatopione miasto, które wyrosło z jednego obrazu",
+    "text": "Wszystko tutaj wyrosło z jednego obrazu. Scenę zbudował, widok po widoku, agent AI, do którego podłączyliśmy naszą wiedzę. Podłącz ją też do swojego agenta.",
+    "alt": "Ulica na dnie morza między olbrzymimi kamiennymi królami w koronach, z trójzębami. Na bruku leżą drewniane łodzie, a w arkadach palą się lampy.",
+    "open": "Otwórz scenę",
+    "heavy": "Scena jest ciężka. Otwórz ją na komputerze z mocną kartą graficzną, nie na telefonie.",
+    "credit": "Powstało w World Labs Atlas. Pokaz niekomercyjny. Projekt niezwiązany z World Labs."
+  },
   "connect": {
     "title": "Podłącz do swojego agenta",
     "intro": "Wybierz swój program. Trafi do niego adres naszego serwera MCP, a Twój agent będzie miał naszą wiedzę w każdej nowej rozmowie, zawsze w aktualnie opublikowanej wersji. Za darmo, bez konta u nas.",

@@ -78,7 +78,7 @@ for (const [pkg, family, weights] of FONTS) {
         }
     }
 }
-const css = asset('site', 'css', fontCss + read(join(ROOT, 'src/css/site.css')));
+const css = asset('site', 'css', fontCss + read(join(ROOT, 'src/css/site.css')) + (links.city ? read(join(ROOT, 'src/css/city.css')) : ''));   // city.css only with its block
 
 // JS: ES modules; each import of a local file is rewritten to its hashed name (leaves first)
 const JS = [['js/main.js', 'main'], ['js/art.js', 'art']];   // art.js stands alone: if a drawing fails, the buttons still work
