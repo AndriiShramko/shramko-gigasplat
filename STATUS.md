@@ -5,7 +5,7 @@ then the stage you continue. Update this file in the same commit as your step.
 
 ## Now
 
-31 December 2026. **A second kind of scene is made from beginning to end: a street with colonnades and statues, from one picture.** 6,092 pictures teach it (more than 200 requests), 108,000 steps, one card with 24 GB, under four hours of training. Then missing tops of statues, one dark hall and one arch were trained on by themselves with 34 more pictures, and loose pieces went out: 20.8 million splats. The table is of the long training; the test of the finished scene says "same" everywhere else.
+31 December 2026. **A second kind of scene is made from beginning to end: a street with colonnades and statues, from one picture.** 6,092 pictures teach it (more than 200 requests), 108,000 steps, one card with 24 GB, under four hours of training. Then missing tops of statues, one dark hall and one arch were trained on by themselves with 34 more pictures, and loose pieces went out: 20.7 million splats. The table is of the long training; the test of the finished scene says "same" everywhere else.
 
 | | Best scene before | Now |
 |---|---|---|

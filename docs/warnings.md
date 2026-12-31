@@ -7,7 +7,7 @@ this page. This page is not legal advice.
 ## 1. Early stage
 
 The offline prototype works on a mock. Two real scenes are made from beginning to end, a forest path and a street
-of 20.8 million splats (31 December 2026); a world of 50 million splats and more is still a plan
+of 20.7 million splats (31 December 2026); a world of 50 million splats and more is still a plan
 ([journal](journal.md)). Numbers in the docs (splats per m², camera counts, costs) are planning defaults to be
 calibrated, not measurements, unless a line says "measured".
 

@@ -63,7 +63,7 @@ On average the two requests knew 48 and 40 % of what they would see. Five single
 
 **Joined, and judged again.** At the places in the hall where a visitor stands the scene now shows 68 % of the fine drawing of the nearest picture (35 % before), at the arch 63 % (41 %). Everywhere else the test says "same", as it must when the rest is frozen.
 The test also said "worse, blots in the water" at 9 of 41 places. We looked at the ten worst: most of these blots were the tower and the trident that had come back. The older pictures know open water there, so the test takes a returned thing for dirt.
-Three were real: an orange clump, some black strokes, a scrap. And behind the upper arch stood a whole second arcade that the new pictures had made up. Through the arch it looked fine; from the terrace behind it was a ragged clump. It went out whole, with 877 loose pieces and some 9,000 single splats. The finished street has 20.8 million splats.
+Three were real: an orange clump, some black strokes, a scrap. And behind the upper arch stood a whole second arcade that the new pictures had made up. Through the arch it looked fine; from the terrace behind it was a ragged clump. It went out whole, with 877 loose pieces and some 9,000 single splats. The finished street has 20.7 million splats.
 
 **The water itself.** The far water is a sphere of 300,000 splats put together from many requests. In it hung a blue painted lump that three of our test places looked at, and patches of ripples ended at an edge. On a flat map of the sphere the lump was filled from beside it and the ripples made to fade; then only the colours of these splats learnt the new map, in ten seconds. In the main view the picture changed by less than a thousandth.
 
