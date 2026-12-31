@@ -48,7 +48,7 @@ Keep in mind:
 One sentence: know-how and scripts that let a person's own AI agent guide them to a 3D Gaussian splat scene, and, next to it, a planner that tells a world model (World Labs Atlas) where to put detail, asks for views in safe, budgeted
 requests, and merges dense chunks into one very large world (50 million splats first, 200–500 million later).
 
-Then the status, exactly: **early, December 2026, with two scenes made from beginning to end. A whole street with colonnades and statues, from one picture: about 6,100 pictures, nearly all drawn by the model in more than 200 requests, 18.9 million splats,
+Then the status, exactly: **early, December 2026, with two scenes made from beginning to end. A whole street with colonnades and statues, from one picture: about 6,100 pictures, nearly all drawn by the model in more than 200 requests, 20.8 million splats,
 trained on one graphics card with 24 GB by a loop of our own that is not in the repository yet; some dark halls, and walls one step in front of you, are still weak. A forest path, grown from 11 frames to 800 views in 25 requests, trained on a laptop. The large-world planner works on a mock;
 a world of 50 million splats and more is still a plan (STATUS.md).** Link: https://github.com/AndriiShramko/shramko-gigasplat
 

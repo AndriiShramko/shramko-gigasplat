@@ -60,7 +60,7 @@ Before the first training keep pictures out: `atlas_to_scene.py --keep-out 20` d
 
 Judge a cleaning step like a training. In our street a cleaning took away haze everywhere and won on average; the sheet showed two white patches that were not there before.
 
-Limits: splats missing one by one all over a hall (5 of 100) were called SAME. The limits of the test come from one scene, so do step 1 on yours.
+Limits: a thing that was missing and came back (a tower top, a trident) is counted as a blot, for the older pictures know open water or sky there. So look at the places that the test calls worse before you believe it. Splats missing one by one all over a hall (5 of 100) were called SAME. The limits of the test come from one scene, so do step 1 on yours.
 
 ## From symptom to cure
 
@@ -80,6 +80,7 @@ Limits: splats missing one by one all over a hall (5 of 100) were called SAME. T
 | a head, the top of a tower, a raised hand cut flat; a far thing gone | a box of the training ends inside it or before it | [boxes that hold the whole thing; train only the missing part](train.md#boxes-nothing-may-be-cut-off) |
 | a thing without a foot, a whole piece in the air | a box cut it, or a request made it up | question 5: its foot from the pictures, or out whole |
 | scraps in one opening or room, although many pictures look in | the requests drew different things there | [find who quarrels](generated-views.md#step-5-send-in-batches-never-everything-at-once); one new request leads, the quarrelling ones are silent there |
+| a ragged clump behind an opening, when seen from the other side | a request made up what lies behind the opening, and nobody ever looked at its back | go round and look; out whole, or pictures from that side too |
 | a dark hall is mush inside | only pictures from outside show it | [a request of its own](generated-views.md#step-4-grow-never-jump) |
 | good on the path, bad beside it | cameras in a narrow band | rows to the sides |
 | soft ground at your feet | few looks at the ground near the path | cameras close to the path that look down |
@@ -105,7 +106,7 @@ to grey, and the depth the service gives for sky is not to be trusted. What work
 1. **Mark the sky in every picture.** `mark_surfaces.py` has done it already ([one light and one drawing](generated-views.md#one-light-and-one-drawing-before-the-training)). `sky_marks.py` makes the marks even, takes back what is clearly darker than the sky around it (twigs)
    and what is lit before a dark sky and stands on something (a mast at night), and adds small bright bodies in it, such as a moon.
    **Under water, in thick mist or by the open sea** the far water is this sky, and a network calls it water. `mark_surfaces.py` prints a note then; `far_water.py` puts it into the sky marks first, and leaves ponds and walls alone.
-2. **One picture of the sky,** longitude by latitude (`sky_picture.py`): the tone is the mean of all requests, the stars and clouds of each direction come from one picture only, the person's own photos first. Near the horizon only the tone stays. **Look at this picture before you go on.**
+2. **One picture of the sky,** longitude by latitude (`sky_picture.py`): the tone is the mean of all requests, the stars and clouds of each direction come from one picture only, the person's own photos first. Near the horizon only the tone stays. **Look at this picture before you go on:** a painted thing that hangs in it (a fish, a piece of roof), or ripples and clouds that end at a straight edge, are seen from every place of the scene. Fill the thing from beside it and let the ripples fade; what the first photo shows stays.
 3. **Splats on a sphere far behind the scene** (`sky_splats.py`), no view-dependent colour. Keep the radius inside the far limit of the viewer (ours is 2,000 units, the viewer draws to 3,000).
 4. **The old sky out, the one sky in** (`put_sky.py`, needs an NVIDIA card). It weighs the paint, not the place: every picture is drawn once, and splats that paint more than half on sky go. The rest is fitted gently: only opacity, colour and size, positions fixed, no new splats.
    13 minutes for 8 million splats on a laptop.
