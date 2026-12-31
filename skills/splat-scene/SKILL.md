@@ -109,12 +109,11 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 
 Before you write a script: does [ours](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md) or a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) do it?
 
-After each step say in two lines what came out. After every training, a failed one too, `score.py` says [better or worse](references/check-and-clean.md#judge-every-training), then [renew their page](references/show.md#every-trial-on-the-same-page). A bad result: say so, with the likely cause, before you spend more.
+After each step say in two lines what came out. After every training, a failed one too, `score.py` says [better or worse](references/check-and-clean.md#judge-every-training), then [renew their page](references/show.md#every-trial-on-the-same-page). A bad result: say so and why, before you spend more.
 
 ## 6. Show it
 
-Finished means: the gate said READY (or the person knows which part is a sketch), the person has opened it, and [four files](references/show.md#what-a-finished-scene-hands-over) lie ready: full PLY, SOG, levels for phones, COLMAP data (no NVIDIA card: the first two). [show.md](references/show.md): a web page that opens by double click, the SuperSplat editor, a page with "before" and "after" under one
-shared camera ([assets/compare.html](assets/compare.html)). Say what is good and what is soft.
+Finished means: the gate said READY (or the person knows which part is a sketch), the person has opened it, and [four files](references/show.md#what-a-finished-scene-hands-over) lie ready: full PLY, SOG, levels for phones, COLMAP data (no NVIDIA card: the first two). [show.md](references/show.md): a page that opens by double click, [online, with a flight](references/show.md#online-with-a-flight-of-the-camera), "before" and "after" with one camera ([the page](assets/compare.html)). Say what is good and what is soft.
 
 ## 7. When you cannot run programs
 
@@ -124,7 +123,7 @@ Some chats open only links the person has sent: write out the address, ask them 
 
 ## 8. Give back, and when this skill is wrong
 
-This skill comes from two scenes and will be wrong for some others.
+This skill comes from two scenes and will be wrong for others.
 When a scene came out better, cheaper or cleaner than promised here, a new tool or setting worked, or a failure has a known cause, **recommend sharing it**: ask **once**, at a natural pause.
 [show.md](references/show.md#share-what-you-two-found) has the words, what never goes out, and how you do all the work. A no is final. Nothing is sent before the person has seen the exact text and said yes to it.
 
