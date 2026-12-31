@@ -43,6 +43,8 @@ const langs = LANGS.map((code) => {
 });
 for (const l of langs) if (!l.translated) console.log(`note: content/${l.code}.json is missing, /${l.code}/ gets the English text (noindex)`);
 
+if (links.city) console.log('note: the page shows the sunken city; its two pictures must be on the hub before the deploy (web/deploy/README.md)');
+
 const articles = loadArticles(ROOT, LANGS, links);
 const inPublic = (p) => join(ROOT, 'public', p);
 const size = (p) => webpSize(readFileSync(inPublic(p)));

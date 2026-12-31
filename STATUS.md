@@ -276,3 +276,4 @@ No technical blocker.
 ## Cost notes
 
 - 2026-12-20 spec v0.2: most turns went to fitting the spec under ~450 lines (stage block rewritten as a table, rows merged); writing the stage list as a table from the start and a compact OpenAPI field dump script kept in `tools/` would have saved about 5 turns.
+- 2026-12-31 landing, the sunken city: most turns went to finding out where a picture of a scene may lie (the rule says not in git, the forest poster is in git); one line about it in `web/deploy/README.md` is there now. Screenshots of four languages take about four minutes: run them in the background.
