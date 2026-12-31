@@ -7,7 +7,7 @@ this page. This page is not legal advice.
 ## 1. Early stage
 
 The offline prototype works on a mock. Two real scenes are made from beginning to end, a forest path and a street
-of 20.8 million splats (31 December 2026); a world of 50 million splats and more is still a plan
+of 20.7 million splats (31 December 2026); a world of 50 million splats and more is still a plan
 ([journal](journal.md)). Numbers in the docs (splats per m², camera counts, costs) are planning defaults to be
 calibrated, not measurements, unless a line says "measured".
 
@@ -52,6 +52,9 @@ estimate and needs a budget cap before paid work, but your World Labs bill is be
   cannot be opted out (2.6). Do not send client scans or private places through a free account.
 - The first runs on our test scene used free credits. That is why this repository shows numbers, code and our own
   diagrams, but no picture, splat or render of a generated world.
+- A place that shows scenes may want rights you do not have. A scene shown publicly on superspl.at may be copied,
+  changed and passed on by others, and the site gets a licence for ever (PlayCanvas terms, sections 3 and 5, read
+  on 31 December 2026). Do not put a scene made on free credits there publicly.
 - Keep provenance and watermarks, and do not hide that World Labs produced an output (2.7).
 - Do not use the service or its outputs to build competing models or for competitive benchmarking (1.10(d)).
 
