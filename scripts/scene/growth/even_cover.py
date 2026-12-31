@@ -11,7 +11,7 @@ the demand. Cameras are then taken from the same places one by one, each where i
 A part of every promise gets lost, because some views do not come home whole. "Count on" has this in it: it takes the share of the generated views that votes.json trusts, two thirds at
 most. **Stop where the gain gets small**: one more picture of a known surface makes it softer, not sharper. The cameras of a request stand in one band across the walk, so its views fit each other.
 
-A spot is known when a picture shows it from at most 1.5 times as far as the walker and within 37 degrees of his look. A camera is planned only when at least half of what it will see is
+A spot is known when a picture shows it from at most 1.5 times as far as the walker and within 37 degrees of his look. A camera is planned only when at least a third of what it will see is
 known, from pictures or from a camera planned before it: the plan creeps, it does not jump. --old-rule: 1.6 times as far and 60 degrees, only to compare with numbers of before 29 December 2026.
 
 --levels       places on every known floor, not only that of the walk: galleries, terraces, stairs, a lower court. A floor counts when it is as wide as three places, the head has free room
@@ -49,7 +49,7 @@ FOV, MOST = 85.0, 32                                          # degrees; views o
 SIDES, TILT = 5, (-12, 16)                                    # looks from one place, and how far down and up they go
 RULE = (1.5, 0.8)                                             # a picture knows a spot from so many times the distance, within 37 degrees (cosine)
 OLD_RULE = (1.6, 0.5)                                         # --old-rule: within 60 degrees
-HOLD = 0.5                                                    # so much of what a new camera sees has to be known before
+HOLD = 1 / 3                                                  # so much of what a new camera sees has to be known before: of 480 bought views those that knew 30 to 50 % came home as good as the others
 GATE = 0.8                                                    # a scene is ready when the pictures show so much of what cameras in free air can show
 KEPT, JUDGED = 0.67, 32                                       # so much of a promise comes true at most; with so many judged views the scene's own share counts, when it is lower
 WANTED = (0.5, 0.7, 0.85)                                     # shares that the forecast names

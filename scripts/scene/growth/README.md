@@ -70,7 +70,7 @@ python scripts/scene/growth/even_cover.py scene --out even --requests 5
 It says how much of what a walking person sees is known from near, and what every next request would add; then it plans the requests, one band across the walk each. In a street with 1,021 pictures 58 % was known: ten places
 had been shown again and again, and most of one end never from near. The first request promises 8 %, the fifth 2 %.
 **Expect two thirds of the promise at most:** for 134 views that we bought the plan said +11 % and the pictures gave +7 %; for 416 others, halls and upper floors among them, it was a little over half. The program takes the share of your own views
-that came home whole when it is lower. **Stop where the gain gets small.** Every planned camera knows at least half of what it will see, from pictures or from a camera before it. What cannot be reached like that is named ("needs a jump"): buy the edge first and plan again. `map.jpg` shows the known looks green, the others red, the new cameras blue.
+that came home whole when it is lower. **Stop where the gain gets small.** Every planned camera knows at least a third of what it will see, from pictures or from a camera before it (half until 31 December 2026: 480 later views that knew 30 to 50 % came home as good as those that knew more). `plan_growth.py` still asks for half, for it counts only what is shown from nearly the same side. What cannot be reached like that is named ("needs a jump"): buy the edge first and plan again. `map.jpg` shows the known looks green, the others red, the new cameras blue.
 
 **Before the full training, and before you show a scene to anybody, run the gate:**
 
