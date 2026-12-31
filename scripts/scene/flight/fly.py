@@ -337,6 +337,11 @@ def view_of(eye, look):
     return V
 
 
+def behind(colour, solid_part, back):
+    """The colour behind the scene, laid in where the scene is not solid. Not left to gsplat: with ``packed`` its 1.5.3 stops at any background."""
+    return colour + (1 - solid_part) * back
+
+
 class Card:
     """The scene on the graphics card, and one picture of it."""
 
@@ -353,17 +358,22 @@ class Card:
         self.degree = math.isqrt(rest // 3 + 1) - 1 if rest else None
         parts = [[torch.from_numpy(np.ascontiguousarray(v)).cuda() for v in splats_of(rec[i:i + AT_ONCE], as_is, rest)] for i in range(0, len(rec), AT_ONCE)]
         self.scene = [torch.cat(p) for p in zip(*parts)]
-        self.back = torch.tensor(background, dtype=torch.float32, device="cuda")[None] if any(background) else None
+        del parts
+        torch.cuda.empty_cache()                               # the pieces of the loading
+        torch.cuda.reset_peak_memory_stats()
+        self.back = torch.tensor(background, dtype=torch.float32, device="cuda")
 
     def draw(self, eye, look, angle, w, h):
         """One picture, h x w x 3 bytes. ``angle`` is the one from top to bottom."""
         t = self.torch
         f = h / 2 / math.tan(math.radians(angle) / 2)
         lens = t.tensor([[f, 0, w / 2], [0, f, h / 2], [0, 0, 1]], dtype=t.float32, device="cuda")
+        if t.cuda.memory_reserved() > 2 * t.cuda.max_memory_allocated():       # torch keeps scraps of every picture; a full card pages them out and a film takes ten times as long
+            t.cuda.empty_cache()
         with t.no_grad():
-            x = self.paint(*self.scene, t.tensor(view_of(eye, look), dtype=t.float32, device="cuda")[None], lens[None], w, h, sh_degree=self.degree, near_plane=self.near, far_plane=1e10,
-                           packed=True, backgrounds=self.back)[0][0]
-            return (x.clamp(0, 1) * 255 + 0.5).byte().contiguous().cpu().numpy()
+            colour, solid_part, _ = self.paint(*self.scene, t.tensor(view_of(eye, look), dtype=t.float32, device="cuda")[None], lens[None], w, h, sh_degree=self.degree, near_plane=self.near, far_plane=1e10,
+                                               packed=True)
+            return (behind(colour[0], solid_part[0], self.back).clamp(0, 1) * 255 + 0.5).byte().contiguous().cpu().numpy()
 
 
 def upright_angle(angle, more):

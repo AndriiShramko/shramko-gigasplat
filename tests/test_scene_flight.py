@@ -275,6 +275,12 @@ pathlib.Path(sys.argv[-1]).write_text(f"{{len(data)}} {{sys.argv[sys.argv.index(
 """
 
 
+def test_the_colour_behind_shows_only_where_the_scene_is_not_solid():
+    colour, part = np.array([[[0.5, 0.5, 0.5], [0.2, 0.1, 0.0], [0.0, 0.0, 0.0]]]), np.array([[[1.0], [0.5], [0.0]]])
+    got = fly.behind(colour, part, np.array([0.0, 0.2, 0.4]))
+    assert np.allclose(got, [[[0.5, 0.5, 0.5], [0.2, 0.2, 0.2], [0.0, 0.2, 0.4]]])
+
+
 class ToyCard:
     asked = []
 
