@@ -6,8 +6,8 @@ this page. This page is not legal advice.
 
 ## 1. Early stage
 
-The offline prototype works on a mock, and the first real generations are done on one test scene (22 December
-2026). Nothing makes a finished large world yet, and more views failed our checks with every batch
+The offline prototype works on a mock. Two real scenes are made from beginning to end, a forest path and a street
+of 18.9 million splats (30 December 2026); a world of 50 million splats and more is still a plan
 ([journal](journal.md)). Numbers in the docs (splats per m², camera counts, costs) are planning defaults to be
 calibrated, not measurements, unless a line says "measured".
 
