@@ -77,12 +77,12 @@ Close other programs that use the graphics card. A full card does not stop, it g
 **About twenty looks at every picture: steps = 20 x the entries of `transforms.json`** (the trainer takes one picture a step), for a training from nothing and for going on alike. This is the one place for the rule.
 
 Why: with too few looks the scene never takes in its pictures. Measured on one stretch of one street with colonnades (674 pictures, a training loop of our own): with 4 looks a picture (median) the scene showed 22 to 46 % of the fine drawing of its own pictures and half of the places for splats
-stayed empty; with 21 looks it showed 63 to 70 %. Two older trials point the same way: a whole street gained [until 31 looks](what-works.md#a-finished-scene-made-better-near-views-a-training-then-the-cut-by-depth), and the crown of a tree went from LPIPS .80 at 18 looks to .47 at 129. A whole large scene trained like this is not finished yet.
+stayed empty; with 21 looks it showed 63 to 70 %. Two older trials point the same way: a whole street gained [until 31 looks](what-works.md#a-finished-scene-made-better-near-views-a-training-then-the-cut-by-depth), and the crown of a tree went from LPIPS .80 at 18 looks to .47 at 129. A whole street trained like this, anew and in one go, [came out better than both scenes before it](what-works.md#go-on-or-build-anew).
 
 - **The check** is [the first of the five questions](check-and-clean.md#five-questions-in-this-order): the scene shows at least half of the fine drawing of its own pictures, better two thirds. Less: go on from the result (`--init-ply`) and buy nothing.
 - **Room:** at the end no place for a splat may lie empty. Compare the splats of the finished file with `--cap-max`, and look into the log for idle (dead) ones. Many empty: steps are missing. All full and its own pictures still dull: allow more, by [the ladder](#how-many-splats).
 - **Long only with [the depth in the loss](#depth-in-the-loss).** Without it the long training pushed more light before the surface (34 to 40 % and 44 to 50 % on two requests): grain, and far walls torn when seen from beside the cameras.
-- **Share the looks out** when the count gets too long: up to 40 for the new pictures from near, about 14 for the old ones from far. `start_points.py --times 3` puts the new ones in three times; the steps are then 14 x the entries of the file it writes. This split is our choice for a large scene, not measured yet.
+- **Share the looks out** when the count gets too long: up to 40 for the new pictures from near, about 14 for the old ones from far. `start_points.py --times 3` puts the new ones in three times; the steps are then 14 x the entries of the file it writes. The whole street was trained with this split; it was not compared with equal shares.
 - **Stop** when a further part brings the scene's own pictures under 0.2 dB and the places halfway between two cameras look the same. [`score.py`](check-and-clean.md#judge-every-training) then says SAME.
 - **Few pictures need more:** with 70 pictures twenty looks are 1,400 steps. A trial of 800 steps had 12 % of the pixels on one surface; the finished forest had 90 %. There the check decides, not the rule.
 - **Real photos:** not measured by us; begin with the trainer's own number and ask the same question.
@@ -108,7 +108,18 @@ Tried on the same views and not worth the trouble (one point at most): a higher 
 - **Start points only on surfaces that a picture has measured:** `points3d.ply` after the vote, `start_points.py` for new pictures. Look at the points from the side before you train: one that hangs in the air becomes a splat in the air.
 - **"Must stay empty" never lies on measured matter.** Whatever you tell the trainer to keep free (a box, the sky, the space over water): count the sure depth points inside it first. There must be none, or it eats what the pictures show.
 - **Open water and sky are masked, and one clean background stands behind** ([one sky](check-and-clean.md#one-sky)). A pixel without depth means "not known": where such pixels teach a distance, blots hang in the openings.
-- **No splats of an older scene round a new one.** Old splats, frozen behind the new walls, shone through the arches: at six of seven places we checked 81 to 98 % of the colour was theirs. Going on from a finished scene is another case: there the old splats are trained on, with their own pictures.
+- **No splats of a dirty older scene round a new one.** Old splats, frozen behind the new walls, shone through the arches: at six of seven places we checked 81 to 98 % of the colour was theirs. Frozen neighbours are right only for [a missing part](#boxes-nothing-may-be-cut-off) of a scene that is clean: it shows its own pictures and nothing hangs in it.
+
+### Boxes: nothing may be cut off
+
+A box, a piece, a ring round the path, a rule like "only what is near teaches": whatever limits where new splats may live also cuts off what is above it or beyond it. Heads, the top of a tower, the crown of a tree, a lamp over a table, what a raised hand holds: few pixels, so no score shows the loss. Your training has no such limit? Then only the look from every place is left (point 1). No public program of ours makes the list yet, so here a short script of your own is right.
+
+1. **Before the training, list what lies outside.** Put every pixel with a sure depth at its place, for the first photo and for all generated pictures, and paint those outside the boxes. Write down every *thing* you see there; the share of the pixels says nothing. Look from every place a visitor walks, all round and up, not from the main view only.
+2. **A box ends in open air, never inside a thing.** It holds the thing with its top and its foot. A higher lid costs almost nothing. A thing without a foot is the sign that a box cuts through it.
+3. **A far thing that nobody can walk up to** gets a box of its own and learns from the pictures that show it largest, also from far away.
+4. **What does it stand on?** Ask it of every thing on the list before you train it, by [the support test](check-and-clean.md#five-questions-in-this-order) (question 5).
+5. **Already trained, and something is missing? Do not train everything again.** Train the missing volume only: boxes round it that reach a little into the finished part, the pictures that show it, [the same looks and the depth](#how-many-steps). All other splats are drawn along and stay frozen; no new one may leave its box. Then the support test, and the look from every place once more.
+   [What it gave](what-works.md#works): minutes instead of hours. It ran in a loop of our own that is not public, and we have not tried it in Spirula Studio: say so.
 
 ### How often the walk comes
 
@@ -218,4 +229,4 @@ For a first trial take 1 million.
 ## Pieces, when the card is full
 
 `spirula partition split scene` cuts a set into parts, `spirula train ... --partition FILE --partition-part K` trains one, `spirula partition merge FILE` joins them (docs). In our own trial two pieces joined without a visible seam. With a large overlap
-the result equalled training in one go, with a small overlap it was worse. Pieces bring no detail by themselves; they only make room for more frames and splats.
+the result equalled training in one go, with a small overlap it was worse. Pieces bring no detail by themselves; they only make room for more frames and splats. The outer edge of a piece is [a box](#boxes-nothing-may-be-cut-off) like any other.

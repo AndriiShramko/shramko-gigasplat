@@ -8,7 +8,7 @@ The numbers come from one scene unless a line says otherwise: a street 100 units
 
 ## First: did the training take in its pictures?
 
-One stretch of that street with colonnades, 674 pictures, among them two dense new requests from near; a training loop of our own on a card of 24 GB. One scene, one stretch: the proof on the whole street is not in yet. The last number says how much of the fine drawing stands halfway between two cameras of one request, and in its place (1 is all of it).
+One stretch of that street with colonnades, 674 pictures, among them two dense new requests from near; a training loop of our own on a card of 24 GB. One scene, one stretch; [the whole street](#go-on-or-build-anew) was then trained by it. The last number says how much of the fine drawing stands halfway between two cameras of one request, and in its place (1 is all of it).
 
 | Training | Fine drawing of its own pictures | Light within 2 % of the pictured surface | Halfway between two cameras |
 |---|---|---|---|
@@ -63,6 +63,7 @@ them from nothing, train on the real ones with the same settings, and each time 
 | **The smallest set of cameras for what is missing** ([`even_cover.py`](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/growth/README.md#even-over-the-whole-scene)) | see above; 160 views, sharp and in the style of the place. At the far end, where hardly anything was known, the service made up rocks that float in the water | a processor, one or two minutes |
 | **The training begins with the new pictures' own points** ([`start_points.py`](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md)), and they come three times as often | without it 120 new pictures among 918 stayed fog after 30,000 steps; with it the passages stood before the first step and stayed | a processor |
 | **A broken thin thing: one closed ring in one request** (24 views, 15° apart, and 6 from below), older pictures masked where they draw it | a trident that was whole from the front and shreds from behind became one thing from all sides | 340 credits |
+| **Only the missing part trained, the rest frozen** ([how](train.md#boxes-nothing-may-be-cut-off)) | heads, a crown, a trident and a tower that the boxes had cut off are back, and the finished splats stay as they were. 17 of 37 things went out again because nothing held them: do the support test before the training | a loop of our own; 700 pictures, 28 looks at each, 22 minutes and 6.5 GB of an RTX 4090 |
 | **The pictures judge what hangs in the air** ([`cut_floaters.py`](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/cut_floaters.py) `--sky MARKS --outline N`), then one common sky behind | 2.4 % of the splats went, and with them the veil over the street and the shreds round the trident. The largest gain for the eye for the least work; the scores did not move | a processor, 4 to 7 minutes for 9 million splats |
 
 **DualDiff3D from a camera where no picture was taken:** good where the scene nearly knows the look (street, passages along their length), useless where it does not: it turned fog into roots and planks (16 looks, by eye). So buy what is unknown, clean what is
@@ -112,11 +113,23 @@ Tried once, no cure:
 
 ## Go on, or build anew?
 
-**Going on from the finished scene is the rule.** First give it [its looks and its depth](train.md#how-many-steps). Places that are murky after that have no near picture: buy the pictures, [cut the haze](#a-finished-scene-made-better-near-views-a-training-then-the-cut-by-depth), go on.
+**Train the whole scene anew, in one go, from all its pictures, with [its looks and its depth](train.md#how-many-steps): that beats mending it place by place.** One street, 6,092 pictures, 108,000 steps, 14 to 40 looks. Fine drawing halfway between two cameras, where no picture was taken (1 is all of it; in brackets the worst tenth of the places):
 
-**Build from nothing when the dirt sits in the old splats:** things hang in front of the surfaces in most places, the cut and the short training after it did not take them away, and most pictures are new or cleaned and agree with each other. There is no measured limit between the two. When in doubt train both from the same pictures and let `score.py` say which is better.
+| Kind of place | Mended place by place | Trained on from an older scene, 7 looks (median), no depth | **Anew, by these rules** |
+|---|---|---|---|
+| all 241 places | .14 (.01) | .41 (.12) | **.56 (.31)** |
+| columns with lamps | .18 (.02) | .38 (.14) | **.59 (.31)** |
+| roofs and terraces | .07 (.01) | .43 (.13) | **.53 (.33)** |
+| street, statues, boats | .19 (.08) | .58 (.25) | .57 **(.38)** |
+| halls inside | .19 (.05) | .47 (.07) | .47 **(.29)** |
 
-Measured on one large hall with rows of columns. Read the numbers as the size of the effect there, not as limits for your scene. The same cleaned frames, the same 35 frames kept out of the training:
+- Where a visitor stands, matter hanging before things fell from 13.5 % in the mended scene to .6 %.
+- **Weak: halls inside,** half of these places are still mush. **Worse than the mended scene in one thing:** blots in the water between two cameras near the columns with lamps. In the middle they halved (14 to 8 % of the water), in the worst tenth they grew (41 to 49 %).
+- The older scenes had not seen the newest pictures. So this is the gain of the whole way, not of one setting.
+
+**A few new pictures for a few places of a scene trained like this:** do not train everything again. Train [only there, the rest frozen](train.md#boxes-nothing-may-be-cut-off). You have no program for that? Go on from the finished scene (`--init-ply`) with all pictures, the new ones three times as often (`start_points.py`).
+
+**Never begin from splats that hold the dirt,** when things hang in front of the surfaces in most places. Measured on one large hall with rows of columns. Read the numbers as the size of the effect there, not as limits for your scene. The same cleaned frames, the same 35 frames kept out of the training:
 
 | Trial | dB | LPIPS (lower is better) | Texture kept | Points with matter hanging in front |
 |---|---|---|---|---|
@@ -125,7 +138,7 @@ Measured on one large hall with rows of columns. Read the numbers as the size of
 | **built from nothing** | **28.78** | **.297** | **59 %** | **34 %** |
 
 - So it is the old splats, not the pictures, that keep what hangs.
-- The catch: where no clean frame looks, the new part breaks into coloured shards. Give pictures there; settings of the trainer do not cure it, and old splats frozen round the new part [shine through it](train.md#what-the-training-begins-with).
+- The catch: where no clean frame looks, the new part breaks into coloured shards. Give pictures there; settings of the trainer do not cure it, and dirty old splats frozen round the new part [shine through it](train.md#what-the-training-begins-with).
 
 **Judge every pixel by its depth, not a picture by where it was taken.** We first wrote here "for the inside of a hall use only pictures taken inside". That was too wide. Pictures taken from the street do draw a false curtain behind the first row of
 columns, but the columns, the front and everything before them are right, and a person also looks in from the street. Mask only the pixels that most other pictures look through. What goes along as context for the inside: [the rule](generated-views.md#step-4-grow-never-jump).
@@ -144,7 +157,7 @@ Measured on a street 130 units long, 2,093 pictures, 9 to 12 million new splats,
   then rose; by step 5,000 a third of the splats left the scene every 100 steps, and the picture was fog (12 dB). With the change three short trials all went down evenly.
 - **Good start points beat random moves.** 9 million points from the depth of the pictures that stay where they are: 23.8 dB after 2,500 steps. The same with random moves and re-seeding (MCMC): 23.3 dB, and 1.6 times as slow.
 - **Do not build it piece by piece between frozen neighbours.** In 16 pieces 1 to 17 % of the new splats walked out of their piece and lay as large blurs over the neighbours, and the next piece took them for finished
-  scene. Nobody measured the whole after each piece; at the end it was 6 to 9 dB worse than the scene before. Cutting them off afterwards brought back only a part.
+  scene. Nobody measured the whole after each piece; at the end it was 6 to 9 dB worse than the scene before. Cutting them off afterwards brought back only a part. One missing part of a clean scene is another case: there [no new splat may leave its box](train.md#boxes-nothing-may-be-cut-off).
 - **A pixel without depth is not sky.** We let such pixels teach nothing. Laid over the pictures they were often columns, ground and statues. Call sky only what is far *and* outside the scene, and look at the mask on ten pictures before you train.
 - **Look after the first fifth of a long training,** at the kept-out pictures and at eight fixed places, and let the program stop itself when it is far below the scene before. That cost us 20 minutes instead of two hours.
 - **Our own mistake in this run: the first pictures were left out.** Of 1,122 bought pictures 577 good ones taught nothing, and of all their pixels only 27 % taught; frames redrawn from the older, softer scene took their place. The person saw at once what our
@@ -152,7 +165,7 @@ Measured on a street 130 units long, 2,093 pictures, 9 to 12 million new splats,
 - **What it gave, against the scene before:** matter hanging in front of the surface at 29 % of the points instead of 66 %, surfaces 2.0 % off instead of 4.1 % (one hall). But the stone was softer: only 4.6 of the 12 million splats were still alive.
 - **A second stage brings the detail back:** go on from the finished scene, and every 500 steps cut in two the 3 % of the splats that the pictures pull at hardest (`absgrad` in gsplat); the second half goes to the place of a dead one. 10.1 million alive.
   On three sets of kept-out pictures LPIPS went from .278, .312, .425 to **.265, .303, .403**, fine drawing kept to 90, 99, 76 % (the scene before: 88, 87, 68 %); hanging matter 32 %.
-- **What stays open:** in dB the new scene is still 0.7 to 3 below the scene before. The kept-out pictures were once drawn over that old scene, which favours it; by how much is not measured.
+- In dB this scene stayed 0.7 to 3 below the scene before (the kept-out pictures were once drawn over that one, which favours it). A later training anew, with its looks and the depth, [won](#go-on-or-build-anew).
 
 ### A finished scene made better: near views, a training, then the cut by depth
 
@@ -212,7 +225,7 @@ frames).
 | Each surface taught by its four best pictures only, picked from all requests, the rest masked | from nothing the scene does not grow (641,000 splats instead of 4 million); from a trained scene the edges crumble (19.99 dB against 20.70). Four pictures of four requests are four drawings; one whole request is one |
 | Sweeping needles away: long splats shortened before the training and forbidden during it (one stretch) | the lines a visitor sees fell from 55 % to 0, the picture was no clearer, the streaks became grain, kept-out pictures 19.4 dB against 20.5. Needles are a symptom: [the five questions](check-and-clean.md#five-questions-in-this-order) |
 | Masks on the new pictures wherever older ones contradict them | the old drawing wins every quarrel. A new request without any mask, nobody silenced, brought half of its gain |
-| Old splats, frozen, round a newly built part | they shine through its openings: 81 to 98 % of the colour at six of seven places checked. One clean background instead |
+| Old splats of a dirty scene, frozen, round a newly built part | they shine through its openings: 81 to 98 % of the colour at six of seven places checked. One clean background instead |
 | New pictures of a new place simply added to the training | they stay fog, see `start_points.py` above |
 | More steps as the only cure, on a finished scene (8,000 with noise and thinning on) | fine drawing 53 % to 50 %, specks on the columns |
 | Trusting the vote of the pictures for a ring that corrects them | 7 of 30 views of the ring were voted down by the old, wrong drawings. Such a ring counts whole |
@@ -258,9 +271,9 @@ Take one, try it, tell us. A no with a number is as welcome as a yes.
 6. **The space right before a walker's eyes.** Near columns stay blurred, and scraps hang where few drives look. A depth from a model for many pictures with known cameras could say what hangs in front of a surface.
    Other cleaners of whole drives that we have not tried: [FixAnything](https://github.com/kvuong2711/fix-anything) and the slower WorldVerse with 35 steps, which may invent what no picture shows. Search for models of the last months, this field changes every few weeks, and check the licence.
 7. **What the service makes up beyond the known place** (floating rocks, a second city). Can a plan or a word in the prompt prevent it, or only a mask afterwards?
-8. **A whole large scene with twenty looks at every picture and the depth in the loss.** Measured on one stretch only.
+8. **Halls inside and blots in open water,** what [a whole training by the rules](#go-on-or-build-anew) leaves weak. Do requests of their own cure every dark hall?
 9. **How much weight of the depth does Spirula Studio bear** when the pictures agree and have their twenty looks? Our trials with 1 and 1.5 did harm, but after few looks ([numbers](train.md#depth-in-the-loss)).
-10. **How much voice do the older pictures keep where a new request leads?** We never took a spot below a third of the voices it had, and tried two thirds: smears of a foreign colour went, some of the older drawing came back. Not decided.
+10. **How much voice do the older pictures keep where a new request leads?** We never took a spot below a third of the voices it had, and tried two thirds: smears of a foreign colour went, some of the older drawing came back. The whole street was trained with two thirds, by eye the better one; other things had changed too.
 
 ## Add what you found
 

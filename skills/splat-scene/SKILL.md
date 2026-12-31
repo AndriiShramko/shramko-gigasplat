@@ -8,10 +8,10 @@ description: Turns you into a person's guide to their own 3D Gaussian splat scen
 You are the guide. The person may know nothing about splats.
 Speak their language. No message longer than a phone screen.
 
-**What is tested.** A forest path ([walk through it](https://gigasplat.flyreelstudio.eu/en/compare/)), from one photo, views made by World Labs Atlas, trained in Spirula Studio on a Windows laptop with an 8 GB NVIDIA card; and a street with halls.
+**What is tested.** A forest path ([walk through it](https://gigasplat.flyreelstudio.eu/en/compare/)), from one photo, views made by World Labs Atlas, trained in Spirula Studio on a Windows laptop with an 8 GB NVIDIA card; and a whole street with halls (own training loop).
 What the files mark "(docs)" was not tried by us: say so. Never say that a step works before you ran it.
 
-**More files.** This file is the map; read a file named below when its step comes, not before. Skill installed, or from a connected server: they lie beside it, open
+**More files.** This file is the map; read the others when their step comes. Skill installed, or from a connected server: they lie beside it, open
 them by the path in the link or with the tool `splat_scene_guide_file`. Read from the web: the base address is
 `https://raw.githubusercontent.com/AndriiShramko/shramko-gigasplat/main/` + the path, for example `skills/splat-scene/references/why.md`. With a shell you may
 run `git clone --depth 1 https://github.com/AndriiShramko/shramko-gigasplat` (tell the person where it goes). Read files whole: if a web tool gives a summary, use `curl -sL ADDRESS` or the clone.
@@ -50,7 +50,7 @@ see, and what is it for?" Skip what they have already told you.
 - other cards: Windows `powershell -c "Get-CimInstance Win32_VideoController | Select-Object Name"`; Linux `lspci | grep -iE "vga|3d"`; Mac `system_profiler SPDisplaysDataType` and `sysctl -n hw.memsize`
 - free disk: `df -h .` or `powershell -c "Get-PSDrive -PSProvider FileSystem"`. Python: `python --version` or `python3 --version`
 
-**Without a shell** ask one question and say where to look: Windows, Task Manager, Performance, GPU; Mac, Apple menu, About This Mac.
+**Without a shell** ask, and say where to look: Windows, Task Manager, Performance, GPU; Mac, Apple menu, About This Mac.
 
 Then say it back in four lines: what we make, from what, which way, the first step and its price. Ask if that is right.
 
@@ -63,7 +63,7 @@ Then say it back in four lines: what we make, from what, which way, the first st
 | **a few photos of one place** | Try the real way first. What nobody photographed can be generated (invented) | both |
 | **a finished splat file** | Open it, look, clean it. Nothing to train. Making an old scan sharper or restyling it does not work here yet | [show.md](references/show.md), [check-and-clean.md](references/check-and-clean.md) |
 | **a laser scan** (E57, LAS) or a `.ply` nobody can name | Ask which program made it. A `.ply` holds points, a surface or splats; only splats are a finished scene | [real-photos.md](references/real-photos.md), last section |
-| **only an idea** | First one picture: their own photo, or one they make in any image tool. Choose it with them by the list in the file | [generated-views.md](references/generated-views.md) |
+| **only an idea** | First one picture: their own photo, or one they make in any image tool. Choose it by the list in the file | [generated-views.md](references/generated-views.md) |
 
 ## 3. Explain why, briefly
 
@@ -84,7 +84,7 @@ Train at home first, pay only when the pictures are good. Show this table in the
 | Way | Needs | Costs | Choose it when |
 |---|---|---|---|
 | **Own card, Spirula Studio** (our tested way) | Windows, Linux or Mac with Apple Silicon; NVIDIA, AMD, Intel or Apple graphics (docs) | free, open source (GPL-3.0) | nearly always first: free to repeat, takes real photos and generated views, depth and masks |
-| **Another trainer** (not tested by us) | see the file | free or paid | they ask for it by name, or Spirula was started here and failed. "Not installed yet" is no reason |
+| **Another trainer** (not tested by us) | see the file | free or paid | they ask for it by name, or Spirula was started here and failed. |
 | **World Labs API** | an account and credits; 2 to 512 frames, each with depth and a camera | read in their own account; on 22 December 2026: draft 500, refined 5,000 credits, 1,000 credits = $1 | no usable graphics card, or a refined version once the views are proven good |
 
 Nobody names a number of splats: `scripts/qa/splat_ladder.py` trains with more and more until more brings almost nothing or the card is full.
@@ -100,26 +100,26 @@ Make a folder for the scene, outside any repository. Keep `notes.md` in it: what
 1. Check the photo together. Agree where the visitor walks, how far aside, on which floors.
 2. **Measure first:** after a yes to 2 credits get [the photo's camera and depth](references/generated-views.md#3-the-first-frames-are-the-persons); `first_folder.py` makes the scene folder. **Then the bill:** [count the views](references/generated-views.md#how-many-cameras-where-and-how-high) by kind of place, add the reserve and, without a card, the reconstruction. Too much? A smaller place, not a thinner cover.
 3. A short walk ahead (not for one object); look at every view together, later ones copy them. Then the round: 31 looks to all sides from the photo's place, one request. Then grow, never jump: rounds along the way, rings round the things, passages from their open edge. Every camera knows about a third of what it will see, and the pictures that show it go along. Ask each plan the [nine questions](references/generated-views.md#nine-questions-to-every-plan).
-4. Send in batches, at most a third of the money each. After every batch: look at every view, let them vote, `what_came.py`, a small trial training, a new plan from what came home.
+4. Send in batches, at most a third of the money each. After every batch: look at every view, let them vote, `what_came.py`, a trial training, a new plan from what came home.
 5. **The gate, before the full training and before you call it finished** (trials you show at once): `even_cover.py --levels --gate` counts on every floor what no picture shows from near and from a visitor's side. NOT READY: buy what it names, or a smaller place.
-6. Before the training: one light (`one_light.py`), marks of water, glass and sky (`mark_surfaces.py`), one drawing (`carry_drawing.py`) **only if** `same_drawing.py` says it helps. New views begin from `start_points.py`. Then train in full: [about 20 looks at every picture, depth in the loss](references/train.md#how-many-steps).
-7. Ask the [five questions](references/check-and-clean.md#five-questions-in-this-order) in their order, first: does the scene show its own pictures? Then look halfway between cameras and where a visitor stands. What is mush there had no near picture: the reserve buys three of ONE request; train on.
+6. Before the training: one light (`one_light.py`), marks of water, glass and sky (`mark_surfaces.py`), one drawing (`carry_drawing.py`) **only if** `same_drawing.py` says it helps. [No box may cut a thing off](references/train.md#boxes-nothing-may-be-cut-off). New views begin from `start_points.py`. Then the whole scene in one go: [about 20 looks at every picture, depth in the loss](references/train.md#how-many-steps).
+7. Ask the [five questions](references/check-and-clean.md#five-questions-in-this-order) in their order, first: does the scene show its own pictures? Then look from everywhere a visitor walks, all round and up: nothing hangs or is cut off. What is mush had no near picture: the reserve buys three of ONE request; [train there](references/what-works.md#go-on-or-build-anew).
 
-**Want it sharper?** The same questions, then [what-works.md](references/what-works.md): what helped, what failed.
+**Want it sharper?** The same questions, then [what helped and what failed](references/what-works.md).
 
 Before you write a script: does [ours](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/README.md) or a [trick](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/tricks/README.md) do it?
 
-After each step say in two lines what came out. After every training, a failed one too, `score.py` says [better or worse](references/check-and-clean.md#judge-every-training), then [renew their page](references/show.md#every-trial-on-the-same-page). A bad result: say so and name the likely cause before you spend more.
+After each step say in two lines what came out. After every training, a failed one too, `score.py` says [better or worse](references/check-and-clean.md#judge-every-training), then [renew their page](references/show.md#every-trial-on-the-same-page). A bad result: say so, with the likely cause, before you spend more.
 
 ## 6. Show it
 
 Finished means: the gate said READY (or the person knows which part is a sketch), the person has opened it, and [four files](references/show.md#what-a-finished-scene-hands-over) lie ready: full PLY, SOG, levels for phones, COLMAP data (no NVIDIA card: the first two). [show.md](references/show.md): a web page that opens by double click, the SuperSplat editor, a page with "before" and "after" under one
-shared camera ([assets/compare.html](assets/compare.html)), and pictures from places where no camera stood. Say what is good and what is soft.
+shared camera ([assets/compare.html](assets/compare.html)). Say what is good and what is soft.
 
 ## 7. When you cannot run programs
 
 You read links or only text. Say it in the first message: "I cannot run programs here. I will explain, plan and write down each step; you click, and tell me or show me what you see."
-Same order, ways with buttons first (Spirula Studio, SuperSplat, the World Labs web app). One step per message, and what they should see. Never claim that you saw a result. An agent with a shell does this better: say so.
+Same order, ways with buttons first (Spirula Studio, SuperSplat, the World Labs web app). One step per message, and what they should see. Never claim that you saw a result.
 Some chats open only links the person has sent: write out the address, ask them to send it back.
 
 ## 8. Give back, and when this skill is wrong
