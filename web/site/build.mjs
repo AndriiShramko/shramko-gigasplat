@@ -17,7 +17,7 @@ const REPO = join(ROOT, '..');
 const DIST = join(ROOT, 'dist');
 const LANGS = ['en', 'es', 'pl', 'ru'];
 // date of the last change of the text, for sitemap.xml: change it together with the content
-const LASTMOD = { '': '2026-12-26', 'compare/': '2026-12-26', 'privacy/': '2026-12-25' };
+const LASTMOD = { '': '2026-12-31', 'compare/': '2026-12-26', 'privacy/': '2026-12-25' };
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const read = (p) => readFileSync(p, 'utf8');
 const hash = (buf, n = 10) => createHash('sha256').update(buf).digest('hex').slice(0, n);

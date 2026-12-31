@@ -721,6 +721,7 @@
         "t": "Works",
         "items": [
           "A scene from one photo, trained on a laptop with 8 GB of video memory. [Walk through the forest](/en/compare/).",
+          "A street with statues under water, from one picture: more than 20 million splats, trained on one card with 24 GB. You can walk behind the colonnades and on the upper floors. The program we trained it with is not public yet.",
           "An open model cleans views on your own card: about 22 seconds for a view of 1280 × 720 on an RTX 4090.",
           "Passages behind columns: one request for each, and all seven fitted together inside at the first try."
         ]
@@ -728,14 +729,14 @@
       {
         "t": "Nearly works",
         "items": [
-          "Whole scenes that are clean and sharp at once. The specks go, but the training still loses part of the fine texture.",
-          "What we found: a picture must be shown to the scene many more times than we did. 12,000 steps for 800 pictures were too few."
+          "Whole scenes that are clean and sharp at once. Halfway between two cameras, where there was no picture, our street now shows 56% of the fine drawing. The street before it, mended place by place, showed 14%.",
+          "What helped: the training looks at every picture 14 to 40 times instead of 4, and it uses the depth of the pictures too."
         ]
       },
       {
         "t": "Not yet",
         "items": [
-          "Halls that are clean from every side. Near columns stay blurred, and scraps hang where few cameras look.",
+          "Halls that are clean to the very end. Weak in our street: the ends of some dark halls, walls one step in front of you, and the edge of one upper floor seen from right below.",
           "A world in one click. You talk, look and decide, step by step.",
           "Cleaning rooms, single things and nature, or on a card with less than 24 GB: not tried."
         ]
@@ -1003,11 +1004,11 @@
     "items": [
       {
         "q": "Can I use it today?",
-        "a": "Yes, with your own agent, if you accept that it is new. There is one finished forest so far, trained on a laptop: [look at it](/en/compare/). The offline tools (free estimate, camera planner, mock run, merge, export) also work without an agent and without an API key: see the [quick start](@quickstart)."
+        "a": "Yes, with your own agent, if you accept that it is new. There are two finished scenes so far: a forest, trained on a laptop ([look at it](/en/compare/)), and a street with statues. The offline tools (free estimate, camera planner, mock run, merge, export) also work without an agent and without an API key: see the [quick start](@quickstart)."
       },
       {
         "q": "Does it work for a room, a house or a street?",
-        "a": "The rules are the same for every place: find the things, go round each of them, look at the result, then ask for the next views. So far we have worked on a forest path and on a street with statues, and the street is not clean from every side yet. In a room we made only the first request, and we checked the camera plans on a drawn room and a drawn object. So start small, look at the first views together with your agent, and tell us what went wrong."
+        "a": "The rules are the same for every place: find the things, go round each of them, look at the result, then ask for the next views. Two scenes are finished so far: a forest path and a street with statues. In the street you can walk behind the colonnades and on the upper floors. Still weak there: the ends of some dark halls, walls one step in front of you, and the edge of one upper floor seen from right below. In a room we made only the first request, and we checked the camera plans on a drawn room and a drawn object. So start small, look at the first views together with your agent, and tell us what went wrong."
       },
       {
         "q": "Which agent do I need?",

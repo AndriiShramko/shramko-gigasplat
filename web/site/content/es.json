@@ -720,6 +720,7 @@
         "t": "Funciona",
         "items": [
           "Una escena a partir de una foto, entrenada en un portátil con 8 GB de memoria de vídeo. [Paséate por el bosque](/es/compare/).",
+          "Una calle con estatuas bajo el agua, a partir de una sola imagen: más de 20 millones de splats, entrenada en una tarjeta con 24 GB. Puedes pasar por detrás de las columnatas y subir a los pisos altos. El programa con el que la entrenamos aún no es público.",
           "Un modelo abierto limpia vistas en tu propia tarjeta: unos 22 segundos por vista de 1280 × 720 en una RTX 4090.",
           "Pasillos detrás de columnas: una petición para cada uno, y los siete encajaron por dentro a la primera."
         ]
@@ -727,14 +728,14 @@
       {
         "t": "Casi funciona",
         "items": [
-          "Escenas enteras limpias y nítidas a la vez. Las motas se van, pero el entrenamiento todavía pierde parte de la textura fina.",
-          "Lo que hemos visto: hay que enseñarle cada imagen a la escena muchas más veces de lo que lo hicimos. 12.000 pasos para 800 imágenes fueron pocos."
+          "Escenas enteras limpias y nítidas a la vez. A medio camino entre dos cámaras, donde no había ninguna imagen, nuestra calle muestra ahora el 56 % del dibujo fino. La calle anterior, arreglada por partes, mostraba el 14 %.",
+          "Lo que ayudó: el entrenamiento mira cada imagen entre 14 y 40 veces en lugar de 4, y usa también la profundidad de las imágenes."
         ]
       },
       {
         "t": "Todavía no",
         "items": [
-          "Salas limpias desde todos los lados. Las columnas cercanas siguen borrosas, y cuelgan restos donde miran pocas cámaras.",
+          "Salas limpias hasta el fondo. En nuestra calle flojean el fondo de algunas salas oscuras, las paredes a un paso de ti y el borde de un piso alto visto justo desde abajo.",
           "Un mundo con un clic. Hablas, miras y decides, paso a paso.",
           "Limpiar habitaciones, objetos sueltos y naturaleza, o con una tarjeta de menos de 24 GB: no lo hemos probado."
         ]
@@ -983,11 +984,11 @@
     "items": [
       {
         "q": "¿Puedo usarlo hoy?",
-        "a": "Sí, con tu propio agente, si aceptas que es nuevo. Por ahora hay un bosque terminado, entrenado en un portátil: [míralo](/es/compare/). Las herramientas sin conexión (estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) también funcionan sin agente y sin clave de API: mira la [guía de inicio rápido](@quickstart)."
+        "a": "Sí, con tu propio agente, si aceptas que es nuevo. Por ahora hay dos escenas terminadas: un bosque, entrenado en un portátil ([míralo](/es/compare/)), y una calle con estatuas. Las herramientas sin conexión (estimación gratuita, planificador de cámaras, ejecución simulada, unión, exportación) también funcionan sin agente y sin clave de API: mira la [guía de inicio rápido](@quickstart)."
       },
       {
         "q": "¿Sirve para una habitación, una casa o una calle?",
-        "a": "Las reglas son las mismas en cualquier lugar: encontrar los objetos, rodear cada uno, mirar el resultado y solo entonces pedir las vistas siguientes. Hasta ahora hemos trabajado en un sendero de bosque y en una calle con estatuas, y la calle aún no está limpia desde todos los lados. En una habitación hicimos solo la primera petición, y los planes de cámaras los comprobamos con una habitación y un objeto dibujados. Así que empieza con poco, mira las primeras vistas con tu agente y cuéntanos qué salió mal."
+        "a": "Las reglas son las mismas en cualquier lugar: encontrar los objetos, rodear cada uno, mirar el resultado y solo entonces pedir las vistas siguientes. Por ahora hay dos escenas terminadas: un sendero de bosque y una calle con estatuas. En la calle puedes pasar por detrás de las columnatas y subir a los pisos altos. Allí aún flojean el fondo de algunas salas oscuras, las paredes a un paso de ti y el borde de un piso alto visto justo desde abajo. En una habitación hicimos solo la primera petición, y los planes de cámaras los comprobamos con una habitación y un objeto dibujados. Así que empieza con poco, mira las primeras vistas con tu agente y cuéntanos qué salió mal."
       },
       {
         "q": "¿Qué agente necesito?",
