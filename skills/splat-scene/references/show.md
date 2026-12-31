@@ -68,6 +68,30 @@ there puts the scene online: that is the person's decision, and the rights of th
 
 Spirula Studio shows its own results in its window. `spirula export RUN scene.spz` writes other formats: `.ply`, `.compressed.ply`, `.spz`, `.sog`, `.glb`. Hand over the [four files](#what-a-finished-scene-hands-over); a `.spz` only when their program wants it.
 
+## Online, with a flight of the camera
+
+A link says more than a film, and a visitor who opens it does not know where to look. So the scene goes online with a short flight that plays by itself and then lets them walk.
+
+**Before anything goes up, two questions, in this order.**
+
+- **Whose is the scene?** A scene shown publicly on superspl.at may be copied, changed and passed on by others, and the site gets a licence for ever; switching the download off does not change that (terms of PlayCanvas, who run it, [sections 3 and 5](https://playcanvas.com/terms), read on 31 December 2026). You can only give what is yours. Views made on **free or promotional credits belong to World Labs** ([warnings, section 4](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/docs/warnings.md)): such a scene does not go up there publicly. Show it to the person as a file, or make the scene again on paid credits. Paid later does not help: what counts is how the views were made. Not sure how they were paid: ask, and wait with it.
+  Real photos and scans: theirs, or with a yes of whoever took them; no faces, no private place without a yes.
+- **Does the person want it public?** Their decision, after they have heard the first point.
+
+**The person uploads and presses Save.** The same terms forbid robots and other automated access (section 5). You prepare the files, the words and the order of clicks; for a program there is the official API of the site.
+
+1. **Upload `NAME-lod.zip`** at [superspl.at](https://superspl.at) (Upload Splat; the person's account, up to 10 GB). It is the archive with levels: a phone loads a small level first. A new scene is unlisted: whoever has the link sees it, nobody finds it. It becomes public when everything below is right.
+2. **Plan the flight backwards.** The camera backs away: it begins close to the best thing at the far end, and one thing after another comes into the picture from the sides, until the whole place is seen. Backing away never runs at something the visitor sees coming, and the last picture is the best place to start walking. Turn towards a thing while it passes, slowly (up to about 10 degrees a second), 30 to 45 seconds in all.
+   Lead it only where the scene is strong: through the places that passed the test, not through the weak ones, and at a height where pictures were taken.
+3. **Measure the free space along the whole way, do not judge it by eye.** A thing beside or behind the camera is not in the picture. On our street the picture blamed a trident on the right; the thing in the way was a fist on the left, and the step away from the trident took the camera from 0.9 to 0.3 units off it. By the measured gaps it became 2.1.
+   [`fly.py`](https://github.com/AndriiShramko/shramko-gigasplat/blob/main/scripts/scene/flight/README.md) does it: `check` measures and names the free side, `sheet` draws the way as small pictures (look at every one), `settings` writes the file for step 4, `film` makes the wide and the upright film.
+4. **Put the flight in:** superspl.at, Manage, the scene, Open in Studio, Import, the settings file, Save. Import replaces ALL settings of the scene, so it comes before notes and colours. Without a file: Timeline, a view, "Add keyframe at playhead", and so on; then "Play animation on open".
+5. **Say what it is.** Title up to 100 characters, description up to 5,000: what one sees, what it was made from, with which service and tools, what is still soft, and how another person's agent can learn it (the address of this guide). Notes in the scene: at most 50, plain text, links in them cannot be clicked.
+6. **Look at the link together,** on their computer and on their phone, before it becomes public: upright, the flight plays, the end is a good place to walk from.
+
+Three things about the settings file that cost time: the camera stands in the world the viewer shows, which is `NAME.ply` turned by half a circle round z (x and y change their sign), so after `--turn 0,0,180` that is the world of your own cameras again; the angle belongs to the LONGER side of the screen, not to its height; times are numbers of frames, the length is in seconds.
+Tried in the SuperSplat viewer on our own computer with one scene. Step 1 and 4 on the site itself, and a phone, are not tried yet.
+
 ## Before and after, one camera for both
 
 [`assets/compare.html`](../assets/compare.html) shows two scenes side by side with one shared camera. Copy it next to the two files, then:
