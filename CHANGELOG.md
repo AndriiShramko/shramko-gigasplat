@@ -4,6 +4,11 @@ All notable changes. Dates are UTC. No release has been published yet.
 
 ## Unreleased
 
+### A camera flight through a finished scene (2026-12-31)
+
+- `scripts/scene/flight/fly.py`: a few places of the camera become one smooth way through any finished scene. `check` measures the air round the camera on the whole way, says what is too near, on which side it is, and how far to go to which side; it ends with a code other than 0 when the way is not clear or the scene seems to be turned the wrong way. `settings` writes the flight as a settings file for the SuperSplat viewer and superspl.at. Both need no graphics card. `sheet` draws pictures of the way on one page, `film` makes a wide and an upright film in one pass; both need an NVIDIA card with gsplat.
+- The street of 31 December has 20.7 million splats, not 20.8 as some pages said.
+
 ### Articles on the page (2026-12-29)
 
 - The page has a section with articles in English, Spanish, Polish and Russian. The first one tells how a forest grew out of one picture, what fell apart in the first version, and how to repeat it.

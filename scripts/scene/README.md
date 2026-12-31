@@ -85,6 +85,7 @@ for the light, the marks and the drawing, and the trainings come on top.
 | Program | What it does |
 |---|---|
 | [`levels/`](levels/README.md) | the four files of a finished scene: the full `.ply`, a small `.sog`, levels of detail for superspl.at and weak phones, and the pictures with their cameras in the layout of COLMAP, to train on in any program. Every level is joined from the one above and trained shortly (card), then packed and checked (processor) |
+| [`flight/`](flight/README.md) | a flight of the camera through the finished scene: says where the camera comes too near to something and to which side there is air (no card), writes the settings file for superspl.at (no card), a sheet of pictures and a film (card) |
 
 ## Found something better?
 
